@@ -150,7 +150,12 @@ Status DeviceEvidence::observeRegister(std::uint8_t pointer, std::uint16_t raw,
     // and its ready evidence. Keep the word that exposed the change.
     if (drift) {
       const auto completedReads = live.verificationReads;
+      // Losing calibration continuity cannot resolve an earlier owned-register fault.
+      const auto dirtyReason = live.unresolvedDirtyReason();
+      const auto affectedFields = live.affectedFields;
       device.clearLiveState();
+      live.dirtyReason = dirtyReason;
+      live.affectedFields = affectedFields;
       if (verification) live.verificationReads = completedReads;
     }
     live.offset = OffsetObservation{raw, temperature::decodeCounts(raw), transfer.completedMs};

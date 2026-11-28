@@ -286,3 +286,55 @@ With Python 3.12.10, `python -B scripts/check_references.py` verified 14 PDFs,
 `python -B tools/check_register_ledger.py` verified six models and
 `python -B tools/test_check_register_ledger.py` passed 31 tests.
 The next phase-c slice covers EEPROM safety, protected write denials and the README dump.
+
+## Phase c review results, 2026-11-29
+
+The review started on clean `main` at `69c3571d07d3cde7eef9f1728cda5a84d1af83ed`.
+Its parent, subject and two paths matched the preceding slice and commit
+request. The wrapper recorded equality with `origin/main` at 01:59:32 Prague
+time on November 28. Two independent read-only reviews covered EEPROM safety
+and diagnostic behavior. Both finished.
+
+**Dirty evidence after a calibration change.** A dump detected changed CONFIG
+and THIGH, then a changed unmanaged OFFSET. The latter correctly invalidated
+live settings, but also erased the first dirty reason and affected fields.
+`dirtyEvidenceAcrossCalibrationChange` failed on the missing
+`READBACK_MISMATCH` before the fix. The shared observation code now preserves
+the earlier fault and field mask. Startup and initialization expire, live
+trust becomes `UNKNOWN`, and the new offset remains observable. Both an
+earlier ambiguous CONFIG write and a mismatch first seen in the dump survive
+a short final EEPROM read. Verified recovery clears the fault and keeps
+the unmanaged calibration. The interrupted-replay case also preserves
+`INCOMPLETE_APPLY` and the three registers already written, including when
+OFFSET completes at the deadline. [Evidence handling](../../src/DeviceEvidence.cpp),
+[diagnostic regressions](../../test/test_diagnostics.cpp), [apply regression](../../test/test_apply.cpp),
+[public contract](../api-contracts.md#register-diagnostics).
+
+**EEPROM safety.** After a complete `0xC000` EEPROM_UL observation, a
+one-byte `0x00` response at the same pointer preserves the caller's previous
+word and timestamp. The extended `guardObservations` case verifies that
+recovery returns `EEPROM_UNSAFE` with zero callbacks after both the short
+read and a subsequent complete locked word. The six model maps agree with
+the pinned tables. The private transport tests deny all 65,536 payloads for
+each write purpose at EEPROM_UL and every mapped shadow. [TMP116 pp. 29–31](../reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=29),
+[TMP117 pp. 30–32](../reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=30),
+[TMP119 pp. 37–39](../reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=37),
+[private write denials](../../test/test_register_transport.cpp).
+
+**README dump.** The illustrative TMP117 words decode to −1 °C for TEMP,
++25 °C and −5 °C for the limits, and +0.5 °C for OFFSET. The ten pointers,
+TEMP acknowledgement before CONFIG, and two completed rows on a short CONFIG
+match `snapshotPrefixes`. The separate `bindOnlyTranscript` checks four
+clockless scalar reads with unknown startup and profile trust and zero writes.
+[Full and partial examples](../../README.md#inspect-registers-after-binding).
+
+| Local check on the reviewed changes | Result |
+| --- | --- |
+| `cmake --build build/host --config Release --parallel 6` and `cmake -E chdir build/host ctest -C Release --output-on-failure` | PASS, all 26 suites. GCC 15.1.0 and CMake/CTest 4.0.1. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py` | PASS, 14 pinned PDFs, six model maps and 31 validator regressions. Python 3.12.10. |
+| `python -B scripts/check_promptset.py` and `git diff --check` | PASS. |
+
+Phase c is finished. Phase d owns final acceptance on the wrapper commit,
+including the tests-off consumer and public Doxygen, then the report index,
+progress row and completion marker. Physical flag-clear timing and TEMP byte
+coherence still require fixture evidence. Stage 43 owns the remote CI checkpoint.

@@ -48,9 +48,7 @@ Status Apply::step() {
   _status = _budget.beforeDispatch(binding.nowMs(binding.timeUser));
   if (_status.ok()) _status = _budget.afterDispatch(dispatch());
   auto& live = _device._live;
-  if (!_status.inProgress() && live.trust == ConfigTrust::DIRTY && live.dirtyReason == DirtyReason::NONE) {
-    live.dirtyReason = DirtyReason::INCOMPLETE_APPLY;
-  }
+  if (!_status.inProgress()) live.dirtyReason = live.unresolvedDirtyReason();
   return _status;
 }
 

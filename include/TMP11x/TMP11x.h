@@ -185,8 +185,8 @@ struct SettingsSnapshot {
   std::optional<LimitObservation> low;             ///< Last complete TLOW since invalidation or write.
   std::optional<LimitObservation> high;            ///< Last complete THIGH since invalidation or write.
   ConfigTrust trust = ConfigTrust::UNKNOWN;        ///< Current live profile trust.
-  DirtyReason dirtyReason = DirtyReason::NONE;     ///< Retained until verified replay or invalidation.
-  std::uint8_t affectedFields = 0;                 ///< Registers written or found different while dirty.
+  DirtyReason dirtyReason = DirtyReason::NONE;     ///< First unresolved cause, retained across unmanaged offset drift.
+  std::uint8_t affectedFields = 0;                 ///< Owned registers written or found different while dirty.
   /// Fields completed by the last verification or post-reset scan, including late complete reads.
   /// Explicit invalidation or the first replay write attempt clears this mask.
   std::uint8_t verificationReads = 0;
@@ -493,6 +493,11 @@ class TMP11x {
     bool readyPending = false;
     bool readyHistoryUncertain = false;
     OwnedTrigger trigger = OwnedTrigger::NONE;
+
+    DirtyReason unresolvedDirtyReason() const noexcept {
+      if (trust == ConfigTrust::DIRTY && dirtyReason == DirtyReason::NONE) return DirtyReason::INCOMPLETE_APPLY;
+      return dirtyReason;
+    }
   };
 
   void clearObservations() noexcept;

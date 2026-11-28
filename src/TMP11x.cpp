@@ -121,9 +121,7 @@ Status TMP11x::invalidateDeviceState() noexcept {
 }
 
 SettingsSnapshot TMP11x::getSettingsSnapshot() const noexcept {
-  const auto reason = _live.trust == ConfigTrust::DIRTY && _live.dirtyReason == DirtyReason::NONE
-                          ? DirtyReason::INCOMPLETE_APPLY : _live.dirtyReason;
-  return {_config.settings, _live.config, _live.low, _live.high, _live.trust, reason,
+  return {_config.settings, _live.config, _live.low, _live.high, _live.trust, _live.unresolvedDirtyReason(),
           _live.affectedFields, _live.verificationReads, _live.profileGeneration, _live.verifiedAtMs, _live.offset};
 }
 

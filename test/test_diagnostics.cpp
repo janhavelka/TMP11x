@@ -484,6 +484,40 @@ void calibrationContinuity() {
   }
 }
 
+void dirtyEvidenceAcrossCalibrationChange(bool ambiguousWriteFirst) {
+  Fixture f;
+  f.initialize();
+  const auto generation = f.device.getSettingsSnapshot().verifiedGeneration;
+  if (ambiguousWriteFirst) {
+    f.bus.script.resize(5);  // ID, guard, CONFIG and both limits precede the first CONFIG write.
+    f.bus.script.push_back({Status::Error(Err::I2C_NACK_DATA, "ambiguous CONFIG")});
+    CHECK(f.device.recover().is(Err::I2C_NACK_DATA));
+    CHECK(!f.bus.trace.back().combinedRead && f.bus.trace.back().tx[0] == 1);
+    f.bus.trace.clear();
+  }
+  f.chip.words[1] ^= 0x0020;
+  f.chip.words[2] ^= 1;
+  f.chip.words[7] = 0x0040;
+  f.shortReadAfter(9);
+  RegisterSnapshot snap;
+  CHECK(f.device.readRegisterSnapshot(snap).is(Err::I2C_SHORT_TRANSFER));
+  CHECK(snap.failedPointer == 8 && snap.wordCount == 9 && f.bus.trace.size() == 10);
+  CHECK(snap.words[2].trust == ConfigTrust::DIRTY && snap.words[3].trust == ConfigTrust::DIRTY);
+  CHECK(snap.words[8].raw == 0x0040 && !snap.words[8].startupReady);
+  const auto settings = f.device.getSettingsSnapshot();
+  CHECK(!f.device.isInitialized() && settings.trust == ConfigTrust::UNKNOWN);
+  CHECK(!settings.config && !settings.high && settings.offset && settings.offset->counts == 64);
+  CHECK(settings.dirtyReason == (ambiguousWriteFirst ? DirtyReason::AMBIGUOUS_WRITE : DirtyReason::READBACK_MISMATCH));
+  CHECK(settings.affectedFields == (static_cast<unsigned>(SettingsField::CONFIG) |
+                                    static_cast<unsigned>(SettingsField::HIGH_LIMIT)));
+  CHECK(settings.verifiedGeneration == generation && !settings.desired.managedOffsetCounts);
+  CHECK(f.device.recover().ok());
+  const auto recovered = f.device.getSettingsSnapshot();
+  CHECK(recovered.trust == ConfigTrust::VERIFIED && recovered.verifiedGeneration == generation + 1);
+  CHECK(recovered.dirtyReason == DirtyReason::NONE && recovered.affectedFields == 0);
+  CHECK(recovered.offset && recovered.offset->counts == 64);
+}
+
 void guardObservations() {
   Fixture f;
   f.initialize();
@@ -502,6 +536,14 @@ void guardObservations() {
   CHECK(f.device.readRegisterSnapshot(snap).is(Err::I2C_SHORT_TRANSFER));
   CHECK(snap.wordCount == 6 && snap.words[5].raw == 0xC000 && snap.failedPointer == 5);
   f.chip.words[4] = 0;
+  word = snap.words[5];
+  f.shortReadAfter(0);
+  f.bus.trace.clear();
+  const auto shortLock = f.device.readRegister(4, word);
+  CHECK(shortLock.is(Err::I2C_SHORT_TRANSFER) && shortLock.detail == -19 && f.bus.trace.size() == 1);
+  checkFrame(f.bus.trace.front(), 0x4B, 4, 1);
+  CHECK(f.bus.trace.front().rx[0] == 0 && word.raw == 0xC000 && word.observedAtMs == snap.words[5].observedAtMs);
+  CHECK(f.device.recover().is(Err::EEPROM_UNSAFE) && f.bus.trace.size() == 1);
   CHECK(f.device.readRegister(4, word).ok() && word.raw == 0);
   f.bus.trace.clear();
   CHECK(f.device.recover().is(Err::EEPROM_UNSAFE) && f.bus.trace.empty());
@@ -521,6 +563,8 @@ int main() {
   conversionDuringPartialSnapshot();
   driftDoesNotRetarget();
   calibrationContinuity();
+  dirtyEvidenceAcrossCalibrationChange(false);
+  dirtyEvidenceAcrossCalibrationChange(true);
   guardObservations();
   return EXIT_SUCCESS;
 }

@@ -374,9 +374,13 @@ observations while relying on the same uninterrupted device state. A change
 from `0x0000` to `0x0040` without an intervening owned offset change breaks
 the exclusive-access assumption. Keep the observed word. Invalidate live
 device state, including startup proof, initialization and all saved readiness,
-as for outside interference of unknown scope. An observation query returns
-the word. A timely change detected in managed verification or replay gives
-`CONFIG_MISMATCH`. Historical samples retain their original calibration.
+as for outside interference of unknown scope. Live trust becomes `UNKNOWN`.
+If an owned write or mismatch had already made the profile dirty, the settings
+snapshot retains its first dirty reason and affected fields for recovery.
+Earlier dump rows retain the trust recorded when each word was read.
+An observation query returns the word. A timely change detected in managed
+verification or replay gives `CONFIG_MISMATCH`. Historical samples retain
+their original calibration.
 Once the owner restores stable power and exclusive access, explicit recovery
 observes the calibration and verifies the owned profile. The first observation
 after bind, invalidation or reset establishes a new comparison baseline.

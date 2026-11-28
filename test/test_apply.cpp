@@ -361,6 +361,10 @@ void interruptedOffsetObservationInShutdown() {
     if (error == Err::OPERATION_TIMEOUT) CHECK(stopped.offset->observedAtMs == deadline);
     CHECK(f.device.desiredSettings().limits.lowCounts == -128);
     CHECK(f.chip.words[1] == 0x0620 && f.chip.words[0x07] == 0x0040);
+    CHECK(stopped.dirtyReason == DirtyReason::INCOMPLETE_APPLY);
+    CHECK(stopped.affectedFields == (static_cast<unsigned>(SettingsField::CONFIG) |
+                                     static_cast<unsigned>(SettingsField::LOW_LIMIT) |
+                                     static_cast<unsigned>(SettingsField::HIGH_LIMIT)));
     if (shortRead) CHECK(f.device.configTrust() == ConfigTrust::DIRTY);
     else CHECK(!f.device.isInitialized());
   }
