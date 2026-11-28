@@ -338,3 +338,31 @@ Phase c is finished. Phase d owns final acceptance on the wrapper commit,
 including the tests-off consumer and public Doxygen, then the report index,
 progress row and completion marker. Physical flag-clear timing and TEMP byte
 coherence still require fixture evidence. Stage 43 owns the remote CI checkpoint.
+
+## Phase d acceptance
+
+**COMPLETE, 2026-11-29.** Acceptance ran on clean `main` at
+`f167229fe1949aa8f80a14a2083da1f1a5f2b65d`. The parent was
+`69c3571d07d3cde7eef9f1728cda5a84d1af83ed`. The subject and eight changed
+paths matched the phase-c request. The wrapper recorded equality with
+`origin/main` at 00:19:52 Prague time.
+
+| Exit criterion | Evidence on the accepted revision |
+| --- | --- |
+| Bound-only access and family admission | `scalarMap` exercised all 256 pointer bytes on each of six BOM selections. Invalid selectors cost zero callbacks. `bindOnlyTranscript` read ID, CONFIG, TEMP and a shadow in four combined transfers with zero data writes, unknown profile trust and an empty sample cache. The TMP114/TMP118 fixtures stopped at ID, including the TMP114 NACK and complete `0xFFFF` cases. [Diagnostic tests](../../test/test_diagnostics.cpp) |
+| Read order, partial output and side effects | Six complete dumps and 60 short reads checked the ten-pointer order, completed prefix and possible flag loss. A conversion injected between TEMP and CONFIG survived a later short read as a single usable ready indication. Diagnostic reads preserved tracked transport health. [Diagnostic tests](../../test/test_diagnostics.cpp), [dump format](../../README.md#inspect-registers-after-binding) |
+| Calibration, dirty state and protected writes | A change at `0x07` invalidated prior readiness on the four offset-capable selections. TMP116/N retained verified settings and exposed EEPROM3. A later calibration change preserved the first owned-register fault and affected fields. A short lock read preserved a previously observed unlock. Protected-write refusals ran at the private transport boundary. [Diagnostic tests](../../test/test_diagnostics.cpp), [apply tests](../../test/test_apply.cpp), [write-policy tests](../../test/test_register_transport.cpp) |
+
+| Acceptance check | Result |
+| --- | --- |
+| `cmake -S . -B build/host -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release`, `cmake --build build/host --config Release --clean-first --parallel 6`, `cmake -E chdir build/host ctest -C Release --output-on-failure` | PASS, 26/26 suites with GCC 15.1.0 and CMake/CTest 4.0.1. |
+| `cmake -S examples/native_consumer -B build/p26d-consumer -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE`, `cmake --build build/p26d-consumer --config Release --parallel 4`, `build/p26d-consumer/tmp11x_native_consumer.exe` | PASS, fresh tests-off source consumer linked and printed `0.1.0`. |
+| One public header per translation unit with `g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -fsyntax-only -x c++ -`. Public headers through `doxygen -` with `GENERATE_XML=YES` and `WARN_AS_ERROR=YES`. | PASS, 8/8 headers. Doxygen 1.13.2 generated warning-free XML in `build/p26d-docs/xml`. The XML contained both diagnostic methods and the observation and partial-snapshot contracts. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, `git diff --check` | PASS, 14 pinned PDFs, six model maps, 31 ledger regressions, 55 stages and clean whitespace. Python 3.12.10. |
+
+Stage 27 consumes the [public diagnostics](../../include/TMP11x/TMP11x.h)
+and [implementation](../../src/Diagnostics.cpp). Stage 28 owns the busy gate
+for active jobs and retained results. Stages 37/38 own CLI rendering and
+integration. MCU links, remote CI and physical checks were NOT RUN at this
+software checkpoint. Stage 43 owns the first remote CI run. The exact
+flag-clear edge and TEMP byte coherence during a conversion remain open.
