@@ -74,3 +74,21 @@ The feature ledger traces all 18 register rows, 20 behavior rows and eight exclu
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, link and whitespace checks | PASS, 14 pinned PDFs, six model maps, 31 ledger regression cases and 55 stages. Python 3.12.10. |
 
 Phase c reviews the wrapper's resulting implementation commit. Phase d owns acceptance, the progress row and report index. MCU, remote CI and physical checks were not run. The exact flag-clear timing and concurrent continuous TEMP byte coherence still require fixture evidence.
+
+## Phase c review
+
+Reviewed `63cbe43456d9e29c9ac3b8e533b6414b549006ca` on clean `main`. Its parent, subject and all 18 paths matched the phase-b request. The local upstream pointed to the same SHA, and the wrapper recorded upstream equality at 01:08:36 Prague time on November 29. The two sibling revisions and the pinned TI register pages matched the phase-a sources.
+
+Two read-only reviews ran in parallel. The configuration review traced the 13 immutable binding fields, preflight against the previous target, first-write failure, full-profile recovery and offset release. The acquisition review traced TEMP completion timestamps, late reads, clockless status, diagnostic read effects and cache lifetime. The lead checked these paths, the consumer and the R01–R18, F01–F20 and X01–X08 routes. All 47 linked host case references resolve to symbols in the named test files. [Public configuration and cache](../../src/TMP11x.cpp), [guarded apply](../../src/Apply.cpp), [TEMP publication](../../src/LatestRead.cpp), [route ledger](../feature-coverage.md#reading-the-synchronous-api-routes).
+
+**Finding and correction.** A caller can retain a verified, fresh generation-1 sample through `end()`. After another successful `begin()`, the instance can again be verified at generation 1 while its cache is empty. The previous guidance could classify that caller-held copy as current. The usage guide now requires a successful cache lookup in the current history and describes the history and counter-reuse limits for saved copies. The public field documentation records the same boundary. The six-model `historicalFreshSample` case reproduces the repeated generation and checks that the empty lookup preserves every field of the caller's prior sample. [Usage guide](../../README.md#inspect-the-last-sample), [Sample](../../include/TMP11x/TMP11x.h), [regression](../../test/test_sync_api.cpp).
+
+| Phase-c command or check | Result on the reviewed changes |
+| --- | --- |
+| `cmake --build build/host --config Release --parallel 4` and `ctest --test-dir build/host -C Release --output-on-failure` | PASS, all 27 suites with CMake/CTest 4.0.1 and GNU C++ 15.1.0. |
+| `scripts/pio.cmd package pack --output build/package/p27c.tar.gz` with the pinned offline SPDX data | PASS, PlatformIO 6.2.0. All 41 regular files matched both package manifests and checkout bytes. SHA-256 `ed9442e51483f65afc8b97d7b31315f8481938ddfbdc62fd36d0272d4ed7777d`. |
+| Standalone Release CMake build from the extracted archive in `build/p27c-consumer`, with Git and Python discovery disabled | PASS. The application printed `0.1.0` and CTest listed zero tests. Separately compiled `test_sync_api.cpp` and its register fixture against the exported public headers, example helper and archive-built library with strict C++17 warnings. The resulting `packaged_fixture.exe` passed all six models, including the new regression. |
+| `doxygen -` on the public headers, with XML and warnings as errors | PASS with Doxygen 1.13.2. The generated `Sample::profileGeneration` description includes the lifecycle and counter-reuse limits. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, local links and Git whitespace | PASS with Python 3.12.10 and Git 2.52.0.windows.1. Verified 14 PDFs, six maps, 31 ledger regressions and 55 stages. |
+
+Phase d owns acceptance and the completion record. Physical flag-clear timing and continuous TEMP byte coherence remain open. Firmware links and the stage 43 remote CI checkpoint have separate owners.

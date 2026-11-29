@@ -196,11 +196,18 @@ The owner must rebind when the clock restarts and query while the unwrapped
 millisecond readings differ by less than 2³².
 
 After reconfiguration, drift, invalidation or reset, the cached sample keeps
-its original acquisition kind, generation, trust and offset. To attribute a
-fresh conversion to the current profile, check `sample.freshConversion`,
-verified trust both at acquisition and now, current initialization, and a match
-with `getSettingsSnapshot().verifiedGeneration`. Each accepted bind, `end()`
-or `unbind()` clears the cache. An empty cache returns `MEASUREMENT_NOT_READY`.
+its original acquisition kind, generation, trust and offset. Each accepted
+bind, `end()` or `unbind()` clears the cache and restarts generation numbering.
+An empty cache returns `MEASUREMENT_NOT_READY` and leaves the output untouched.
+
+To attribute a cached conversion to the current profile, first require a
+successful `getLastSample(sample)` on the same instance. Check
+`sample.freshConversion`, verified trust both at acquisition and now,
+current initialization, and equality between `sample.profileGeneration` and
+`getSettingsSnapshot().verifiedGeneration`. The comparison assumes fewer
+than 2³² successful profile replays since acquisition. If the application
+saves its own copies, it must also track which instance and binding history
+produced each one.
 
 On a confirmed fresh conversion, `sample.offset` records the calibration in
 effect and whether the driver manages it. TMP116/N reports `UNAVAILABLE`.

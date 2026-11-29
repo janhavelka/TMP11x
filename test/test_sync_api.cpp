@@ -339,6 +339,14 @@ void historicalFreshSample(Model model) {
     CHECK(f.device.getSettingsSnapshot().verifiedGeneration == latest.profileGeneration);
     checkCached(f, latest);
   }
+
+  // A caller can still hold a fresh sample when a new history reuses its generation.
+  CHECK(f.device.end().ok() && f.device.begin().ok());
+  CHECK(f.device.isInitialized() && f.device.configTrust() == ConfigTrust::VERIFIED);
+  CHECK(f.device.getSettingsSnapshot().verifiedGeneration == fresh.profileGeneration);
+  auto saved = fresh;
+  CHECK(f.device.getLastSample(saved).is(Err::MEASUREMENT_NOT_READY));
+  sameSample(saved, fresh);
 }
 
 }  // namespace

@@ -221,7 +221,9 @@ struct Sample {
   bool timestampValid = false;                     ///< The supplied timestamp is valid, including zero.
   ReadKind acquisitionKind = ReadKind::LATEST;     ///< Acquisition method.
   bool freshConversion = false;                    ///< A new conversion was confirmed for this acquisition.
-  std::uint32_t profileGeneration = 0;             ///< Verified profile generation at observation, if known.
+  /// Last verified generation at observation. Compare within one instance's history,
+  /// between accepted bind/end/unbind boundaries and before the 32-bit number is reused.
+  std::uint32_t profileGeneration = 0;
   ConfigTrust configTrust = ConfigTrust::UNKNOWN;  ///< Profile trust at observation.
   OffsetProvenance offset{};                       ///< Hardware-offset evidence at observation.
 };
