@@ -1,5 +1,7 @@
 # Prompt 27 — Synchronous API, samples and snapshots
 
+**COMPLETE.** The [phase d acceptance](#phase-d-acceptance) covers the synchronous public API and the extracted C++17 consumer on all six supported BOM selections.
+
 ## Phase a — Requirements and baseline, 2026-11-29
 
 **PARTIAL.** Prompt 27 has all ten declared inputs. The existing driver already reads latest, continuous-fresh and owned one-shot samples. The public interface still needs full-profile configuration, access to the last sample and its age, and unit helpers. The source consumer needs to exercise an injected binding. Stage 27 owns the `sync-api` artifact. Audit 50 is the next stage in manifest order. [Prompt](../prompts/27_sync-helpers-cache.md), [manifest](../prompts/SEQUENCE.json), [handoffs](../prompts/HANDOFFS.md).
@@ -92,3 +94,24 @@ Two read-only reviews ran in parallel. The configuration review traced the 13 im
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, local links and Git whitespace | PASS with Python 3.12.10 and Git 2.52.0.windows.1. Verified 14 PDFs, six maps, 31 ledger regressions and 55 stages. |
 
 Phase d owns acceptance and the completion record. Physical flag-clear timing and continuous TEMP byte coherence remain open. Firmware links and the stage 43 remote CI checkpoint have separate owners.
+
+## Phase d acceptance
+
+Accepted `sync-api` on 2026-11-29 at `f526449acc7654590354a5db188e94154d585f63`. The clean `main` checkout matched its upstream tracking ref. The parent (`63cbe43456d9e29c9ac3b8e533b6414b549006ca`), subject and four paths matched the phase-c request. The wrapper recorded equality with `origin/main` at 01:18:12 Prague time.
+
+| Exit criterion | Evidence on the accepted revision |
+| --- | --- |
+| Public configuration and reads on all six models | `immutableBinding` refused each of 13 binding changes before I²C. `fullProfileRecovery` replayed CONFIG, both limits and owned offset after an ambiguous write. Releasing offset preserved calibration on TMP117/M/N and TMP119. TMP116/N refused even an explicit zero offset. Latest reads in shutdown issued only TEMP reads. Continuous-fresh and owned one-shot ran through their explicit public methods. [Public API fixture](../../test/test_sync_api.cpp), [acquisition traces](../../test/test_acquisition.cpp) |
+| Cached sample, age and live observations | `cacheAgeAndLifetime` measured 3 ms from tick `0xFFFFFFFE` to tick 1. `historicalFreshSample` preserved acquisition provenance across reconfiguration and demonstrated generation reuse with an empty cache after end/begin. Clockless cache inspection preserved the sample and a failed age query preserved its output. Missing bus callbacks failed binding locally. Clockless identity diagnostics succeeded and timed initialization required a clock. The ID-first live dump retained partial results and read effects. [Cache cases](../../test/test_sync_api.cpp), [clockless latest](../../test/test_latest.cpp), [binding](../../test/test_binding.cpp), [initialization](../../test/test_apply.cpp), [diagnostics](../../test/test_diagnostics.cpp) |
+| Coverage and public documentation | All 46 R/F/X rows have a synchronous disposition. All 49 distinct public-route references resolved to generated Doxygen symbols, and all 47 host case links resolved to their named source symbols. The ledger identifies future job and CLI owners and application responsibilities. [Route ledger](../feature-coverage.md#reading-the-synchronous-api-routes) |
+
+| Acceptance command | Result |
+| --- | --- |
+| `cmake -S . -B build/host -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release`, `cmake --build build/host --config Release --clean-first --parallel 6`, `cmake -E chdir build/host ctest -C Release --output-on-failure` | PASS. All 27 suites passed with CMake/CTest 4.0.1 and GNU C++ 15.1.0. The CTest JSON inventory matched all 27 entries in the [testing guide](../testing.md). |
+| `scripts/pio.cmd package pack --output build/p27d-package/TMP11x.tar.gz` with the pinned offline SPDX response | PASS with PlatformIO 6.2.0. All 41 regular files matched both package manifests and checkout bytes. Archive SHA-256 `8d7b5ebb8e325f939d471e454c6fb1868ffba8771b2304caa4b668ae113f9e51`. |
+| `cmake -S build/p27d-export/examples/native_consumer -B build/p27d-consumer -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE`, then `cmake --build build/p27d-consumer --config Release --parallel 4` | PASS. The extracted executable checked absent transport hooks on six models and printed `0.1.0`. CTest listed zero tests in the consumer build. |
+| `g++ -std=c++17 -pedantic-errors -Wall -Wextra -Werror -Ibuild/p27d-export/include -Ibuild/p27d-export/examples/native_consumer test/test_sync_api.cpp test/support/FakeTmp11xDevice.cpp build/p27d-consumer/tmp11x/libTMP11x.a -o build/p27d-consumer/packaged_fixture.exe` | PASS. The resulting executable ran all four public integration cases on TMP116, TMP116N, TMP117, TMP117M, TMP117N and TMP119 with injected callbacks. |
+| Each public header compiled alone with `g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -fsyntax-only -x c++ -`; `doxygen -` on `include/TMP11x` with XML output and warnings as errors | PASS, 8/8 headers. Doxygen 1.13.2 emitted descriptions for all 77 callable public functions, including 44 device methods. The XML records the lifecycle limit on `Sample::profileGeneration`. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, `git diff --check` | PASS with Python 3.12.10 and Git 2.52.0.windows.1. Verified 14 pinned PDFs, six model maps, 31 ledger regressions, 55 stages and whitespace. |
+
+[Audit 50](../prompts/50_audit-22-27.md) consumes this API with the stage 22–26 features. MCU links, remote CI and physical checks were NOT RUN in this software phase. Stage 43 owns the first remote checkpoint. Physical flag-clear timing and TEMP byte coherence during continuous conversion remain open.
