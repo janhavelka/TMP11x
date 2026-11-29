@@ -63,6 +63,12 @@ acquisition. They trace an equal-valued sample after recovery, an unlocked
 EEPROM guard before a one-shot trigger, and a trigger completing at the
 deadline across clock wrap. [Audit traces and acceptance](reports/prompt_49.md#phase-d-acceptance).
 
+Audit 50 verified that a failed one-shot TEMP read preserves distinct caller
+and cached samples while the captured HIGH alert remains available once.
+On models supporting addressed reset, the cache also retains a fresh sample's
+original calibration across reset in a later profile generation.
+[Synchronous feature audit](reports/prompt_50.md#phase-d-acceptance).
+
 When evidence differs by row or model, record its implementation path, test
 registration/result, linked target, exact CI revision and fixture identity in
 separate entries. The [stage 10 report](reports/prompt_10.md) records the F20

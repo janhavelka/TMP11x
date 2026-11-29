@@ -10,8 +10,8 @@ The synchronous API can apply a full settings profile, return the last sample wi
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
-**Last completed stage:** 27 (synchronous API, samples and snapshots).
-**Last update:** 2026-11-29. Next eligible stage is [50](50_audit-22-27.md), the audit of synchronous features and diagnostics from prompts 22–27.
+**Last completed stage:** 50 (audit of synchronous features and diagnostics).
+**Last update:** 2026-11-30. Next eligible stage is [28](28_cooperative-admission.md), bus-silent job admission and exactly-once result consumption.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -55,7 +55,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [25](25_per-device-reset.md) | Guarded addressed reset and invalidation | COMPLETE — [acceptance report](../reports/prompt_25.md#phase-d-acceptance). All 25 Release suites passed. Tests verified the selected-address command, both waits, retained evidence after ambiguous writes and explicit recovery with managed or unmanaged offset. |
 | [26](26_diagnostic-access.md) | Checked register reads and identity-first dumps | COMPLETE — [acceptance report](../reports/prompt_26.md#phase-d-acceptance). All 26 Release suites passed. Six-model traces covered every pointer byte and short reads at every dump position. |
 | [27](27_sync-helpers-cache.md) | Synchronous API, samples and snapshots | COMPLETE — [acceptance report](../reports/prompt_27.md#phase-d-acceptance). All 27 Release suites passed. The extracted library passed six-model public tests for binding, profile recovery, cache lifetime and wrap-safe age. |
-| [50](50_audit-22-27.md) | Audit prompts 22–27 before cooperative work | NOT_STARTED |
+| [50](50_audit-22-27.md) | Audit prompts 22–27 before cooperative work | COMPLETE — [acceptance report](../reports/prompt_50.md#phase-d-acceptance). Independent reviews verified guarded mutations, diagnostics and sample publication. All 27 Release suites and the packaged six-model fixture passed. |
 | 28–33 | Cooperative owner operations and adversarial native tests | NOT_STARTED |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | NOT_STARTED |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |
