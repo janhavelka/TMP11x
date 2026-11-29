@@ -112,8 +112,12 @@ supplies real initialize/recover and a resumable full-profile apply with a
 single physical callback per step. Stage 19 extends trust, observation and
 invalidation. Stages 20 and 22 submit typed settings to that engine. Stage 23
 extends it with offset, including unmanaged calibration provenance in the
-stage 21 acquisition engine. Stage 27 assembles the synchronous consumer and
-cache helpers. Stage 28 supplies one admission/result slot. Stage 29 attaches
+stage 21 acquisition engine. The public `configure` checks the binding and
+passes the candidate settings to that same apply engine. Cache inspection
+copies the last published sample. Only an age query calls the bound clock.
+The [native consumer](../examples/native_consumer/read_temperature.h) uses
+public initialization and latest-read operations. Stage 28 owns one
+admission/result slot. Stage 29 attaches
 initialize/configure/recover to apply, and 30 attaches the three read kinds
 to acquisition. Pending waits store the due time in the current operation.
 Polling is application-driven. Stage 31 exercises failures in those existing

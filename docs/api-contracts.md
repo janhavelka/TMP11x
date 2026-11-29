@@ -116,6 +116,12 @@ mode. The timely final CONFIG read starts a new verified generation, consumes
 any READY seen there and retains the returned alerts. A cached sample keeps
 its original generation.
 
+`configure(candidate)` applies all of `candidate.settings` through this same
+sequence. Copy the original binding and replace its settings. The model,
+address, callback functions and contexts, timeouts, clock resolution and
+offline threshold must match the binding field by field. A mismatch returns
+`INVALID_CONFIG` before any callback.
+
 `getConversionTiming(model, cycle, averaging, out)` in `<TMP11x/Timing.h>`
 is independent of the binding. It returns durations in microseconds, the
 number of conversions per result and the nominal continuous update rate in
@@ -140,6 +146,8 @@ The exact-part operating and accuracy limits are given in the [board guide](boar
 and its signed result to `toCelsius(counts)`. For a TEMP or limit word
 in the opposite direction, `encodeCelsius(celsius, raw)` returns a
 `Status`. On `INVALID_PARAM`, the caller keeps the original word.
+Use `celsiusToFahrenheit(celsius)` and `fahrenheitToCelsius(fahrenheit)` for
+display-unit conversion. Both take and return `double`.
 
 ### CONFIG word conversion
 
@@ -272,6 +280,12 @@ words always use individual checked transfers.
 `getSettingsSnapshot()`, `healthSnapshot()` and `getAlertStatus()` return
 value copies. `getLastSampleAgeMs(uint32_t& age)` returns a status and uses
 the authoritative clock only when the cached time is valid in that epoch.
+A new clock epoch requires an accepted rebind, which clears the cache.
+With an empty cache or unknown timestamp the age query returns
+`MEASUREMENT_NOT_READY`. With a cached sample and no clock hook it returns
+`CLOCK_REQUIRED`. Failure leaves the caller's age untouched. Zero is a
+valid age. Unsigned subtraction measures age across wrap when the two
+unwrapped floor readings differ by less than 2³² ms.
 A clockless binding supports identity and bounded diagnostics. The
 latest-value read engine itself requires no clock for decoding or
 publication, while public managed initialization requires one.

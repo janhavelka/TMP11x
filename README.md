@@ -17,8 +17,9 @@ register dumps and passive transport health. Physical qualification is pending.
 
 Use `<TMP11x/Temperature.h>` to convert a TEMP or limit word without a
 device. For example, `temperature::decodeCounts(0xFFFF)` in namespace
-`TMP11x` returns −1 count, or −0.0078125 °C. A stored TEMP value alone
-cannot establish when the sensor completed a conversion.
+`TMP11x` returns −1 count, or −0.0078125 °C. Use
+`temperature::celsiusToFahrenheit(sample.celsius)` to display Fahrenheit.
+A stored TEMP value alone cannot establish when the sensor completed a conversion.
 
 Use `<TMP11x/Configuration.h>` to validate a desired profile, encode a CONFIG
 word, or interpret one already read. For example, `decodeConfiguration(0xB620)`
@@ -137,14 +138,9 @@ desired mode, alert settings and limits in `cfg.settings`. Keep power stable
 and hold exclusive ownership of the target throughout initialization and
 subsequent use of its startup evidence.
 
-```cpp
-TMP11x::Status initializeAndRead(TMP11x::TMP11x& sensor, const TMP11x::Config& cfg,
-                                 TMP11x::Sample& sample) {
-  const auto initialized = sensor.begin(cfg);
-  if (!initialized.ok()) return initialized;
-  return sensor.readLatest(sample);
-}
-```
+Pass this binding to `sensor.begin(cfg)` and check its status before calling
+`sensor.readLatest(sample)`. The [native consumer](examples/native_consumer/read_temperature.h)
+shows both calls and propagates failures to the application.
 
 `begin(cfg)` checks the candidate before replacing the binding. On an
 existing binding, `begin()` and `recover()` replay its retained settings.
@@ -175,6 +171,36 @@ Guarded replay writes and checks the selected value in shutdown. If readback
 differs, the snapshot retains the observed word and marks the profile dirty.
 The write leaves EEPROM intact. Accuracy qualification requires an independent
 temperature reference.
+
+To change several settings together, copy the original binding, take the
+current target from `desiredSettings()`, and submit the new profile in one
+guarded operation. For example, this releases offset ownership on a TMP117
+and preserves its live calibration, including on later recovery.
+
+```cpp
+auto candidate = cfg;
+candidate.settings = sensor.desiredSettings();
+candidate.settings.limits = {-640, 3200};  // −5 °C and 25 °C
+candidate.settings.managedOffsetCounts.reset();
+const auto applied = sensor.configure(candidate);
+if (!applied.ok()) return applied;
+```
+
+## Inspect the last sample
+
+`getLastSample(sample)` copies the last successful acquisition without any
+callbacks. `getLastSampleAgeMs(age)` measures elapsed time since the host
+finished the TEMP read. On success it uses the bound clock once. Failure
+preserves `age`. A sample read at tick `0xFFFFFFFE` has age 3 ms at tick 1.
+The owner must rebind when the clock restarts and query while the unwrapped
+millisecond readings differ by less than 2³².
+
+After reconfiguration, drift, invalidation or reset, the cached sample keeps
+its original acquisition kind, generation, trust and offset. To attribute a
+fresh conversion to the current profile, check `sample.freshConversion`,
+verified trust both at acquisition and now, current initialization, and a match
+with `getSettingsSnapshot().verifiedGeneration`. Each accepted bind, `end()`
+or `unbind()` clears the cache. An empty cache returns `MEASUREMENT_NOT_READY`.
 
 On a confirmed fresh conversion, `sample.offset` records the calibration in
 effect and whether the driver manages it. TMP116/N reports `UNAVAILABLE`.
@@ -310,8 +336,9 @@ require their own evidence.
 ## Build and test
 
 Use the `TMP11x` CMake target via `add_subdirectory`. The standalone
-[native consumer](examples/native_consumer/CMakeLists.txt) checks initial
-transport health and the linked version. See the [testing guide](docs/testing.md)
+[native consumer](examples/native_consumer/CMakeLists.txt) checks the public
+interface and linked version. Its initialization and read path also runs in
+the host suite with injected I²C and clock callbacks. See the [testing guide](docs/testing.md)
 for host builds, CTest and version synchronization.
 
 ## Start here

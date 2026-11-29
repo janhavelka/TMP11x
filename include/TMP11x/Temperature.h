@@ -22,6 +22,16 @@ constexpr double toCelsius(std::int16_t counts) noexcept {
   return counts / 128.0;
 }
 
+/// Express a Celsius temperature in degrees Fahrenheit without rounding to a register count.
+constexpr double celsiusToFahrenheit(double celsius) noexcept {
+  return celsius * (9.0 / 5.0) + 32.0;
+}
+
+/// Express a Fahrenheit temperature in degrees Celsius without rounding to a register count.
+constexpr double fahrenheitToCelsius(double fahrenheit) noexcept {
+  return (fahrenheit - 32.0) * (5.0 / 9.0);
+}
+
 /// Encode a finite value in [-256, 255.9921875] degrees Celsius as a register word.
 /// Round to the nearest count, with exact half counts rounded away from zero.
 /// INVALID_PARAM preserves @p out for nonfinite or out-of-range input.

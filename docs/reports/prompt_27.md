@@ -45,3 +45,32 @@ OPT4001 at `f17d4944640145773d3331e155a5bc728fcc4c66` separates a typed conversi
 | `python -B scripts/check_promptset.py`, report link and whitespace checks | PASS. Git 2.52.0.windows.1. |
 
 Phase b can start with full-profile configuration and its public six-model tests. The new cache helpers, callback consumer, coverage reconciliation and stage acceptance remain open. Physical flag-clear timing and concurrent TEMP byte coherence remain unverified. Neither blocks the synchronous API work. Stage 43 owns remote CI.
+
+## Phase b implementation
+
+The implementation started on clean `main` at `57d92f4980187fb7bb1b454ad8d06a811533e659`, the phase-a commit. Its parent, subject and single report path match the preceding handoff and commit request. The wrapper recorded upstream equality at 00:46:17 Prague time on November 29. The two clean sibling revisions still matched the source decisions above. The TEMP, CONFIG, limit and model-specific pointer tables were rechecked on the cited TI pages.
+
+`configure(const Config&)` compares all 13 binding fields and submits only the candidate settings to the guarded apply engine. The engine checks the previous target during preflight, commits the new recovery target at the first write attempt and verifies the resulting profile. Disengaging the optional offset preserves the sensor's calibration. [Public API](../../include/TMP11x/TMP11x.h), [implementation](../../src/TMP11x.cpp), [apply engine](../../src/Apply.cpp).
+
+`getLastSample` copies the last published sample with its original acquisition, trust, generation, offset and timestamp. `getLastSampleAgeMs` uses the existing bound clock and TEMP completion time, with one clock call on success. A failed age query preserves the caller's value. Celsius and Fahrenheit conversion operates directly on the reported temperature. [Publication point](../../src/LatestRead.cpp), [unit helpers](../../include/TMP11x/Temperature.h), [usage and historical attribution](../../README.md#inspect-the-last-sample).
+
+| Native case | Evidence on the phase-b working tree |
+| --- | --- |
+| `immutableBinding` | Each independently changed binding field returned `INVALID_CONFIG` on every model. Both routes stayed silent, and desired settings, observations and verified generation survived. |
+| `fullProfileRecovery` | A preflight limit mismatch preserved the old target. A timeout at the first shutdown write retained the complete new target. Recovery restored the expected CONFIG, both signed limits and managed offset where supported. Releasing offset ownership left the register untouched during configure and recovery. TMP116/N refused an engaged zero before I²C. A successful configure changed every steady selector and both limits together. |
+| `cacheAgeAndLifetime`, `historicalFreshSample` | All six fixtures ran the native consumer with injected transport and clock callbacks. Zero was valid as both timestamp and age. From tick `0xFFFFFFFE` to tick 1 the age was 3 ms. Rejected rebind and failed TEMP preserved the cache. An accepted bind, end or unbind cleared it. Fresh acquisition evidence survived reconfiguration, drift and invalidation. On supported devices reset preserved the sample even with initialization lost and generation unchanged. |
+| `clocklessLatest`, `failedReadsAndLifecycle`, `wrappedDeadline` | Clockless acquisition remained readable with an unknown timestamp. The age query distinguished a missing hook from an invalid timestamp. Short and late TEMP callbacks preserved the last public sample. |
+
+[Six-model integration tests](../../test/test_sync_api.cpp), [clock and deadline cases](../../test/test_latest.cpp), [native consumer](../../examples/native_consumer/read_temperature.h).
+
+The feature ledger traces all 18 register rows, 20 behavior rows and eight exclusions to the synchronous API, host cases or application/physical obligations. It names the stage 28 job admission, stage 29 configuration, stage 30 read and stage 37/38 CLI consumers. Register dumps retain their partial observations and read effects. The settings snapshot, cached sample and passive health queries use memory only. [Public routes and source pages](../feature-coverage.md#reading-the-synchronous-api-routes), [test registration](../../CMakeLists.txt).
+
+| Local check | Result |
+| --- | --- |
+| `cmake --build build/host --config Release --parallel 4`, then `cmake -E chdir build/host ctest -C Release --output-on-failure` | PASS, 27/27 suites with GNU C++ 15.1.0 and CMake/CTest 4.0.1. Focused `sync_api_cpp` and `latest_cpp` also passed. The existing acquisition and diagnostic suites exercised explicit one-shot, destructive reads and partial dumps. |
+| `scripts/pio.cmd package pack --output build/package/p27b.tar.gz` | PASS with PlatformIO Core 6.2.0 and the [pinned offline SPDX response](prompt_10.md#phase-b-checks) after the online license lookup failed. All 41 archive files matched both package allowlists and checkout bytes. SHA-256 `2c520768c911d16efac19c98b3d0173d334886101994bb52bd011f0eac12f85f`. |
+| Separate Release build from `build/p27b-export/examples/native_consumer` in `build/p27b-consumer`, with Python and Git discovery disabled | PASS. The extracted application checked missing transport hooks for every BOM selection, linked and printed `0.1.0`. CTest listed zero tests for that consumer. |
+| One strict C++17 translation unit per public header, then `doxygen -` on `include/TMP11x` with XML and warnings as errors | PASS, 8/8 headers. Doxygen 1.13.2 emitted documentation for all five added functions. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, link and whitespace checks | PASS, 14 pinned PDFs, six model maps, 31 ledger regression cases and 55 stages. Python 3.12.10. |
+
+Phase c reviews the wrapper's resulting implementation commit. Phase d owns acceptance, the progress row and report index. MCU, remote CI and physical checks were not run. The exact flag-clear timing and concurrent continuous TEMP byte coherence still require fixture evidence.

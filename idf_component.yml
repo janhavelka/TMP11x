@@ -19,3 +19,4 @@ files:
     - "src/**/*"
     - "examples/native_consumer/CMakeLists.txt"
     - "examples/native_consumer/main.cpp"
+    - "examples/native_consumer/read_temperature.h"

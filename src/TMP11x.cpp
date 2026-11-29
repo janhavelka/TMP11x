@@ -46,6 +46,20 @@ Status TMP11x::reset() {
   return detail::Reset{*this}.run();
 }
 
+Status TMP11x::configure(const Config& candidate) {
+  if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
+  if (candidate.model != _config.model || candidate.i2cAddress != _config.i2cAddress ||
+      candidate.i2cWrite != _config.i2cWrite || candidate.i2cWriteRead != _config.i2cWriteRead ||
+      candidate.i2cUser != _config.i2cUser || candidate.i2cTimeoutMs != _config.i2cTimeoutMs ||
+      candidate.operationTimeoutMs != _config.operationTimeoutMs || candidate.nowMs != _config.nowMs ||
+      candidate.timeUser != _config.timeUser || candidate.clockResolutionMs != _config.clockResolutionMs ||
+      candidate.readAlertPin != _config.readAlertPin || candidate.gpioUser != _config.gpioUser ||
+      candidate.offlineThreshold != _config.offlineThreshold) {
+    return Status::Error(Err::INVALID_CONFIG, "Settings changes require the existing binding");
+  }
+  return applySettings(candidate.settings);
+}
+
 Status TMP11x::applySettings(const SensorSettings& candidate) {
   const auto admission = requireInitialized();
   if (!admission.ok()) return admission;
@@ -269,6 +283,22 @@ Status TMP11x::readTemperature(double& out) {
   const auto status = readLatest(sample);
   if (status.ok()) out = sample.celsius;
   return status;
+}
+
+Status TMP11x::getLastSample(Sample& out) const noexcept {
+  if (!_lastSample) return Status::Error(Err::MEASUREMENT_NOT_READY, "No cached sample");
+  out = *_lastSample;
+  return Status::Ok();
+}
+
+Status TMP11x::getLastSampleAgeMs(std::uint32_t& age) const {
+  if (!_lastSample) return Status::Error(Err::MEASUREMENT_NOT_READY, "No cached sample");
+  if (!_config.nowMs) return Status::Error(Err::CLOCK_REQUIRED, "Sample age requires a clock");
+  if (!_lastSample->timestampValid) {
+    return Status::Error(Err::MEASUREMENT_NOT_READY, "Sample has no observation timestamp");
+  }
+  age = _config.nowMs(_config.timeUser) - _lastSample->observedAtMs;
+  return Status::Ok();
 }
 
 }  // namespace TMP11x

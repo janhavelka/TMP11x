@@ -127,6 +127,11 @@ void clocklessLatest() {
         CHECK(!out.offset.countsValid);
         CHECK(view.cache.has_value());
         sameSample(*view.cache, out);
+        Sample cached;
+        CHECK(f.device.getLastSample(cached).ok());
+        sameSample(cached, out);
+        std::uint32_t age = 42;
+        CHECK(f.device.getLastSampleAgeMs(age).is(Err::CLOCK_REQUIRED) && age == 42);
         out = callerValue;
         CHECK(view.cache->raw == 0x8000);
       }
@@ -145,6 +150,11 @@ void clocklessLatest() {
 void failedReadsAndLifecycle() {
   Fixture f{Model::TMP117, Mode::SHUTDOWN, true};
   auto view = LatestRead{f.device};
+  // Exercise the unknown-time status independently of the missing-hook case.
+  view.cache = Sample{};
+  std::uint32_t age = 42;
+  CHECK(f.device.getLastSampleAgeMs(age).is(Err::MEASUREMENT_NOT_READY) && age == 42);
+  CHECK(f.bus.trace.empty());  // The empty clock script also rejects any clock call.
   view.trust = ConfigTrust::DIRTY;
   view.generation = 6;
   f.chip.words[0] = 0xFFFF;
@@ -247,6 +257,9 @@ void wrappedDeadline() {
         sameSample(out, callerValue);
         sameSample(view.cache.value(), prior);
       }
+      Sample cached;
+      CHECK(f.device.getLastSample(cached).ok());
+      sameSample(cached, result.status.ok() ? out : prior);
     }
   }
 

@@ -262,6 +262,15 @@ class TMP11x {
   /// or rollback. A known unlocked device requires external correction and invalidation.
   Status recover();
 
+  /// Apply candidate.settings under the existing binding. Requires initialization and verified trust.
+  /// Every other Config field must equal the bound value. A mismatch returns INVALID_CONFIG
+  /// before any callback. Preflight checks the currently owned profile. The first write attempt
+  /// installs the candidate as the target for recover(), even if that write reports failure.
+  /// Guarded shutdown, readback of the limits and supported offset, and final CONFIG verification
+  /// precede success. Disengaging managedOffsetCounts preserves the live calibration.
+  /// TMP116/N rejects any engaged offset, including zero, before I2C.
+  Status configure(const Config& candidate);
+
   /// Issue one addressed Soft_Reset on an initialized, verified TMP117/M/N or TMP119.
   /// TMP116/N returns UNSUPPORTED before I2C. Under stable power and exclusive ownership,
   /// check EEPROM lock/busy, issue the command, wait at least 2 ms, read compatible ID,
@@ -432,6 +441,19 @@ class TMP11x {
   /// Use readLatest to inspect freshness, timestamp validity and profile provenance.
   /// A failed read can consume DATA_READY and leaves @p out untouched.
   Status readTemperature(double& out);
+
+  /// Copy the last successfully acquired sample without calling any hooks. Its fresh flag,
+  /// trust, generation and offset describe the original acquisition. Reconfiguration, drift,
+  /// invalidation and reset retain this history. Accepted bind, end and unbind clear it.
+  /// Returns MEASUREMENT_NOT_READY and preserves @p out when there is no cached sample.
+  Status getLastSample(Sample& out) const noexcept;
+
+  /// Return elapsed floor-clock milliseconds since the cached TEMP transfer completed.
+  /// Uses one clock call and no I2C when a timestamp is available. The owner must rebind
+  /// on clock restart and query within a difference of less than 2^32 ms between unwrapped
+  /// floor readings. Empty cache or unknown timestamp returns MEASUREMENT_NOT_READY.
+  /// A cached sample without a bound clock returns CLOCK_REQUIRED. Failure preserves @p age.
+  Status getLastSampleAgeMs(std::uint32_t& age) const;
 
   /// Whether this instance holds an accepted target. All inspectors are bus-silent.
   bool isBound() const noexcept { return _config.model != Model::UNSELECTED; }

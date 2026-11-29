@@ -59,3 +59,6 @@
   after binding. Results carry model-specific names, raw values, optional
   signed counts and read effects. A failed dump retains completed words and
   identifies flags the unsuccessful transfer may have acknowledged.
+- Added guarded full-profile `configure` with immutable binding checks and
+  public release of offset ownership. Added historical sample and elapsed-age
+  queries, Celsius/Fahrenheit helpers and a callback-based native consumer.

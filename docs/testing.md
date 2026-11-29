@@ -31,6 +31,7 @@ CTest registers these cases when `TMP11X_BUILD_TESTS=ON`.
 | `temperature_cpp` | Check independent signed TEMP and threshold vectors, half-count ties, invalid inputs and round trips for all 65,536 register words. |
 | `configuration_cpp` | Check 512 steady profiles per BOM selection against literal field encodings, invalid selectors, raw flags and read effects, a nonfactory reset word, MOD compatibility with and without trigger ownership, and both signed limit words. |
 | `latest_cpp` | Exercise public admission and the one-read engine with the register fake. Check all six model selections, both desired modes, optional timing, caller and cache preservation, and physical read effects at the deadline. |
+| `sync_api_cpp` | Run the callback consumer on all six models. Change each binding field separately, replay all settings after an ambiguous write, release offset ownership, and inspect cached samples across clock wrap, reconfiguration, reset and teardown. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
@@ -70,8 +71,13 @@ cmake --build build/consumer --config Release --parallel
 On Windows with MinGW, add `-G "MinGW Makefiles"` and use the executable's
 `.exe` suffix. With a multi-config generator, run the executable under
 `build/consumer/Release/`. It checks the public register policy for TMP117
-offset and reads a new device's health snapshot and online state. It prints
-the linked version when these checks pass and the header version matches.
+offset, inspects a new device's health and exercises the missing-bus-hook
+path for every BOM selection. It prints the linked version when these checks
+pass and the header version matches. With bus and clock callbacks installed,
+the same [measurement function](../examples/native_consumer/read_temperature.h)
+initializes the requested profile and returns the stored TEMP sample.
+`sync_api_cpp` runs that path with the register fixture, including the
+returned word, Celsius value, acquisition kind and callback trace.
 
 ## Version and package checks
 
