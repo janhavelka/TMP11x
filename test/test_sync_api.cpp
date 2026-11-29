@@ -327,17 +327,12 @@ void historicalFreshSample(Model model) {
   checkCached(f, fresh);
 
   CHECK(f.device.recover().ok());
-  double scalar = 100.0;
-  f.bus.trace.clear();
-  CHECK(f.device.readTemperature(scalar).ok() && scalar == fresh.celsius);
-  Sample latest;
-  CHECK(f.device.readLatest(latest).ok() && latest.acquisitionKind == ReadKind::LATEST && !latest.freshConversion);
-  CHECK(f.bus.trace.size() == 2);
-  for (const auto& frame : f.bus.trace) CHECK(frame.combinedRead && frame.tx[0] == 0);
   if (f.hasOffset) {
+    const auto generation = f.device.getSettingsSnapshot().verifiedGeneration;
+    CHECK(generation != fresh.profileGeneration);
     CHECK(f.device.reset().ok() && !f.device.isInitialized());
-    CHECK(f.device.getSettingsSnapshot().verifiedGeneration == latest.profileGeneration);
-    checkCached(f, latest);
+    CHECK(f.device.getSettingsSnapshot().verifiedGeneration == generation);
+    checkCached(f, fresh);
   }
 
   // A caller can still hold a fresh sample when a new history reuses its generation.
@@ -347,6 +342,21 @@ void historicalFreshSample(Model model) {
   auto saved = fresh;
   CHECK(f.device.getLastSample(saved).is(Err::MEASUREMENT_NOT_READY));
   sameSample(saved, fresh);
+
+  f.chip.words[0] = 0x0100;
+  double scalar = 100.0;
+  f.bus.trace.clear();
+  CHECK(f.device.readTemperature(scalar).ok() && scalar == 2.0);
+  Sample latest;
+  CHECK(f.device.readLatest(latest).ok() && latest.acquisitionKind == ReadKind::LATEST && !latest.freshConversion);
+  CHECK(latest.raw == 0x0100 && latest.celsius == scalar);
+  CHECK(f.bus.trace.size() == 2);
+  for (const auto& frame : f.bus.trace) CHECK(frame.combinedRead && frame.tx[0] == 0);
+  if (f.hasOffset) {
+    CHECK(f.device.reset().ok() && !f.device.isInitialized());
+    CHECK(f.device.getSettingsSnapshot().verifiedGeneration == latest.profileGeneration);
+  }
+  checkCached(f, latest);
 }
 
 }  // namespace
