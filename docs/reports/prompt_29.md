@@ -1,0 +1,70 @@
+# Prompt 29 — Cooperative initialization, configuration and recovery
+
+## Phase a — Requirements and baseline, 2026-11-30
+
+**PARTIAL.** All six declared inputs are available. The public configuration starts currently pass a null step to admission. Stage 29 connects them to the existing Apply phases and tests them through the public slot. Stage 30 owns measurement jobs. [Stage requirements](../prompts/29_cooperative-config.md), [owner contract](../owner-operations.md), [handoffs](../prompts/HANDOFFS.md).
+
+The input is `40afb08a5b82c7d3ffc473cbdabecbaa72d76a3e` on `main`. The prompt 28 closure request `commit_20261130-095704.json` matches the subject `Close cooperative admission and retained results` and the four changed paths in Git: `docs/feature-coverage.md`, `docs/prompts/PROGRESS.md`, `docs/reports/index.md` and `docs/reports/prompt_28.md`. Its parent is `7321cac8e9dc49e0c3634320cb1bbcb228117429`. The wrapper recorded exit 0, upstream equality at 10:01:44 Prague time and prompt 28 completion at 10:01:45. Both local refs still matched at entry. [Prompt 28 acceptance](prompt_28.md#phase-d-acceptance), [progress](../prompts/PROGRESS.md).
+
+### Inputs verified at this revision
+
+| Producer and artifact | Code and evidence used for the brief |
+| --- | --- |
+| 18 · `safe-apply-engine`, `sync-initialize-recover` | `begin()` and `recover()` replay the bound target. Settings changes run Apply with a candidate and check the existing owned fields on preflight. The engine already steps from ID through guarded shutdown and ordered readback to final CONFIG. [Synchronous entries](../../src/TMP11x.cpp), [Apply](../../src/Apply.cpp), [step and comparator tests](../../test/test_apply.cpp). |
+| 19 · `config-trust` | Register observations record partial fields, flag consumption, guard interruption, drift and ambiguous writes. The public snapshot distinguishes desired settings, observations and the last verified generation. [Evidence handling](../../src/DeviceEvidence.cpp), [trust tests](../../test/test_trust.cpp). |
+| 23 · `offset-feature` | Apply reads back managed OFFSET and observes supported unmanaged calibration. The six-model fixture checks signed words and preservation of the seeded EEPROM3 word on TMP116/N. [Full-profile recovery test](../../test/test_sync_api.cpp), [offset acceptance](prompt_23.md#phase-d-acceptance). |
+| 28 · `job-lifecycle` | The device owns the staged settings, token, budget and retained result. Poll, tracked transport and passive inspection work with the private step interface. The public availability tests currently expect all four starts to refuse. [Device slot](../../include/TMP11x/TMP11x.h), [poll and admission](../../src/Operations.cpp), [lifecycle tests](../../test/test_job_lifecycle.cpp). |
+| 12 · `register-fake` | One trace entry records each callback's address, bytes, timeout and physical result. Scripts can ignore an acknowledged write, apply a partial word or consume flags on a failed read. [Fixture](../../test/support/FakeTmp11xDevice.h), [transport tests](../../test/test_register_transport.cpp). |
+
+Prerequisite 25 supplies the pending addressed-reset interval. A replay at that address must service any outstanding wait before identity, then establish missing startup proof. The configuration jobs issue zero reset commands. [Reset](../../src/Reset.cpp), [reset outcome cases](../../test/test_reset_outcomes.cpp).
+
+### Source decisions
+
+TMP1x2's clean local checkout, tracking ref and GitHub `main` resolved to `0791429f8fce1170e2082f1b011456fc461318b8`. Its blocking apply and owner poll call the same step function. Its failure matrix interrupts each physical callback and tests whether a failed write took effect. Reuse those patterns. TMP11x stages sensor settings only, measures callback completion with the bound clock and parks startup/EEPROM waits for the owner. Its comparator order, OFFSET, encodings and timing come from TMP11x sources. [Sibling begin](https://github.com/janhavelka/TMP1x2/blob/0791429f8fce1170e2082f1b011456fc461318b8/src/TMP1x2.cpp#L72-L76), [shared apply](https://github.com/janhavelka/TMP1x2/blob/0791429f8fce1170e2082f1b011456fc461318b8/src/TMP1x2Configuration.cpp#L145-L299), [poll](https://github.com/janhavelka/TMP1x2/blob/0791429f8fce1170e2082f1b011456fc461318b8/src/TMP1x2Operations.cpp#L192-L236), [fault matrix](https://github.com/janhavelka/TMP1x2/blob/0791429f8fce1170e2082f1b011456fc461318b8/test/jobs/test_jobs.cpp#L508-L545).
+
+On TMP116/N the startup prose describes BUSY clear during load, while the field tables describe it asserted. For all models, retain the driver's 3 ms FIRST_ACK policy from compatible ID completion under stable power, then read the operation-local EEPROM_UL guard. TMP117/M/N and TMP119 describe ignored CONFIG and limit writes during startup. The effect of an OFFSET write during load is unspecified. Read CONFIG for verification with its alert and DATA_READY side effects. Pointer `0x07` is EEPROM3 on TMP116/N and signed OFFSET on the other four models. [SBOS740A pp. 17, 24, 26–30](../reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=17), [SNOSD82D pp. 18, 25, 27–31](../reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=18), [SNIS236 pp. 20, 32, 34–38](../reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=20), [register ledger](../registers/tmp11x.json).
+
+### Phase-b implementation and test brief
+
+Keep resumable Apply state in fixed storage across polls. Share one phase sequence and one active time/work budget per operation. Today Apply owns a stack-local budget started from `binding.operationTimeoutMs`; job admission starts a budget from the explicit job timeout. Nesting `Apply::step()` inside `poll` would run two dispatch and wait checks. Preserve synchronous begin/configure/recover and setters, including their admission, serial and result-slot behavior. [Apply state](../../src/Apply.h), [budget](../../src/OperationBudget.cpp), [operations](../../src/Operations.cpp).
+
+Two boundaries require direct tests. `Apply::writeConfig` currently adopts the candidate before `writeFrame` checks job time and transfer allowance. Commit first-write intent after the last local refusal point, immediately before the physical callback. `Apply::readConfig` currently publishes initialization, generation and verified trust on final readback, before a surrounding poll could observe expiry. Record physical evidence on return and promote the profile only at timely terminal success. Preserve the first unresolved dirty cause and affected fields at every terminal exit, including cancel and zero-budget expiry between steps. [Apply](../../src/Apply.cpp), [frame authorization](../../src/RegisterTransport.cpp), [poll and terminal retention](../../src/Operations.cpp).
+
+Extend the public cases in `test/test_job_lifecycle.cpp`. Register a focused `configuration_jobs_cpp` suite in [CMake](../../CMakeLists.txt) for the following public traces. Use literal expected frames and independent register words alongside synchronous parity.
+
+| Proposed case | Acceptance evidence |
+| --- | --- |
+| `publicAdmissionAndRetention` | Exercise all three starts. Configure rejects each of the 13 immutable binding changes, invalid profiles, uninitialized/dirty state and unsupported managed offset. Failed starts preserve token, serial, slot and target with zero I²C. Mutating the caller's accepted Config cannot change the staged settings. Repeat competing starts, teardown, invalidation and unrelated I²C in ACTIVE and RESULT_PENDING. Check passive snapshot, cancel, repeat poll and foreign/stale/matching take, including failed jobs and exactly-once release. Retain the stage 28 allocation and READ refusal checks. |
+| `startupAndGuardAcrossTurns` | At 10 ms clock resolution, ID completion at 50 permits the 3 ms policy guard at 70. Exercise expiry at 70, cancellation before proof, a new origin after invalidation and reuse of the original Config after verified replay. Check incompatible ID, pending reset and TMP116 BUSY-clear at startup. Guard `0xC000` refuses immediately, `0x4000` parks for a rounded 1 ms from completion, and CONFIG BUSY preserves flags and requires paced guard renewal and re-verification. No write before proof and locked-idle guard. |
+| `profileReplayParity` | Compare synchronous and cooperative traces for all six BOM selections. Verify SD and comparator mode before an inverted alert pair, and both ordered limits before enabling therm. A target from the sync fixture ends at CONFIG `05DC`, TLOW `FF00`, THIGH `0180`, and managed OFFSET `FFE0` where supported. Also test explicit zero, nonzero unmanaged calibration and unexplained unmanaged drift. TMP116/N never touches `07` during replay. Assert the address, permitted write pointers, zero reset bits and final baseline with no fresh-sample credit. |
+| `interruptEveryApplyPhase` | Sweep each callback in the success traces, including both limit orders, offset branches and comparator transition. Cancel at each nonterminal boundary. Inject timely errors, ignored writes, partial writes and short destructive reads. Before first SD invocation retain the old target, including on deadline refusal inside the frame. After invocation retain the full candidate and dirty evidence even on a NACK. Stop at the injected failure. Match physical counts, affected fields and flags, then take the result and verify that an explicit recovery restores every owned word. |
+| `pollDeadlineAndPublication` | Exercise budgets 0, 1 and 255, CPU-only transitions, wrap, frozen-clock waits and a deliberately conflicting caller time. Check exact callback deltas and timeout grants, 32 dispatches per turn, 256 per operation and the 1,000,001st unsuccessful same-tick positive-budget wait. At equality, late success and late error retain timeout and the physical callback outcome. A late final CONFIG with HIGH/ready retains word, timestamp and effects. Also expire after timely readback but before publication. Neither case promotes generation or initialization or replaces the cache. Consume result and alert events in both orders. |
+
+Update the eight public job method descriptions where affected and the availability text in the [README](../../README.md), [changelog](../../CHANGELOG.md), [owner guide](../owner-operations.md), [testing guide](../testing.md) and [feature coverage](../feature-coverage.md). Stage 30 consumes the slot/Apply integration for measurement jobs, 31 and 32 extend fault and variant coverage, 51 audits the range and 38 connects the CLI.
+
+### Verification
+
+The existing `build/host` cache selects MinGW Makefiles, Release and `TMP11X_BUILD_TESTS=ON`. These commands passed at the input SHA using GCC 15.1.0, CMake/CTest 4.0.1 and Python 3.12.10. Logs are in `build/p29a/`.
+
+```powershell
+cmake --build build/host --config Release --parallel 4
+ctest --test-dir build/host -C Release -R '^(job_lifecycle|apply|trust|binding|sync_api|register_transport|health|identity|eeprom|limits|alert_comparator|conversion_settings|reset|reset_outcomes)_cpp$' --output-on-failure
+ctest --test-dir build/host -C Release --output-on-failure
+python -B scripts/check_references.py
+```
+
+The build passed, all 14 focused suites and all 28 registered suites passed, and the reference verifier confirmed all 14 pinned PDFs. The 55-stage checker (`python -B scripts/check_promptset.py`), 35 local report links and Git whitespace checks including the new report passed. The Windows launcher `scripts/pio.cmd` resolves to the installed `C:\pio\penv\Scripts\pio.exe`.
+
+For phase b and final acceptance, rebuild with the same command and run the following filter followed by the unfiltered CTest command above. Expect 15 focused and 29 total suites with the proposed registration.
+
+```powershell
+ctest --test-dir build/host -C Release -R '^(configuration_jobs|job_lifecycle|apply|trust|binding|sync_api|register_transport|health|identity|eeprom|limits|alert_comparator|conversion_settings|reset|reset_outcomes)_cpp$' --output-on-failure
+```
+
+At closure, build and run the tests-off consumer with the commands below. Compile each installed header in isolation with `g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -fsyntax-only -x c++ -`. Check public Doxygen with warnings as errors and inspect the changed job descriptions. Repeat reference, promptset, link and whitespace checks on the final tree. Record the tested SHA and logs, reconcile the coverage rows, then update progress and the index. Firmware links belong to stages 34–36, physical fixtures to 40–41 and the first remote CI checkpoint to 43.
+
+```powershell
+cmake -S examples/native_consumer -B build/p29d/consumer -G 'MinGW Makefiles' -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE
+cmake --build build/p29d/consumer --config Release --parallel 4
+build/p29d/consumer/tmp11x_native_consumer.exe
+```
