@@ -1,5 +1,6 @@
 #include "Operations.h"
 
+#include "Acquisition.h"
 #include "Apply.h"
 #include "TMP11x/CommandTable.h"
 
@@ -27,25 +28,27 @@ Status detail::Operations::admit(OperationKind kind, ReadKind readKind, const Co
   if (!sameBinding.ok()) return sameBinding;
 
   const bool configure = kind == OperationKind::CONFIGURE;
-  const bool fresh = reading && readKind != ReadKind::LATEST;
-  if ((configure || reading) && !device.isInitialized()) {
+  if (reading) {
+    const auto admission = AcquisitionSteps::validateProfile(device, readKind);
+    if (!admission.ok()) return admission;
+  }
+  if (configure && !device.isInitialized()) {
     return Status::Error(Err::NOT_INITIALIZED, "Managed initialization required");
   }
-  if ((configure || fresh) && device.configTrust() != ConfigTrust::VERIFIED) {
+  if (configure && device.configTrust() != ConfigTrust::VERIFIED) {
     return Status::Error(Err::CONFIG_DIRTY, "Verified profile required");
-  }
-  if (fresh) {
-    if (!device._live.startupReady) return Status::Error(Err::NOT_INITIALIZED, "Missing startup proof");
-    const auto mode = readKind == ReadKind::ONE_SHOT ? Mode::SHUTDOWN : Mode::CONTINUOUS;
-    if (binding.settings.mode != mode) return Status::Error(Err::INVALID_CONFIG, "Wrong desired acquisition mode");
   }
   const auto& settings = configure ? candidate.settings : binding.settings;
   const auto profile = validateSettings(binding.model, settings);
   if (!profile.ok()) return profile;
-  if ((!reading || fresh) && device._eepromUnsafe) return Status::Error(Err::EEPROM_UNSAFE, "Observed unlocked EEPROM");
+  if (!reading && device._eepromUnsafe) return Status::Error(Err::EEPROM_UNSAFE, "Observed unlocked EEPROM");
   if (device._lastSerial == UINT32_MAX) return OperationBudget::workLimit;
 
   auto& job = device._job;
+  if (reading) {
+    const auto prepared = AcquisitionSteps{device, job.acquisition, job.budget, readKind, true}.prepare();
+    if (!prepared.ok()) return prepared;
+  }
   job.budget.start(binding, timeoutMs);
   job.staged = settings;
   job.step = step;
@@ -108,11 +111,18 @@ Status TMP11x::startConfigure(const Config& candidate, std::uint32_t, std::uint3
 }
 
 Status TMP11x::startRead(ReadKind kind, std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
-  return detail::Operations{*this}.admit(OperationKind::READ, kind, _config, timeoutMs, nullptr, token);
+  return detail::Operations{*this}.admit(OperationKind::READ, kind, _config, timeoutMs,
+                                        detail::AcquisitionSteps::dispatchJob, token);
 }
 
 Status TMP11x::finishJob(Status status) noexcept {
   auto& result = _job.result;
+  // An abandoned fresh job may have acknowledged READY and been parked just
+  // before TEMP. Its claimed event cannot satisfy the next request.
+  if (!status.ok() && _job.step == detail::AcquisitionSteps::dispatchJob &&
+      result.readKind != ReadKind::LATEST && _job.acquisition.phase == AcquisitionState::Phase::TEMP) {
+    _live.readyPending = false;
+  }
   if (status.ok() && result.kind == OperationKind::READ && result.sample) _lastSample = result.sample;
   else result.sample.reset();
   if (_job.step == detail::ApplySteps::dispatchJob) {

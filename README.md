@@ -340,7 +340,7 @@ transport history intact. A diagnostic-only session therefore stays at
 `READY` or `DEGRADED` state. Configuration trust and conversion freshness
 require their own evidence.
 
-## Run configuration work across owner turns
+## Run configuration and measurement jobs across owner turns
 
 `startInitialize` and `startRecover` replay the bound profile.
 `startConfigure` copies validated settings for an initialized, verified device
@@ -353,7 +353,16 @@ The first attempted settings write makes the new profile desired. Cancellation
 after that point retains the target for explicit recovery. Take the terminal
 result with the matching token before starting another operation. While the
 slot is occupied, `getOperationSnapshot()` inspects it without calling the bus or
-clock. Use the synchronous measurement APIs while the READ job is unavailable.
+clock.
+
+`startRead(kind, nowMs, timeoutMs, token)` uses the same polling loop. Choose
+`LATEST` for one stored TEMP word, including when an initialized device has
+dirty settings. Choose `CONTINUOUS_FRESH` for the next eligible result from
+a verified continuous profile, or `ONE_SHOT` for one guarded conversion in
+verified shutdown. Other sensors can use the bus between polling turns.
+After a matching `takeResult`, inspect `result.status` before using
+`result.sample`. A TEMP read that reaches the deadline is still visible in
+`result.lastRead` and leaves the previous cached sample intact.
 [Owner operations](docs/owner-operations.md).
 
 ## Build and test

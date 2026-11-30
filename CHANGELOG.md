@@ -67,3 +67,6 @@
 - Connected initialization, configuration and recovery jobs to the guarded
   synchronous apply sequence. Polls resume startup and EEPROM waits. An
   interrupted write retains the full desired profile for explicit recovery.
+- Added cooperative latest, continuous-fresh and shutdown one-shot reads.
+  A TEMP word read at expiry stays in the timed-out result and leaves the
+  historical sample intact. CONFIG flags remain available to the alert consumer.

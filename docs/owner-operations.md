@@ -9,9 +9,9 @@ types, callback signatures and device gates are defined in the
 
 ## Admission
 
-INITIALIZE, CONFIGURE and RECOVER use the same register phases as the
-synchronous methods. A valid READ selector on a free, bound instance returns
-`UNSUPPORTED` until stage 30 connects the acquisition engine.
+All four job kinds use the same register phases as the synchronous methods.
+READ keeps its acquisition phase, guard and deadline in the sensor's slot
+while the application services other sensors.
 
 The common trailing arguments to each start are `uint32_t nowMs, uint32_t
 timeoutMs, OperationToken& token`. Start and poll ignore the supplied
@@ -275,7 +275,9 @@ no TEMP. Stable drift in CONFIG returns `CONFIG_MISMATCH` and latches
 dirty even with BUSY or DATA_READY. A missing baseline in an otherwise
 verified generation consumes the first observation without publication.
 Require one unconsumed eligible ready observation for that generation,
-then one timely TEMP. An ambiguous CONFIG or TEMP read discards any saved
+then one timely TEMP. If a job claims READY and ends before TEMP, a later
+job needs another eligible event. The retained result still records the
+flags read by the abandoned job. An ambiguous CONFIG or TEMP read discards any saved
 ready evidence. The next fresh attempt needs a new eligible observation.
 The timed variant paces readiness checks from the baseline or preceding
 poll at the nominal CONV × AVG table period. A

@@ -15,6 +15,7 @@ class TMP11x;
 
 namespace detail {
 struct Acquisition;
+struct AcquisitionSteps;
 struct Apply;
 struct ApplySteps;
 struct DeviceEvidence;
@@ -304,8 +305,12 @@ class TMP11x {
   /// Requires an initialized, verified profile. The candidate becomes desired at
   /// the first mutating callback and stays dirty until verified. See startInitialize().
   Status startConfigure(const Config& candidate, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
-  /// Request a specific acquisition under the binding's clock and explicit timeout.
-  /// The acquisition engine is currently unavailable (UNSUPPORTED on a free bound device).
+  /// Request an initialized sensor's stored TEMP (LATEST), a new continuous result
+  /// (CONTINUOUS_FRESH), or one guarded conversion in desired shutdown (ONE_SHOT).
+  /// Fresh reads require verified settings. LATEST permits dirty settings and
+  /// cannot establish freshness. Start and token rules follow startInitialize().
+  /// A timely sample carries the TEMP observation time. At expiry a complete
+  /// last read remains in the result and the historical sample is preserved.
   Status startRead(ReadKind kind, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Service at most 32 phase dispatches and @p maxTransfers callbacks. A zero
   /// budget checks expiry only. The hook supplies time even when @p nowMs differs.
@@ -568,6 +573,7 @@ class TMP11x {
 
  private:
   friend struct detail::Acquisition;
+  friend struct detail::AcquisitionSteps;
   friend struct detail::Apply;
   friend struct detail::ApplySteps;
   friend struct detail::DeviceEvidence;
@@ -592,12 +598,23 @@ class TMP11x {
     std::uint8_t firstLimit = 0;
     std::uint8_t secondLimit = 0;
   };
+  struct AcquisitionState {
+    enum class Phase { GUARD, PREFLIGHT, SHUTDOWN, BASELINE, TRIGGER, POLL, TEMP };
+    Phase phase = Phase::GUARD;
+    Phase afterGuard = Phase::POLL;  // CONFIG comparison to resume after a safe guard.
+    std::optional<std::uint32_t> lastPollMs;
+    std::uint32_t generation = 0;
+    std::uint32_t intervalUs = 0;  // Continuous period or initial one-shot conversion wait.
+    std::uint16_t shutdownWord = 0;
+    bool lockedIdle = false;
+  };
   struct OperationSlot {
     OperationState state = OperationState::FREE;
     OperationResult result{};
     SensorSettings staged{};
     detail::OperationBudget budget{};
     ApplyState apply{};
+    AcquisitionState acquisition{};
     OperationStep step = nullptr;
     bool transferAvailable = false;  // One physical call per granted phase dispatch.
   };

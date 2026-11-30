@@ -57,3 +57,33 @@ ctest --test-dir $hostBuild -C Release -j 4 --no-tests=error --output-on-failure
 ```
 
 In phase c, review the actual diff against the wire traces and publication boundary. In phase d, verify the wrapper receipt for the final source revision, compile each public header in isolation and check Doxygen with warnings as errors. Repeat the focused filter, reference, promptset, local link and whitespace checks, then reconcile coverage, progress and the report index. The managed Windows launcher resolves to `C:\pio\penv\Scripts\pio.exe`. Full MCU links belong to 34–36, physical fixture evidence to 40–41 and the first remote CI checkpoint to 43. [Verification policy](../prompts/VERIFICATION.md).
+
+## Phase b implementation
+
+The implementation starts from `a597b9ff66d8db8f343c967fb123d81fe9cd99a4`. Its subject, two paths and parent match the phase-a commit request. Both local refs match the wrapper's 00:33:03 Prague sync receipt on December 1.
+
+All three public READ kinds now drive the [shared acquisition phases](../../src/Acquisition.cpp) using the [slot's deadline and dispatch limits](../../src/Operations.cpp). Each poll can release the bus between register accesses. LATEST uses one TEMP callback even on an initialized dirty shutdown target. The fresh paths establish their own EEPROM guard and retain generation, pacing and trigger evidence across turns. If cancellation or expiry interrupts a job between claiming READY and reading TEMP, the next request must observe another eligible event. The abandoned result still reports its CONFIG flags.
+
+The [TEMP reader](../../src/LatestRead.cpp) records physical read effects immediately. A cooperative read stages the sample until poll's final clock observation. Expiry at callback completion or just before publication leaves the previous cache intact. The timed-out result retains the physical success, complete word, trust, timestamp and read-clear mask. [Public API](../../include/TMP11x/TMP11x.h), [owner guide](../owner-operations.md).
+
+| Public tests | Observations on the phase-b tree |
+|---|---|
+| `dirtyLatestDeadlines`, `sharedBusShots`, `continuousEvidence` | On all six model selections, the dirty LATEST tests retained the historic sample across both expiry boundaries, including wrap. Interleaved sensors at 0x48 and 0x49 returned their own words. Consecutive one-shots each took seven callbacks and delivered the same 25 °C with both compatible MOD readbacks. Continuous acquisition suppressed stale READY and preserved sample provenance across limit and supported offset changes. |
+| `interruptedTrigger`, `guardAndPreflight`, `busyWorkLimit` | Cancellation and physical trigger success at expiry retained owned MOD provenance. The next guarded SD aborted the old partial block. Unowned OS or stable-field drift stopped before writes. EUN, persistent BUSY, a renewed guard and an ambiguous SD write gave distinct outcomes. The paced BUSY case stopped at 256 callback dispatches. |
+| `missedOneShot`, `lateOrFailedObservation` | An outside CONFIG reader consumed the only READY, so the shot expired. A late CONFIG and a short TEMP preserved sticky HIGH for one explicit take. Drift after the trigger retained flags and stopped before TEMP. |
+| `occupiedInstanceRejectsLiveCalls`, `passiveSnapshotAtExpiry`, `abandonedReadiness` | Real public READ jobs enforced both occupied states, passive inspection and bus-silent cancellation/expiry. A new job could not reuse READY from a cancelled or timed-out predecessor. |
+
+[Measurement tests](../../test/test_measurement_jobs.cpp), [lifecycle tests](../../test/test_job_lifecycle.cpp), [CTest registration](../../CMakeLists.txt).
+
+**Focused verification passed** on the working tree above. MinGW GCC 15.1.0 and CMake/CTest 4.0.1 used the existing `build/host` Release configuration. The commands below rebuild only the targets in the phase-a filter. The dedicated measurement suite was also compiled and run directly against the core with GCC warnings as errors.
+
+```powershell
+$cases = 'measurement_jobs','acquisition','latest','averaging_blocks','timing','conversion_settings','job_lifecycle','configuration_jobs','binding','trust','diagnostics','limits','alert_comparator','register_transport','health','sync_api'
+$targets = $cases | ForEach-Object { "tmp11x_${_}_test" }
+$filter = '^(' + ($cases -join '|') + ')_cpp$'
+cmake -S . -B build/host -G 'MinGW Makefiles' -DCMAKE_BUILD_TYPE=Release -DTMP11X_BUILD_TESTS=ON
+cmake --build build/host --config Release --parallel 4 --target $targets
+ctest --test-dir build/host -C Release -R $filter --output-on-failure --no-tests=error
+```
+
+All 16 focused suites passed. Logs are in `build/p30b/{configure-focused,build-focused,focused}.log`. Nine installed headers compiled independently with `g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -fsyntax-only -x c++ -`. Doxygen 1.13.2 passed with warnings as errors. Its XML describes all three selectors and expiry for `startRead`. Python 3.12.10 verified the 14 pinned PDFs, the register ledger and its 31 regressions. Promptset, changed link and whitespace checks passed. The wrapper owns the full native build/test and final consumer receipt. Independent phase-c review and phase-d acceptance remain open. MCU links, fixtures and remote CI retain their phase-a owners.

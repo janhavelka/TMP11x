@@ -55,7 +55,8 @@ LatestReadResult LatestRead::read(Sample& out, std::optional<ReadBudget> budget,
                                                            : OffsetState::OBSERVED_UNMANAGED;
     sample.offset = {state, _device._live.offset->counts, true};
   }
-  cache = sample;
+  // The job owner checks time once more after this step before publishing.
+  if (!transport.jobOwner) cache = sample;
   out = sample;
   return result;
 }

@@ -121,8 +121,10 @@ fixed-size slot and a lifetime admission serial. The slot keeps a copy of
 the target and the last physical callback's evidence. A matching take
 releases the retained result. Initialize, configure and recover store the
 Apply phase and its budget in the slot. Their synchronous counterparts drive
-the same phases with local storage. Stage 30 attaches the three read kinds
-to acquisition. Pending waits use the current operation's budget.
+the same phases with local storage. LATEST, CONTINUOUS_FRESH and ONE_SHOT
+likewise drive the shared Acquisition phases. The read job stages its decoded
+sample until poll checks the bound clock after the last callback. Pending
+waits use the current operation's budget.
 Polling is application-driven. Stage 31 exercises failures in those existing
 engines. Declarations become available when a stage can execute and test
 them. [Stage handoffs](prompts/HANDOFFS.md).
