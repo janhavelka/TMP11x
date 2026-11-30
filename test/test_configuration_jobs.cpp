@@ -192,10 +192,25 @@ void profileReplayParity() {
 
       f.bus.trace.clear();
       sync.bus.trace.clear();
+      // Drift the polarity, both limits and any owned calibration before recovery.
+      for (auto fixture : {&f, &sync}) {
+        fixture->chip.words[1] ^= 0x0008;
+        ++fixture->chip.words[2];
+        ++fixture->chip.words[3];
+        if (therm && fixture->hasOffset) fixture->chip.words[7] = 0x1234;
+      }
+      const auto expectedRecovery = therm
+          ? std::string("R0F R04 R01 R03 R02 W01=05DC R01 W03=FF00 R03 W02=0180 R02") +
+                (f.hasOffset ? " W07=FFE0 R07" : "") + " R01 W01=05DC R01"
+          : std::string("R0F R04 R01 R03 R02 W01=0620 R01 W02=FC00 R02 W03=FE00 R03") +
+                (f.hasOffset ? " R07" : "") + " R01 W01=0220 R01";
       CHECK(sync.device.recover().ok());
       CHECK(f.device.startRecover(0, 1000, f.token).inProgress());
-      CHECK(f.finish(1).ok() && transcript(f) == transcript(sync));
+      CHECK(f.finish(1).ok() && transcript(f) == expectedRecovery && transcript(sync) == expectedRecovery);
       CHECK(f.take(Err::OK, OperationKind::RECOVER).writePossible);
+      CHECK(f.chip.words[1] == (therm ? 0x05DC : 0x0220));
+      CHECK(f.chip.words[2] == (therm ? 0x0180 : 0xFC00) && f.chip.words[3] == (therm ? 0xFF00 : 0xFE00));
+      CHECK(f.chip.words[7] == (f.hasOffset ? 0xFFE0 : 0x1234));
     }
     if (!f.hasOffset) continue;
 
