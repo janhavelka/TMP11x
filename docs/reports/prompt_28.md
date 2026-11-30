@@ -89,3 +89,19 @@ Verified the working changes to `src/Operations.cpp` and `test/test_job_lifecycl
 | `python -B scripts/check_references.py`, `python -B scripts/check_promptset.py` and `git diff --check` | PASS with Python 3.12.10. All 14 pinned PDFs and the 55-stage promptset passed. Logs in `build/p28c/`. |
 
 Phase d owns acceptance on the wrapper commit, the progress row, report index and completion marker. Stages 29 and 30 exercise these contracts through the public engines. MCU links, fixture evidence and remote CI remain with stages 34–36, 40–41 and 43.
+
+## Phase d acceptance
+
+**COMPLETE, 2026-11-30.** The `job-lifecycle` artifact comprises the [public types and methods](../../include/TMP11x/TMP11x.h), [slot transitions](../../src/Operations.cpp), [lifecycle gates](../../src/TMP11x.cpp), [diagnostic gates](../../src/Diagnostics.cpp) and [registered native cases](../../test/test_job_lifecycle.cpp). The cases verify both occupied states, zero-budget expiry, foreign and stale tokens, allocation-free operation and complete read evidence at the deadline. All four public starts reject known requests on a free, bound device until their engines are connected. [Owner operations](../owner-operations.md), [coverage](../feature-coverage.md), [testing](../testing.md).
+
+Acceptance tested `7321cac8e9dc49e0c3634320cb1bbcb228117429` on `main`. Its parent is `710eeaa9b07f8f8ae98ac9c6c4d59e7249d26f16`. The subject and three paths match the phase-c wrapper request. The wrapper verified upstream equality at 09:51:09 Prague time, and both local refs matched at acceptance. The acceptance edits update the report, index, progress and coverage. The wrapper owns their commit, staged whitespace check and upstream verification.
+
+| Acceptance command | Result |
+| --- | --- |
+| `cmake --build build/host --config Release --parallel 4`, the exact 12-suite CTest filter in phase a, then `ctest --test-dir build/host -C Release --output-on-failure` | PASS. MinGW GCC 15.1.0 and CMake/CTest 4.0.1. All 12 focused and 28 registered suites passed. Logs in `build/p28d/{build,focused,ctest}.log`. |
+| `cmake -S examples/native_consumer -B build/p28d/consumer -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE`, `cmake --build build/p28d/consumer --config Release --parallel 4`, then `build/p28d/consumer/tmp11x_native_consumer.exe` | PASS. The tests-off consumer printed `0.1.0`. Log in `build/p28d/consumer.log`. |
+| Standalone includes with `g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -fsyntax-only -x c++ -` | PASS. All eight public headers and the internal budget header compiled independently. Log in `build/p28d/headers.log`. |
+| `doxygen -` with warnings as errors and XML enabled for public headers in `include/TMP11x` | PASS with Doxygen 1.13.2. All eight job methods have descriptions. Logs in `build/p28d/{doxygen-public,doxygen-methods}.log`. An initial recursive run also picked up the internal budget class and stopped at its missing class description. |
+| `python -B scripts/check_references.py`, `python -B scripts/check_promptset.py`, local report and coverage links, `git diff --check` and `git diff --cached --check` | PASS with Python 3.12.10. All 14 pinned PDFs and the 55-stage promptset passed. Logs in `build/p28d/`. |
+
+**Open evidence gates.** Stage 29 connects INITIALIZE, CONFIGURE and RECOVER to Apply and repeats lifecycle checks through public jobs. Stage 30 connects LATEST, CONTINUOUS_FRESH and ONE_SHOT, and stage 31 extends fault qualification. The managed `scripts/pio.cmd` launcher resolves to the installed executable at `C:\pio\penv\Scripts\pio.exe`. Full MCU links (34–36), physical fixtures (40–41) and remote CI (43) are NOT RUN for this stage.
