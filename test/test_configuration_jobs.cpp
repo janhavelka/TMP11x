@@ -1,0 +1,575 @@
+#include "TMP11x/TMP11x.h"
+#include "support/FakeTmp11xDevice.h"
+
+#include <cstdio>
+#include <cstdlib>
+#include <functional>
+#include <string>
+#include <vector>
+
+namespace {
+
+using namespace ::TMP11x;
+using namespace ::TMP11x::test;
+using Device = ::TMP11x::TMP11x;
+
+#define CHECK(condition) do { if (!(condition)) { \
+  std::fprintf(stderr, "%s:%d: %s\n", __func__, __LINE__, #condition); \
+  std::exit(EXIT_FAILURE); \
+} } while (false)
+
+struct Fixture {
+  FakeTmp11xDevice chip;
+  FakeTmp11xBus bus;
+  Device device;
+  Config config;
+  OperationToken token;
+  std::uint32_t tick = 0;
+  bool ticking = false;
+  bool hasOffset;
+  std::function<void()> onClock;
+
+  explicit Fixture(Model model = Model::TMP117)
+      : chip(model), hasOffset(model != Model::TMP116 && model != Model::TMP116N) {
+    config.model = model;
+    config.i2cAddress = 0x49;
+    config.i2cWrite = FakeTmp11xBus::write;
+    config.i2cWriteRead = FakeTmp11xBus::writeRead;
+    config.i2cUser = &bus;
+    config.timeUser = this;
+    config.nowMs = [](void* user) {
+      auto& f = *static_cast<Fixture*>(user);
+      if (f.onClock) f.onClock();
+      const auto now = f.tick;
+      if (f.ticking) f.tick += f.config.clockResolutionMs;
+      return now;
+    };
+    config.settings.limits = {-512, -384};
+    chip.words[15] = hasOffset ? 0x2117 : 0x1116;
+    chip.words[7] = 0x1234;
+    chip.words[3] = 0xFE00;
+    chip.words[2] = 0xFE80;
+    CHECK(bus.attach(config.i2cAddress, chip));
+  }
+
+  void begin() {
+    ticking = true;
+    CHECK(device.begin(config).ok());
+    ticking = false;
+    bus.trace.clear();
+  }
+
+  Status poll(std::uint8_t allowance) {
+    const auto before = bus.trace.size();
+    auto status = device.poll(0x88888888, allowance);
+    CHECK(bus.trace.size() - before <= allowance);
+    CHECK(bus.trace.size() - before <= 32);
+    return status;
+  }
+
+  Status finish(std::uint8_t allowance = 255) {
+    for (unsigned turn = 0; turn < 300; ++turn) {
+      auto status = poll(allowance);
+      if (!status.inProgress()) return status;
+      tick += config.clockResolutionMs;
+    }
+    CHECK(false);
+    return {};
+  }
+
+  void pendingThrough(std::size_t count) {
+    for (unsigned turn = 0; bus.trace.size() < count && turn < 256; ++turn) {
+      CHECK(poll(1).inProgress());
+      tick += config.clockResolutionMs;
+    }
+    CHECK(bus.trace.size() == count);
+  }
+
+  OperationResult take(Err expected, OperationKind kind) {
+    const auto count = bus.trace.size();
+    CHECK(poll(255).is(expected));
+    OperationResult result;
+    CHECK(device.takeResult(token, result).ok());
+    CHECK(result.kind == kind && result.status.is(expected) && result.token == token);
+    CHECK(!result.sample && !result.readKind && count == bus.trace.size());
+    CHECK(result.callbackCount == count);
+    return result;
+  }
+};
+
+Config thermTarget(const Fixture& f) {
+  auto c = f.config;
+  c.settings.mode = Mode::SHUTDOWN;
+  c.settings.cycle = Cycle::CODE_3;
+  c.settings.averaging = Averaging::SAMPLES_32;
+  c.settings.alertMode = AlertMode::THERM;
+  c.settings.polarity = Polarity::ACTIVE_HIGH;
+  c.settings.pinFunction = PinFunction::DATA_READY;
+  c.settings.limits = {-256, 384};
+  if (f.hasOffset) c.settings.managedOffsetCounts = -32;
+  return c;
+}
+
+Config alertTarget(const Fixture& f) {
+  auto c = f.config;
+  c.settings.limits = {-512, -1024};  // Deliberately inverted alert window.
+  return c;
+}
+
+void sameSettings(const SensorSettings& a, const SensorSettings& b) {
+  CHECK(a.mode == b.mode && a.cycle == b.cycle && a.averaging == b.averaging);
+  CHECK(a.alertMode == b.alertMode && a.polarity == b.polarity && a.pinFunction == b.pinFunction);
+  CHECK(a.limits.lowCounts == b.limits.lowCounts && a.limits.highCounts == b.limits.highCounts);
+  CHECK(a.managedOffsetCounts == b.managedOffsetCounts);
+}
+
+std::string transcript(const Fixture& f) {
+  std::string result;
+  for (const auto& frame : f.bus.trace) {
+    CHECK(frame.address == 0x49);
+    char token[16];
+    if (frame.combinedRead) {
+      CHECK(frame.tx.size() == 1 && frame.rxLen == 2);
+      std::snprintf(token, sizeof(token), "R%02X", unsigned(frame.tx[0]));
+    } else {
+      CHECK(frame.tx.size() == 3 && frame.rxLen == 0);
+      std::snprintf(token, sizeof(token), "W%02X=%02X%02X", unsigned(frame.tx[0]),
+                    unsigned(frame.tx[1]), unsigned(frame.tx[2]));
+    }
+    if (!result.empty()) result += ' ';
+    result += token;
+  }
+  return result;
+}
+
+std::string initialTrace(bool offset) {
+  return std::string("R0F R04 R01 R03 R02 W01=0620 R01 W03=FE00 R03 W02=FE80 R02") +
+         (offset ? " R07" : "") + " R01 W01=0220 R01";
+}
+
+std::string configureTrace(bool therm, bool offset) {
+  if (therm) {
+    return std::string("R0F R04 R01 R03 R02 W01=05CC R01 W02=0180 R02 W03=FF00 R03") +
+           (offset ? " W07=FFE0 R07" : "") + " W01=05DC R01 W01=05DC R01";
+  }
+  return std::string("R0F R04 R01 R03 R02") + (offset ? " R07" : "") +
+         " W01=0620 R01 W03=FE00 R03 W02=FC00 R02" + (offset ? " R07" : "") + " R01 W01=0220 R01";
+}
+
+void profileReplayParity() {
+  for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M,
+                           Model::TMP117N, Model::TMP119}) {
+    Fixture f(model), sync(model);
+    sync.ticking = true;
+    CHECK(sync.device.begin(sync.config).ok());
+    CHECK(f.device.bind(f.config).ok());
+    CHECK(f.device.startInitialize(0, 1000, f.token).inProgress() && f.bus.trace.empty());
+    CHECK(f.finish(1).ok());
+    CHECK(transcript(f) == initialTrace(f.hasOffset) && transcript(f) == transcript(sync));
+    const auto initial = f.take(Err::OK, OperationKind::INITIALIZE);
+    CHECK(initial.lastRead && initial.lastRead->raw == 0x0220 && initial.writePossible);
+    CHECK(f.chip.words[7] == 0x1234);
+
+    for (bool therm : {true, false}) {
+      f.bus.trace.clear();
+      sync.bus.trace.clear();
+      auto target = therm ? thermTarget(f) : alertTarget(f);
+      auto syncTarget = therm ? thermTarget(sync) : alertTarget(sync);
+      CHECK(sync.device.configure(syncTarget).ok());
+      CHECK(f.device.startConfigure(target, 0, 1000, f.token).inProgress());
+      target.settings = {};  // Accepted request owns its settings.
+      CHECK(f.finish().ok() && transcript(f) == configureTrace(therm, f.hasOffset));
+      CHECK(transcript(f) == transcript(sync) && f.chip.words == sync.chip.words);
+      const auto result = f.take(Err::OK, OperationKind::CONFIGURE);
+      const auto profile = f.device.getSettingsSnapshot();
+      sameSettings(profile.desired, syncTarget.settings);
+      CHECK(profile.trust == ConfigTrust::VERIFIED && profile.dirtyReason == DirtyReason::NONE);
+      CHECK(result.lastRead && result.lastRead->raw == (therm ? 0x05DC : 0x0220));
+      CHECK(profile.high && profile.high->raw == (therm ? 0x0180 : 0xFC00));
+      CHECK(profile.low && profile.low->raw == (therm ? 0xFF00 : 0xFE00));
+      CHECK(profile.offset.has_value() == f.hasOffset);
+      CHECK(f.chip.words[7] == (f.hasOffset ? 0xFFE0 : 0x1234));
+
+      f.bus.trace.clear();
+      sync.bus.trace.clear();
+      CHECK(sync.device.recover().ok());
+      CHECK(f.device.startRecover(0, 1000, f.token).inProgress());
+      CHECK(f.finish(1).ok() && transcript(f) == transcript(sync));
+      CHECK(f.take(Err::OK, OperationKind::RECOVER).writePossible);
+    }
+    if (!f.hasOffset) continue;
+
+    // Unexplained drift of the released calibration stops this replay.
+    f.chip.words[7] = 0x0040;
+    f.bus.trace.clear();
+    CHECK(f.device.startRecover(0, 1000, f.token).inProgress());
+    CHECK(f.finish().is(Err::CONFIG_MISMATCH));
+    auto drift = f.take(Err::CONFIG_MISMATCH, OperationKind::RECOVER);
+    CHECK(drift.lastRead && drift.lastRead->pointer == 7 && drift.lastRead->raw == 0x0040);
+    CHECK(!f.device.isInitialized() && f.chip.words[7] == 0x0040);
+    f.bus.trace.clear();
+    CHECK(f.device.startRecover(0, 1000, f.token).inProgress());
+    CHECK(f.finish().ok() && transcript(f).find("W07") == std::string::npos);
+    f.take(Err::OK, OperationKind::RECOVER);
+    auto zero = alertTarget(f);
+    zero.settings.managedOffsetCounts = 0;
+    f.bus.trace.clear();
+    CHECK(f.device.startConfigure(zero, 0, 1000, f.token).inProgress());
+    CHECK(f.finish().ok() && transcript(f).find("W07=0000 R07") != std::string::npos);
+    f.take(Err::OK, OperationKind::CONFIGURE);
+  }
+}
+
+void startupAndGuardAcrossTurns() {
+  Fixture f(Model::TMP116);
+  f.config.clockResolutionMs = 10;
+  f.tick = 40;
+  CHECK(f.device.bind(f.config).ok());
+  CHECK(f.device.startInitialize(0, 39, f.token).inProgress());
+  f.tick = 50;
+  CHECK(f.poll(1).is(Err::OPERATION_TIMEOUT));  // Earliest safe guard is exactly expiry.
+  CHECK(f.take(Err::OPERATION_TIMEOUT, OperationKind::INITIALIZE).callbackCount == 1);
+  f.bus.trace.clear();
+  CHECK(f.device.startInitialize(0, 5000, f.token).inProgress());
+  CHECK(f.poll(1).inProgress() && transcript(f) == "R0F");
+  f.tick = 60;
+  CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  f.take(Err::CANCELLED, OperationKind::INITIALIZE);
+
+  f.bus.trace.clear();
+  f.tick = 100;
+  CHECK(f.device.startRecover(0, 5000, f.token).inProgress());
+  CHECK(f.poll(1).inProgress() && transcript(f) == "R0F");
+  f.tick = 110;
+  CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
+  f.tick = 120;
+  f.chip.words[4] = 0x4000;
+  CHECK(f.poll(255).inProgress() && transcript(f) == "R0F R04");
+  f.chip.words[4] = 0;
+  f.tick = 130;
+  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 2);
+  f.tick = 140;
+  f.chip.words[1] = 0xB220;  // HIGH/ready plus BUSY revokes the guard.
+  CHECK(f.poll(255).inProgress() && transcript(f) == "R0F R04 R04 R01");
+  f.chip.words[1] = 0x0220;
+  f.tick = 150;
+  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 4);
+  f.tick = 160;
+  CHECK(f.finish().ok());
+  CHECK(transcript(f) == "R0F R04 R04 R01 R04 R01 R03 R02 W01=0620 R01 W03=FE00 R03 W02=FE80 R02 R01 W01=0220 R01");
+  auto result = f.take(Err::OK, OperationKind::RECOVER);
+  CHECK((result.observedFlags & 0xA000) == 0xA000 && f.device.getAlertStatus().pendingHigh);
+  Sample sample;
+  CHECK(f.device.tryReadFresh(sample).is(Err::MEASUREMENT_NOT_READY));
+
+  f.bus.trace.clear();
+  CHECK(f.device.invalidateDeviceState().ok());
+  CHECK(f.device.startRecover(0, 5000, f.token).inProgress());
+  f.chip.words[4] = 0xC000;
+  CHECK(f.finish().is(Err::EEPROM_UNSAFE) && transcript(f) == "R0F R04");
+  CHECK(!f.take(Err::EEPROM_UNSAFE, OperationKind::RECOVER).writePossible);
+  f.chip.words[4] = 0;
+  CHECK(f.device.invalidateDeviceState().ok());
+  f.bus.trace.clear();
+  f.chip.words[15] = 0x0117;
+  CHECK(f.device.startRecover(0, 5000, f.token).inProgress());
+  CHECK(f.finish().is(Err::IDENTITY_MISMATCH) && transcript(f) == "R0F");
+  f.take(Err::IDENTITY_MISMATCH, OperationKind::RECOVER);
+  f.chip.words[15] = 0x1116;
+  f.bus.trace.clear();
+  CHECK(f.device.startRecover(0, 5000, f.token).inProgress());
+  CHECK(f.finish().ok());
+  f.take(Err::OK, OperationKind::RECOVER);
+  f.bus.trace.clear();
+  CHECK(f.device.startConfigure(f.config, 0, 5000, f.token).inProgress());
+  CHECK(f.finish().ok());
+  f.take(Err::OK, OperationKind::CONFIGURE);
+}
+
+void pendingAddressedReset() {
+  Fixture f;
+  f.begin();
+  f.bus.script.resize(2);
+  f.bus.script.back().status = Status::Error(Err::I2C_NACK_DATA, "ambiguous reset");
+  CHECK(f.device.reset().is(Err::I2C_NACK_DATA));
+  CHECK(transcript(f) == "R04 W01=0222");
+  f.bus.trace.clear();
+  CHECK(f.device.startRecover(0, 500, f.token).inProgress());
+  f.tick += 2;
+  CHECK(f.poll(255).inProgress() && f.bus.trace.empty());
+  ++f.tick;
+  CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
+  f.tick += 3;
+  CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
+  ++f.tick;
+  CHECK(f.finish().ok() && transcript(f) == initialTrace(true));
+  f.take(Err::OK, OperationKind::RECOVER);
+}
+
+void busyFinalVerification() {
+  Fixture f;
+  f.begin();
+  const auto before = f.device.getSettingsSnapshot();
+  auto candidate = f.config;
+  candidate.settings.limits = {-640, 3200};
+  CHECK(f.device.startConfigure(candidate, 0, 1000, f.token).inProgress());
+  f.pendingThrough(14);  // The desired mode write has completed.
+  CHECK(f.bus.trace.back().tx == (std::vector<std::uint8_t>{1, 2, 0x20}));
+  f.chip.words[1] |= 0xB000;
+  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 15);
+  const auto dirty = f.device.getSettingsSnapshot();
+  CHECK(dirty.trust == ConfigTrust::DIRTY && dirty.verifiedGeneration == before.verifiedGeneration);
+  ++f.tick;
+  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 15);
+  ++f.tick;
+  f.chip.words[1] &= 0xEFFF;
+  CHECK(f.poll(255).ok() && f.bus.trace.size() == 17);
+  CHECK(f.bus.trace[15].tx == std::vector<std::uint8_t>{4} && f.bus.trace[16].tx == std::vector<std::uint8_t>{1});
+  const auto result = f.take(Err::OK, OperationKind::CONFIGURE);
+  CHECK(result.observedFlags == 0xA000 && result.lastRead && result.lastRead->raw == 0x0220);
+  CHECK(result.lastRead->trust == ConfigTrust::VERIFIED && result.lastRead->profileGeneration == before.verifiedGeneration + 1);
+  CHECK(f.device.getAlertStatus().pendingHigh);
+}
+
+Config prepareChange(Fixture& f, bool enteringTherm) {
+  f.begin();
+  if (enteringTherm) return thermTarget(f);
+  CHECK(f.device.configure(thermTarget(f)).ok());
+  f.bus.trace.clear();
+  return alertTarget(f);
+}
+
+enum class Interruption { CANCEL, ERROR, IGNORE_WRITE };
+
+void interruptEveryApplyPhase() {
+  for (bool enteringTherm : {true, false}) {
+    Fixture good;
+    const auto desired = prepareChange(good, enteringTherm);
+    CHECK(good.device.startConfigure(desired, 0, 500, good.token).inProgress());
+    CHECK(good.finish().ok() && transcript(good) == configureTrace(enteringTherm, true));
+    for (std::size_t i = 0; i < good.bus.trace.size(); ++i) {
+      const auto& frame = good.bus.trace[i];
+      for (auto stop : {Interruption::CANCEL, Interruption::ERROR, Interruption::IGNORE_WRITE}) {
+        if (stop == Interruption::IGNORE_WRITE && frame.combinedRead) continue;
+        Fixture f;
+        const auto candidate = prepareChange(f, enteringTherm);
+        const auto old = f.device.getSettingsSnapshot();
+        const auto health = f.device.healthSnapshot();
+        CHECK(f.device.startConfigure(candidate, 0, 500, f.token).inProgress());
+        f.pendingThrough(i);
+        Err expected = Err::CANCELLED;
+        if (stop == Interruption::CANCEL) {
+          CHECK(f.device.cancel().is(expected));
+        } else if (stop == Interruption::ERROR) {
+          expected = frame.combinedRead ? Err::I2C_SHORT_TRANSFER : Err::I2C_NACK_DATA;
+          TransferOutcome fault;
+          fault.status = Status::Error(expected, "injected at frame", 73);
+          fault.failedReadBytes = 1;
+          fault.consumeOnFailure = true;
+          if (!frame.combinedRead) fault.failedWriteWord = 0x0400;
+          f.bus.script.push_back(fault);
+          CHECK(f.poll(255).is(expected) && f.bus.trace.size() == i + 1);
+          CHECK(f.bus.trace.back().tx == frame.tx);
+        } else {
+          const auto requested = (frame.tx[1] << 8) | frame.tx[2];
+          if (requested == f.chip.words[frame.tx[0]]) {
+            // A same-word ACK cannot expose this failure by readback.
+            CHECK(f.device.cancel().is(Err::CANCELLED));
+            f.take(Err::CANCELLED, OperationKind::CONFIGURE);
+            continue;
+          }
+          TransferOutcome ignored;
+          ignored.ignoreSuccessfulWrite = true;
+          f.bus.script.push_back(ignored);
+          expected = Err::CONFIG_MISMATCH;
+          CHECK(f.finish().is(expected) && f.bus.trace.size() == i + 2);
+          CHECK(f.bus.trace[i].tx == frame.tx && f.bus.trace.back().tx[0] == frame.tx[0]);
+        }
+
+        auto result = f.take(expected, OperationKind::CONFIGURE);
+        std::uint8_t affected = 0;
+        for (const auto& done : f.bus.trace) {
+          if (done.combinedRead) continue;
+          switch (done.tx[0]) {
+            case 1: affected |= 1; break;
+            case 3: affected |= 2; break;
+            case 2: affected |= 4; break;
+            case 7: affected |= 8; break;
+            default: CHECK(false);
+          }
+        }
+        CHECK(result.writePossible == (affected != 0));
+        const auto physicalFailures = stop == Interruption::ERROR ? 1u : 0u;
+        CHECK(f.device.healthSnapshot().totalFailures == health.totalFailures + physicalFailures);
+        CHECK(f.device.healthSnapshot().totalSuccess == health.totalSuccess + result.callbackCount - physicalFailures);
+        CHECK(result.lastPhysicalStatus.has_value() == !f.bus.trace.empty());
+        if (stop == Interruption::ERROR) {
+          CHECK(result.lastPhysicalStatus->is(expected) && result.lastPhysicalStatus->detail == 73);
+          CHECK(!result.lastRead && result.status.detail == 73);
+          if (frame.combinedRead && frame.tx[0] == 1) {
+            CHECK(result.possibleReadClearMask == 0xE000 && f.device.getAlertStatus().possibleLoss);
+          }
+        } else if (!f.bus.trace.empty()) {
+          const auto& last = f.bus.trace.back();
+          CHECK(result.lastPhysicalStatus->ok() && result.lastRead.has_value() == last.combinedRead);
+          if (last.combinedRead) {
+            CHECK(result.lastRead->pointer == last.tx[0]);
+            CHECK(result.lastRead->raw == ((last.rx[0] << 8) | last.rx[1]));
+          }
+        }
+        const auto& target = affected ? candidate.settings : old.desired;
+        const auto partial = f.device.getSettingsSnapshot();
+        sameSettings(partial.desired, target);
+        CHECK(partial.trust == (affected ? ConfigTrust::DIRTY : ConfigTrust::VERIFIED));
+        CHECK(partial.affectedFields == affected && partial.verifiedGeneration == old.verifiedGeneration);
+        CHECK(partial.verifiedAtMs == old.verifiedAtMs);
+        if (affected) CHECK(partial.dirtyReason != DirtyReason::NONE);
+        if (!frame.combinedRead && stop == Interruption::ERROR) CHECK(partial.dirtyReason == DirtyReason::AMBIGUOUS_WRITE);
+        f.bus.trace.clear();
+        CHECK(f.device.startRecover(0, 500, f.token).inProgress());
+        CHECK(f.finish().ok());
+        f.take(Err::OK, OperationKind::RECOVER);
+        const auto restored = f.device.getSettingsSnapshot();
+        sameSettings(restored.desired, target);
+        CHECK(restored.trust == ConfigTrust::VERIFIED && restored.verifiedGeneration == old.verifiedGeneration + 1);
+        CHECK(f.chip.words[1] == (target.alertMode == AlertMode::THERM ? 0x05DC : 0x0220));
+        CHECK(f.chip.words[3] == static_cast<std::uint16_t>(target.limits.lowCounts));
+        CHECK(f.chip.words[2] == static_cast<std::uint16_t>(target.limits.highCounts));
+        CHECK(f.chip.words[7] == (target.managedOffsetCounts || !enteringTherm ? 0xFFE0 : 0x1234));
+        CHECK(restored.offset && restored.offset->raw == f.chip.words[7]);
+      }
+    }
+  }
+}
+
+void deadlineAtFirstWrite() {
+  for (bool invoked : {false, true}) {
+    for (bool nack : {false, true}) {
+      Fixture f;
+      f.begin();
+      f.chip.words[0] = 0x0D00;
+      Sample cached{};
+      CHECK(f.device.readLatest(cached).ok());
+      f.bus.trace.clear();
+      const auto old = f.device.getSettingsSnapshot();
+      const auto candidate = thermTarget(f);
+      const auto deadline = f.tick + 100;
+      CHECK(f.device.startConfigure(candidate, 0, 100, f.token).inProgress());
+      f.pendingThrough(5);
+      CHECK(transcript(f) == "R0F R04 R01 R03 R02");
+      f.tick = deadline - 2;
+      if (nack) f.bus.script.push_back({Status::Error(Err::I2C_NACK_DATA, "late data NACK")});
+      unsigned timeChecks = 0;
+      f.onClock = [&] {
+        ++timeChecks;
+        // The second clock check before the first write is at frame authorization.
+        if ((invoked && f.bus.trace.size() == 6) || (!invoked && timeChecks == 2)) f.tick = deadline;
+      };
+      CHECK(f.poll(1).is(Err::OPERATION_TIMEOUT));
+      f.onClock = {};
+      const auto result = f.take(Err::OPERATION_TIMEOUT, OperationKind::CONFIGURE);
+      CHECK(result.callbackCount == (invoked ? 6u : 5u) && result.writePossible == invoked);
+      CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->is(invoked && nack ? Err::I2C_NACK_DATA : Err::OK));
+      CHECK(result.lastRead.has_value() == !invoked);
+      if (invoked) CHECK(f.bus.trace.back().timeoutMs == 2);
+      else CHECK(result.lastRead->pointer == 2);
+      const auto partial = f.device.getSettingsSnapshot();
+      sameSettings(partial.desired, invoked ? candidate.settings : old.desired);
+      CHECK(partial.trust == (invoked ? ConfigTrust::DIRTY : ConfigTrust::VERIFIED));
+      CHECK(partial.verifiedGeneration == old.verifiedGeneration);
+      Sample after;
+      CHECK(f.device.getLastSample(after).ok() && after.raw == cached.raw && after.observedAtMs == cached.observedAtMs);
+    }
+  }
+}
+
+void pollDeadlineAndPublication() {
+  for (bool deferred : {false, true}) {
+    for (bool shortRead : {false, true}) {
+      if (deferred && shortRead) continue;  // A timely physical error is already terminal.
+      Fixture f;
+      CHECK(f.device.bind(f.config).ok());
+      f.tick = 0xFFFFFFF8u;
+      CHECK(f.device.startInitialize(0, 12, f.token).inProgress());
+      CHECK(f.poll(0).inProgress() && f.bus.trace.empty());
+      CHECK(f.poll(1).inProgress() && f.bus.trace.size() == 1);
+      f.tick += 4;
+      while (f.bus.trace.size() < 14) {
+        const auto count = f.bus.trace.size();
+        CHECK(f.poll(1).inProgress() && f.bus.trace.size() == count + 1);
+      }
+      f.tick = 1;
+      f.chip.words[1] |= 0xA000;
+      if (shortRead) f.bus.script.push_back({Status::Error(Err::I2C_SHORT_TRANSFER, "late short"), 1, true});
+      unsigned afterRead = 0;
+      f.onClock = [&] {
+        if (f.bus.trace.size() == 15 && ++afterRead > (deferred ? 1u : 0u)) f.tick = 4;
+      };
+      CHECK(f.poll(255).is(Err::OPERATION_TIMEOUT));
+      f.onClock = {};
+      CHECK(f.bus.trace.back().timeoutMs == 3 && f.bus.trace.size() == 15);
+      AlertStatus alerts;
+      if (deferred) CHECK(f.device.takeAlertEvents(alerts).ok());
+      const auto result = f.take(Err::OPERATION_TIMEOUT, OperationKind::INITIALIZE);
+      if (!deferred) CHECK(f.device.takeAlertEvents(alerts).ok());
+      CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::DIRTY);
+      const auto settings = f.device.getSettingsSnapshot();
+      CHECK(!settings.verifiedAtMs && settings.verifiedGeneration == 0);
+      CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->is(shortRead ? Err::I2C_SHORT_TRANSFER : Err::OK));
+      CHECK(result.lastRead.has_value() == !shortRead && result.writePossible);
+      CHECK(f.device.healthSnapshot().totalSuccess == (shortRead ? 14u : 15u));
+      CHECK(f.device.healthSnapshot().totalFailures == (shortRead ? 1u : 0u));
+      if (shortRead) {
+        CHECK(result.possibleReadClearMask == 0xE000 && alerts.possibleLoss);
+      } else {
+        CHECK(result.lastRead->pointer == 1 && result.lastRead->raw == 0xA220);
+        CHECK(result.lastRead->observedAtMs == (deferred ? 1u : 4u));
+        CHECK(result.lastRead->trust == ConfigTrust::DIRTY && result.lastRead->profileGeneration == 0);
+        CHECK(settings.config && settings.config->raw == 0xA220 && settings.config->high && settings.config->dataReady);
+        CHECK(result.readClearMask == 0xE000 && result.observedFlags == 0xA000 && alerts.pendingHigh);
+      }
+      Sample sample;
+      CHECK(f.device.getLastSample(sample).is(Err::MEASUREMENT_NOT_READY));
+    }
+  }
+}
+
+void waitAndDispatchBounds() {
+  Fixture f;
+  CHECK(f.device.bind(f.config).ok());
+  CHECK(f.device.startInitialize(0, 5000, f.token).inProgress());
+  CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
+  for (unsigned i = 0; i < 1000000; ++i) CHECK(f.poll(255).inProgress());
+  CHECK(f.poll(0).inProgress() && f.poll(1).is(Err::WORK_LIMIT));
+  CHECK(f.take(Err::WORK_LIMIT, OperationKind::INITIALIZE).callbackCount == 1);
+  f.bus.trace.clear();
+  f.chip.words[4] = 0x4000;
+  CHECK(f.device.startRecover(0, 5000, f.token).inProgress());
+  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 1);
+  f.tick += 4;
+  auto status = f.poll(255);
+  for (unsigned i = 0; status.inProgress() && i < 256; ++i) {
+    const auto count = f.bus.trace.size();
+    f.tick += 2;
+    status = f.poll(255);
+    CHECK(f.bus.trace.size() == count + 1);
+  }
+  CHECK(status.is(Err::WORK_LIMIT));
+  const auto result = f.take(Err::WORK_LIMIT, OperationKind::RECOVER);
+  CHECK(result.callbackCount == 256 && !result.writePossible);
+  CHECK(result.lastRead && result.lastRead->pointer == 4 && result.lastRead->raw == 0x4000);
+}
+
+}  // namespace
+
+int main() {
+  profileReplayParity();
+  startupAndGuardAcrossTurns();
+  pendingAddressedReset();
+  busyFinalVerification();
+  interruptEveryApplyPhase();
+  deadlineAtFirstWrite();
+  pollDeadlineAndPublication();
+  waitAndDispatchBounds();
+}

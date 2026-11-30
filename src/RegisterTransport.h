@@ -52,6 +52,7 @@ struct WriteAccess {
   WritePurpose purpose;
   bool startupReady;
   bool lockedIdle;
+  const ApplySteps* firstApplyWrite = nullptr;  // Commit the staged profile at callback invocation.
 };
 
 // Borrow an owner-serialized binding for the call. Timed owners supply the

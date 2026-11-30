@@ -68,3 +68,27 @@ cmake -S examples/native_consumer -B build/p29d/consumer -G 'MinGW Makefiles' -D
 cmake --build build/p29d/consumer --config Release --parallel 4
 build/p29d/consumer/tmp11x_native_consumer.exe
 ```
+
+## Phase b implementation
+
+**PARTIAL, 2026-11-30.** Tested the working changes on `2a07f5f76b19b36a49925363f342be2ffb6049fa`. Its subject, parent `40afb08a5b82c7d3ffc473cbdabecbaa72d76a3e` and sole report path matched the phase-a request. The 10:19:58 Prague wrapper receipt and the local refs both recorded equality with `origin/main`.
+
+`startInitialize`, `startConfigure` and `startRecover` now run the same Apply phases as the synchronous methods. The slot owns the copied target, current phase and explicit job budget across polls. The blocking caller supplies local storage and the bound synchronous timeout. Each new operation starts with its own guard. If a prior addressed reset still has an outstanding wait, the engine honors it before ID and establishes missing FIRST_ACK proof from that operation's compatible read. [Apply phases](../../src/Apply.cpp), [device slot](../../include/TMP11x/TMP11x.h), [public starts and poll](../../src/Operations.cpp).
+
+The checked write frame commits the target immediately before invoking the first guarded shutdown write. A local deadline refusal there preserves the previous target. A NACK from that callback retains the full candidate and marks the possible effect. The final CONFIG read records its word and flags before the terminal time check. Only timely success commits the verified generation. Cancellation, timeout and failed readback leave a result for a matching take and preserve unresolved dirty fields. [Frame boundary](../../src/RegisterTransport.cpp), [result retention](../../src/Operations.cpp).
+
+| Cases run through public jobs | Observed evidence |
+| --- | --- |
+| `admissionPreservesBinding`, `occupiedInstanceRejectsLiveCalls`, `resultTakenExactlyOnce`, `allocationFreeLifecycle` | All 13 binding changes were rejected before I²C. Both occupied states rejected competing calls for each configuration job. Foreign and stale tokens preserved the result. A public ID mismatch retained one physical callback and incurred zero heap allocations. [Lifecycle tests](../../test/test_job_lifecycle.cpp). |
+| `profileReplayParity`, `interruptEveryApplyPhase` | All six models matched the literal initialization and configuration frames and the corresponding synchronous traces. Both comparator transitions were interrupted at every nonterminal callback boundary, with transport failure injected at every callback in separate runs. Recovery restored both limits and the desired CONFIG. Supported managed OFFSET reached `FFE0`; unmanaged calibration survived replay. TMP116/N preserved EEPROM3. [Configuration job tests](../../test/test_configuration_jobs.cpp). |
+| `startupAndGuardAcrossTurns`, `pendingAddressedReset`, `busyFinalVerification`, `waitAndDispatchBounds` | A 10 ms clock deferred the startup guard by 20 ms from compatible ID completion. BUSY at final CONFIG required another guard and matching CONFIG. A frozen wait stopped at the 1,000,001st unsuccessful check. Persistent BUSY stopped at 256 callbacks with zero writes. [Timing and guard cases](../../test/test_configuration_jobs.cpp). |
+| `deadlineAtFirstWrite`, `pollDeadlineAndPublication` | Expiry before the first write retained five reads and the old target. Invoked writes retained six physical attempts and the candidate, including on a late NACK. At wrap, final CONFIG received a 3 ms grant. A complete `A220` at expiry retained HIGH, DATA_READY and its timestamp. Expiry between a timely read and publication also kept initialization false and generation zero. [Deadline cases](../../test/test_configuration_jobs.cpp). |
+
+| Local verification | Result |
+| --- | --- |
+| `cmake --build build/host --config Release --parallel 4`, phase-b CTest filter above, then `ctest --test-dir build/host -C Release --output-on-failure` | PASS, 15 focused and 29 total suites with GCC 15.1.0 and CMake/CTest 4.0.1. Logs in `build/p29b/{build,focused,ctest}.log`. The first build against the old lifecycle fixture exposed its stage-28 expectation that initialization was unavailable. The updated fixture exercises admission and execution. |
+| Tests-off consumer configure/build/run as above, using `build/p29b/consumer` | PASS, printed `0.1.0`. Log in `build/p29b/consumer.log`. |
+| Standalone header command above and `doxygen -` with warnings as errors and XML for the public headers | PASS, nine headers compiled individually and all eight job methods had descriptions with Doxygen 1.13.2. Logs in `build/p29b/{headers,doxygen,doxygen-methods}.log`. |
+| `python -B scripts/check_references.py`, `python -B scripts/check_promptset.py`, changed local links and Git whitespace | PASS, 14 pinned PDFs and the 55-stage promptset with Python 3.12.10. Logs in `build/p29b/`. |
+
+The `configuration-jobs` implementation is ready for fresh phase-c review. Stage 30 owns READ jobs. MCU links (34–36), fixture evidence (40–41) and remote CI (43) remain open.

@@ -6,13 +6,13 @@ All six models support read-only observations of individual EEPROM shadows and a
 TMP117/M/N and TMP119 support guarded addressed reset. TMP116/N refuses reset before I²C.
 All six models support checked register reads after binding. An ordered dump checks identity first and retains completed words and possible flag loss on failure.
 The synchronous API can apply a full settings profile, return the last sample with its original acquisition evidence, and measure its age using the bound clock.
-The cooperative slot retains its terminal result until a matching take. Stages 29 and 30 connect the public start routes to the configuration and measurement engines.
+The cooperative slot retains its terminal result until a matching take. Initialization, configuration and recovery use the shared Apply phases. Stage 30 owns measurement jobs.
 **Target:** 55 stages in manifest order, including 11 new audit checkpoints. TMP117 is primary, with all six selected BOM-model capability gates covered by every relevant stage.
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
 **Last completed stage:** 28 (bus-silent job admission and exactly-once results).
-**Last update:** 2026-11-30. Next eligible stage is [29](29_cooperative-config.md), cooperative initialization, configuration and recovery.
+**Last update:** 2026-11-30. [Stage 29](29_cooperative-config.md) is in progress. Implementation is ready for phase-c review.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -58,7 +58,8 @@ every planned deliverable a producer and checks consumer dependencies.
 | [27](27_sync-helpers-cache.md) | Synchronous API, samples and snapshots | COMPLETE — [acceptance report](../reports/prompt_27.md#phase-d-acceptance). All 27 Release suites passed. The extracted library passed six-model public tests for binding, profile recovery, cache lifetime and wrap-safe age. |
 | [50](50_audit-22-27.md) | Audit prompts 22–27 before cooperative work | COMPLETE — [acceptance report](../reports/prompt_50.md#phase-d-acceptance). Independent reviews verified guarded mutations, diagnostics and sample publication. All 27 Release suites and the packaged six-model fixture passed. |
 | [28](28_cooperative-admission.md) | Bus-silent job admission and exactly-once results | COMPLETE — [acceptance report](../reports/prompt_28.md#phase-d-acceptance). All 28 Release suites passed, including occupied-slot exclusion, deadline and callback evidence, and one-time result consumption. |
-| 29–33 | Cooperative configuration and measurement engines and adversarial native tests | NOT_STARTED |
+| [29](29_cooperative-config.md) | Cooperative initialization, configuration and recovery | PARTIAL — [implementation and native tests](../reports/prompt_29.md#phase-b-implementation). Phase-c review and final acceptance remain open. |
+| 30–33 | Cooperative measurement engine and adversarial native qualification | NOT_STARTED |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | NOT_STARTED |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |
 | [52](52_audit-34-36.md) | Audit prompts 34–36 with P4 evidence where available | NOT_STARTED |

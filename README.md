@@ -340,14 +340,21 @@ transport history intact. A diagnostic-only session therefore stays at
 `READY` or `DEGRADED` state. Configuration trust and conversion freshness
 require their own evidence.
 
-## Inspect cooperative work
+## Run configuration work across owner turns
 
-`getOperationSnapshot()` reports the slot state without calling the clock or the
-bus. An occupied slot excludes competing I²C and binding changes until the
-owner takes its terminal result with the matching instance and serial. Public
-job starts currently return `UNSUPPORTED` on a bound device while their
-engines await integration. Use the synchronous methods above for measurements
-and configuration. [Owner operations](docs/owner-operations.md).
+`startInitialize` and `startRecover` replay the bound profile.
+`startConfigure` copies validated settings for an initialized, verified device
+with the same binding. A successful start returns `IN_PROGRESS` and a token
+without bus traffic. On each owner turn, call `poll(nowMs, maxTransfers)` and
+return to other work while it reports `IN_PROGRESS`. The bound clock measures
+the deadline. A parked startup or EEPROM wait can spend zero transfers.
+
+The first attempted settings write makes the new profile desired. Cancellation
+after that point retains the target for explicit recovery. Take the terminal
+result with the matching token before starting another operation. While the
+slot is occupied, `getOperationSnapshot()` inspects it without calling the bus or
+clock. Use the synchronous measurement APIs while the READ job is unavailable.
+[Owner operations](docs/owner-operations.md).
 
 ## Build and test
 

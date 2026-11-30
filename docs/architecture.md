@@ -119,9 +119,10 @@ The [native consumer](../examples/native_consumer/read_temperature.h) uses
 public initialization and latest-read operations. Each device owns one
 fixed-size slot and a lifetime admission serial. The slot keeps a copy of
 the target and the last physical callback's evidence. A matching take
-releases the retained result. Stage 29 attaches
-initialize/configure/recover to apply, and 30 attaches the three read kinds
-to acquisition. Pending waits store the due time in the current operation.
+releases the retained result. Initialize, configure and recover store the
+Apply phase and its budget in the slot. Their synchronous counterparts drive
+the same phases with local storage. Stage 30 attaches the three read kinds
+to acquisition. Pending waits use the current operation's budget.
 Polling is application-driven. Stage 31 exercises failures in those existing
 engines. Declarations become available when a stage can execute and test
 them. [Stage handoffs](prompts/HANDOFFS.md).

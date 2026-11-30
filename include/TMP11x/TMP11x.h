@@ -16,6 +16,7 @@ class TMP11x;
 namespace detail {
 struct Acquisition;
 struct Apply;
+struct ApplySteps;
 struct DeviceEvidence;
 struct RegisterTransport;
 struct Reset;
@@ -291,17 +292,20 @@ class TMP11x {
   TMP11x& operator=(TMP11x&&) = delete;
 
   /// Request initialization of the bound target. Starts use zero I2C and set @p token
-  /// only on admission (IN_PROGRESS). Bound requests for unconnected engines return
-  /// UNSUPPORTED. The clock hook supplies all timing. @p nowMs is ignored.
+  /// only on admission (IN_PROGRESS). Poll checks identity, startup and EEPROM
+  /// safety before replaying the owned profile. The clock hook supplies all timing.
+  /// @p nowMs is ignored.
   Status startInitialize(std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Request full-profile replay after failure or invalidation using the current binding.
-  /// Admission, clock and token rules follow startInitialize().
+  /// Poll verifies CONFIG, both limits and any managed offset. Admission, clock
+  /// and token rules follow startInitialize().
   Status startRecover(std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Stage candidate settings by value on admission. All binding fields must match.
-  /// The engine requires an initialized and verified profile. See startInitialize().
+  /// Requires an initialized, verified profile. The candidate becomes desired at
+  /// the first mutating callback and stays dirty until verified. See startInitialize().
   Status startConfigure(const Config& candidate, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Request a specific acquisition under the binding's clock and explicit timeout.
-  /// Fresh continuous and one-shot reads require their respective verified desired modes.
+  /// The acquisition engine is currently unavailable (UNSUPPORTED on a free bound device).
   Status startRead(ReadKind kind, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Service at most 32 phase dispatches and @p maxTransfers callbacks. A zero
   /// budget checks expiry only. The hook supplies time even when @p nowMs differs.
@@ -565,6 +569,7 @@ class TMP11x {
  private:
   friend struct detail::Acquisition;
   friend struct detail::Apply;
+  friend struct detail::ApplySteps;
   friend struct detail::DeviceEvidence;
   friend struct detail::RegisterTransport;
   friend struct detail::Reset;
@@ -573,11 +578,26 @@ class TMP11x {
   friend struct detail::OperationTestAccess;
 
   using OperationStep = Status (*)(TMP11x&, std::uint32_t remainingMs);
+  struct ApplyState {
+    enum class Phase {
+      RESET_WAIT, IDENTITY, GUARD, CURRENT_CONFIG, CURRENT_LOW, CURRENT_HIGH, CURRENT_OFFSET,
+      WRITE_SHUTDOWN, VERIFY_SHUTDOWN, WRITE_FIRST_LIMIT, VERIFY_FIRST_LIMIT, WRITE_SECOND_LIMIT,
+      VERIFY_SECOND_LIMIT, WRITE_OFFSET, READ_OFFSET, ENABLE_THERM, BASELINE, WRITE_MODE, FINAL_CONFIG
+    };
+    Phase phase = Phase::IDENTITY;
+    Phase afterGuard = Phase::CURRENT_CONFIG;
+    SensorSettings shutdown{};
+    bool replayingTarget = false;
+    bool lockedIdle = false;
+    std::uint8_t firstLimit = 0;
+    std::uint8_t secondLimit = 0;
+  };
   struct OperationSlot {
     OperationState state = OperationState::FREE;
     OperationResult result{};
     SensorSettings staged{};
     detail::OperationBudget budget{};
+    ApplyState apply{};
     OperationStep step = nullptr;
     bool transferAvailable = false;  // One physical call per granted phase dispatch.
   };

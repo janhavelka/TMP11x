@@ -1,5 +1,6 @@
 #include "Operations.h"
 
+#include "Apply.h"
 #include "TMP11x/CommandTable.h"
 
 namespace TMP11x {
@@ -95,15 +96,15 @@ void detail::Operations::recordWrite(const TransferResult& transfer) noexcept {
 }
 
 Status TMP11x::startInitialize(std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
-  return detail::Operations{*this}.admit(OperationKind::INITIALIZE, ReadKind::LATEST, _config, timeoutMs, nullptr, token);
+  return detail::ApplySteps::admitJob(*this, OperationKind::INITIALIZE, _config, timeoutMs, token);
 }
 
 Status TMP11x::startRecover(std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
-  return detail::Operations{*this}.admit(OperationKind::RECOVER, ReadKind::LATEST, _config, timeoutMs, nullptr, token);
+  return detail::ApplySteps::admitJob(*this, OperationKind::RECOVER, _config, timeoutMs, token);
 }
 
 Status TMP11x::startConfigure(const Config& candidate, std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
-  return detail::Operations{*this}.admit(OperationKind::CONFIGURE, ReadKind::LATEST, candidate, timeoutMs, nullptr, token);
+  return detail::ApplySteps::admitJob(*this, OperationKind::CONFIGURE, candidate, timeoutMs, token);
 }
 
 Status TMP11x::startRead(ReadKind kind, std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
@@ -114,6 +115,13 @@ Status TMP11x::finishJob(Status status) noexcept {
   auto& result = _job.result;
   if (status.ok() && result.kind == OperationKind::READ && result.sample) _lastSample = result.sample;
   else result.sample.reset();
+  if (_job.step == detail::ApplySteps::dispatchJob) {
+    detail::ApplySteps::finish(*this, status);
+    if (status.ok()) {
+      result.lastRead->trust = _live.trust;
+      result.lastRead->profileGeneration = _live.profileGeneration;
+    }
+  }
   result.status = status;
   _job.state = OperationState::RESULT_PENDING;
   return status;

@@ -2,6 +2,7 @@
 
 #include <algorithm>
 
+#include "Apply.h"
 #include "ModelDescriptor.h"
 #include "Operations.h"
 #include "TMP11x/CommandTable.h"
@@ -172,6 +173,7 @@ TransferResult writeFrame(RegisterTransport transport, const std::uint8_t* tx, s
   const auto allowed = transport.authorizeJobTransfer(remainingMs);
   if (!allowed.ok()) return {allowed, false};
   const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
+  if (access.firstApplyWrite) access.firstApplyWrite->commitTarget();
   const auto status = binding.i2cWrite(binding.i2cAddress, tx, txLen, grant, binding.i2cUser);
   const auto result = callbackResult(transport, status);
   if (transport.jobOwner) Operations{*transport.jobOwner}.recordWrite(result);
