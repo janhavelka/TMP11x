@@ -340,6 +340,15 @@ transport history intact. A diagnostic-only session therefore stays at
 `READY` or `DEGRADED` state. Configuration trust and conversion freshness
 require their own evidence.
 
+## Inspect cooperative work
+
+`getOperationSnapshot()` reports the slot state without calling the clock or the
+bus. An occupied slot excludes competing I²C and binding changes until the
+owner takes its terminal result with the matching instance and serial. Public
+job starts currently return `UNSUPPORTED` on a bound device while their
+engines await integration. Use the synchronous methods above for measurements
+and configuration. [Owner operations](docs/owner-operations.md).
+
 ## Build and test
 
 Use the `TMP11x` CMake target via `add_subdirectory`. The standalone

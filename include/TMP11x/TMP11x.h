@@ -7,8 +7,11 @@
 #include <optional>
 
 #include "TMP11x/Configuration.h"
+#include "TMP11x/detail/OperationBudget.h"
 
 namespace TMP11x {
+
+class TMP11x;
 
 namespace detail {
 struct Acquisition;
@@ -18,6 +21,8 @@ struct RegisterTransport;
 struct Reset;
 struct TransferResult;
 struct LatestRead;
+struct Operations;
+struct OperationTestAccess;
 }
 
 /// Operation that read CONFIG and observed its flags.
@@ -228,9 +233,55 @@ struct Sample {
   OffsetProvenance offset{};                       ///< Hardware-offset evidence at observation.
 };
 
+/// Owner request. READ also carries a ReadKind selector.
+enum class OperationKind : std::uint8_t { INITIALIZE, CONFIGURE, RECOVER, READ };
+
+/// An active request and its unconsumed terminal result both own the device.
+enum class OperationState : std::uint8_t { FREE, ACTIVE, RESULT_PENDING };
+
+/// Value identifying one admission during the issuing device's lifetime.
+struct OperationToken {
+  const TMP11x* issuer = nullptr;  ///< Stable address of the live instance.
+  std::uint32_t serial = 0;        ///< Nonzero admission number, preserved across binding changes.
+
+  /// True only when issuer and serial match.
+  constexpr bool operator==(const OperationToken& other) const noexcept {
+    return issuer == other.issuer && serial == other.serial;
+  }
+  /// Whether either part of the token differs.
+  constexpr bool operator!=(const OperationToken& other) const noexcept { return !(*this == other); }
+};
+
+/// Passive copy of the slot. FREE has a default token and empty optional fields.
+struct OperationSnapshot {
+  OperationState state = OperationState::FREE;    ///< Ownership at the last serviced transition.
+  OperationToken token{};                        ///< Identity of the occupying request.
+  std::optional<OperationKind> kind;              ///< Active or retained operation kind.
+  std::optional<ReadKind> readKind;               ///< Selector for a READ request.
+  std::optional<Status> terminalStatus;           ///< Present only while the result is pending.
+};
+
+/// Terminal job evidence retained until a matching take, including on timeout or cancellation.
+struct OperationResult {
+  OperationToken token{};                        ///< Issuer and accepted serial.
+  OperationKind kind{};                          ///< Request that produced this result.
+  std::optional<ReadKind> readKind;               ///< Acquisition selector for READ.
+  Status status{};                               ///< Logical terminal status.
+  std::optional<Status> lastPhysicalStatus;       ///< Actual last callback outcome, including a late return.
+  std::uint16_t callbackCount = 0;                ///< Number of sensor callbacks, including failed attempts.
+  bool writePossible = false;                    ///< At least one mutating callback was invoked.
+  std::uint16_t readClearMask = 0;                ///< Union of flag positions acknowledged by complete reads.
+  std::uint16_t possibleReadClearMask = 0;        ///< Flags that failed reads might have acknowledged.
+  std::uint16_t observedFlags = 0;                ///< HIGH, LOW and DATA_READY bits seen in complete CONFIG reads.
+  std::optional<RegisterObservation> lastRead;    ///< Complete word only when the last callback was a successful read.
+  std::optional<Sample> sample;                   ///< Measurement from a timely successful READ.
+};
+
 /// One application-owned sensor and its evidence. Serialize all access, including
 /// getters, outside the instance. Each callback must finish before returning.
 /// Keep the instance at a stable address and its borrowed resources alive while bound.
+/// While an operation or its result owns this instance, unrelated I2C, bind, begin,
+/// end, unbind and invalidateDeviceState return BUSY with zero transfers.
 class TMP11x {
  public:
   TMP11x() = default;  ///< Construct an unbound device without invoking any hooks.
@@ -238,6 +289,32 @@ class TMP11x {
   TMP11x& operator=(const TMP11x&) = delete;
   TMP11x(TMP11x&&) = delete;
   TMP11x& operator=(TMP11x&&) = delete;
+
+  /// Request initialization of the bound target. Starts use zero I2C and set @p token
+  /// only on admission (IN_PROGRESS). Bound requests for unconnected engines return
+  /// UNSUPPORTED. The clock hook supplies all timing. @p nowMs is ignored.
+  Status startInitialize(std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
+  /// Request full-profile replay after failure or invalidation using the current binding.
+  /// Admission, clock and token rules follow startInitialize().
+  Status startRecover(std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
+  /// Stage candidate settings by value on admission. All binding fields must match.
+  /// The engine requires an initialized and verified profile. See startInitialize().
+  Status startConfigure(const Config& candidate, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
+  /// Request a specific acquisition under the binding's clock and explicit timeout.
+  /// Fresh continuous and one-shot reads require their respective verified desired modes.
+  Status startRead(ReadKind kind, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
+  /// Service at most 32 phase dispatches and @p maxTransfers callbacks. A zero
+  /// budget checks expiry only. The hook supplies time even when @p nowMs differs.
+  /// A terminal status remains available on later polls until takeResult().
+  Status poll(std::uint32_t nowMs, std::uint8_t maxTransfers);
+  /// Retain CANCELLED for an active job without clock or I2C. A pending result
+  /// returns BUSY. A free slot returns RESULT_NOT_AVAILABLE.
+  Status cancel() noexcept;
+  /// Copy the retained record to @p out and release the slot on a matching token.
+  /// Returns OK even for a failed job. A failed take preserves the slot and output.
+  Status takeResult(OperationToken token, OperationResult& out) noexcept;
+  /// Copy stored identity and terminal status without reading time or advancing the job.
+  OperationSnapshot getOperationSnapshot() const noexcept;
 
   /// Copy the selected target, hooks, transport policy and desired settings without I/O.
   /// INVALID_CONFIG preserves the previous target and evidence. Acceptance starts
@@ -492,6 +569,25 @@ class TMP11x {
   friend struct detail::RegisterTransport;
   friend struct detail::Reset;
   friend struct detail::LatestRead;
+  friend struct detail::Operations;
+  friend struct detail::OperationTestAccess;
+
+  using OperationStep = Status (*)(TMP11x&, std::uint32_t remainingMs);
+  struct OperationSlot {
+    OperationState state = OperationState::FREE;
+    OperationResult result{};
+    SensorSettings staged{};
+    detail::OperationBudget budget{};
+    OperationStep step = nullptr;
+    bool transferAvailable = false;  // One physical call per granted phase dispatch.
+  };
+  OperationSlot _job{};
+  std::uint32_t _lastSerial = 0;  // Lifetime of this issuer, independent of the binding.
+
+  static constexpr auto jobBusy = Status::Error(Err::BUSY, "Operation or result owns the device");
+  bool jobOccupied() const noexcept { return _job.state != OperationState::FREE; }
+  Status validateSameBinding(const Config& candidate) const noexcept;
+  Status finishJob(Status status) noexcept;
 
   // Current device knowledge expires on teardown or incompatible identity.
   // A pending FIRST_ACK origin belongs only to the operation that read the ID.

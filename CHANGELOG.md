@@ -62,3 +62,6 @@
 - Added guarded full-profile `configure` with immutable binding checks and
   public release of offset ownership. Added historical sample and elapsed-age
   queries, Celsius/Fahrenheit helpers and a callback-based native consumer.
+- Added a cooperative operation slot with passive inspection, bounded polling,
+  cancellation and token-matched result consumption. Unconnected public job
+  starts reject before I²C.

@@ -21,11 +21,15 @@ struct RegisterTransport {
       : binding(config), health(history) {}
 
   static RegisterTransport tracked(TMP11x& device) noexcept {
-    return {device._config, &device._health};
+    RegisterTransport transport{device._config, &device._health};
+    if (device._job.state == OperationState::ACTIVE) transport.jobOwner = &device;
+    return transport;
   }
 
+  Status authorizeJobTransfer(std::uint32_t& remainingMs) const;
   const Config& binding;
   HealthSnapshot* health;
+  TMP11x* jobOwner = nullptr;  // Active owner poll, if this is one of its tracked steps.
 };
 
 constexpr bool isOnline(bool initialized, DriverState state) noexcept {

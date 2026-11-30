@@ -1,0 +1,183 @@
+#include "Operations.h"
+
+#include "TMP11x/CommandTable.h"
+
+namespace TMP11x {
+namespace {
+
+constexpr auto unavailable = Status::Error(Err::RESULT_NOT_AVAILABLE, "No operation result available");
+using detail::OperationBudget;
+
+}  // namespace
+
+Status detail::Operations::admit(OperationKind kind, ReadKind readKind, const Config& candidate,
+                                 std::uint32_t timeoutMs, TMP11x::OperationStep step, OperationToken& token) {
+  if (device.jobOccupied()) return TMP11x::jobBusy;
+  if (!device.isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
+  const bool reading = kind == OperationKind::READ;
+  if (reading && readKind > ReadKind::ONE_SHOT) return Status::Error(Err::INVALID_PARAM, "Unknown read kind");
+  if (!step || kind > OperationKind::READ) return Status::Error(Err::UNSUPPORTED, "Operation engine unavailable");
+  const auto& binding = device._config;
+  if (!isValidInterval(timeoutMs) || timeoutMs < binding.clockResolutionMs) {
+    return Status::Error(Err::INVALID_PARAM, "Timeout must cover at least one clock tick");
+  }
+  if (!binding.nowMs) return Status::Error(Err::CLOCK_REQUIRED, "Timed operation requires a clock");
+  const auto sameBinding = device.validateSameBinding(candidate);
+  if (!sameBinding.ok()) return sameBinding;
+
+  const bool configure = kind == OperationKind::CONFIGURE;
+  const bool fresh = reading && readKind != ReadKind::LATEST;
+  if ((configure || reading) && !device.isInitialized()) {
+    return Status::Error(Err::NOT_INITIALIZED, "Managed initialization required");
+  }
+  if ((configure || fresh) && device.configTrust() != ConfigTrust::VERIFIED) {
+    return Status::Error(Err::CONFIG_DIRTY, "Verified profile required");
+  }
+  if (fresh) {
+    if (!device._live.startupReady) return Status::Error(Err::NOT_INITIALIZED, "Missing startup proof");
+    const auto mode = readKind == ReadKind::ONE_SHOT ? Mode::SHUTDOWN : Mode::CONTINUOUS;
+    if (binding.settings.mode != mode) return Status::Error(Err::INVALID_CONFIG, "Wrong desired acquisition mode");
+  }
+  const auto& settings = configure ? candidate.settings : binding.settings;
+  const auto profile = validateSettings(binding.model, settings);
+  if (!profile.ok()) return profile;
+  if ((!reading || fresh) && device._eepromUnsafe) return Status::Error(Err::EEPROM_UNSAFE, "Observed unlocked EEPROM");
+  if (device._lastSerial == UINT32_MAX) return OperationBudget::workLimit;
+
+  auto& job = device._job;
+  job.budget.start(binding, timeoutMs);
+  job.staged = settings;
+  job.step = step;
+  job.result.kind = kind;
+  if (reading) job.result.readKind = readKind;
+  job.result.token = {&device, ++device._lastSerial};
+  job.state = OperationState::ACTIVE;
+  token = job.result.token;
+  return OperationBudget::pending;
+}
+
+void detail::Operations::recordCallback(const TransferResult& transfer) noexcept {
+  auto& job = device._job;
+  ++job.result.callbackCount;
+  job.result.lastPhysicalStatus = transfer.status;
+  job.result.lastRead.reset();
+  job.budget.finishTransfer(transfer);
+}
+
+void detail::Operations::recordRead(std::uint8_t pointer, std::uint16_t raw, const TransferResult& transfer) noexcept {
+  recordCallback(transfer);
+  auto& result = device._job.result;
+  std::uint16_t mask = 0;
+  if (pointer == command::temperature) mask = command::dataReady;
+  if (pointer == command::config) {
+    if (transfer.status.ok()) {
+      mask = decodeConfiguration(raw).readClearMask;
+      result.observedFlags |= raw & (command::dataReady | command::highFlag | command::lowFlag);
+    } else {
+      mask = command::dataReady | command::highFlag | command::lowFlag;
+    }
+  }
+  if (transfer.status.ok()) {
+    result.readClearMask |= mask;
+    auto& word = result.lastRead.emplace();
+    word.pointer = pointer;
+    word.raw = raw;
+    word.observedAtMs = transfer.completedMs;
+    word.readClearMask = mask;
+  } else {
+    result.possibleReadClearMask |= mask;
+  }
+}
+
+void detail::Operations::recordWrite(const TransferResult& transfer) noexcept {
+  recordCallback(transfer);
+  device._job.result.writePossible = true;
+}
+
+Status TMP11x::startInitialize(std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
+  return detail::Operations{*this}.admit(OperationKind::INITIALIZE, ReadKind::LATEST, _config, timeoutMs, nullptr, token);
+}
+
+Status TMP11x::startRecover(std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
+  return detail::Operations{*this}.admit(OperationKind::RECOVER, ReadKind::LATEST, _config, timeoutMs, nullptr, token);
+}
+
+Status TMP11x::startConfigure(const Config& candidate, std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
+  return detail::Operations{*this}.admit(OperationKind::CONFIGURE, ReadKind::LATEST, candidate, timeoutMs, nullptr, token);
+}
+
+Status TMP11x::startRead(ReadKind kind, std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
+  return detail::Operations{*this}.admit(OperationKind::READ, kind, _config, timeoutMs, nullptr, token);
+}
+
+Status TMP11x::finishJob(Status status) noexcept {
+  auto& result = _job.result;
+  if (status.ok() && result.kind == OperationKind::READ && result.sample) _lastSample = result.sample;
+  else result.sample.reset();
+  result.status = status;
+  _job.state = OperationState::RESULT_PENDING;
+  return status;
+}
+
+Status TMP11x::poll(std::uint32_t, std::uint8_t maxTransfers) {
+  if (_job.state == OperationState::FREE) return unavailable;
+  auto& result = _job.result;
+  if (_job.state == OperationState::RESULT_PENDING) return result.status;
+  auto& budget = _job.budget;
+  if (!maxTransfers) {
+    budget.advance(_config.nowMs(_config.timeUser));
+    return budget.remainingMs ? OperationBudget::pending : finishJob(OperationBudget::timeout);
+  }
+
+  for (unsigned dispatch = 0; dispatch < 32 && maxTransfers; ++dispatch) {
+    const auto due = budget.beforeDispatch(_config.nowMs(_config.timeUser));
+    if (!due.ok()) return due.inProgress() ? due : finishJob(due);
+    const auto count = result.callbackCount;
+    _job.transferAvailable = true;
+    auto status = _job.step(*this, budget.remainingMs);
+    _job.transferAvailable = false;
+    const bool transferred = count != result.callbackCount;
+    if (transferred) {
+      --maxTransfers;
+      // The phase has now applied the read's effects, including any identity or trust change.
+      if (result.lastRead) {
+        result.lastRead->identity = _identity;
+        result.lastRead->trust = _live.trust;
+        result.lastRead->startupReady = _live.startupReady;
+        result.lastRead->profileGeneration = _live.profileGeneration;
+      }
+      if (!result.lastPhysicalStatus->ok()) status = *result.lastPhysicalStatus;
+    }
+    // A local dispatch may itself reach expiry, including the last permitted
+    // dispatch. Recheck before publishing any staged success as well.
+    if (!transferred || status.ok()) budget.advance(_config.nowMs(_config.timeUser));
+    if (!budget.remainingMs) return finishJob(OperationBudget::timeout);
+    status = budget.afterDispatch(status);
+    if (!status.inProgress()) return finishJob(status);
+    if (budget.waiting()) break;
+  }
+  return OperationBudget::pending;
+}
+
+Status TMP11x::cancel() noexcept {
+  if (_job.state == OperationState::FREE) return unavailable;
+  if (_job.state == OperationState::RESULT_PENDING) return jobBusy;
+  return finishJob(Status::Error(Err::CANCELLED, "Operation cancelled"));
+}
+
+Status TMP11x::takeResult(OperationToken token, OperationResult& out) noexcept {
+  if (_job.state != OperationState::RESULT_PENDING) return unavailable;
+  if (token != _job.result.token) return Status::Error(Err::TOKEN_MISMATCH, "Token does not match retained result");
+  out = _job.result;
+  _job = {};
+  return Status::Ok();
+}
+
+OperationSnapshot TMP11x::getOperationSnapshot() const noexcept {
+  if (!jobOccupied()) return {};
+  OperationSnapshot snapshot{_job.state, _job.result.token, _job.result.kind, _job.result.readKind, std::nullopt};
+  if (_job.state == OperationState::RESULT_PENDING) snapshot.terminalStatus = _job.result.status;
+  return snapshot;
+}
+
+}  // namespace TMP11x

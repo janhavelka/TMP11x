@@ -3,6 +3,7 @@
 #include <algorithm>
 
 #include "ModelDescriptor.h"
+#include "Operations.h"
 #include "TMP11x/CommandTable.h"
 
 namespace TMP11x::detail {
@@ -119,6 +120,17 @@ Status checkWrite(Model model, std::uint8_t pointer, std::uint16_t value, WriteA
 
 }  // namespace
 
+Status RegisterTransport::authorizeJobTransfer(std::uint32_t& remainingMs) const {
+  if (!jobOwner) return Status::Ok();
+  auto& job = jobOwner->_job;
+  job.budget.advance(binding.nowMs(binding.timeUser));
+  remainingMs = std::min(remainingMs, job.budget.remainingMs);
+  if (!remainingMs) return OperationBudget::timeout;
+  if (!job.transferAvailable) return OperationBudget::workLimit;
+  job.transferAvailable = false;
+  return Status::Ok();
+}
+
 TransferResult readFrame(RegisterTransport transport, const std::uint8_t* tx, std::size_t txLen,
                          std::uint8_t* rx, std::size_t rxLen, std::uint32_t remainingMs) {
   const auto& binding = transport.binding;
@@ -132,10 +144,13 @@ TransferResult readFrame(RegisterTransport transport, const std::uint8_t* tx, st
   }
 
   std::uint8_t scratch[2]{};
+  const auto allowed = transport.authorizeJobTransfer(remainingMs);
+  if (!allowed.ok()) return {allowed, false};
   const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
   const auto status = binding.i2cWriteRead(binding.i2cAddress, tx, txLen, scratch,
                                            sizeof(scratch), grant, binding.i2cUser);
   const auto result = callbackResult(transport, status);
+  if (transport.jobOwner) Operations{*transport.jobOwner}.recordRead(tx[0], decodeWord(scratch), result);
   if (result.status.ok()) {
     rx[0] = scratch[0];
     rx[1] = scratch[1];
@@ -154,9 +169,13 @@ TransferResult writeFrame(RegisterTransport transport, const std::uint8_t* tx, s
   const auto permission = checkWrite(binding.model, tx[0], decodeWord(tx + 1), access);
   if (!permission.ok()) return {permission, false};
 
+  const auto allowed = transport.authorizeJobTransfer(remainingMs);
+  if (!allowed.ok()) return {allowed, false};
   const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
   const auto status = binding.i2cWrite(binding.i2cAddress, tx, txLen, grant, binding.i2cUser);
-  return callbackResult(transport, status);
+  const auto result = callbackResult(transport, status);
+  if (transport.jobOwner) Operations{*transport.jobOwner}.recordWrite(result);
+  return result;
 }
 
 TransferResult readWord(RegisterTransport transport, std::uint8_t pointer, std::uint16_t& out,

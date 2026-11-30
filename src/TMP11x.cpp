@@ -10,6 +10,7 @@
 namespace TMP11x {
 
 Status TMP11x::bind(const Config& config) noexcept {
+  if (jobOccupied()) return jobBusy;
   const auto transport = detail::validateTransportBinding(config);
   if (!transport.ok()) return transport;
   if (!detail::isValidInterval(config.operationTimeoutMs) ||
@@ -26,6 +27,7 @@ Status TMP11x::bind(const Config& config) noexcept {
 }
 
 Status TMP11x::begin(const Config& config) {
+  if (jobOccupied()) return jobBusy;
   const auto timing = detail::OperationBudget::validateTiming(config);
   if (!timing.ok()) return timing;
   const auto accepted = bind(config);
@@ -34,6 +36,7 @@ Status TMP11x::begin(const Config& config) {
 }
 
 Status TMP11x::begin() {
+  if (jobOccupied()) return jobBusy;
   detail::Apply apply{*this};
   return apply.run();
 }
@@ -43,10 +46,11 @@ Status TMP11x::recover() {
 }
 
 Status TMP11x::reset() {
+  if (jobOccupied()) return jobBusy;
   return detail::Reset{*this}.run();
 }
 
-Status TMP11x::configure(const Config& candidate) {
+Status TMP11x::validateSameBinding(const Config& candidate) const noexcept {
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   if (candidate.model != _config.model || candidate.i2cAddress != _config.i2cAddress ||
       candidate.i2cWrite != _config.i2cWrite || candidate.i2cWriteRead != _config.i2cWriteRead ||
@@ -57,10 +61,18 @@ Status TMP11x::configure(const Config& candidate) {
       candidate.offlineThreshold != _config.offlineThreshold) {
     return Status::Error(Err::INVALID_CONFIG, "Settings changes require the existing binding");
   }
+  return Status::Ok();
+}
+
+Status TMP11x::configure(const Config& candidate) {
+  if (jobOccupied()) return jobBusy;
+  const auto binding = validateSameBinding(candidate);
+  if (!binding.ok()) return binding;
   return applySettings(candidate.settings);
 }
 
 Status TMP11x::applySettings(const SensorSettings& candidate) {
+  if (jobOccupied()) return jobBusy;
   const auto admission = requireInitialized();
   if (!admission.ok()) return admission;
   if (_live.trust != ConfigTrust::VERIFIED) {
@@ -95,6 +107,7 @@ Status TMP11x::setLimits(Limits limits) {
 }
 
 Status TMP11x::setTemperatureOffset(double celsius) {
+  if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   if (command::accessFor(_config.model, command::offset) != command::Access::GUARDED_OFFSET) {
     return Status::Error(Err::UNSUPPORTED, "Selected model has no temperature offset");
@@ -127,6 +140,7 @@ void TMP11x::clearLiveState() noexcept {
 }
 
 Status TMP11x::invalidateDeviceState() noexcept {
+  if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   clearLiveState();
   _alerts.possibleLoss = true;  // Outside access or loss of power can acknowledge or erase latches.
@@ -155,6 +169,7 @@ Status TMP11x::readObservedRegister(std::uint8_t pointer) {
 }
 
 Status TMP11x::readConfiguration(ConfigurationObservation& out) {
+  if (jobOccupied()) return jobBusy;
   const auto admission = requireInitialized();
   if (!admission.ok()) return admission;
   const auto status = readObservedRegister(command::config);
@@ -163,6 +178,7 @@ Status TMP11x::readConfiguration(ConfigurationObservation& out) {
 }
 
 Status TMP11x::readLimits(Limits& out) {
+  if (jobOccupied()) return jobBusy;
   const auto admission = requireInitialized();
   if (!admission.ok()) return admission;
   for (const auto pointer : {command::lowLimit, command::highLimit}) {
@@ -174,6 +190,7 @@ Status TMP11x::readLimits(Limits& out) {
 }
 
 Status TMP11x::readTemperatureOffset(std::int16_t& out) {
+  if (jobOccupied()) return jobBusy;
   if (isBound() && command::accessFor(_config.model, command::offset) != command::Access::GUARDED_OFFSET) {
     return Status::Error(Err::UNSUPPORTED, "Selected model has no temperature offset");
   }
@@ -207,6 +224,7 @@ Status TMP11x::takeAlertEvents(AlertStatus& out) noexcept {
 }
 
 Status TMP11x::verifyConfiguration() {
+  if (jobOccupied()) return jobBusy;
   const auto admission = requireInitialized();
   if (!admission.ok()) return admission;
   _live.verificationReads = 0;
@@ -252,29 +270,35 @@ bool TMP11x::isOnline() const noexcept {
 }
 
 Status TMP11x::end() noexcept {
+  if (jobOccupied()) return jobBusy;
   clearObservations();
   return Status::Ok();
 }
 
 Status TMP11x::unbind() noexcept {
+  if (jobOccupied()) return jobBusy;
   _config = {};
   clearObservations();
   return Status::Ok();
 }
 
 Status TMP11x::readLatest(Sample& out) {
+  if (jobOccupied()) return jobBusy;
   return detail::Acquisition{*this, ReadKind::LATEST}.run(out);
 }
 
 Status TMP11x::tryReadFresh(Sample& out) {
+  if (jobOccupied()) return jobBusy;
   return detail::Acquisition{*this, ReadKind::CONTINUOUS_FRESH}.run(out);
 }
 
 Status TMP11x::readFreshBlocking(Sample& out, std::uint32_t timeoutMs) {
+  if (jobOccupied()) return jobBusy;
   return detail::Acquisition{*this, ReadKind::CONTINUOUS_FRESH}.run(out, timeoutMs);
 }
 
 Status TMP11x::readOneShotBlocking(Sample& out, std::uint32_t timeoutMs) {
+  if (jobOccupied()) return jobBusy;
   return detail::Acquisition{*this, ReadKind::ONE_SHOT}.run(out, timeoutMs);
 }
 

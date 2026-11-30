@@ -9,6 +9,11 @@ types, callback signatures and device gates are defined in the
 
 ## Admission
 
+The slot, polling and result handling are implemented. For a bound, free
+instance the four public start routes return `UNSUPPORTED` for known request
+kinds until stages 29 and 30 connect the register engines. The admission
+and execution rules below apply as each engine becomes available.
+
 The common trailing arguments to each start are `uint32_t nowMs, uint32_t
 timeoutMs, OperationToken& token`. Start and poll ignore the supplied
 `nowMs` for **all** timing decisions and timestamps. On success start

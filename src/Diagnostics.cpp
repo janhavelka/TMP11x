@@ -44,6 +44,7 @@ bool EepromLockObservation::busy() const noexcept {
 }
 
 Status TMP11x::readDiagnosticWord(std::uint8_t pointer, RegisterObservation& out, bool timestamp) {
+  if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   const auto access = command::accessFor(_config.model, pointer);
   if (access == command::Access::INVALID) return Status::Error(Err::INVALID_PARAM, "Unmapped register pointer");
@@ -106,6 +107,7 @@ Status TMP11x::probe() {
 }
 
 Status TMP11x::readRegisterSnapshot(RegisterSnapshot& out) {
+  if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   out = {};
   out.identity.model = _config.model;
@@ -133,6 +135,7 @@ Status TMP11x::readRegisterSnapshot(RegisterSnapshot& out) {
 }
 
 Status TMP11x::readEepromWord(std::uint8_t index, std::uint16_t& out) {
+  if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   const auto& map = *detail::findModelDescriptor(_config.model);
   if (index == 0 || index > map.capabilities.eepromWordCount) {
@@ -145,6 +148,7 @@ Status TMP11x::readEepromWord(std::uint8_t index, std::uint16_t& out) {
 }
 
 Status TMP11x::readEepromSnapshot(EepromSnapshot& out) {
+  if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   out = {};
   out.identity.model = _config.model;
