@@ -148,9 +148,9 @@ Status TMP11x::poll(std::uint32_t, std::uint8_t maxTransfers) {
       }
       if (!result.lastPhysicalStatus->ok()) status = *result.lastPhysicalStatus;
     }
-    // A local dispatch may itself reach expiry, including the last permitted
-    // dispatch. Recheck before publishing any staged success as well.
-    if (!transferred || status.ok()) budget.advance(_config.nowMs(_config.timeUser));
+    // Local work can reach expiry after a timely callback. Check before
+    // publishing success or deciding whether another dispatch is allowed.
+    if (!transferred || status.ok() || status.inProgress()) budget.advance(_config.nowMs(_config.timeUser));
     if (!budget.remainingMs) return finishJob(OperationBudget::timeout);
     status = budget.afterDispatch(status);
     if (!status.inProgress()) return finishJob(status);

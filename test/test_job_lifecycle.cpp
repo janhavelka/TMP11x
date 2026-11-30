@@ -206,6 +206,13 @@ void admissionPreservesBinding() {
   CHECK(ops.admit(read, latest, f.config, 100, finishLocally, token).inProgress());
   CHECK(token.serial == 2 && f.device.cancel().is(Err::CANCELLED));
   CHECK(f.take(token).status.is(Err::CANCELLED));
+  candidate.settings.mode = Mode::SHUTDOWN;
+  for (auto kind : {OperationKind::INITIALIZE, OperationKind::RECOVER}) {
+    CHECK(ops.admit(kind, latest, candidate, 100, finishLocally, token).inProgress());
+    CHECK(ops.staged().mode == Mode::CONTINUOUS && f.device.desiredSettings().mode == Mode::CONTINUOUS);
+    CHECK(f.device.cancel().is(Err::CANCELLED) && f.take(token).kind == kind);
+  }
+  CHECK(f.bus.trace.empty());
   // The read-only guard diagnostic can also establish EUN on a free device.
   f.chip.words[4] = 0x8000;
   RegisterObservation word{};
@@ -422,6 +429,15 @@ void pollBudgetAndDeadline() {
 
   f.config.clockResolutionMs = 10;
   CHECK(f.device.bind(f.config).ok());
+  for (auto timeout : {10u, 0x7FFFFFFFu}) {
+    f.tick = 40;
+    token = f.admit(finishLocally, timeout);
+    const auto wholeTicksMs = timeout == 10 ? 10u : 2147483640u;
+    f.tick += wholeTicksMs - 10;
+    CHECK(f.device.poll(0, 0).inProgress());
+    f.tick += 10;
+    CHECK(f.device.poll(0, 0).is(Err::OPERATION_TIMEOUT) && f.take(token).callbackCount == 0);
+  }
   auto readAndWait = [](Device& d, std::uint32_t remaining) {
     const auto status = readGuard(d, remaining);
     if (!status.ok() || ++Fixture::owner(d).dispatches == 2) return status;
@@ -463,6 +479,27 @@ void pollBudgetAndDeadline() {
   for (unsigned i = 0; i < 7; ++i) CHECK(f.device.poll(0, 255).inProgress());
   CHECK(f.device.poll(0, 255).is(Err::OPERATION_TIMEOUT));
   CHECK(f.take(token).callbackCount == 0 && f.dispatches == 256);
+
+  // Dispatch 256 can also reach expiry after its physical read completes.
+  f.dispatches = 0;
+  f.bus.trace.clear();
+  const auto readTick = f.tick;
+  token = f.admit([](Device& d, std::uint32_t remaining) {
+    auto& fixture = Fixture::owner(d);
+    if (++fixture.dispatches != 256) return pending;
+    const auto status = readGuard(d, remaining);
+    if (!status.ok()) return status;
+    fixture.tick += 10;
+    return pending;
+  }, 10);
+  for (unsigned i = 0; i < 7; ++i) CHECK(f.device.poll(0, 255).inProgress());
+  CHECK(f.device.poll(0, 255).is(Err::OPERATION_TIMEOUT));
+  const auto expired = f.take(token);
+  CHECK(expired.status.is(Err::OPERATION_TIMEOUT) && f.dispatches == 256);
+  CHECK(f.bus.trace.size() == 1 && expired.callbackCount == 1);
+  CHECK(expired.lastPhysicalStatus && expired.lastPhysicalStatus->ok());
+  CHECK(expired.lastRead && expired.lastRead->pointer == 4 && expired.lastRead->raw == f.chip.words[4]);
+  CHECK(expired.lastRead->observedAtMs == readTick);
 
   // The clock can advance between phase dispatch and the actual transfer.
   f.bus.trace.clear();

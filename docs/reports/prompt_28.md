@@ -71,3 +71,21 @@ The registered fixture exercises all seven cases named above. It uses real regis
 | `python -B scripts/check_references.py`, `python -B scripts/check_promptset.py`, local report and coverage links, and Git whitespace checks | PASS with Python 3.12.10. All 14 pinned PDFs and the 55-stage promptset passed. Logs under `build/p28b/`. |
 
 Phase c reviews the implementation and tests against the owner contract. Stage 29 connects INITIALIZE/CONFIGURE/RECOVER to Apply. Stage 30 connects the three read kinds to Acquisition. Each engine must check its actual callback and deadline before promoting trust or publishing a result. MCU, hardware and remote CI evidence remain with their assigned stages.
+
+## Phase c — Review and regression checks, 2026-11-30
+
+Two independent read-only reviews covered the phase-b commit `710eeaa9b07f8f8ae98ac9c6c4d59e7249d26f16`. Its parent `772d9ea`, subject and 19 changed paths matched the wrapper request. The 09:35:38 Prague receipt recorded equality of `main` and `origin/main`.
+
+- **Deadline at dispatch 256.** A guard read succeeded on time, then local processing reached the deadline and requested another step. The original poll retained `WORK_LIMIT`. Replaying the case against the phase-b library confirmed the status. Poll now samples the clock after a pending step before deciding whether another dispatch is allowed. The regression checks `OPERATION_TIMEOUT` at equality and verifies that the result retains the single successful guard read, its word and original completion tick. A physical error that returns on time still ends the job with that error. [Poll](../../src/Operations.cpp), [pollBudgetAndDeadline](../../test/test_job_lifecycle.cpp), [work limits](../owner-operations.md#work-limits).
+- **Admission and ownership.** INITIALIZE and RECOVER already staged the bound target. Added a regression that supplies different candidate settings through the private admission path and checks the staged mode, the device's desired mode and zero transfers. Traced both occupied states through starts, synchronous I²C, diagnostics, rebind, teardown and invalidation. Snapshot and matching take use the same device slot as poll. Unavailable public engines reject on a free, bound device. [Admission and lifecycle tests](../../test/test_job_lifecycle.cpp), [synchronous routes](../../src/TMP11x.cpp), [diagnostic routes](../../src/Diagnostics.cpp).
+- **Read evidence and timing bounds.** Checked the tracked frame boundary against the retained word, read-clear masks, physical status and late-sample assertions. The pinned CONFIG tables cited in phase a distinguish TEMP/CONFIG readiness consumption from alert-mode HIGH/LOW clearing. Added zero-budget expiry checks at the smallest valid 10 ms budget and the largest valid request, which rounds down to 2,147,483,640 ms at that resolution. [Tracked transport](../../src/RegisterTransport.cpp), [budget](../../src/OperationBudget.cpp), [lifecycle tests](../../test/test_job_lifecycle.cpp).
+
+Verified the working changes to `src/Operations.cpp` and `test/test_job_lifecycle.cpp` on the phase-b SHA above. The original failing CTest and diagnostic replay are in `build/p28c/regression.log` and `build/p28c/base-regression.log`.
+
+| Final local command | Result |
+| --- | --- |
+| `cmake --build build/host --config Release --parallel 4`, the 12-suite CTest filter in the phase-a brief, then `ctest --test-dir build/host -C Release --output-on-failure` | PASS with MinGW GCC 15.1.0 and CMake/CTest 4.0.1. All 12 focused and 28 registered suites passed. Logs in `build/p28c/{build,focused,ctest}.log`. |
+| Tests-off consumer configure, build and executable as in phase b, using `build/p28c/consumer` | PASS. The executable printed `0.1.0`. Log in `build/p28c/consumer.log`. |
+| `python -B scripts/check_references.py`, `python -B scripts/check_promptset.py` and `git diff --check` | PASS with Python 3.12.10. All 14 pinned PDFs and the 55-stage promptset passed. Logs in `build/p28c/`. |
+
+Phase d owns acceptance on the wrapper commit, the progress row, report index and completion marker. Stages 29 and 30 exercise these contracts through the public engines. MCU links, fixture evidence and remote CI remain with stages 34–36, 40–41 and 43.
