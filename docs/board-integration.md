@@ -221,6 +221,48 @@ under the expected bus load and thermal conditions.
 [SNIS236 p.23, §7.5.3.1.1](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=23),
 [SNIS236 pp.29–30](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=29).
 
+## Arduino observation example
+
+The [fixed demo](../examples/arduino/main.cpp) uses one Arduino task and the
+first Wire controller on either an ESP32-S2-Saola-1 or an ESP32-S3-DevKitC-1.
+The [build profiles](../platformio.ini) select TinyUSB CDC on S2 and USB
+Serial/JTAG on S3. Connect the native USB data port for this console.
+From the repository root, build a target with `scripts/pio.cmd run -e esp32s2dev`
+or `scripts/pio.cmd run -e esp32s3dev`. Each command builds an image without
+accessing a fixture.
+
+| Example connection | Wiring for a 3.3 V TMP117 |
+| --- | --- |
+| GPIO8 → SDA, GPIO9 → SCL | Connect SDA to DRV pin 6 or YBG A1 and SCL to DRV pin 1 or YBG A2. Use external pullups to 3.3 V sized for the measured bus capacitance and selected speed. Check that the chosen GPIOs are free on the actual board. |
+| 3V3 and common GND | V+ is DRV pin 5 or YBG B1. GND is DRV pin 2 or YBG B2. Place 100 nF between them at the sensor. Verify logic thresholds and supply limits for all participants. |
+| ADD0 | Ground DRV pin 4 or YBG C1 for the primary address 0x48. The optional second TMP117 uses V+ and 0x49. The SDA and SCL straps select 0x4A and 0x4B respectively. |
+| ALERT | The fixed demo does not sample this pin. For a used ALERT, pull DRV pin 3 or YBG C2 up to a compatible rail. Active-high signaling still uses an open-drain pin. Retain the TMP116/N connection qualification in the electrical guidance above. |
+
+The example selects 100 kHz. Set `TMP11X_SDA`, `TMP11X_SCL` and
+`TMP11X_SCL_HZ` in the board's build flags to match the wiring (1–400 kHz).
+Enable `-DTMP11X_SECOND_SENSOR=1` only for the second populated address.
+Both instances use one controller from the same task. Only the addressed
+transfer owns Wire. There is no mux, bus scan or background conversion job.
+
+At boot the example records its source revision, target, image digest and
+boot nonce, then binds and reads ID, CONFIG and TEMP in order. A failed
+identity check ends that sensor's sequence. CONFIG can acknowledge READY
+and alert flags. TEMP can acknowledge READY again and reports the stored
+temperature with unknown freshness. Firmware retains the one-time output
+for an attached console. No sensor data write is part of startup.
+The passive counters cover attempted pointer phases, reads and data writes,
+including failed diagnostic transfers. The direct bus has zero route traffic.
+Compare counters only within one boot and while saturation is clear.
+
+The [Wire policy](../examples/arduino/WireTransport.h) budgets a callback
+across SDK waits, possible bus clears and cleanup. Hard wall-time qualification
+is open for first-use allocation, internal locks, logging and scheduling.
+The sensor's 20–40 ms line-held timeout has a separate electrical meaning.
+The fixed demo leaves the installed conversion and averaging settings in
+effect. Compare them with the exact-grade accuracy conditions above. Allow
+the assembled package to settle, and assess I²C activity, self-heating and
+DRV pad strain or YBG mounting on the actual board.
+
 ## Fixture evidence
 
 The board revision, installed part, controller pins, route, wiring, supply and

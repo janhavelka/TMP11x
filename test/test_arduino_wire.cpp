@@ -1,0 +1,247 @@
+#include "../examples/arduino/WireTransport.h"
+#include "../examples/arduino/Observation.h"
+
+#include <array>
+#include <cstdio>
+#include <cstdlib>
+#include <vector>
+
+namespace {
+using namespace tmp11x_arduino;
+using TMP11x::Err;
+using TMP11x::Status;
+
+#define CHECK(condition) do { if (!(condition)) { \
+  std::fprintf(stderr, "%s:%d: %s\n", __func__, __LINE__, #condition); \
+  std::exit(EXIT_FAILURE); \
+} } while (false)
+
+struct Clock {
+  std::uint32_t now = 0;
+  std::uint32_t operator()() const { return now; }
+};
+
+struct WireDouble {
+  explicit WireDouble(Clock& source) : clock(source) {}
+  Clock& clock;
+  std::uint32_t lockDelay = 0, stageDelay = 0, dispatchDelay = 0, cleanupDelay = 0;
+  std::size_t txCapacity = 3, rxCount = 2;
+  std::uint8_t code = 0, address = 0;
+  std::array<int, 2> received{0x80, 0xFE};
+  std::size_t rxIndex = 0;
+  bool locked = false, nonStop = false;
+  unsigned begins = 0, releasesWithoutIO = 0;
+  std::uint16_t wireMs = 0;
+  std::vector<std::uint8_t> tx;
+  std::vector<std::vector<std::uint8_t>> frames;
+
+  void setTimeOut(std::uint16_t ms) { wireMs = ms; }
+  void beginTransmission(std::uint8_t target) {
+    CHECK(!locked);
+    ++begins;
+    locked = true;
+    nonStop = false;
+    address = target;
+    tx.clear();
+    clock.now += lockDelay;
+  }
+  std::size_t write(const std::uint8_t* data, std::size_t size) {
+    CHECK(locked);
+    const auto accepted = std::min(txCapacity, size);
+    tx.assign(data, data + accepted);
+    return accepted;
+  }
+  std::uint8_t endTransmission(bool stop) {
+    CHECK(locked);
+    if (!stop) {
+      nonStop = true;
+      clock.now += stageDelay;
+      return 0;
+    }
+    locked = false;
+    frames.push_back(tx);
+    clock.now += dispatchDelay;
+    return code;
+  }
+  std::size_t requestFrom(std::uint8_t target, std::size_t count, bool stop) {
+    CHECK(locked && stop && nonStop);
+    locked = false;
+    if (target != address) {
+      // Wire.cpp's mismatch exit releases ownership before the call into HAL.
+      CHECK(count == 0);
+      ++releasesWithoutIO;
+      return 0;
+    }
+    CHECK(count == 2 && tx.size() == 1);
+    nonStop = false;
+    frames.push_back(tx);
+    rxIndex = 0;
+    clock.now += dispatchDelay;
+    return rxCount;
+  }
+  int read() {
+    CHECK(rxIndex < rxCount);
+    return received.at(rxIndex++);
+  }
+  void flush() {
+    CHECK(!locked);
+    tx.clear();
+    rxIndex = 0;
+    clock.now += cleanupDelay;
+  }
+};
+
+struct Fixture {
+  Clock clock;
+  WireDouble wire{clock};
+  using Adapter = WireTransport<WireDouble, Clock>;
+  Adapter adapter{wire, clock, 400000};
+  std::array<std::uint8_t, 3> tx{0x02, 0xCD, 0x80};
+  std::array<std::uint8_t, 2> rx{0xA1, 0xB2};
+  Status write(std::uint32_t budget = 1000) {
+    return Adapter::write(0x49, tx.data(), tx.size(), budget, &adapter);
+  }
+  Status read(std::uint32_t budget = 1000) {
+    const std::uint8_t temp = 0;
+    return Adapter::writeRead(0x48, &temp, 1, rx.data(), 2, budget, &adapter);
+  }
+};
+
+void timingEdges() {
+  using wireTiming::timeoutFor;
+  // 4 setup + 3 recovery + 8 scheduling + 2 cleanup + 2*51 clear + 1 NACK tick.
+  constexpr std::uint32_t fixed = 120;
+  // A read allows nine sequential full waits (lock + six commands + event + NACK).
+  CHECK(timeoutFor(0, 400000, true) == 0);
+  CHECK(timeoutFor(1, 400000, true) == 0);
+  CHECK(timeoutFor(2, 400000, true) == 0);
+  CHECK(timeoutFor(fixed + 8, 400000, true) == 0);   // zero SDK ticks
+  CHECK(timeoutFor(fixed + 17, 400000, true) == 0);  // one tick, no minimum wait
+  CHECK(timeoutFor(fixed + 18, 400000, true) == 2);  // at least one full ms
+  CHECK(timeoutFor(fixed + 11, 400000, false) == 0);
+  CHECK(timeoutFor(fixed + 12, 400000, false) == 2);
+  // At 1000 Hz SCL: 45*1250+330 us needs 57 full ms even at the worst tick phase.
+  CHECK(timeoutFor(fixed + 9 * 57, 1000, true) == 0);
+  CHECK(timeoutFor(fixed + 9 * 58, 1000, true) == 58);
+  CHECK(timeoutFor(1000, 999, true) == 0 && timeoutFor(1000, 400001, false) == 0);
+  CHECK(timeoutFor(fixed + 9 * 65535U, 400000, true) == UINT16_MAX);
+  CHECK(timeoutFor(fixed + 9 * 65536U, 400000, true) == UINT16_MAX);
+  CHECK(timeoutFor(UINT32_MAX, 400000, true) == UINT16_MAX);
+}
+
+void frameAndCounterCases() {
+  Fixture f;
+  CHECK(f.read().ok() && f.rx[0] == 0x80 && f.rx[1] == 0xFE);
+  CHECK(f.wire.frames.front() == std::vector<std::uint8_t>{0} && f.wire.address == 0x48);
+  CHECK(f.write().ok() && f.wire.address == 0x49);
+  CHECK((f.wire.frames.back() == std::vector<std::uint8_t>{2, 0xCD, 0x80}));
+  const auto counts = f.adapter.snapshot();
+  CHECK(counts.pointerWrites == 1 && counts.reads == 1 && counts.dataWrites == 1);
+  CHECK(!counts.saturated && counts.otherTransfers == 0 && f.wire.frames.size() == 2);
+
+  using A = Fixture::Adapter;
+  CHECK(A::write(0, f.tx.data(), 3, 1000, &f.adapter).is(Err::INVALID_PARAM));
+  CHECK(A::write(0x48, f.tx.data(), 1, 1000, &f.adapter).is(Err::INVALID_PARAM));
+  f.tx[0] = 4;
+  CHECK(f.write().is(Err::INVALID_PARAM));
+  f.tx[0] = 0x0B;
+  CHECK(A::writeRead(0x48, f.tx.data(), 1, f.rx.data(), 2, 1000, &f.adapter).is(Err::INVALID_PARAM));
+  CHECK(f.wire.begins == 2);
+  TransferCounts saturated;
+  saturated.reads = UINT32_MAX - 1;
+  saturated.increment(saturated.reads);
+  saturated.increment(saturated.reads);
+  CHECK(saturated.saturated && saturated.reads == UINT32_MAX);
+}
+
+void shortAndErrorCases() {
+  Fixture f;
+  for (std::size_t n = 0; n < 3; ++n) {
+    f.wire.txCapacity = n;
+    const auto status = f.write();
+    CHECK(status.is(Err::I2C_SHORT_TRANSFER) && status.detail == static_cast<std::int32_t>(n));
+    CHECK(f.wire.frames.empty() && !f.wire.locked && f.adapter.snapshot().dataWrites == 0);
+  }
+  f.wire.txCapacity = 0;
+  CHECK(f.read().is(Err::I2C_SHORT_TRANSFER));
+  CHECK(f.wire.releasesWithoutIO == 4 && f.wire.frames.empty());
+  f.wire.txCapacity = 3;
+  for (const std::size_t n : {0U, 1U}) {
+    f.wire.rxCount = n;
+    const auto status = f.read();
+    CHECK(status.is(Err::I2C_SHORT_TRANSFER) && status.detail == static_cast<std::int32_t>(n));
+    CHECK(f.rx[0] == 0xA1 && f.rx[1] == 0xB2 && !f.wire.locked);
+  }
+  f.wire.rxCount = 2;
+  f.wire.received[1] = -1;
+  CHECK(f.read().is(Err::I2C_SHORT_TRANSFER));
+  CHECK(f.rx[0] == 0xA1 && f.rx[1] == 0xB2);
+  f.wire.received[1] = 0x33;
+  CHECK(f.read().ok() && f.rx[1] == 0x33);
+  for (std::uint8_t code : std::array<std::uint8_t,3>{2, 4, 5}) {
+    f.wire.code = code;
+    const auto status = f.write();
+    CHECK(status.detail == code && status.is(code == 5 ? Err::I2C_TIMEOUT : Err::I2C_ERROR));
+  }
+  CHECK(f.adapter.snapshot().dataWrites == 3 && f.adapter.snapshot().reads == 4);
+}
+
+void elapsedBudgetAndCleanup() {
+  Fixture f;
+  CHECK(f.read(100).is(Err::I2C_TIMEOUT) && f.wire.begins == 0);
+  f.wire.lockDelay = 2;
+  CHECK(f.read(139).is(Err::I2C_TIMEOUT) && f.wire.frames.empty() && !f.wire.locked);
+  f.wire.lockDelay = 0;
+  f.wire.stageDelay = 20;
+  CHECK(f.read(150).is(Err::I2C_TIMEOUT) && f.wire.frames.empty() && !f.wire.locked);
+  f.wire.stageDelay = 0;
+  CHECK(f.adapter.snapshot().pointerWrites == 0);
+  f.clock.now = UINT32_MAX - 5U;
+  f.wire.lockDelay = 10;
+  CHECK(f.read(148).ok() && f.wire.wireMs == 2);  // 138 ms remain after wrap
+
+  f.wire.lockDelay = 0;
+  f.wire.dispatchDelay = 138;
+  f.wire.received[1] = 0x55;
+  CHECK(f.read(138).is(Err::I2C_TIMEOUT));
+  CHECK(f.rx[1] == 0xFE && f.adapter.snapshot().reads == 2 && !f.wire.locked);
+  f.wire.dispatchDelay = 137;
+  f.wire.cleanupDelay = 1;
+  f.wire.rxCount = 1;
+  const auto lateShort = f.read(138);
+  CHECK(lateShort.is(Err::I2C_TIMEOUT) && lateShort.detail == 1 && !f.wire.locked);
+  f.wire.dispatchDelay = 1;
+  f.wire.rxCount = 2;
+  CHECK(f.read(138).ok() && f.rx[1] == 0x55);
+}
+
+void diagnosticAttemptsFromBoot() {
+  Fixture f;
+  TMP11x::Config config{};
+  config.model = TMP11x::Model::TMP117;
+  config.i2cWrite = Fixture::Adapter::write;
+  config.i2cWriteRead = Fixture::Adapter::writeRead;
+  config.i2cUser = &f.adapter;
+  config.i2cTimeoutMs = 1000;
+  TMP11x::TMP11x primary, secondary;
+  config.i2cAddress = 0x48;
+  f.wire.received = {0xD1, 0x17};
+  CHECK(observe(primary, config).status.ok());
+  config.i2cAddress = 0x49;
+  f.wire.rxCount = 1;
+  CHECK(observe(secondary, config).status.is(Err::I2C_SHORT_TRANSFER));
+  const auto counts = f.adapter.snapshot();
+  CHECK(counts.dataWrites == 0 && counts.pointerWrites == 4 && counts.reads == 4);
+  CHECK(counts.otherTransfers == 0 && !counts.saturated && f.wire.frames.size() == 4);
+  CHECK((f.wire.frames == std::vector<std::vector<std::uint8_t>>{{15}, {1}, {0}, {15}}));
+  CHECK(primary.healthSnapshot().totalSuccess == 0 && secondary.healthSnapshot().totalFailures == 0);
+}
+}  // namespace
+
+void testArduinoWire() {
+  timingEdges();
+  frameAndCounterCases();
+  shortAndErrorCases();
+  elapsedBudgetAndCleanup();
+  diagnosticAttemptsFromBoot();
+}

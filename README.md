@@ -28,6 +28,11 @@ set. The corresponding steady settings encode as `0x0620`.
 
 ## Read the device ID
 
+The ESP32-S2/S3 Arduino example performs a fixed ID, CONFIG and stored
+temperature observation after binding. The board guide gives the build
+commands, wiring, read effects and callback timing limits.
+[Arduino observation example](docs/board-integration.md#arduino-observation-example).
+
 Supply the board's synchronous write and combined write/read callbacks and
 the address for the selected route. This example assumes a TMP117 at `0x48`.
 

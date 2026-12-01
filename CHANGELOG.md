@@ -2,6 +2,9 @@
 
 ## 0.1.0 development
 
+- Added ESP32-S2 and ESP32-S3 Arduino observation profiles with
+  application-owned Wire callbacks, transfer counters and boot identity.
+
 - Added the C++17 library target, ESP-IDF component metadata and native
   compile/link example.
 - Added the generated public package version and linked version function.

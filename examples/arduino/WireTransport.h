@@ -1,0 +1,217 @@
+#pragma once
+
+#include <TMP11x/CommandTable.h>
+#include <TMP11x/Config.h>
+
+#include <algorithm>
+#include <cstddef>
+#include <cstdint>
+
+#if defined(ARDUINO_ARCH_ESP32)
+#include <esp_arduino_version.h>
+#include <esp_idf_version.h>
+#include <freertos/FreeRTOS.h>
+static_assert(ESP_ARDUINO_VERSION == ESP_ARDUINO_VERSION_VAL(3, 3, 11) &&
+              ESP_IDF_VERSION == ESP_IDF_VERSION_VAL(5, 5, 5), "Reaudit the Wire and I2C backend");
+static_assert(configTICK_RATE_HZ == 1000 && sizeof(TickType_t) == 4, "Reaudit the tick bounds");
+#if CONFIG_FREERTOS_SMP || !(CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32S3)
+#error "Wire timing policy requires the audited S2/S3 default kernel"
+#endif
+#endif
+
+namespace tmp11x_arduino {
+
+struct TransferCounts {
+  std::uint32_t pointerWrites = 0;
+  std::uint32_t dataWrites = 0;
+  std::uint32_t reads = 0;
+  std::uint32_t otherTransfers = 0;  // Direct addresses on this example's exclusively owned bus.
+  bool saturated = false;
+
+  void increment(std::uint32_t& count) {
+    if (count < UINT32_MAX) ++count;
+    if (count == UINT32_MAX) saturated = true;
+  }
+};
+
+namespace wireTiming {
+// Fixed allowances for this example, to be qualified on the owner's board and task.
+// The 1.25x nominal SCL period includes divider tolerance and line rise time.
+inline constexpr std::uint32_t startStopUs = 30;
+inline constexpr std::uint32_t controllerUs = 100;
+inline constexpr std::uint32_t interruptServiceUs = 200;
+inline constexpr std::uint32_t setupMs = 4;     // Includes first-use device allocation and registration.
+inline constexpr std::uint32_t recoveryMs = 3;  // FSM reset and clear setup beyond the polling waits.
+inline constexpr std::uint32_t scheduleMs = 8;  // Cumulative scheduling, lock overhead and backend logging.
+inline constexpr std::uint32_t cleanupMs = 2;   // Buffer handling, clock quantization and return.
+inline constexpr std::uint32_t tickHz = 1000;
+inline constexpr std::uint32_t tickMs = 1000 / tickHz;
+
+constexpr std::uint32_t sdkTicks(std::uint32_t ms) {
+#if defined(ARDUINO_ARCH_ESP32)
+  return pdMS_TO_TICKS(ms);
+#else
+  return ms * tickHz / 1000U;  // Same unsigned product as the pinned default kernel.
+#endif
+}
+
+// IDF i2c_master.c:1012,543,589,599: at most one bus lock, one command
+// semaphore per operation, one event and one NACK wait (strict >). The longest
+// path includes the pre-clear at 687 and the NACK clear at 602. A hardware
+// timeout at 554 returns early. The error reset at 1036 performs no clear.
+inline constexpr std::uint32_t fixedMs = setupMs + recoveryMs + scheduleMs + cleanupMs +
+    2 * (sdkTicks(50) + 1) * tickMs + tickMs;
+
+inline std::uint16_t timeoutFor(std::uint32_t remainingMs, std::uint32_t sclHz, bool read) {
+  if (sclHz < 1000 || sclHz > 400000 || remainingMs <= fixedMs) return 0;
+  // S/W/P for a write; S/W/S/R(ACK)/R(NACK)/P for a read. Both short
+  // frames fit in the 32-byte FIFO and consume each SDK operation at most once.
+  const std::uint32_t commands = read ? 6U : 3U;
+  const std::uint32_t waits = 1U + commands + 1U + 1U;
+  const std::uint32_t sdkMs = std::min({(remainingMs - fixedMs) / waits,
+      static_cast<std::uint32_t>(UINT16_MAX), UINT32_MAX / tickHz});
+  const auto ticks = sdkTicks(sdkMs);
+  const auto maxClockPeriodUs = (1250000U + sclHz - 1U) / sclHz;
+  const auto transferUs = (read ? 45U : 36U) * maxClockPeriodUs +
+      startStopUs + controllerUs + interruptServiceUs;
+  if (ticks < 2 || static_cast<std::uint64_t>(ticks - 1) * tickMs * 1000 < transferUs) return 0;
+  return static_cast<std::uint16_t>(sdkMs);
+}
+}  // namespace wireTiming
+
+// Called only by one owner task with exclusive access to the Wire master and
+// its HAL/IDF controller. Both sensors share this object. No route transfer,
+// blocking application lock, callback reentry or other Wire users are permitted.
+template<class Wire, class Clock>
+class WireTransport {
+ public:
+  WireTransport(Wire& wire, Clock& clock, std::uint32_t sclHz)
+      : wire_(wire), clock_(clock), sclHz_(sclHz) {}
+  WireTransport(const WireTransport&) = delete;
+  WireTransport& operator=(const WireTransport&) = delete;
+
+  TransferCounts snapshot() const { return counts_; }
+
+  static TMP11x::Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
+                              std::uint32_t timeoutMs, void* user) {
+    if (!user) return invalidFrame();
+    auto& bus = *static_cast<WireTransport*>(user);
+    const auto start = bus.clock_();
+    if (!tx || txLen != 3 || !TMP11x::isValidAddress(address)) return invalidFrame();
+    const auto access = TMP11x::command::accessFor(TMP11x::Model::TMP117, tx[0]);
+    // The device API separately enforces the bound model and each write's guard.
+    using Access = TMP11x::command::Access;
+    if (access != Access::STABLE_CONFIG && access != Access::GUARDED_LIMIT &&
+        access != Access::GUARDED_OFFSET) return invalidFrame();
+    return bus.transfer(address, tx, txLen, nullptr, start, timeoutMs);
+  }
+
+  static TMP11x::Status writeRead(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
+                                  std::uint8_t* rx, std::size_t rxLen, std::uint32_t timeoutMs, void* user) {
+    if (!user) return invalidFrame();
+    auto& bus = *static_cast<WireTransport*>(user);
+    const auto start = bus.clock_();
+    if (!tx || txLen != 1 || !rx || rxLen != 2 || !TMP11x::isValidAddress(address) ||
+        TMP11x::command::accessFor(TMP11x::Model::TMP117, tx[0]) == TMP11x::command::Access::INVALID) {
+      return invalidFrame();
+    }
+    return bus.transfer(address, tx, txLen, rx, start, timeoutMs);
+  }
+
+ private:
+  using Status = TMP11x::Status;
+  using Err = TMP11x::Err;
+  Wire& wire_;
+  Clock& clock_;
+  const std::uint32_t sclHz_;
+  TransferCounts counts_;
+
+  static Status invalidFrame() { return Status::Error(Err::INVALID_PARAM, "Invalid TMP117 Wire frame"); }
+  static Status insufficient() { return Status::Error(Err::I2C_TIMEOUT, "Insufficient Wire callback budget"); }
+  static Status wireResult(std::uint8_t code) {
+    if (code == 0) return Status::Ok();
+    if (code == 5) return Status::Error(Err::I2C_TIMEOUT, "Wire timeout", code);
+    // Code 2 aliases ESP_FAIL and ESP_ERR_NOT_FOUND. IDF can also return
+    // ESP_ERR_INVALID_STATE (Wire 4) after NACK. Neither identifies a NACK phase.
+    return Status::Error(Err::I2C_ERROR, "Wire transfer failed", code);
+  }
+
+  void discard(std::uint8_t address) {
+    // Wire 3.3.11 has no cancelTransmission. Mark the staged bytes non-stop.
+    // Its mismatched-address branch releases the TX lock BEFORE calling HAL
+    // (as does the null-buffer branch). No address is transmitted. The next
+    // beginTransmission resets nonStop; flush alone would leave the lock held.
+    (void)wire_.endTransmission(false);
+    (void)wire_.requestFrom(static_cast<std::uint8_t>(address ^ 1U), std::size_t{0}, true);
+    wire_.flush();
+  }
+
+  std::uint32_t remaining(std::uint32_t start, std::uint32_t budgetMs) {
+    const std::uint32_t elapsed = clock_() - start;
+    return elapsed < budgetMs ? budgetMs - elapsed : 0U;
+  }
+
+  Status readWord(std::uint8_t address, std::uint8_t* word) {
+    counts_.increment(counts_.pointerWrites);
+    counts_.increment(counts_.reads);
+    const auto received = wire_.requestFrom(address, std::size_t{2}, true);
+    if (received != 2) {
+      wire_.flush();
+      return Status::Error(Err::I2C_SHORT_TRANSFER, "Incomplete Wire read", static_cast<std::int32_t>(received));
+    }
+    const int high = wire_.read();
+    const int low = wire_.read();
+    wire_.flush();
+    if (high < 0 || low < 0) {
+      return Status::Error(Err::I2C_SHORT_TRANSFER, "Wire RX buffer short", high < 0 ? 0 : 1);
+    }
+    word[0] = static_cast<std::uint8_t>(high);
+    word[1] = static_cast<std::uint8_t>(low);
+    return Status::Ok();
+  }
+
+  Status dispatch(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen, std::uint8_t* word,
+                  std::uint32_t start, std::uint32_t budgetMs) {
+    // beginTransmission acquires the exclusive Wire lock but sends no bytes.
+    wire_.beginTransmission(address);
+    const auto accepted = wire_.write(tx, txLen);
+    if (accepted != txLen) {
+      discard(address);
+      return Status::Error(Err::I2C_SHORT_TRANSFER, "Wire TX staging short", static_cast<std::int32_t>(accepted));
+    }
+    if (word) {
+      const auto staged = wireResult(wire_.endTransmission(false));
+      if (!staged.ok()) {
+        discard(address);
+        return staged;
+      }
+    }
+    // Nothing reached the sensor during lock acquisition or TX staging.
+    const auto timeout = wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, word != nullptr);
+    if (!timeout) {
+      discard(address);
+      return insufficient();
+    }
+    wire_.setTimeOut(timeout);
+    if (word) return readWord(address, word);
+    counts_.increment(counts_.dataWrites);
+    return wireResult(wire_.endTransmission(true));
+  }
+
+  Status transfer(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
+                  std::uint8_t* rx, std::uint32_t start, std::uint32_t budgetMs) {
+    if (!wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, rx != nullptr)) return insufficient();
+    std::uint8_t word[2]{};
+    const auto result = dispatch(address, tx, txLen, rx ? word : nullptr, start, budgetMs);
+    if (!remaining(start, budgetMs)) {
+      return Status::Error(Err::I2C_TIMEOUT, "Wire callback deadline reached", result.detail);
+    }
+    if (result.ok() && rx) {
+      rx[0] = word[0];
+      rx[1] = word[1];
+    }
+    return result;
+  }
+};
+
+}  // namespace tmp11x_arduino

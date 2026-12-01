@@ -23,6 +23,13 @@ reset boundaries and forbidden transaction cases used by the affected rows.
 
 ## Current evidence
 
+For F02–F04 and F16, the Arduino example binds the strapped TMP117 address,
+issues one repeated-START transaction per diagnostic word and checks
+admission against its configured clock and callback budget. Native tests
+trace both addresses and the absence of sensor data writes at boot. The
+SDK's hard wall-time limit, board waveforms and thermal accuracy remain
+open. [Adapter evidence](reports/prompt_34.md), [Arduino wiring](board-integration.md#arduino-observation-example).
+
 The documented column includes the limits of the available silicon evidence.
 For an exclusion, implementation and tests must eventually demonstrate refusal
 or absence of forbidden traffic. The library foundation is the first part of

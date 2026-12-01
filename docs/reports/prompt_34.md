@@ -46,3 +46,55 @@ scripts/pio.cmd run -e esp32s3dev
 In the planned root `platformio.ini`, use the pinned platform URL, `framework = arduino`, the board IDs above, C++17 and `workspace_dir = build/p34-pio`. Compile the portable library and Arduino example only. For `arduino-adapter-source`, inspect the final diff, board guide and focused traces. For `arduino-build-record`, retain each link log, resolved versions, target, source revision/dirty identity, build ID and hashes of `build/p34-pio/build/<env>/firmware.{elf,bin}`. Require both link steps and both image pairs. At acceptance, match the wrapper receipt to the final source revision, repeat affected target checks and verify promptset, reference hashes, version sync, links and whitespace. The wrapper checks the staged diff and commits the checked paths.
 
 **Phase-a checks.** Python 3.12.10 verified all 14 pinned PDFs, the six-model ledger and version sync. Managed Core and both cross-compilers returned their versions. The initial tree contained the native consumer and no root PlatformIO profile or tracked workflow. MCU links are pending implementation. Physical uploads and sensor readings require the original scoped grant and remain unperformed. Stage 43 owns the first deliberate remote CI checkpoint.
+
+## Phase b implementation and target links
+
+**PARTIAL, 2026-12-01.** Both fixed observation firmwares linked from working-tree changes on `6846a0a5af64462512b409f638a08a40a79eda18`. That base matches the two paths and subject in `commit_20261201-121203.json` on parent `198ce25158bf3793e6e768328abe86dd910b64bb`. The diff introduced the brief and split the progress row. The wrapper logged commit at 12:20:35 Prague and `main`/upstream equality at 12:20:38. No new local-check receipt was logged between phase a and dispatch.
+
+### Observation and transfer evidence
+
+The `arduino-adapter-source` artifact comprises the [build profiles](../../platformio.ini), [Wire callbacks](../../examples/arduino/WireTransport.h), [fixed observation](../../examples/arduino/Observation.h), [USB byte hooks](../../examples/arduino/Console.h), [source stamp](../../examples/arduino/firmware_revision.py) and [application](../../examples/arduino/main.cpp). One task owns both addresses. Boot reads ID, CONFIG and TEMP with an explicit TMP117 BOM selection. A short or incompatible ID stops further transfers to that address. The application stores partial observations and the first output until USB transmit space is available. The [board guide](../board-integration.md#arduino-observation-example) gives actual pins, straps, electrical and thermal conditions and the S2/S3 console choices.
+
+The transfer counter increments at physical dispatch, after Wire accepts the entire TX buffer. A combined read counts one pointer-write attempt and one read attempt even on failure. A three-byte sensor write increments only the data-write count. The direct shared bus has zero mux/other traffic. Counts start at boot, saturate visibly and have no reset command. A new boot nonce starts a new counter history. A passive snapshot, build revision, target and image digest are available for the stage 38 integration. The fixed output has no command parser.
+
+Wire 3.3.11 releases the lock on a staged, mismatched-address repeated START before calling HAL (`Wire.cpp:517–527`). The short-TX or expired-staging cleanup uses that branch with a zero-length request and then clears the staging buffers. It dispatches neither the accepted prefix nor a probe. Every subsequent transaction begins with a fresh `beginTransmission`. The caller lends TX only until Wire copies it. The SDK receives Wire's buffers, and a complete RX word is copied to the caller only after the terminal check. Wire code 2 aliases multiple errors. The adapter reports a generic transport failure with the native code, timeout on code 5 and a short-transfer status with byte count for incomplete reads.
+
+### Timing calculation and remaining gate
+
+For S2/S3 on this version, one RTOS tick is 1 ms. The longest synchronous path has one bus-lock wait, at most three command semaphore takes for write or six for combined read, one event wait and a NACK wait. At seven-bit addressing a three-byte write fits the FIFO. Both individual read operations fit with one byte each. The command paths in `i2c_master.c:180–617,743–785,1270–1337` advance each short operation without a second FIFO chunk. A pre-clear followed by a NACK clear gives two 51-tick terms. The hardware-timeout branch at 554 returns early. The strict comparison in the NACK loop costs one additional tick. The final reset at 1036 requests no clear.
+
+Example allowances are 4 ms for setup including first address registration, 3 ms for reset work outside the clear loops, 8 ms cumulative for scheduling, lock overhead and logs, and 2 ms for cleanup and clock quantization. The longest-path total including cleanup is therefore **120 + 6t ms for write** and **120 + 9t ms for read**, where `t` is the actual SDK timeout in ticks. Each shorter branch is covered by that upper envelope. Admission clips before the SDK conversion. The uint16_t ceiling binds before the 32-bit multiplication cap. The minimum transfer window uses 36 or 45 clocks, a maximum period of `ceil(1,250,000/SCL_Hz)` µs, 30 µs for START/STOP, 100 µs for the controller and 200 µs for interrupt service. These are explicit example assumptions. At 1 kHz SCL the read needs at least 58 ticks. At 400 kHz SCL two ticks meet the transfer window and the entire read needs at least 138 ms under the policy. Elapsed time is checked before Wire ownership and again after staging. An expired callback reports timeout after cleanup.
+
+**Hard wall-time qualification — BLOCKED.** The pinned HAL adds a device on first use and the stack includes indefinite internal lock acquisitions, error logging and scheduler delays. Exclusive single-task bus ownership excludes competing application users. The installed binaries supply no finite maximum for allocation, logging and cumulative preemption on an arbitrary application/board. The numerical policy and late-return checks are executable. Neither establishes that the assumptions always hold. Stage c should examine these paths and their tests. This gate stays open unless finite bounds and terminal failure behavior are established for the supported environment.
+
+### Phase-b checks
+
+The managed Core was 6.2.0, pioarduino 55.03.311, Arduino 3.3.11, core libs 5.5.5+`b774170ff46`, Xtensa GCC 14.2.0 (20260121), SCons 4.11.1 and esptool 5.3.0. PlatformIO initially failed to create `C:/pio/platforms.lock`. A project-local cache provided writable platform/package storage, the matching cached SCons archive and piohome 3.4.4. The relocated Xtensa launcher failed with Windows error 5. The successful verification config adds only a PlatformIO package-location override pointing to the installed compiler at `C:/pio/packages/toolchain-xtensa-esp-elf`. Logs, generated configs and host executable are under `build/p34-logs/`. The managed launcher and pinned framework sources were used throughout.
+
+```powershell
+$cache = (Resolve-Path build/p34-cache).Path
+$env:PLATFORMIO_PLATFORMS_DIR = "$cache/platforms"
+$env:PLATFORMIO_PACKAGES_DIR = "$cache/packages"
+$env:PLATFORMIO_CACHE_DIR = "$cache/cache"
+$env:PYTHONPATH = "$cache/packages/tool-esptoolpy"
+scripts/pio.cmd run -c build/p34-logs/managed.ini -e esp32s2dev -e esp32s3dev
+scripts/pio.cmd run -c build/p34-logs/second.ini -e esp32s3dev
+```
+
+The `arduino-build-record` below covers the phase-b source. The build IDs are the SHA-256 digests of the linked ELFs. For both default targets the digest bytes at offset 0xB0 in the application BIN matched the actual ELF SHA-256, and the BIN contained the exact base SHA with `-dirty`. The library version remains 0.1.0.
+
+| Environment | Result and artifacts | SHA-256 (ELF / application BIN) |
+| --- | --- | --- |
+| `esp32s2dev` | PASS, 16.98 s. `build/p34-pio/build/esp32s2dev/firmware.{elf,bin}`. BIN 343,216 bytes. | `5ae57a09c6a91a56927407fe541e0a74b46b90f01cb93dafed47ff142a3e8aa7` / `155ac160dd39f812458f9a073a5a6821173eb39d06c0bc8058a338a6ee819daa` |
+| `esp32s3dev` | PASS, 19.43 s. `build/p34-pio/build/esp32s3dev/firmware.{elf,bin}`. BIN 350,880 bytes. | `34b6875706375ce45c2c4c92eda9b34c5eed1fad2167b0292c90064ee4e4e4dd` / `c8d9aa93b51f8a68729684b551ba3fc13502a94dd0d7a8af2975ba0994c5cbeb` |
+| S3 with `TMP11X_SECOND_SENSOR=1` | PASS, 18.93 s. `build/p34-second/build/esp32s3dev/`. Target `nm -C` found both sensor instances. | `651bbc3b5489d90854795897b24e2e8f175549bcf197e4e0ae1eaeb64b8c6563` / `9831af7b036e792f90789b9fedfd7115c9e7393d02b2f3e35ba82d53c4243517` |
+
+The [new host suite](../../test/test_arduino_adapter.cpp) and [Wire cases](../../test/test_arduino_wire.cpp) passed with MinGW GCC 15.1.0. The test executable was built and run with the following commands. The wrapper's portable library was unchanged. Tests cover two-address observation and identity mismatch, partial TEMP, actual startup counters through Wire, tick phase and slow SCL, uint16_t saturation, exhausted lock/staging time, short TX/RX, ambiguous errors, late success/failure, bus reuse, counter saturation and bounded byte I/O.
+
+```powershell
+g++ -std=c++17 -O2 -Wall -Wextra -Wpedantic -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error -Iinclude test/test_arduino_adapter.cpp test/test_arduino_wire.cpp test/support/FakeTmp11xDevice.cpp build/agent-loop/local-verification/host/libTMP11x.a -o build/p34-logs/adapter.exe
+./build/p34-logs/adapter.exe
+ctest --test-dir build/agent-loop/local-verification/host -C Release -R '^(diagnostics|measurement_jobs|register_transport)_cpp$' --no-tests=error --output-on-failure
+```
+
+All three existing focused CTest suites passed in 0.23 s. Offline checks passed for 14 pinned PDF hashes, six register maps, version sync and the 55-stage promptset. The wrapper owns the full registered native run and exact-revision acceptance. Stage 38 owns the CLI image. Physical uploads, readings and deliberate remote CI were not run.
