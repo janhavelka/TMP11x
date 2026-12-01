@@ -105,6 +105,15 @@ struct Fixture {
     const std::uint8_t temp = 0;
     return Adapter::writeRead(0x48, &temp, 1, rx.data(), 2, budget, &adapter);
   }
+  void checkRetired() {
+    const auto begins = wire.begins;
+    const auto before = adapter.snapshot();
+    CHECK(write().is(Err::I2C_BUS) && read().is(Err::I2C_BUS));
+    const auto after = adapter.snapshot();
+    CHECK(wire.begins == begins && !wire.locked);
+    CHECK(before.pointerWrites == after.pointerWrites && before.reads == after.reads &&
+          before.dataWrites == after.dataWrites);
+  }
 };
 
 void timingEdges() {
@@ -168,24 +177,27 @@ void shortAndErrorCases() {
   CHECK(f.read().is(Err::I2C_SHORT_TRANSFER));
   CHECK(f.wire.releasesWithoutIO == 4 && f.wire.frames.empty());
   f.wire.txCapacity = 3;
+  CHECK(f.read().ok());  // Rejected staging never reached the backend.
   for (const std::size_t n : {0U, 1U}) {
-    f.wire.rxCount = n;
-    const auto status = f.read();
+    Fixture shortRx;
+    shortRx.wire.rxCount = n;
+    const auto status = shortRx.read();
     CHECK(status.is(Err::I2C_SHORT_TRANSFER) && status.detail == static_cast<std::int32_t>(n));
-    CHECK(f.rx[0] == 0xA1 && f.rx[1] == 0xB2 && !f.wire.locked);
+    CHECK(shortRx.rx[0] == 0xA1 && shortRx.rx[1] == 0xB2 && shortRx.adapter.snapshot().reads == 1);
+    shortRx.checkRetired();
   }
-  f.wire.rxCount = 2;
   f.wire.received[1] = -1;
   CHECK(f.read().is(Err::I2C_SHORT_TRANSFER));
-  CHECK(f.rx[0] == 0xA1 && f.rx[1] == 0xB2);
-  f.wire.received[1] = 0x33;
-  CHECK(f.read().ok() && f.rx[1] == 0x33);
+  CHECK(f.rx[0] == 0x80 && f.rx[1] == 0xFE);
+  f.checkRetired();
   for (std::uint8_t code : std::array<std::uint8_t,3>{2, 4, 5}) {
-    f.wire.code = code;
-    const auto status = f.write();
+    Fixture failedWrite;
+    failedWrite.wire.code = code;
+    const auto status = failedWrite.write();
     CHECK(status.detail == code && status.is(code == 5 ? Err::I2C_TIMEOUT : Err::I2C_ERROR));
+    CHECK(failedWrite.adapter.snapshot().dataWrites == 1);
+    failedWrite.checkRetired();
   }
-  CHECK(f.adapter.snapshot().dataWrites == 3 && f.adapter.snapshot().reads == 4);
 }
 
 void elapsedBudgetAndCleanup() {
@@ -198,6 +210,11 @@ void elapsedBudgetAndCleanup() {
   CHECK(f.read(150).is(Err::I2C_TIMEOUT) && f.wire.frames.empty() && !f.wire.locked);
   f.wire.stageDelay = 0;
   CHECK(f.adapter.snapshot().pointerWrites == 0);
+  f.wire.txCapacity = 0;
+  f.wire.cleanupDelay = 138;
+  CHECK(f.read(138).is(Err::I2C_TIMEOUT) && f.wire.frames.empty() && !f.wire.locked);
+  f.wire.txCapacity = 3;
+  f.wire.cleanupDelay = 0;
   f.clock.now = UINT32_MAX - 5U;
   f.wire.lockDelay = 10;
   CHECK(f.read(148).ok() && f.wire.wireMs == 2);  // 138 ms remain after wrap
@@ -207,14 +224,19 @@ void elapsedBudgetAndCleanup() {
   f.wire.received[1] = 0x55;
   CHECK(f.read(138).is(Err::I2C_TIMEOUT));
   CHECK(f.rx[1] == 0xFE && f.adapter.snapshot().reads == 2 && !f.wire.locked);
-  f.wire.dispatchDelay = 137;
-  f.wire.cleanupDelay = 1;
-  f.wire.rxCount = 1;
-  const auto lateShort = f.read(138);
-  CHECK(lateShort.is(Err::I2C_TIMEOUT) && lateShort.detail == 1 && !f.wire.locked);
-  f.wire.dispatchDelay = 1;
-  f.wire.rxCount = 2;
-  CHECK(f.read(138).ok() && f.rx[1] == 0x55);
+  f.checkRetired();
+
+  Fixture late;
+  late.wire.dispatchDelay = 137;
+  late.wire.cleanupDelay = 1;
+  late.wire.rxCount = 1;
+  const auto lateShort = late.read(138);
+  CHECK(lateShort.is(Err::I2C_TIMEOUT) && lateShort.detail == 1);
+  late.checkRetired();
+
+  Fixture timely;
+  timely.wire.dispatchDelay = 137;
+  CHECK(timely.read(138).ok());
 }
 
 void diagnosticAttemptsFromBoot() {

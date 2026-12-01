@@ -26,15 +26,16 @@ reset boundaries and forbidden transaction cases used by the affected rows.
 For F02–F04 and F16, the Arduino example binds the strapped TMP117 address,
 issues one repeated-START transaction per diagnostic word and checks
 admission against its configured clock and callback budget. Its board profile
-rejects invalid SDA/SCL values before Wire narrows the pin numbers. [GPIO checks](reports/prompt_52.md#phase-b--adapter-audit-and-gpio-correction).
-Native tests
-trace both addresses and the absence of sensor data writes at boot. The
-SDK's hard wall-time limit, board waveforms and thermal accuracy remain
+rejects invalid SDA/SCL values before Wire narrows the pin numbers. Native
+tests trace both addresses, zero sensor data writes at boot and bus-wide
+refusal after a dispatched fault. The SDK's hard wall-time limit, terminal
+controller quiescence after faults, board waveforms and thermal accuracy remain
 open. [Adapter evidence](reports/prompt_34.md), [Arduino wiring](board-integration.md#arduino-observation-example).
 
 The native ESP-IDF adapter covers the same F02–F04 and F16 example paths
 with a preconfigured handle per populated address, timed synchronous
-transfers and passive attempt counts. The host checks exercise SDK failure,
+transfers and passive attempt counts. The build checks the configured clock
+before narrowing it. The host checks exercise SDK failure,
 late completion and buffer isolation. Board waveforms, absolute callback
 time and physical accuracy still require separate evidence.
 [Native IDF tests](../test/test_idf_adapter.cpp), [board setup](board-integration.md#native-esp-idf-observation-example).

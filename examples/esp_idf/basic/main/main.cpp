@@ -44,7 +44,7 @@ constexpr auto chip = demo::timing::Chip::s3;
 #else
 #error "Use the board-supplied P4 consumer for ESP32-P4"
 #endif
-constexpr std::uint32_t sclHz = TMP11X_SCL_HZ;
+constexpr std::uint32_t sclHz{TMP11X_SCL_HZ};
 static_assert(demo::timing::clockSupported(chip, sclHz), "SCL outside target clock range");
 static_assert(CONFIG_ESP_MAIN_TASK_AFFINITY == 0, "Install and use the bus on CPU 0");
 static_assert(TMP11X_SECOND_SENSOR == 0 || TMP11X_SECOND_SENSOR == 1, "Invalid second sensor option");

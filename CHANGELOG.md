@@ -12,6 +12,8 @@
 
 - Added ESP32-S2 and ESP32-S3 Arduino observation profiles with
   application-owned Wire callbacks, transfer counters and boot identity.
+  A failed or late dispatched transfer retires Wire for both addresses
+  for the rest of the boot.
 
 - Added the C++17 library target, ESP-IDF component metadata and native
   compile/link example.

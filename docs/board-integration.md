@@ -246,7 +246,8 @@ accessing a fixture.
 
 The example selects 100 kHz. Set `TMP11X_SDA`, `TMP11X_SCL` and
 `TMP11X_SCL_HZ` in the board's build flags to match the wiring. Both pins
-must be distinct, output-capable GPIOs on the selected chip. The build checks
+must be distinct integer GPIO numbers or GPIO enumerators for output-capable
+pins on the selected chip. The build checks
 their full values before Wire stores them as signed 8-bit pin numbers.
 The pinned Arduino HAL also enables internal pullups. Include them in the
 effective resistance when sizing the external pullups. The S3
@@ -264,6 +265,11 @@ temperature with unknown freshness. At startup, a stored `0x8000` can still
 be the reset value. Firmware retains unsent output and advances by the byte
 count the USB driver accepts. USB acceptance does not confirm host delivery
 across a disconnect. No sensor data write is part of startup.
+If a dispatched Wire transfer fails or reaches its deadline, both addresses
+return a bus error on subsequent calls for that boot. Wire gives the SDK the
+same buffers at both addresses, and post-fault controller quiescence is
+unverified. A short TX or expired budget during staging releases ownership
+before dispatch, so another call can use the bus.
 The passive counters cover attempted pointer phases, reads and data writes,
 including failed diagnostic transfers. The direct bus has zero route traffic.
 Compare counters only within one boot and while saturation is clear.
@@ -316,7 +322,8 @@ $out = Join-Path $PWD 'build/p35/basic-esp32s3'
 C:/esp/idf.cmd 5.5.5 -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 build
 ```
 
-Default SCL is 100 kHz. The sensor supports 1–400 kHz. The S2 example uses
+Default SCL is 100 kHz. Set `TMP11X_SCL_HZ` to an integer frequency in Hz.
+The sensor supports 1–400 kHz. The S2 example uses
 an 80 MHz APB source and requires at least 39,063 Hz to fit the controller
 setup fields. S3 uses the XTAL divider. Its configured clock can go down to
 1 kHz. Check the waveform, rise time and actual SCL at the device.

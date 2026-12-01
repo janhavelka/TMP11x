@@ -132,6 +132,7 @@ class WireTransport {
   Clock& clock_;
   const std::uint32_t sclHz_;
   TransferCounts counts_;
+  bool retired_ = false;
 
   static Status invalidFrame() { return Status::Error(Err::INVALID_PARAM, "Invalid TMP117 Wire frame"); }
   static Status insufficient() { return Status::Error(Err::I2C_TIMEOUT, "Insufficient Wire callback budget"); }
@@ -177,8 +178,8 @@ class WireTransport {
     return Status::Ok();
   }
 
-  Status dispatch(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen, std::uint8_t* word,
-                  std::uint32_t start, std::uint32_t budgetMs) {
+  Status prepare(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen, bool read,
+                 std::uint32_t start, std::uint32_t budgetMs) {
     // beginTransmission acquires the exclusive Wire lock but sends no bytes.
     wire_.beginTransmission(address);
     const auto accepted = wire_.write(tx, txLen);
@@ -186,7 +187,7 @@ class WireTransport {
       discard(address);
       return Status::Error(Err::I2C_SHORT_TRANSFER, "Wire TX staging short", static_cast<std::int32_t>(accepted));
     }
-    if (word) {
+    if (read) {
       const auto staged = wireResult(wire_.endTransmission(false));
       if (!staged.ok()) {
         discard(address);
@@ -194,25 +195,35 @@ class WireTransport {
       }
     }
     // Nothing reached the sensor during lock acquisition or TX staging.
-    const auto timeout = wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, word != nullptr);
+    const auto timeout = wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, read);
     if (!timeout) {
       discard(address);
       return insufficient();
     }
     wire_.setTimeOut(timeout);
-    if (word) return readWord(address, word);
-    counts_.increment(counts_.dataWrites);
-    return wireResult(wire_.endTransmission(true));
+    return Status::Ok();
   }
 
   Status transfer(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                   std::uint8_t* rx, std::uint32_t start, std::uint32_t budgetMs) {
+    if (retired_) return Status::Error(Err::I2C_BUS, "Wire bus retired after transfer fault");
     if (!wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, rx != nullptr)) return insufficient();
     std::uint8_t word[2]{};
-    const auto result = dispatch(address, tx, txLen, rx ? word : nullptr, start, budgetMs);
-    if (!remaining(start, budgetMs)) {
-      return Status::Error(Err::I2C_TIMEOUT, "Wire callback deadline reached", result.detail);
+    auto result = prepare(address, tx, txLen, rx != nullptr, start, budgetMs);
+    const bool dispatched = result.ok();
+    if (dispatched) {
+      if (rx) result = readWord(address, word);
+      else {
+        counts_.increment(counts_.dataWrites);
+        result = wireResult(wire_.endTransmission(true));
+      }
     }
+    if (!remaining(start, budgetMs)) {
+      result = Status::Error(Err::I2C_TIMEOUT, "Wire callback deadline reached", result.detail);
+    }
+    // Both addresses share Wire's SDK buffers. A fault after dispatch leaves
+    // controller quiescence uncertain, so neither address can reuse them.
+    retired_ = dispatched && !result.ok();
     if (result.ok() && rx) {
       rx[0] = word[0];
       rx[1] = word[1];
