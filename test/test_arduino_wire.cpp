@@ -120,9 +120,11 @@ void timingEdges() {
   CHECK(timeoutFor(fixed + 18, 400000, true) == 2);  // at least one full ms
   CHECK(timeoutFor(fixed + 11, 400000, false) == 0);
   CHECK(timeoutFor(fixed + 12, 400000, false) == 2);
-  // At 1000 Hz SCL: 45*1250+330 us needs 57 full ms even at the worst tick phase.
-  CHECK(timeoutFor(fixed + 9 * 57, 1000, true) == 0);
-  CHECK(timeoutFor(fixed + 9 * 58, 1000, true) == 58);
+  // S3 at 1 kHz: the read needs 48*1250+300 us, the write 38*1250+300 us.
+  CHECK(timeoutFor(fixed + 9 * 61, 1000, true) == 0);
+  CHECK(timeoutFor(fixed + 9 * 62, 1000, true) == 62);
+  CHECK(timeoutFor(fixed + 6 * 48, 1000, false) == 0);
+  CHECK(timeoutFor(fixed + 6 * 49, 1000, false) == 49);
   CHECK(timeoutFor(1000, 999, true) == 0 && timeoutFor(1000, 400001, false) == 0);
   CHECK(timeoutFor(fixed + 9 * 65535U, 400000, true) == UINT16_MAX);
   CHECK(timeoutFor(fixed + 9 * 65536U, 400000, true) == UINT16_MAX);

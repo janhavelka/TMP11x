@@ -59,11 +59,16 @@ void fixedObservation() {
 struct Port {
   int remaining = 100;
   int room = 100;
+  std::size_t writeLimit = 64;
   std::size_t accepted = 0;
   int available() const { return remaining; }
   int read() { return --remaining; }
   int availableForWrite() const { return room; }
-  std::size_t write(const std::uint8_t*, std::size_t size) { accepted += size; return size; }
+  std::size_t write(const std::uint8_t*, std::size_t size) {
+    const auto count = std::min(size, writeLimit);
+    accepted += count;
+    return count;
+  }
 };
 
 void boundedConsole() {
@@ -78,6 +83,11 @@ void boundedConsole() {
   CHECK(writeBytes(port, bytes.data(), bytes.size()) == 3);
   port.room = 0;
   CHECK(writeBytes(port, bytes.data(), bytes.size()) == 0 && port.accepted == 67);
+  port.room = 64;
+  port.writeLimit = 2;
+  CHECK(writeBytes(port, bytes.data(), bytes.size()) == 2 && port.accepted == 69);
+  port.writeLimit = 0;
+  CHECK(writeBytes(port, bytes.data(), bytes.size()) == 0 && port.accepted == 69);
 }
 
 }  // namespace

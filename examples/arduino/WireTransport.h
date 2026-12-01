@@ -36,8 +36,13 @@ struct TransferCounts {
 
 namespace wireTiming {
 // Fixed allowances for this example, to be qualified on the owner's board and task.
-// The 1.25x nominal SCL period includes divider tolerance and line rise time.
-inline constexpr std::uint32_t startStopUs = 30;
+// S2 Wire selects the 80 MHz APB clock without a divider. IDF writes
+// floor(80 MHz / SCL / 2) into the 10-bit repeated-START and STOP setup fields.
+#if defined(CONFIG_IDF_TARGET_ESP32S2) && CONFIG_IDF_TARGET_ESP32S2
+inline constexpr std::uint32_t minimumSclHz = 80000000U / (2 * 1024) + 1;
+#else
+inline constexpr std::uint32_t minimumSclHz = 1000;  // S3 uses a clock divider.
+#endif
 inline constexpr std::uint32_t controllerUs = 100;
 inline constexpr std::uint32_t interruptServiceUs = 200;
 inline constexpr std::uint32_t setupMs = 4;     // Includes first-use device allocation and registration.
@@ -63,7 +68,7 @@ inline constexpr std::uint32_t fixedMs = setupMs + recoveryMs + scheduleMs + cle
     2 * (sdkTicks(50) + 1) * tickMs + tickMs;
 
 inline std::uint16_t timeoutFor(std::uint32_t remainingMs, std::uint32_t sclHz, bool read) {
-  if (sclHz < 1000 || sclHz > 400000 || remainingMs <= fixedMs) return 0;
+  if (sclHz < minimumSclHz || sclHz > 400000 || remainingMs <= fixedMs) return 0;
   // S/W/P for a write; S/W/S/R(ACK)/R(NACK)/P for a read. Both short
   // frames fit in the 32-byte FIFO and consume each SDK operation at most once.
   const std::uint32_t commands = read ? 6U : 3U;
@@ -71,9 +76,11 @@ inline std::uint16_t timeoutFor(std::uint32_t remainingMs, std::uint32_t sclHz, 
   const std::uint32_t sdkMs = std::min({(remainingMs - fixedMs) / waits,
       static_cast<std::uint32_t>(UINT16_MAX), UINT32_MAX / tickHz});
   const auto ticks = sdkTicks(sdkMs);
+  // Allow 1.25x nominal period for divider tolerance and rise time, and
+  // a full period of setup/hold for each START, repeated START and STOP.
   const auto maxClockPeriodUs = (1250000U + sclHz - 1U) / sclHz;
-  const auto transferUs = (read ? 45U : 36U) * maxClockPeriodUs +
-      startStopUs + controllerUs + interruptServiceUs;
+  const auto clockPeriods = read ? 45U + 3U : 36U + 2U;
+  const auto transferUs = clockPeriods * maxClockPeriodUs + controllerUs + interruptServiceUs;
   if (ticks < 2 || static_cast<std::uint64_t>(ticks - 1) * tickMs * 1000 < transferUs) return 0;
   return static_cast<std::uint16_t>(sdkMs);
 }

@@ -226,7 +226,13 @@ under the expected bus load and thermal conditions.
 The [fixed demo](../examples/arduino/main.cpp) uses one Arduino task and the
 first Wire controller on either an ESP32-S2-Saola-1 or an ESP32-S3-DevKitC-1.
 The [build profiles](../platformio.ini) select TinyUSB CDC on S2 and USB
-Serial/JTAG on S3. Connect the native USB data port for this console.
+Serial/JTAG on S3. The Saola-1 v1.2 Micro-USB port goes to its UART bridge.
+For the S2 console, connect a native USB data breakout to GPIO19 (D−),
+GPIO20 (D+) and common GND, using a single board power source. On the S3
+DevKitC-1 use the connector labeled USB.
+[Saola-1 connections](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s2/esp32-s2-saola-1/user_guide_v1.2.html),
+[DevKitC-1 ports](https://docs.espressif.com/projects/esp-dev-kits/en/latest/esp32s3/esp32-s3-devkitc-1/user_guide_v1.1.html).
+
 From the repository root, build a target with `scripts/pio.cmd run -e esp32s2dev`
 or `scripts/pio.cmd run -e esp32s3dev`. Each command builds an image without
 accessing a fixture.
@@ -239,7 +245,9 @@ accessing a fixture.
 | ALERT | The fixed demo does not sample this pin. For a used ALERT, pull DRV pin 3 or YBG C2 up to a compatible rail. Active-high signaling still uses an open-drain pin. Retain the TMP116/N connection qualification in the electrical guidance above. |
 
 The example selects 100 kHz. Set `TMP11X_SDA`, `TMP11X_SCL` and
-`TMP11X_SCL_HZ` in the board's build flags to match the wiring (1–400 kHz).
+`TMP11X_SCL_HZ` in the board's build flags to match the wiring. The S3
+profile accepts 1,000–400,000 Hz. The S2 profile accepts 39,063–400,000 Hz
+because the selected 80 MHz clock must fit the controller's setup fields.
 Enable `-DTMP11X_SECOND_SENSOR=1` only for the second populated address.
 Both instances use one controller from the same task. Only the addressed
 transfer owns Wire. There is no mux, bus scan or background conversion job.
@@ -248,8 +256,10 @@ At boot the example records its source revision, target, image digest and
 boot nonce, then binds and reads ID, CONFIG and TEMP in order. A failed
 identity check ends that sensor's sequence. CONFIG can acknowledge READY
 and alert flags. TEMP can acknowledge READY again and reports the stored
-temperature with unknown freshness. Firmware retains the one-time output
-for an attached console. No sensor data write is part of startup.
+temperature with unknown freshness. At startup, a stored `0x8000` can still
+be the reset value. Firmware retains unsent output and advances by the byte
+count the USB driver accepts. USB acceptance does not confirm host delivery
+across a disconnect. No sensor data write is part of startup.
 The passive counters cover attempted pointer phases, reads and data writes,
 including failed diagnostic transfers. The direct bus has zero route traffic.
 Compare counters only within one boot and while saturation is clear.

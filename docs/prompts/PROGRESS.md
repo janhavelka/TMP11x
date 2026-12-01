@@ -12,7 +12,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
 **Last completed stage:** 51 (cooperative operations and native qualification audit).
-**Last update:** 2026-12-01. The [Arduino observation example](../reports/prompt_34.md#phase-b-implementation-and-target-links) linked for S2 and S3. Fixed-frame and diagnostic startup tests passed. A hard callback time bound remains open.
+**Last update:** 2026-12-01. [Arduino adapter review](../reports/prompt_34.md#phase-c-review) corrected slow-clock admission and verified both default images and target clock boundaries. A hard callback time bound remains open.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -64,7 +64,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [32](32_variant-model-fixtures.md) | Independent variant fixtures | COMPLETE — [phase-d acceptance](../reports/prompt_32.md#phase-d-acceptance). The six BOM selections passed literal startup, readback, identity and interference fixtures. All 30 registered Release suites passed. |
 | [33](33_native-suite.md) | Native qualification | COMPLETE — [phase-d acceptance](../reports/prompt_33.md#phase-d-acceptance). All 30 Release and UBSan trap tests passed. Nine independent headers compiled. The 45-file manifest export passed the tests-off consumer and six-model fixture. |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | COMPLETE — [acceptance report](../reports/prompt_51.md#phase-d-acceptance). Release and UBSan trap each passed 30/30. The 45-file source export passed the consumer and six-model fixture. |
-| [34](34_arduino-examples.md) | Arduino adapters and observation example | PARTIAL — [implementation and target links](../reports/prompt_34.md#phase-b-implementation-and-target-links). Both observation images linked. The timing policy passed focused host tests. Hard wall-time qualification is BLOCKED. Review and exact-revision acceptance are pending. |
+| [34](34_arduino-examples.md) | Arduino adapters and observation example | PARTIAL — [phase-c review](../reports/prompt_34.md#phase-c-review). Corrected S2 clock limits and START/STOP allowances. Both default and boundary profiles linked. Hard wall-time qualification is BLOCKED. Exact-revision acceptance is pending. |
 | 35–36 | ESP-IDF and P4 integration | NOT_STARTED |
 | [52](52_audit-34-36.md) | Audit prompts 34–36 with P4 evidence where available | NOT_STARTED |
 | 37–39 | Shared CLI and Python HIL runner | NOT_STARTED |

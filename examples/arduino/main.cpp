@@ -30,7 +30,8 @@
 namespace {
 
 namespace demo = tmp11x_arduino;
-static_assert(TMP11X_SCL_HZ >= 1000 && TMP11X_SCL_HZ <= 400000, "SCL must be 1..400 kHz");
+static_assert(TMP11X_SCL_HZ >= demo::wireTiming::minimumSclHz && TMP11X_SCL_HZ <= 400000U,
+              "SCL outside target range (minimum 39063 Hz on S2, 1000 Hz on S3, maximum 400000 Hz)");
 static_assert(TMP11X_SDA >= 0 && TMP11X_SCL >= 0 && TMP11X_SDA != TMP11X_SCL, "Choose two distinct GPIOs");
 static_assert(TMP11X_SECOND_SENSOR == 0 || TMP11X_SECOND_SENSOR == 1, "Use 0 or 1 for the second sensor");
 
