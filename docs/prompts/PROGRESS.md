@@ -11,8 +11,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
-**Last completed stage:** 30 (cooperative measurement jobs).
-**Last update:** 2026-12-01. [Stage 31 review](../reports/prompt_31.md#phase-c-review) verified fault coverage at 89 callback positions and traced power-loss recovery. Clean-source acceptance is next.
+**Last completed stage:** 31 (cancellation, ambiguous effects, timeout and health).
+**Last update:** 2026-12-01. [Stage 31 acceptance](../reports/prompt_31.md#phase-d-acceptance) verified fault coverage at 89 callback positions and guarded recovery after power loss. Stage 32 is next.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -60,7 +60,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [28](28_cooperative-admission.md) | Bus-silent job admission and exactly-once results | COMPLETE — [acceptance report](../reports/prompt_28.md#phase-d-acceptance). All 28 Release suites passed, including occupied-slot exclusion, deadline and callback evidence, and one-time result consumption. |
 | [29](29_cooperative-config.md) | Cooperative initialization, configuration and recovery | COMPLETE — [acceptance report](../reports/prompt_29.md#phase-d-acceptance). All 29 Release suites passed. Literal traces verified recovery of drifted polarity, both limits and managed OFFSET where supported across all six models. |
 | [30](30_cooperative-measurement.md) | Cooperative measurement jobs | COMPLETE — [acceptance report](../reports/prompt_30.md#phase-d-acceptance). All 30 Release suites and the tests-off consumer passed. The measurement suites cover bus interleaving, guarded one-shot, READY consumption and retention of read evidence at expiry. |
-| [31](31_failure-recovery.md) | Cancellation, ambiguous effects, timeout and health | PARTIAL — [phase-c review](../reports/prompt_31.md#phase-c-review) confirmed the fault matrices, public deadline and recovery traces. Phase d awaits the clean-source acceptance receipt. |
+| [31](31_failure-recovery.md) | Cancellation, ambiguous effects, timeout and health | COMPLETE — [acceptance report](../reports/prompt_31.md#phase-d-acceptance). All 30 Release and UBSan trap suites passed, including 14 focused suites. The fault matrices, public wrap deadline and power-loss recovery were independently reviewed. |
 | 32–33 | Variant fixtures and native qualification | NOT_STARTED |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | NOT_STARTED |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |
