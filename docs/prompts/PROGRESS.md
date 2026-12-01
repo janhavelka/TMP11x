@@ -12,7 +12,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
 **Last completed stage:** 30 (cooperative measurement jobs).
-**Last update:** 2026-12-01. [Stage 30](30_cooperative-measurement.md) completed native acceptance for cooperative measurement. Stage 31 extends fault and recovery coverage.
+**Last update:** 2026-12-01. [Stage 31](../reports/prompt_31.md) verified its seven inputs and recorded the transfer-fault and power-loss cases for phase b.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -60,7 +60,8 @@ every planned deliverable a producer and checks consumer dependencies.
 | [28](28_cooperative-admission.md) | Bus-silent job admission and exactly-once results | COMPLETE — [acceptance report](../reports/prompt_28.md#phase-d-acceptance). All 28 Release suites passed, including occupied-slot exclusion, deadline and callback evidence, and one-time result consumption. |
 | [29](29_cooperative-config.md) | Cooperative initialization, configuration and recovery | COMPLETE — [acceptance report](../reports/prompt_29.md#phase-d-acceptance). All 29 Release suites passed. Literal traces verified recovery of drifted polarity, both limits and managed OFFSET where supported across all six models. |
 | [30](30_cooperative-measurement.md) | Cooperative measurement jobs | COMPLETE — [acceptance report](../reports/prompt_30.md#phase-d-acceptance). All 30 Release suites and the tests-off consumer passed. The measurement suites cover bus interleaving, guarded one-shot, READY consumption and retention of read evidence at expiry. |
-| 31–33 | Fault closure, variant fixtures and native qualification | NOT_STARTED |
+| [31](31_failure-recovery.md) | Cancellation, ambiguous effects, timeout and health | PARTIAL — [phase-a fault matrix](../reports/prompt_31.md#phase-b-fault-matrix) reviewed. Public per-phase injection and recovery checks are next. |
+| 32–33 | Variant fixtures and native qualification | NOT_STARTED |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | NOT_STARTED |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |
 | [52](52_audit-34-36.md) | Audit prompts 34–36 with P4 evidence where available | NOT_STARTED |
