@@ -40,6 +40,11 @@ late completion and buffer isolation. Board waveforms, absolute callback
 time and physical accuracy still require separate evidence.
 [Native IDF tests](../test/test_idf_adapter.cpp), [board setup](board-integration.md#native-esp-idf-observation-example).
 
+At `c7fdcae`, all four Arduino and eight native firmware profiles linked
+with verified source stamps and image digests. The standalone routed
+TMP117/TMP102 consumer and its cancellation and fault tests passed.
+[Firmware audit acceptance](reports/prompt_52.md#phase-d-acceptance).
+
 The documented column includes the limits of the available silicon evidence.
 For an exclusion, implementation and tests must eventually demonstrate refusal
 or absence of forbidden traffic. The library foundation is the first part of

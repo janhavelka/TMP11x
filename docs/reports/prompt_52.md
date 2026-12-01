@@ -88,3 +88,40 @@ The original SDK still supports the combined transfer framing, 32-bit default-ke
 Running the new Wire regression against the incoming adapter reproduced the second-dispatch defect at `checkRetired`. On the edited tree the full focused executable passed. Four integer GPIO profiles (oversize, input-only, missing and identical pins) still failed at the intended assertion. The alternate S3 pins and S2 GPIO enumerators linked. Logs are under `build/p52c/`. The 55-stage promptset and Git whitespace checks passed.
 
 **PARTIAL.** The checked source edits await an exact-revision wrapper acceptance receipt. Phase d repeats the four Arduino links, all eight native links and both portable builds on that revision. Stage 34 lacks finite bounds for first-use allocation and registration, Wire/HAL ownership waits, logging, interrupt service, scheduling and final return. Both adapters retain unqualified hard wall time and post-fault controller quiescence. Stage 36 still needs the first busy-bus clear waveform and electrical margins. Physical testing remains NOT RUN. Stage 38 owns the CLI and stage 43 owns deliberate remote CI.
+
+## Phase d acceptance
+
+**COMPLETE, 2026-12-01.** The two independent reviews, scoped corrections and repeat software checks close `audit-34-36`. The tested source was `c7fdcae113f1de7db350e34de7f637f0935ea602`. Its parent, subject and eleven changed paths match the phase-c request. The wrapper recorded 33/33 tests on the edited parent tree at 18:27:25 Prague, committed the changes at 18:27:26 and verified `main` equaled `origin/main` at 18:27:31. The separate clean-source acceptance receipt, `local-checks/20261201-182736-acceptance-75640/receipt.json`, names the tested commit. Whitespace, MinGW Release configure/build and all 33 registered tests passed. The log includes `arduino_adapter_cpp`, `idf_adapter_cpp`, `shared_bus_cpp` and `measurement_jobs_cpp`.
+
+The standalone consumers were built from fresh directories under `build/p52d/` using the portable OFF/ON commands in the verification plan and MinGW GCC 15.1.0. All 14 peer files matched the blobs at TMP1x2 commit `0791429f8fce1170e2082f1b011456fc461318b8`. Both executables exited zero. The simulated direct TMP117 returned 25 °C at tick 164. The routed TMP117 pair returned 25/−1 °C at ticks 184/185, and the TMP117/TMP102 pair returned 25/−1 °C at ticks 184/57. Each result had its own fresh-conversion evidence. The separate peer fault and cancellation test passed 1/1.
+
+### Firmware verification
+
+All twelve profiles linked in fresh directories under `build/p52d/`. Each BIN contains the full clean source SHA, target chip ID and the SHA-256 of its corresponding ELF. All eight native IDF descriptors also carry the clean short Git version. The build settings and commands are in the phase-a verification plan with the output prefix changed to `build/p52d/`.
+
+| Builds | Acceptance evidence |
+| --- | --- |
+| Arduino S2/S3, default and edge | Managed PlatformIO 6.2.0, pioarduino 55.03.311, Arduino 3.3.11 and Xtensa GCC 14.2.0. Both defaults use 100 kHz. The edges use 39,063 Hz on S2 and 1 kHz on S3. Application objects reference S2 USBCDC or S3 HWCDC. Only the S3 edge image links the second sensor. |
+| Native S2/S3, basic and minimal, plus two-device S3 basic | IDF 5.5.5 and Xtensa GCC 14.2.0. All five compiled the portable core with native IDF. The basic images use a CPU-0 owner, 1,000 Hz ticks and the target USB console. The second S3 instance doubles the sensor array. The minimal links resolve the library version and application entry point. |
+| Native P4, default, direct and routed peer | IDF 5.5.5 and RISC-V GCC 14.2.0. The chip ID is 18 and configured minimum revision is 301. Linked board data and disassembly show that the unwired default exits before bus open. The direct profile selects one root TMP117. Only the routed profile compiles and links the five pinned peer sources, with both devices at `0x48` on distinct channels of the `0x70` mux. |
+
+The S2/S3 native clock matrix passed for each target's minimum, 100 kHz and 400 kHz. Both compilers rejected `400000.5` and `4295067296ULL` at initialization. The managed Arduino builds rejected fractional, oversized, input-only, unavailable and duplicate GPIO selections and the 39,062 Hz S2 clock. Each negative check matched its expected diagnostic. Commands were `python build/p52d/check_idf_clock.py after` and `build/p52d/check_arduino_settings.ps1`.
+
+| Application image | BIN bytes | SHA-256 of application BIN |
+| --- | ---: | --- |
+| Arduino esp32s2 default | 343392 | `38a36e7a15007f86a7ee65405ad4dc11938f3eee8eaeb1ca0796a90f544c2c5c` |
+| Arduino esp32s3 default | 351056 | `dca0fca7c3f7b76e41d8cd6f3a649f56c97486804e8b9785fe1b3498d045aad2` |
+| Arduino esp32s2 edges | 343392 | `c76b45d91333b58f2c1f27bb58f33db510f8bea20cc6fb5f1fefb04539fe5562` |
+| Arduino esp32s3 edges | 351680 | `64e0990ac3ff5fd376953001beafe7e0e2fd8c150632f45cc810e41190b7032a` |
+| basic-esp32s2 | 195680 | `8f51a11f205cd45bb35c65ec57e4ef8a167cd3b9b059ca55796377f805b24d96` |
+| basic-esp32s3 | 232960 | `4b14fff1b03462ddbf88f838512f1d21997298a0e9d0c1901e9120de91352ad5` |
+| basic-esp32s3-two | 233712 | `a4dd66366e8e111147344a4f4bc16ad35c11af477897e18515df82ce8391eb37` |
+| minimal-esp32s2 | 131824 | `120c21c6535a4f41382e7e9e943bd1568a6988da5551ca746b50d324d1c14979` |
+| minimal-esp32s3 | 161360 | `1ad27afb2e1237ae925c0e3b9c8338448c4aa59a6c5d6adf4c901cfdee3b3506` |
+| p4-default | 229232 | `8776c9a56c6a5b275f889126a356c4605fc0a83650be003510f5f791a6fdac88` |
+| p4-OFF | 229232 | `aa07367aa3c7b36f8d4c1bec7cc1ceea9c3d4c1f18dd94cecf3e18a44e0d93a7` |
+| p4-ON | 241840 | `1f44d272250f47f2abdc7a0caa77271c02c6d871856dffa660294ba11ed1c683` |
+
+The full ELF/BIN digest pairs are in `build/p52d/accepted-images.json`. The source, symbol, inventory and boot checks were `verify_arduino.py`, `s2s3/verify_images.py`, `idf-profiles/verify.py` and `verify_boot.py` under that directory, each run with the full accepted SHA. `check_inventory.py` checked image headers, source stamps, console references and the 17 core translation units across the native configurations. The offline reference check passed all 14 pinned PDFs. The promptset and whitespace checks passed.
+
+**Qualification gates.** Stages 34 and 35 remain PARTIAL. Both adapters need finite callback timing bounds and evidence that the controller is quiescent after faults. Bus retirement prevents reuse during the affected boot. Stage 36 still needs a waveform of the first busy-bus clear and electrical margins on the visible segments. Upload and physical testing remain NOT RUN. Stage 37 owns the shared CLI processor and stage 38 attaches it to the firmware. Stage 42 consumes this audit for package qualification. Stage 43 owns deliberate remote CI.
