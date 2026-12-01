@@ -275,9 +275,11 @@ no TEMP. Stable drift in CONFIG returns `CONFIG_MISMATCH` and latches
 dirty even with BUSY or DATA_READY. A missing baseline in an otherwise
 verified generation consumes the first observation without publication.
 Require one unconsumed eligible ready observation for that generation,
-then one timely TEMP. If a job claims READY and ends before TEMP, a later
-job needs another eligible event. The retained result still records the
-flags read by the abandoned job. An ambiguous CONFIG or TEMP read discards any saved
+then one timely TEMP. If a blocking read or a job claims READY and ends
+before TEMP, the next fresh read needs another eligible event. Captured
+HIGH/LOW events remain available to the alert consumer. A job also keeps
+its observed CONFIG flags in the result.
+An ambiguous CONFIG or TEMP read discards any saved
 ready evidence. The next fresh attempt needs a new eligible observation.
 The timed variant paces readiness checks from the baseline or preceding
 poll at the nominal CONV × AVG table period. A

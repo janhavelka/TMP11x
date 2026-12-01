@@ -117,11 +117,8 @@ Status TMP11x::startRead(ReadKind kind, std::uint32_t, std::uint32_t timeoutMs, 
 
 Status TMP11x::finishJob(Status status) noexcept {
   auto& result = _job.result;
-  // An abandoned fresh job may have acknowledged READY and been parked just
-  // before TEMP. Its claimed event cannot satisfy the next request.
-  if (!status.ok() && _job.step == detail::AcquisitionSteps::dispatchJob &&
-      result.readKind != ReadKind::LATEST && _job.acquisition.phase == AcquisitionState::Phase::TEMP) {
-    _live.readyPending = false;
+  if (!status.ok() && _job.step == detail::AcquisitionSteps::dispatchJob) {
+    detail::AcquisitionSteps::discardClaimedReady(*this, _job.acquisition, *result.readKind);
   }
   if (status.ok() && result.kind == OperationKind::READ && result.sample) _lastSample = result.sample;
   else result.sample.reset();

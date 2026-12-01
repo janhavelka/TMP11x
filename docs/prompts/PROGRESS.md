@@ -59,7 +59,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [50](50_audit-22-27.md) | Audit prompts 22–27 before cooperative work | COMPLETE — [acceptance report](../reports/prompt_50.md#phase-d-acceptance). Independent reviews verified guarded mutations, diagnostics and sample publication. All 27 Release suites and the packaged six-model fixture passed. |
 | [28](28_cooperative-admission.md) | Bus-silent job admission and exactly-once results | COMPLETE — [acceptance report](../reports/prompt_28.md#phase-d-acceptance). All 28 Release suites passed, including occupied-slot exclusion, deadline and callback evidence, and one-time result consumption. |
 | [29](29_cooperative-config.md) | Cooperative initialization, configuration and recovery | COMPLETE — [acceptance report](../reports/prompt_29.md#phase-d-acceptance). All 29 Release suites passed. Literal traces verified recovery of drifted polarity, both limits and managed OFFSET where supported across all six models. |
-| [30](30_cooperative-measurement.md) | Cooperative measurement jobs | PARTIAL — [implementation and focused checks](../reports/prompt_30.md#phase-b-implementation). All three read kinds use the owner slot. Independent review and final acceptance remain open. |
+| [30](30_cooperative-measurement.md) | Cooperative measurement jobs | PARTIAL — [phase-c review](../reports/prompt_30.md#phase-c-review) fixed READY reuse after a blocking timeout. All 16 focused suites passed. Final acceptance of the revised source remains open. |
 | 31–33 | Fault closure, variant fixtures and native qualification | NOT_STARTED |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | NOT_STARTED |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |

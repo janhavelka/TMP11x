@@ -96,15 +96,24 @@ Status AcquisitionSteps::dispatchJob(TMP11x& device, std::uint32_t) {
   return status;
 }
 
+void AcquisitionSteps::discardClaimedReady(TMP11x& device, const TMP11x::AcquisitionState& state,
+                                           ReadKind kind) noexcept {
+  // A fresh request in TEMP already claimed READY. Preserve its CONFIG flags
+  // and the baseline, so a later request can wait for the next block.
+  if (kind != ReadKind::LATEST && state.phase == Phase::TEMP) device._live.readyPending = false;
+}
+
 Status Acquisition::step(Sample& out) {
   if (!_status.inProgress()) return _status;
-  if (_timed) {
-    const auto& binding = _device._config;
-    const auto due = _budget.beforeDispatch(binding.nowMs(binding.timeUser));
-    if (!due.ok()) return _status = due;
+  const auto& binding = _device._config;
+  _status = _timed ? _budget.beforeDispatch(binding.nowMs(binding.timeUser)) : Status::Ok();
+  if (_status.ok()) {
+    _status = AcquisitionSteps{_device, _state, _budget, _kind, _timed}.dispatch(out);
+    if (_timed) _status = _budget.afterDispatch(_status);
   }
-  _status = AcquisitionSteps{_device, _state, _budget, _kind, _timed}.dispatch(out);
-  if (_timed) _status = _budget.afterDispatch(_status);
+  if (!_status.ok() && !_status.inProgress()) {
+    AcquisitionSteps::discardClaimedReady(_device, _state, _kind);
+  }
   return _status;
 }
 

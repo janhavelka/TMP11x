@@ -227,7 +227,7 @@ struct Sample {
   std::uint32_t observedAtMs = 0;                  ///< Floor tick at read completion in the binding's epoch.
   bool timestampValid = false;                     ///< The supplied timestamp is valid, including zero.
   ReadKind acquisitionKind = ReadKind::LATEST;     ///< Acquisition method.
-  bool freshConversion = false;                    ///< A new conversion was confirmed for this acquisition.
+  bool freshConversion = false;                    ///< DATA_READY confirmed a completed conversion block for this acquisition.
   /// Last verified generation at observation. Compare within one instance's history,
   /// between accepted bind/end/unbind boundaries and before the 32-bit number is reused.
   std::uint32_t profileGeneration = 0;
@@ -309,8 +309,10 @@ class TMP11x {
   /// (CONTINUOUS_FRESH), or one guarded conversion in desired shutdown (ONE_SHOT).
   /// Fresh reads require verified settings. LATEST permits dirty settings and
   /// cannot establish freshness. Start and token rules follow startInitialize().
-  /// A timely sample carries the TEMP observation time. At expiry a complete
-  /// last read remains in the result and the historical sample is preserved.
+  /// DATA_READY signals a complete averaging block. In continuous mode, TEMP
+  /// byte latching during a concurrent update is undocumented. A timely sample
+  /// carries the TEMP observation time. At expiry the cache retains its prior
+  /// sample. A successful last read remains available in the result.
   Status startRead(ReadKind kind, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Service at most 32 phase dispatches and @p maxTransfers callbacks. A zero
   /// budget checks expiry only. The hook supplies time even when @p nowMs differs.

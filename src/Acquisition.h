@@ -13,6 +13,7 @@ struct AcquisitionSteps {
   bool timed;
 
   static Status validateProfile(const TMP11x& device, ReadKind kind);
+  static void discardClaimedReady(TMP11x& device, const TMP11x::AcquisitionState& state, ReadKind kind) noexcept;
   Status prepare();
   Status dispatch(Sample& out);
   static Status dispatchJob(TMP11x& device, std::uint32_t remainingMs);

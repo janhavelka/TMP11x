@@ -107,12 +107,16 @@ struct Fixture {
     return result;
   }
 
-  void trigger(std::uint16_t preflight = 0x0620) {
-    start(ReadKind::ONE_SHOT);
+  void prepareShot(std::uint16_t preflight = 0x0620, std::uint32_t timeout = 3000) {
+    start(ReadKind::ONE_SHOT, timeout);
     frame(4, 0);
     frame(1, preflight);
     frame(-1, 0x0620);
     frame(1, 0x0620);
+  }
+
+  void trigger(std::uint16_t preflight = 0x0620) {
+    prepareShot(preflight);
     frame(-1, 0x0E20);
   }
 
@@ -226,11 +230,7 @@ void interruptedTrigger(bool timeout, bool shutdownReadback) {
   f.begin();
   f.chip.reportShutdownForOneShot = shutdownReadback;
   const auto residual = static_cast<std::uint16_t>(shutdownReadback ? 0x0620 : 0x0E20);
-  f.start(ReadKind::ONE_SHOT, 500);
-  f.frame(4, 0);
-  f.frame(1, 0x0620);
-  f.frame(-1, 0x0620);
-  f.frame(1, 0x0620);
+  f.prepareShot(0x0620, 500);
   if (timeout) f.expireAfterNextCallback(f.tick + 500);
   f.frame(-1, 0x0E20, timeout ? Err::OPERATION_TIMEOUT : Err::IN_PROGRESS);
   f.onClock = {};
@@ -262,6 +262,21 @@ void interruptedTrigger(bool timeout, bool shutdownReadback) {
   f.frame(1, 0x0E20, Err::CONFIG_MISMATCH);
   CHECK(!f.take(Err::CONFIG_MISMATCH, ReadKind::ONE_SHOT, 2).writePossible);
   CHECK(f.device.configTrust() == ConfigTrust::DIRTY);
+}
+
+void ambiguousTrigger() {
+  Fixture f;
+  f.begin();
+  f.prepareShot();
+  // The target saw OS even though the adapter reported failure.
+  f.bus.script.push_back({Status::Error(Err::I2C_NACK_DATA, "unconfirmed OS"), 0, false, 0x0E20});
+  f.frame(-1, 0x0E20, Err::I2C_NACK_DATA);
+  const auto failed = f.take(Err::I2C_NACK_DATA, ReadKind::ONE_SHOT, 5);
+  CHECK(failed.writePossible && failed.lastPhysicalStatus && failed.lastPhysicalStatus->is(Err::I2C_NACK_DATA));
+  CHECK(f.device.getSettingsSnapshot().dirtyReason == DirtyReason::AMBIGUOUS_WRITE);
+  CHECK(f.device.desiredSettings().mode == Mode::SHUTDOWN && f.chip.addOneShotConversion(3200));
+  CHECK(f.device.startRead(ReadKind::ONE_SHOT, 0, 500, f.token).is(Err::CONFIG_DIRTY));
+  CHECK(f.bus.trace.size() == 5);
 }
 
 void guardAndPreflight() {
@@ -395,6 +410,81 @@ void busyWorkLimit() {
   CHECK(!f.take(Err::WORK_LIMIT, ReadKind::ONE_SHOT, 256).writePossible);
 }
 
+void blockingTimeoutBeforeJob() {
+  for (const unsigned expireOn : {2u, 3u}) {
+    Fixture f{Mode::CONTINUOUS};
+    f.begin();
+    Sample prior;
+    CHECK(f.device.readLatest(prior).ok());
+    f.bus.trace.clear();
+    f.tick += 20000;
+    f.chip.words[1] |= 0xA000;
+    f.chip.words[0] = 0x0C80;
+    // Let CONFIG return READY on time, then expire either at the next
+    // dispatch or at the last clock check before the TEMP transfer.
+    f.onClock = [&f, expireOn, seen = 0u]() mutable {
+      if (f.bus.trace.size() == 2 && ++seen == expireOn) f.tick += 100;
+    };
+    Sample out = prior;
+    CHECK(f.device.readFreshBlocking(out, 100).is(Err::OPERATION_TIMEOUT));
+    f.onClock = {};
+    CHECK(out.raw == prior.raw && f.bus.trace.size() == 2);
+    CHECK(f.bus.trace[0].tx[0] == 4 && f.bus.trace[1].tx[0] == 1);
+    f.tick += 20000;
+    f.start(ReadKind::CONTINUOUS_FRESH, 100);
+    f.frame(4, 0);
+    f.frame(1, 0x0220, Err::OPERATION_TIMEOUT);
+    f.take(Err::OPERATION_TIMEOUT, ReadKind::CONTINUOUS_FRESH, 2);
+    CHECK(f.device.getLastSample(out).ok() && out.raw == prior.raw && out.observedAtMs == prior.observedAtMs);
+    AlertStatus alerts;
+    CHECK(f.device.takeAlertEvents(alerts).ok() && alerts.pendingHigh);
+    CHECK(f.device.takeAlertEvents(alerts).ok() && !alerts.pendingHigh);
+  }
+}
+
+void recoverAfterOutsideAccess() {
+  Fixture f{Mode::CONTINUOUS};
+  f.config.settings.cycle = Cycle::CODE_0;
+  f.config.settings.averaging = Averaging::SAMPLES_1;
+  f.begin();
+  const auto original = f.device.getSettingsSnapshot().verifiedGeneration;
+  Device observer;
+  CHECK(observer.bind(f.config).ok());
+  CHECK(f.chip.addContinuousConversion(3200));
+  f.tick += 50;
+  f.start(ReadKind::CONTINUOUS_FRESH);
+  f.frame(4, 0);
+  f.frame(1, 0xA000);
+  RegisterObservation word;
+  CHECK(observer.readRegister(0, word).ok() && word.raw == 0x0C80);
+  const auto count = f.bus.trace.size();
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  const auto abandoned = f.take(Err::CANCELLED, ReadKind::CONTINUOUS_FRESH, 2);
+  CHECK(abandoned.observedFlags == 0xA000);
+  CHECK(f.device.invalidateDeviceState().ok());
+  CHECK(f.device.startRead(ReadKind::CONTINUOUS_FRESH, 0, 100, f.token).is(Err::NOT_INITIALIZED));
+  CHECK(f.bus.trace.size() == count);
+
+  f.ticking = true;
+  CHECK(f.device.recover().ok());
+  f.ticking = false;
+  const auto recovered = f.device.getSettingsSnapshot().verifiedGeneration;
+  CHECK(recovered != original);
+  f.tick += 50;
+  f.start(ReadKind::CONTINUOUS_FRESH, 10);
+  f.frame(4, 0);
+  f.frame(1, 0, Err::OPERATION_TIMEOUT);
+  f.take(Err::OPERATION_TIMEOUT, ReadKind::CONTINUOUS_FRESH, 2);
+  CHECK(f.chip.addContinuousConversion(3200));
+  f.tick += 50;
+  f.start(ReadKind::CONTINUOUS_FRESH);
+  f.frame(4, 0);
+  f.frame(1, 0xA000);
+  f.frame(0, 0x0C80, Err::OK);
+  const auto result = f.take(Err::OK, ReadKind::CONTINUOUS_FRESH, 3);
+  CHECK(result.sample->freshConversion && result.sample->profileGeneration == recovered);
+}
+
 void continuousEvidence(Model model) {
   Fixture f{Mode::CONTINUOUS, model};
   f.config.settings.cycle = Cycle::CODE_0;
@@ -480,7 +570,10 @@ int main() {
     for (const bool shutdownReadback : {false, true}) interruptedTrigger(timeout, shutdownReadback);
   }
   guardAndPreflight();
+  ambiguousTrigger();
   busyWorkLimit();
+  blockingTimeoutBeforeJob();
+  recoverAfterOutsideAccess();
   missedOneShot();
   lateOrFailedObservation();
 }
