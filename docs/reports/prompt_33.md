@@ -69,17 +69,28 @@ Use an empty export directory for each consumer run. Phase b can copy the same s
 ```powershell
 $export = 'build/p33d-source'
 $consumer = 'build/p33d-consumer'
-New-Item -ItemType Directory $export | Out-Null
-git archive --format=tar --output=build/p33d-source.tar HEAD CMakeLists.txt include src examples/native_consumer library.json LICENSE
-tar -tf build/p33d-source.tar
+New-Item -ItemType Directory $export -ErrorAction Stop | Out-Null
+$patterns = (git show HEAD:library.json | Out-String | ConvertFrom-Json).export.include
+$files = @(git ls-files --error-unmatch -- $patterns)
+if ($LASTEXITCODE -ne 0 -or !$files.Count) { throw 'Incomplete manifest selection' }
+git archive --format=tar --output=build/p33d-source.tar HEAD -- $files
+if ($LASTEXITCODE -ne 0) { throw 'Cannot archive selected revision' }
+$members = @(tar -tf build/p33d-source.tar | Where-Object { !$_.EndsWith('/') })
+if ($LASTEXITCODE -ne 0 -or (Compare-Object $files $members -CaseSensitive)) { throw 'Archive membership mismatch' }
 tar -xf build/p33d-source.tar -C $export
+if ($LASTEXITCODE -ne 0) { throw 'Cannot extract source archive' }
 cmake -S "$export/examples/native_consumer" -B $consumer -G 'MinGW Makefiles' -DCMAKE_BUILD_TYPE=Release -DTMP11X_BUILD_TESTS=OFF -DCMAKE_DISABLE_FIND_PACKAGE_Python3=TRUE -DCMAKE_DISABLE_FIND_PACKAGE_Git=TRUE -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+if ($LASTEXITCODE -ne 0) { throw 'Consumer configure failed' }
 cmake --build $consumer --config Release --parallel 4
-ctest --test-dir $consumer -N
-$output = & "$consumer/tmp11x_native_consumer.exe"
-if ($LASTEXITCODE -ne 0 -or "$output" -cne (Get-Content "$export/library.json" -Raw | ConvertFrom-Json).version) { throw 'Consumer output or exit mismatch' }
+if ($LASTEXITCODE -ne 0) { throw 'Consumer build failed' }
+$inventory = ctest --test-dir $consumer --show-only=json-v1 | Out-String | ConvertFrom-Json
+if ($LASTEXITCODE -ne 0 -or @($inventory.tests).Count -ne 0) { throw 'Tests-off discovery failed' }
+$output = @(& "$consumer/tmp11x_native_consumer.exe")
+if ($LASTEXITCODE -ne 0 -or $output.Count -ne 1 -or $output[0] -cne (Get-Content "$export/library.json" -Raw | ConvertFrom-Json).version) { throw 'Consumer output or exit mismatch' }
 g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror "-I$export/include" "-I$export/examples/native_consumer" test/test_sync_api.cpp test/support/FakeTmp11xDevice.cpp "$consumer/tmp11x/libTMP11x.a" -o "$consumer/packaged_fixture.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Exported library fixture build failed' }
 & "$consumer/packaged_fixture.exe"
+if ($LASTEXITCODE -ne 0) { throw 'Exported library fixture failed' }
 ```
 
 Expect zero registered tests in the tests-off build, one version line (currently `0.1.0`) and exit 0 from both executables. The second command-line build links the separate test harness to the same exported library.
@@ -118,3 +129,27 @@ All commands below ran on the edited working tree with MinGW GCC 15.1.0, GNU Mak
 | Project evidence | The offline reference check verified all 14 PDF hashes. The six-model register validator and 31 ledger regressions passed. Version sync, the 55-stage promptset, 34 local link targets/fragments in the edits and Git whitespace checks passed. Managed `scripts/pio.cmd --version` resolved Core 6.2.0. |
 
 The staged diff, commit and upstream sync belong to the wrapper. Stage 33 remains open for review and acceptance. Adapter links, fixture work, installed-package relocation and deliberate remote CI retain the owners in the verification plan.
+
+## Phase c review
+
+**PARTIAL, 2026-12-01.** Two fresh read-only reviewers examined the phase-b diff in parallel. The lead checked their findings against the tests, build inputs and pinned register maps. Clean-source acceptance is due on the revision containing the following fixes.
+
+**Revision and receipt.** `commit_20261201-101211.json` matches the subject “Qualify native headers, resource use and forbidden frames”, parent `ffb102be37d74eea5cfc33ea54330d3edaaf2aac` and all eight changed paths at `c91857c5acf88b7d08f4c3c2f70e6d996b1766f2`. The diff covers root CMake, the fixture, the transport and lifecycle tests, the coverage ledger, testing guide, progress row and this report. The wrapper's `local-checks/20261201-103153-native-40180/receipt.json` records a precommit working tree on that parent, with whitespace/configure/build exit 0 and 30/30 Release tests in 0.95 s. The wrapper recorded the commit at 10:32:01 Prague and upstream equality at 10:32:05. HEAD, main and both origin tracking refs resolved to the resulting commit at review entry.
+
+| Review area | Finding and disposition |
+| --- | --- |
+| Forbidden frames | The transport review found three untested fixture guards. Production correctly refused shadow writes before they could reach the fake. The tests now call the fixture directly for each TMP116/N shadow. Separate controls submit a correctly shaped write to address zero and an overlong combined transfer to a permitted pointer, so each has only one reason for rejection. The realistic general call, ARA, unlock and missing-route controls remain. The lead checked the protected pointers against TMP116/N p. 24, TMP117/M/N p. 25 and TMP119 p. 32 and traced the six-model invalid-purpose and callback error assertions to the registered transport test. [Cases](../../test/test_register_transport.cpp), [fixture](../../test/support/FakeTmp11xDevice.cpp) |
+| Resource and build checks | The resource reviewer confirmed nine independent single-include units, the version target's strict flags and 30 finite timeouts. On each model the fixed-storage test checks four writes per profile operation, ten or eleven reads, exact clock deltas, preserved calibration and zero ordinary allocations. The lead checked the two physical callback sites and the extracted archive's undefined symbols. Outside TMP11x it references only `round` and the compiler exception personality. [Lifecycle](../../test/test_job_lifecycle.cpp), [transport](../../src/RegisterTransport.cpp) |
+| Source consumer | The resource review found that the planned phase-d archive omitted `README.md`, `CHANGELOG.md` and `idf_component.yml`. Phase b's 45-file export included them. The corrected command selects the manifest's paths, compares archive members before extraction and checks the exit of each consumer step. [Verification plan](#verification-plan), [export manifest](../../library.json) |
+| Public coverage | Some rows linked a reader or a continuous-conversion case for behavior exercised elsewhere. R05, R11, R13–R16 and F06 now identify the respective alias, refusal, protected-write, managed-zero, saturation and one-shot cases. X07 distinguishes both neighbors' mismatch from the TMP114-specific adverse CRC outcome and the unrelated compatible word. All 46 base IDs match FULL_COVERAGE. For 45 rows, 76 named case references resolve to defined and called functions in registered executables. F16 retains its board acceptance gate. [Coverage ledger](../feature-coverage.md), [board conditions](../board-integration.md) |
+
+The public cases also preserve the prior route after a rejected bind, check clean and dirty acquisition, renew the lock guard after BUSY, retain alerts across profile generations and reject unrelated live access during active and retained jobs. The late-callback cases check physical success, timeout and cache publication separately. The recovery matrix replays CONFIG, both limits and owned offset after interruptions. Fresh samples require new READY evidence across a profile boundary. [Binding](../../test/test_binding.cpp), [acquisition](../../test/test_acquisition.cpp), [alerts and recovery](../../test/test_apply.cpp), [slot ownership](../../test/test_job_lifecycle.cpp), [configuration jobs](../../test/test_configuration_jobs.cpp), [measurement jobs](../../test/test_measurement_jobs.cpp).
+
+### Phase c checks
+
+MinGW GCC 15.1.0, CMake/CTest 4.0.1 and Python 3.12.10. Review logs and altered fixture copies are under `build/p33c/`.
+
+- `cmake --build build/p33-ubsan --config Release --parallel 4 --target tmp11x_register_transport_test` exited 0. The GCC UBSan-trap Release executable passed `ctest --test-dir build/p33-ubsan -C Release -R '^register_transport_cpp$' --no-tests=error --output-on-failure` (1/1, 0.19 s). The same CTest command with `-j 4` and `-R '^(acquisition|apply|averaging_blocks|binding|configuration|configuration_jobs|conversion_settings|diagnostics|eeprom|identity|job_lifecycle|measurement_jobs|register_transport|reset|sync_api|temperature)_cpp$'` passed 16/16 in 0.27 s. Logs `transport-{build,test}.log` and `review-tests.log`.
+- Five copies of the shared fixture each relaxed one guard. Linked each copy with the edited transport test objects and the same UBSan-trap library. All five binaries exited 1 with the expected address, pointer, TX and RX lengths. Three exposed writes to shadows `0x05/06/08`, one exposed a write to address zero and one exposed a three-byte transmit phase on a combined limit read. Log `negative-controls.log`.
+- Ran the [isolated consumer commands](#verification-plan) against a Git archive of `c91857c5` under `build/p33c/`. All 45 extracted files matched the archive bytes. All 18 compile inputs and the explicit include roots, including the response-file entries, resolved inside the export. Discovery returned zero tests, stdout contained the single line `0.1.0`, and the consumer and separate six-model fixture exited 0. Log `consumer-check.log`. CTest discovery in the tests-on build showed 30 explicit 120 s timeouts. The nine header compile commands and the version test had strict C++17, Release and warning-as-error flags.
+- The reference check verified 14 PDF hashes. The six-model register ledger, 31 ledger regressions, version sync, 55-stage promptset and Git whitespace checks passed. The three sibling test precedents still match the clean pins in the source audit. The managed PlatformIO launcher reports Core 6.2.0. Phase d owns the final revision's wrapper acceptance, full supported sanitizer run, compiler discovery and isolated consumer. Stage 51 follows 33.

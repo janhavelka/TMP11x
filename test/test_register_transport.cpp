@@ -165,15 +165,26 @@ void forbiddenFixtureTransfers() {
       CHECK(std::string_view(error.what()).find("Forbidden fixture transfer") == 0);
       return;
     }
-    CHECK(false);  // Returning even a transport error would hide the forbidden attempt.
+    CHECK(!bus.trace.empty() && !bus.trace.back().tx.empty());
+    const auto& frame = bus.trace.back();
+    std::fprintf(stderr, "Fixture returned a status for forbidden transfer to 0x%02X, "
+                         "pointer 0x%02X (TX %zu, RX %zu)\n",
+                 unsigned(frame.address), unsigned(frame.tx.front()), frame.txLen, frame.rxLen);
+    std::exit(EXIT_FAILURE);
   };
   std::uint8_t rx[2]{};
-  const std::uint8_t reset = 0x06, unlock[]{0x04, 0x80, 0x00}, shadow[]{0x07, 0, 0};
+  const std::uint8_t reset = 0x06, unlock[]{0x04, 0x80, 0x00}, limitWord[]{0x02, 0x12, 0x34};
   expectForbidden([&] { bus.write(0x00, &reset, 1, 50, &bus); });
+  expectForbidden([&] { bus.write(0x00, limitWord, 3, 50, &bus); });  // Valid shape, forbidden address.
   expectForbidden([&] { bus.writeRead(0x0C, &reset, 1, rx, 2, 50, &bus); });
+  expectForbidden([&] { bus.writeRead(0x49, limitWord, 3, rx, 2, 50, &bus); });  // Permitted pointer, bad shape.
   expectForbidden([&] { bus.writeRead(0x49, unlock, 3, rx, 2, 50, &bus); });
   expectForbidden([&] { bus.write(0x49, unlock, 3, 50, &bus); });
-  expectForbidden([&] { bus.write(0x49, shadow, 3, 50, &bus); });
+  for (const std::uint8_t pointer : {0x05, 0x06, 0x07, 0x08}) {
+    const std::uint8_t data[]{pointer, 0, 0};
+    expectForbidden([&] { bus.write(0x49, data, 3, 50, &bus); });
+  }
+  const std::uint8_t shadow[]{0x07, 0, 0};
   expectForbidden([&] { bus.write(0x48, shadow, 3, 50, &bus); });  // Unpopulated route.
   CHECK(bus.writeRead(0x48, shadow, 1, rx, 2, 50, &bus).is(Err::I2C_NACK_ADDR));
 }
