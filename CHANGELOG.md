@@ -2,6 +2,9 @@
 
 ## 0.1.0 development
 
+- Added native ESP-IDF S2/S3 observation and minimal component apps, with
+  checked transfer budgets, private SDK buffers and per-boot attempt counts.
+
 - Added ESP32-S2 and ESP32-S3 Arduino observation profiles with
   application-owned Wire callbacks, transfer counters and boot identity.
 

@@ -8,6 +8,12 @@ conversion or startup interval runs. [Public API and operation gates](api-contra
 
 ## Code and package boundaries
 
+The native IDF project registers the root library as a component. Its app
+component owns the I2C controller, device handles, transfer buffers, USB
+console and boot identity. The minimal IDF consumer links the same root
+component. [Native observation app](../examples/esp_idf/basic/main/main.cpp),
+[minimal consumer](../examples/esp_idf/minimal/main/main.cpp).
+
 | Public header under `include/TMP11x/` | Contents |
 | --- | --- |
 | `Status.h` | SDK-independent errors, static messages, status predicates and passive transport states. |

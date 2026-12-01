@@ -30,6 +30,13 @@ trace both addresses and the absence of sensor data writes at boot. The
 SDK's hard wall-time limit, board waveforms and thermal accuracy remain
 open. [Adapter evidence](reports/prompt_34.md), [Arduino wiring](board-integration.md#arduino-observation-example).
 
+The native ESP-IDF adapter covers the same F02–F04 and F16 example paths
+with a preconfigured handle per populated address, timed synchronous
+transfers and passive attempt counts. The host checks exercise SDK failure,
+late completion and buffer isolation. Board waveforms, absolute callback
+time and physical accuracy still require separate evidence.
+[Native IDF tests](../test/test_idf_adapter.cpp), [board setup](board-integration.md#native-esp-idf-observation-example).
+
 The documented column includes the limits of the available silicon evidence.
 For an exclusion, implementation and tests must eventually demonstrate refusal
 or absence of forbidden traffic. The library foundation is the first part of

@@ -273,6 +273,58 @@ effect. Compare them with the exact-grade accuracy conditions above. Allow
 the assembled package to settle, and assess I²C activity, self-heating and
 DRV pad strain or YBG mounting on the actual board.
 
+## Native ESP-IDF observation example
+
+The [native app](../examples/esp_idf/basic/main/main.cpp) owns I2C0 on GPIO8
+(SDA) and GPIO9 (SCL). Its one CPU-0 task creates the bus and an IDF device
+handle for the TMP117 at `0x48`. Tie ADD0 to GND for this address. For a
+second populated TMP117, tie its ADD0 to V+ (`0x49`) and build with the
+CMake option `-D TMP11X_SECOND_SENSOR=1`. The two devices share the owner.
+ADD0 to SDA or SCL selects `0x4A` or `0x4B` respectively and requires
+changing the application's address table. The example uses direct routes.
+
+On the 3.3 V example bus, fit external SDA/SCL pullups and a 100 nF ceramic
+capacitor at each sensor's supply pins. Connect a used ALERT output to an
+input with an external pullup. ALERT remains open-drain with active-high
+polarity. Check the BOM grade and DRV/YBG pinout against the package, rail,
+temperature and accuracy rows above. Allow the board to settle and evaluate
+thermal contact, bus activity, solder-pad stress and package strain under
+the measurement conditions. The example preserves the existing sensor settings.
+[Orderable packages and conditions](#orderable-packages-and-conditions),
+[thermal layout](#thermal-layout-and-precision).
+
+Use the native USB data connection described above. S2 uses IDF's ROM USB
+CDC console and S3 uses USB Serial/JTAG. One owner turn issues at most one
+diagnostic call. Binding emits no I2C. A compatible ID permits CONFIG then
+TEMP. CONFIG can clear READY and alert flags, and TEMP can clear READY. A
+stored temperature in signed 1/128 °C counts has unknown conversion freshness.
+Attempts include failed and health-neutral reads. Each combined call counts
+one pointer and one read, even when the SDK cannot identify the failed phase.
+Compare counts within the printed boot session while saturation is clear.
+
+Build from the checkout root with ESP-IDF v5.5.5. On the managed Windows
+installation this builds the S3 image. Substitute `esp32s2` in both paths and
+the target argument for S2, or select `examples/esp_idf/minimal` and a fresh
+output directory for the component-only consumer.
+
+```powershell
+$out = Join-Path $PWD 'build/p35/basic-esp32s3'
+C:/esp/idf.cmd 5.5.5 -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 build
+```
+
+Default SCL is 100 kHz. The sensor supports 1–400 kHz. The S2 example uses
+an 80 MHz APB source and requires at least 39,063 Hz to fit the controller
+setup fields. S3 uses the XTAL divider. Its configured clock can go down to
+1 kHz. Check the waveform, rise time and actual SCL at the device.
+The sensor's 20–40 ms held-line/no-clock timeout is independent of the
+1000 Hz RTOS tick and callback deadline. The backend may initiate hardware
+bus clear both before a transfer and while handling an error. Every attached
+participant must tolerate this recovery. The example retires the bus for
+the boot after a failed or late SDK transfer. Its owner retains private
+transfer storage for the lifetime of the controller. A supported hard bound
+for cumulative scheduling, SDK logging and cleanup remains open.
+[Timing analysis and build evidence](reports/prompt_35.md).
+
 ## Fixture evidence
 
 The board revision, installed part, controller pins, route, wiring, supply and

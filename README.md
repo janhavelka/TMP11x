@@ -33,6 +33,11 @@ temperature observation after binding. The board guide gives the build
 commands, wiring, read effects and callback timing limits.
 [Arduino observation example](docs/board-integration.md#arduino-observation-example).
 
+The native ESP-IDF example links the core as an IDF component on S2 and S3.
+It reads the strapped TMP117 through an application-owned master bus and
+reports its firmware identity, boot session and transfer counts over USB.
+[Native IDF build and wiring](docs/board-integration.md#native-esp-idf-observation-example).
+
 Supply the board's synchronous write and combined write/read callbacks and
 the address for the selected route. This example assumes a TMP117 at `0x48`.
 
