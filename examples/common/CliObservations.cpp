@@ -293,6 +293,7 @@ void discovery(Device& device, const Platform& platform, Reply& out) {
     if (status.ok()) status = reader->readRegister(command::deviceId, word);
     auto& row = out.addRow();
     row.number("candidate_addr", binding.i2cAddress);
+    row.add("candidate_model", modelName(reader == &device ? owner.model : binding.model));
     row.add("candidate_status", errorName(status.code));
     if (word.identity.rawValid) {
       row.number("raw", word.raw);

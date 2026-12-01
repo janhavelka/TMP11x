@@ -15,6 +15,7 @@ struct Counters {
 /// Borrowed board metadata and passive hooks. The owner keeps these valid
 /// for the session. A discovery bit authorizes an ID read at 0x48 + bit index.
 struct Platform {
+  /// Nonzero boot nonce. Zero is reserved for the version bootstrap request.
   std::uint64_t session{};
   const char* firmware{};
   const char* build{};
@@ -58,6 +59,9 @@ class Reply {
   std::size_t count_{};
   bool overflow_{};
 };
+
+/// Protocol spelling of the selected model, or "null" for an unknown selection.
+const char* modelName(TMP11x::Model model);
 
 void observe(TMP11x::TMP11x& device, const Platform& platform, const char* command,
              bool fresh, Reply& out);

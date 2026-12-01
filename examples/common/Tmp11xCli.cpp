@@ -126,6 +126,11 @@ void help(Fields& fields) {
 
 }  // namespace
 
+const char* modelName(TMP11x::Model model) {
+  const auto index = static_cast<unsigned>(model);
+  return index < std::size(models) ? models[index] : "null";
+}
+
 void Fields::reset(char* buffer, std::size_t capacity) {
   data_ = buffer;
   capacity_ = capacity;
@@ -320,7 +325,6 @@ void Cli::nextRecord() {
 
 void Cli::prepareRecord(const char* type, const Fields& fields) {
   const auto& identity = responseIdentity_;
-  const auto model = static_cast<unsigned>(identity.model);
   char addr[8] = "null", id[8] = "null";
   if (identity.model != TMP11x::Model::UNSELECTED) std::snprintf(addr, sizeof(addr), "%u", unsigned(identity.i2cAddress));
   if (identity.rawValid) std::snprintf(id, sizeof(id), "%u", unsigned(identity.raw));
@@ -336,7 +340,7 @@ void Cli::prepareRecord(const char* type, const Fields& fields) {
       "R1 session=%llu seq=%llu req=%lu cmd=%s type=%s index=%u model=%s addr=%s id=%s%s%s",
       static_cast<unsigned long long>(platform_.session), static_cast<unsigned long long>(++sequence_),
       static_cast<unsigned long>(request_), command_, type, static_cast<unsigned>(nextRow_),
-      model < std::size(models) ? models[model] : "null", addr, id, status, fields.data_);
+      modelName(identity.model), addr, id, status, fields.data_);
   if (n < 0 || static_cast<std::size_t>(n) >= sizeof(output_) - 11) {
     frameError("output_loss");
     return;

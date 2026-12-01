@@ -22,7 +22,7 @@ std::string checksum(std::string_view text) {
   return result;
 }
 
-std::string request(std::uint32_t id, const std::string& command, unsigned session = 37) {
+std::string request(std::uint32_t id, const std::string& command, std::uint64_t session = 37) {
   const auto body = "Q1 " + std::to_string(session) + " " + std::to_string(id) + " " + command;
   return body + " *" + checksum(body) + "\n";
 }
@@ -45,7 +45,11 @@ struct Recorder {
 
 struct Harness {
   explicit Harness(TMP11x::Model model = TMP11x::Model::TMP117)
-      : f(model), cli(f.device, f.platform(37)) {
+      : Harness(model, [](cli_test::Fixture& fixture) { return fixture.platform(37); }) {}
+
+  template<class Setup>
+  Harness(TMP11x::Model model, Setup setup)
+      : f(model), platform(setup(f)), cli(f.device, platform) {
     const auto banner = drain();
     CHECK(field(banner, "type", "session") && field(banner, "id", "null"));
     CHECK(f.bus.trace.empty() && f.counts.dataWrites == 0);
@@ -62,7 +66,8 @@ struct Harness {
       const auto line = out.data.substr(start, end - start);
       const auto trailer = line.rfind(" *");
       CHECK(trailer != std::string::npos && line.substr(trailer + 2) == checksum(line.substr(0, trailer)));
-      CHECK(line.find("R1 session=37 ") == 0 && field(line, "seq", std::to_string(++sequence)));
+      CHECK(line.find("R1 session=" + std::to_string(platform.session) + " ") == 0);
+      CHECK(field(line, "seq", std::to_string(++sequence)));
       start = end + 1;
     }
     return out.data;
@@ -81,12 +86,13 @@ struct Harness {
 
   std::string run(const std::string& command) {
     const auto id = ++next;
-    auto result = send(request(id, command));
+    auto result = send(request(id, command, platform.session));
     CHECK(field(result, "req", std::to_string(id)) && field(result, "type", "end"));
     return result;
   }
 
   cli_test::Fixture f;
+  const tmp11x_cli::Platform platform;
   tmp11x_cli::Cli cli;
   unsigned sequence = 0;
   unsigned next = 0;
@@ -198,6 +204,25 @@ void localRefusalsAndCache() {
   CHECK(field(fresh, "fresh", "1") && field(fresh, "counts", "123") && h.f.counts.dataWrites == writes);
   const auto reads = h.f.counts.reads;
   CHECK(field(h.run("latest"), "source", "CONTINUOUS_FRESH") && h.f.counts.reads == reads);
+
+  const auto sampleTime = h.f.tick;
+  const auto generation = h.f.device.getSettingsSnapshot().verifiedGeneration;
+  h.f.tick += 25;
+  h.f.shortAt = reads + 1;
+  const auto failed = h.run("read");
+  CHECK(field(failed, "status", "I2C_SHORT_TRANSFER") && field(failed, "raw", "null") &&
+        field(failed, "at", "null") && field(failed, "possible_cleared", "8192"));
+  const auto history = h.run("latest");
+  CHECK(field(history, "raw", "123") && field(history, "counts", "123") && field(history, "fresh", "1"));
+  CHECK(field(history, "at", std::to_string(sampleTime)) && field(history, "age_ms", "25"));
+  CHECK(field(history, "trust", "VERIFIED") && field(history, "generation", std::to_string(generation)));
+  CHECK(field(history, "source", "CONTINUOUS_FRESH") && field(history, "cleared", "0"));
+  h.f.config.i2cAddress = 0x49;
+  CHECK(h.f.device.bind(h.f.config).ok());
+  const auto rebound = h.run("latest");
+  CHECK(field(rebound, "status", "MEASUREMENT_NOT_READY") && field(rebound, "id", "null") &&
+        field(rebound, "addr", "73") && field(rebound, "raw", "null"));
+  CHECK(h.f.counts.reads == reads + 1 && h.f.counts.dataWrites == writes);
 }
 
 void shadowMapsAndEffects() {
@@ -259,6 +284,50 @@ void passiveJobsAtExpiry() {
   CHECK(h.f.device.takeResult(token, result).ok() && result.status.is(TMP11x::Err::CANCELLED));
   CHECK(h.f.device.takeResult(token, result).is(TMP11x::Err::RESULT_NOT_AVAILABLE));
   CHECK(field(h.run("jobs"), "state", "FREE") && h.f.bus.trace.empty());
+}
+
+void discoveryModels() {
+  using TMP11x::Model;
+  Harness h(Model::TMP117, [](cli_test::Fixture& fixture) {
+    auto platform = fixture.platform(37);
+    platform.discoverMask = 5;  // 0x48 and 0x4A only.
+    fixture.config.model = Model::TMP116;  // Template for candidates other than the owner.
+    return platform;
+  });
+  TMP11x::test::FakeTmp11xDevice peer(Model::TMP116);
+  peer.words[15] = 0x1116;
+  CHECK(h.f.bus.attach(0x4a, peer));
+  const auto result = h.run("discover");
+  CHECK(result.find(" candidate_addr=72 candidate_model=TMP117 candidate_status=OK raw=279 ") != std::string::npos);
+  CHECK(result.find(" candidate_addr=74 candidate_model=TMP116 candidate_status=OK raw=4374 ") != std::string::npos);
+  CHECK(field(result, "rows", "2") && field(result, "status", "OK"));
+  CHECK(h.f.bus.trace.size() == 2 && h.f.bus.trace[0].address == 0x48 && h.f.bus.trace[1].address == 0x4a);
+  for (const auto& entry : h.f.bus.trace) CHECK(entry.combinedRead && entry.tx == std::vector<std::uint8_t>{15});
+  h.f.shortAt = h.f.counts.reads + 1;
+  const auto failed = h.run("identity");
+  CHECK(field(failed, "status", "I2C_SHORT_TRANSFER") && field(failed, "id", "279"));
+  CHECK(field(failed, "raw", "null") && field(failed, "at", "null") && h.f.counts.dataWrites == 0);
+}
+
+void maximumWidthOutput() {
+  const std::string firmware(96, 'f'), build(96, 'b'), target(64, 't');
+  Harness h(TMP11x::Model::TMP117N, [&](cli_test::Fixture& fixture) {
+    auto platform = fixture.platform(UINT64_MAX);
+    platform.firmware = firmware.c_str();
+    platform.build = build.c_str();
+    platform.target = target.c_str();
+    return platform;
+  });
+  h.f.counts = {UINT32_MAX, UINT32_MAX - 1, UINT32_MAX - 2, UINT32_MAX - 3, true};
+  const auto counters = h.run("xfer");
+  CHECK(field(counters, "pointer_writes", "4294967295") && field(counters, "data_writes", "4294967294"));
+  CHECK(field(counters, "reads", "4294967293") && field(counters, "mux_writes", "4294967292"));
+  CHECK(field(counters, "saturated", "1"));
+  const auto version = h.send(request(UINT32_MAX, "version", UINT64_MAX));
+  CHECK(field(version, "type", "end") && field(version, "status", "OK"));
+  CHECK(field(version, "last_req", "4294967295") && field(version, "req", "4294967295"));
+  CHECK(field(version, "firmware", firmware) && field(version, "build", build) && field(version, "target", target));
+  CHECK(h.f.bus.trace.empty());
 }
 
 void retainedReplyIdentity() {
@@ -323,8 +392,10 @@ int main() {
   fragmentationAndBackpressure();
   framingFailures();
   exactCapacity();
+  maximumWidthOutput();
   localRefusalsAndCache();
   shadowMapsAndEffects();
+  discoveryModels();
   passiveJobsAtExpiry();
   retainedReplyIdentity();
   reservedGrammar();
