@@ -277,6 +277,99 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(session.writer.sent), 1)
 
 
+class OneShotWatchTests(unittest.IsolatedAsyncioTestCase):
+    # Operation fields emitted by the compiled shutdown-profile fixture.
+    shot = ("token=8 kind=READ read_kind=ONE_SHOT op_status=OK op_detail=0 write_possible=1 "
+            "callbacks=7 last_physical_status=OK last_detail=0 cleared=57344 possible_cleared=0 "
+            "observed_flags=8192 last_ptr=0 last_raw=65408 last_at=800 last_cleared=8192 "
+            "last_trust=VERIFIED last_generation=2 last_startup_proven=1 valid=1 raw=65408 "
+            "counts=-128 at=800 source=ONE_SHOT fresh=1 trust=VERIFIED generation=2 "
+            "offset_state=2 offset_counts=0")
+    cancelled = ("token=9 kind=READ read_kind=ONE_SHOT op_status=CANCELLED op_detail=0 write_possible=1 "
+                 "callbacks=3 last_physical_status=OK last_detail=0 cleared=57344 possible_cleared=0 "
+                 "observed_flags=0 last_raw=null valid=0")
+    counters = ("2 xfer end 0 status=OK detail=0 rows=0 pointer_writes=10 "
+                "data_writes=3 reads=10 mux_writes=0 saturated=0")
+    first = "1 watch watch 0 status=OK detail=0 remaining=1 done=0 campaign_write_possible=1 " + shot
+    stopped = "3 stop end 1 status=OK detail=0 rows=1 active=1 watch_req=1 completed=1 write_possible=1"
+
+    async def session(self, records):
+        boot = golden("observation.golden").splitlines(keepends=True)[0]
+        reader = asyncio.StreamReader(limit=1023)
+        reader.feed_data(boot)
+        for seq, spec in enumerate(["1 watch end 0 status=OK detail=0 rows=0 remaining=2", *records], 2):
+            req, cmd, kind, index, fields = spec.split(" ", 4)
+            body = (f"R1 session=37 seq={seq} req={req} cmd={cmd} type={kind} index={index} "
+                    f"model=TMP117 addr=72 id=279 {fields}")
+            reader.feed_data(frame(body.encode("ascii")))
+        reader.feed_eof()
+        session = FixtureSession(reader, RecordingWriter(), CorrelationTests.target)
+        await session.connect()
+        return session
+
+    async def test_stopped_operation_retains_partial_write(self):
+        operation = "3 stop operation 0 " + self.cancelled
+        records = [self.counters, self.first, operation, self.stopped]
+        session = await self.session(records)
+        reply = await session.run_oneshot_watch(2, 1, 200, stop_after_samples=1)
+        self.assertFalse(reply.ok)
+        self.assertEqual(reply.stop.rows[0]["op_status"], "CANCELLED")
+        self.assertEqual(reply.stop.terminal["write_possible"], "1")
+        self.assertEqual(session.writer.sent, [encode_request(37, 1, "watch", "2", "1", "--oneshot", "200"),
+                                              encode_request(37, 2, "xfer"), encode_request(37, 3, "stop")])
+        for index, old, new in [
+            (1, "read_kind=ONE_SHOT", "read_kind=LATEST"), (1, "op_detail=0", "op_detail=1"),
+            (1, "callbacks=7", "callbacks=1"), (1, "possible_cleared=0", "possible_cleared=57344"),
+            (1, " at=800", " at=801"), (1, " trust=VERIFIED", " trust=UNKNOWN"),
+            (1, " generation=2", " generation=3"),
+            (1, "observed_flags=8192", "observed_flags=0"), (1, "write_possible=1 callbacks", "write_possible=0 callbacks"),
+            (1, "campaign_write_possible=1", "campaign_write_possible=0"),
+            (2, "token=9", "token=8"), (2, "kind=READ ", "kind=RECOVER "),
+            (2, "op_status=CANCELLED", "op_status=made_up"),
+            (2, "write_possible=1 callbacks=3 last_physical_status=OK last_detail=0",
+             "write_possible=0 callbacks=0 last_physical_status=null"),
+            (3, "completed=1", "completed=0"), (3, "watch_req=1", "watch_req=2"),
+            (3, "write_possible=1", "write_possible=0"), (3, "rows=1", "rows=0"),
+        ]:
+            with self.subTest(index=index, old=old):
+                damaged = records.copy()
+                self.assertIn(old, damaged[index])
+                damaged[index] = damaged[index].replace(old, new)
+                session = await self.session(damaged)
+                with self.assertRaises(ProtocolError):
+                    await session.run_oneshot_watch(2, 1, 200, stop_after_samples=1)
+
+    async def test_stop_races_natural_completion(self):
+        last = self.first.replace("watch watch 0", "watch watch 1").replace("token=8", "token=9").replace(
+            "remaining=1 done=0", "remaining=0 done=1")
+        inactive = "3 stop end 0 status=OK detail=0 rows=0 active=0 write_possible=0"
+        session = await self.session([self.counters, self.first, last, inactive])
+        reply = await session.run_oneshot_watch(2, 1, 200, stop_after_samples=1)
+        self.assertTrue(reply.ok)
+        self.assertTrue(reply.published_write)
+        self.assertEqual(len(reply.samples), 2)
+        active = "3 stop end 0 status=OK detail=0 rows=0 active=1 watch_req=1 completed=0 write_possible=0"
+        for records in ([self.counters, inactive], [self.counters, active],
+                        [self.counters, self.first, last, active]):
+            session = await self.session(records)
+            with self.assertRaises(ProtocolError):
+                await session.run_oneshot_watch(2, 1, 200, stop_after_samples=0)
+
+    async def test_failed_second_acquisition_keeps_first_write(self):
+        failure = ("1 watch watch 1 status=OPERATION_TIMEOUT detail=0 remaining=0 done=1 campaign_write_possible=1 "
+                   "token=9 kind=READ read_kind=ONE_SHOT op_status=OPERATION_TIMEOUT op_detail=0 write_possible=0 "
+                   "callbacks=0 last_physical_status=null cleared=0 possible_cleared=0 observed_flags=0 last_raw=null valid=0")
+        exhausted = "1 watch watch 1 status=WORK_LIMIT detail=0 remaining=0 done=1 campaign_write_possible=1"
+        for first, last in ((self.first, failure), (self.first.replace("token=8", "token=4294967295"), exhausted)):
+            session = await self.session([first, self.counters, last])
+            result = await session.run_oneshot_watch(2, 1, 200)
+            self.assertTrue(result.done and result.published_write)
+            self.assertFalse(result.ok)
+            session = await self.session([first, self.counters, last.replace("campaign_write_possible=1", "campaign_write_possible=0")])
+            with self.assertRaises(ProtocolError):
+                await session.run_oneshot_watch(2, 1, 200)
+
+
 class JobTests(unittest.IsolatedAsyncioTestCase):
     def cancelled_exchange(self, edits=(), drop=()):
         # Skip the golden's deliberate wrong-token take. Renumber the subsequent

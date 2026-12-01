@@ -60,6 +60,9 @@ async def job_trials(executable, library):
         await session.connect()
         refused = await session.run_job("read", 1000)
         assert refused.admission["status"] == "NOT_INITIALIZED" and refused.operation is None
+        refused_watch = await session.run_oneshot_watch(2, 1, 1000)
+        assert refused_watch.admission["status"] == "NOT_INITIALIZED" and not refused_watch.samples
+        assert (await session.observe("xfer")).terminal["data_writes"] == "0"
         cancelled = await session.run_job("init", 1000, cancel_after_steps=1)
         assert not cancelled.ok and cancelled.operation["callbacks"] == "1"
         assert cancelled.operation["op_status"] == "CANCELLED" and cancelled.retrieval["status"] == "OK"
@@ -84,6 +87,19 @@ async def job_trials(executable, library):
         assert (await session.run_job("configure", 3000, *profile)).ok
         shot = await session.run_job("oneshot", 3000)
         assert shot.ok and shot.operation["fresh"] == "1" and shot.operation["write_possible"] == "1"
+        finished = await session.run_oneshot_watch(2, 1, 3000, stop_after_samples=2)
+        assert finished.ok and len(finished.samples) == 2 and finished.published_write
+        assert finished.stop.terminal["active"] == "0" and not finished.stop.rows
+        stopped = await session.run_oneshot_watch(2, 60000, 3000, stop_after_samples=1)
+        assert not stopped.ok and stopped.stop.terminal["completed"] == "1"
+        assert not stopped.stop.rows and stopped.stop.terminal["write_possible"] == "1"
+        interrupted = await session.run_oneshot_watch(2, 60000, 3000, stop_after_samples=0)
+        assert not interrupted.ok and interrupted.stop.terminal["active"] == "1"
+        if interrupted.samples:  # First shot finished before the host's stop reached the fixture.
+            assert interrupted.stop.terminal["completed"] == "1" and interrupted.published_write
+        else:
+            op, = interrupted.stop.rows
+            assert op["op_status"] in {"OK", "CANCELLED"} and op["write_possible"] == interrupted.stop.terminal["write_possible"]
         assert (await session.run_job("recover", 3000)).ok
 
     async with compiled_fixture(executable, "TMP117", library, short_at=1) as session:

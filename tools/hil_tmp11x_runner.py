@@ -17,6 +17,11 @@ JOB_KINDS = {"init": ("INITIALIZE", "null"), "recover": ("RECOVER", "null"),
              "tryfresh": ("READ", "CONTINUOUS_FRESH"), "oneshot": ("READ", "ONE_SHOT")}
 TRANSPORT_ERRORS = {"I2C_ERROR", "I2C_NACK", "I2C_NACK_ADDR", "I2C_NACK_DATA",
                     "I2C_SHORT_TRANSFER", "I2C_TIMEOUT", "I2C_BUS"}
+TERMINAL_STATUSES = TRANSPORT_ERRORS | {
+    "OK", "INVALID_PARAM", "INVALID_CONFIG", "NOT_BOUND", "NOT_INITIALIZED", "UNSUPPORTED",
+    "CLOCK_REQUIRED", "BUSY", "IDENTITY_MISMATCH", "EEPROM_UNSAFE", "CONFIG_DIRTY", "CONFIG_MISMATCH",
+    "MEASUREMENT_NOT_READY", "OPERATION_TIMEOUT", "WORK_LIMIT", "CANCELLED", "RESULT_NOT_AVAILABLE", "TOKEN_MISMATCH",
+}
 
 
 @dataclass(frozen=True)
@@ -111,6 +116,8 @@ class WatchReply:
     admission: dict[str, str]
     samples: list[dict[str, str]]
     counters: dict[str, str] | None = None
+    oneshot: bool = False
+    stop: Reply | None = None
 
     @property
     def done(self):
@@ -120,6 +127,33 @@ class WatchReply:
     def ok(self):
         return (self.done and self.samples[-1]["status"] == "OK"
                 and self.counters is not None and self.counters["status"] == "OK")
+
+    @property
+    def published_write(self):
+        return bool(self.samples) and self.samples[-1]["campaign_write_possible"] == "1"
+
+    def check_shot(self, operation):
+        token = integer(operation, "token", 1, U32_MAX)
+        if self.samples and token != int(self.samples[-1]["token"]) + 1:
+            raise ProtocolError("unexpected one-shot watch operation token")
+        if (operation.get("kind"), operation.get("read_kind")) != ("READ", "ONE_SHOT"):
+            raise ProtocolError("expected a one-shot read operation")
+        integer(operation, "op_detail", -(1 << 31), (1 << 31) - 1)
+        write = integer(operation, "write_possible", 0, 1)
+        if operation.get("op_status") not in TERMINAL_STATUSES:
+            raise ProtocolError("unknown or nonterminal one-shot operation status")
+        _check_operation_evidence(operation, "ONE_SHOT")
+        if operation["op_status"] == "OK":
+            # Guard, preflight, shutdown, baseline, trigger, ready poll and TEMP.
+            if (int(operation["callbacks"]) < 7 or not write or operation["possible_cleared"] != "0"
+                    or operation["last_cleared"] != "8192" or not int(operation["cleared"]) & 8192
+                    or not int(operation["observed_flags"]) & 8192):
+                raise ProtocolError("successful one-shot lacks guarded conversion evidence")
+            if (operation["at"] != operation["last_at"] or operation["trust"] != "VERIFIED"
+                    or operation["last_trust"] != "VERIFIED" or operation["last_startup_proven"] != "1"
+                    or operation["generation"] != operation["last_generation"]):
+                raise ProtocolError("one-shot sample differs from final TEMP observation")
+        return bool(write)
 
     def accept_sample(self, record):
         index = len(self.samples)
@@ -134,10 +168,48 @@ class WatchReply:
         done = remaining == 0 or record["status"] != "OK"
         if integer(record, "done", 0, 1) != done:
             raise ProtocolError("watch completion disagrees with count or status")
-        if record.get("campaign_write_possible") != "0":
-            raise ProtocolError("ordinary TEMP watch requires zero possible data writes")
-        _check_ordinary_read(record)
+        write = self.published_write
+        if self.oneshot:
+            # First admission already owns a token. A subsequent start can
+            # exhaust the serial space before creating another operation.
+            exhausted = (self.samples and self.samples[-1]["token"] == str(U32_MAX)
+                         and record["status"] == "WORK_LIMIT")
+            if exhausted:
+                if any(key in record for key in ("token", "op_status", "write_possible", "valid")):
+                    raise ProtocolError("operation evidence after token exhaustion")
+            else:
+                if (record.get("op_status"), record.get("op_detail")) != (record["status"], record["detail"]):
+                    raise ProtocolError("watch sample differs from one-shot outcome")
+                write = self.check_shot(record) or write
+        else:
+            _check_ordinary_read(record)
+        if integer(record, "campaign_write_possible", 0, 1) != write:
+            raise ProtocolError("unexpected cumulative watch write evidence")
         self.samples.append(record)
+
+    def accept_stop(self, reply):
+        end = reply.terminal
+        if end["id"] != self.admission["id"] or end["status"] != "OK":
+            raise ProtocolError("unconfirmed watch stop")
+        active = integer(end, "active", 0, 1)
+        if active == self.done:
+            raise ProtocolError("stop disagrees with watch completion")
+        write = False
+        if active:
+            if (end.get("watch_req"), end.get("completed")) != (self.admission["req"], str(len(self.samples))):
+                raise ProtocolError("stop identifies a different watch or sample count")
+            write = self.published_write
+            if reply.rows:
+                if not self.oneshot:
+                    raise ProtocolError("ordinary watch stop delivered an operation")
+                write = self.check_shot(reply.rows[0]) or write
+            elif self.oneshot and not self.samples:
+                raise ProtocolError("stop lost the first admitted one-shot operation")
+        elif reply.rows or "watch_req" in end or "completed" in end:
+            raise ProtocolError("inactive stop reported an active watch")
+        if integer(end, "write_possible", 0, 1) != write:
+            raise ProtocolError("stop disagrees with published or interrupted writes")
+        self.stop = reply
 
 
 def _check_operation_evidence(op, read_kind):
@@ -153,6 +225,8 @@ def _check_operation_evidence(op, read_kind):
         raise ProtocolError("successful job lacks a successful final transfer")
     for key in ("cleared", "possible_cleared", "observed_flags"):
         _check_flags(op, key)
+        if not callbacks and op[key] != "0":
+            raise ProtocolError("flag evidence without a callback")
     trusts = {"VERIFIED", "DIRTY", "UNKNOWN"}
     last_raw = _nullable_integer(op, "last_raw", 0, 0xffff)
     if last_raw is not None:
@@ -272,19 +346,25 @@ class ObservationSession:
             raise ValueError("unsupported synchronous observation")
         return await self._bounded(self._request, command)
 
-    async def run_watch(self, count, interval_ms) -> WatchReply:
+    async def run_watch(self, count, interval_ms, *, stop_after_samples=None) -> WatchReply:
         """Observe a finite TEMP watch and a passive xfer request under one deadline."""
+        return await self._watch(count, interval_ms, None, stop_after_samples)
+
+    async def _watch(self, count, interval_ms, shot_timeout, stop_after):
         if not self.session:
             raise ProtocolError("connect before sending a request")
         if type(count) is not int or not 1 <= count <= 65535:
             raise ValueError("watch count must be 1 through 65535")
         if type(interval_ms) is not int or not 1 <= interval_ms <= 0x7fffffff:
             raise ValueError("invalid watch interval")
-        return await self._bounded(self._run_watch, count, interval_ms)
+        if stop_after is not None and (type(stop_after) is not int or not 0 <= stop_after <= count):
+            raise ValueError("stop sample count must be between zero and the watch count")
+        return await self._bounded(self._run_watch, count, interval_ms, shot_timeout, stop_after)
 
-    async def _run_watch(self, count, interval_ms):
-        admission = (await self._request("watch", str(count), str(interval_ms))).terminal
-        result = WatchReply(admission, [])
+    async def _run_watch(self, count, interval_ms, shot_timeout, stop_after):
+        options = () if shot_timeout is None else ("--oneshot", str(shot_timeout))
+        admission = (await self._request("watch", str(count), str(interval_ms), *options)).terminal
+        result = WatchReply(admission, [], oneshot=shot_timeout is not None)
         if admission["status"] == "OK":
             if admission.get("remaining") != str(count):
                 raise ProtocolError("watch admission differs from requested count")
@@ -295,8 +375,10 @@ class ObservationSession:
                 for key in ("pointer_writes", "data_writes", "reads", "mux_writes"):
                     integer(result.counters, key, 0, U32_MAX)
                 integer(result.counters, "saturated", 0, 1)
-            while not result.done:
+            while not result.done and (stop_after is None or len(result.samples) < stop_after):
                 result.accept_sample(await self._receive())
+            if stop_after is not None:
+                result.accept_stop(await self._request("stop", watch=result))
         return result
 
     async def _request(self, command, *args, watch=None):
@@ -307,6 +389,8 @@ class ObservationSession:
         while True:
             record = await self._receive()
             if watch is not None and record["type"] == "watch":
+                if rows:
+                    raise ProtocolError("published watch sample after stop operation")
                 watch.accept_sample(record)
                 continue
             if record["req"] != str(request) or record["cmd"] != command:
@@ -321,16 +405,22 @@ class ObservationSession:
                     if record["last_req"] != str(request) or rows:
                         raise ProtocolError("unexpected version watermark or rows")
                 return Reply(rows, record)
-            if command == "job" and args[0] == "result":
+            if command == "stop" or (command == "job" and args[0] == "result"):
                 if record["type"] != "operation" or rows:
-                    raise ProtocolError("expected one operation record for job retrieval")
+                    raise ProtocolError("unexpected record while waiting for operation terminal")
             elif record["type"] != "row" or command not in {"dump", "eeprom"}:
                 raise ProtocolError("unexpected record while waiting for request terminal")
             rows.append(record)
 
 
 class FixtureSession(ObservationSession):
-    """Explicit job trials in a disposable compiled fixture."""
+    """Explicit volatile trials in a disposable compiled fixture."""
+
+    async def run_oneshot_watch(self, count, interval_ms, timeout_ms, *, stop_after_samples=None) -> WatchReply:
+        """Watch on an explicitly prepared shutdown profile, retaining partial stop effects."""
+        if type(timeout_ms) is not int or not 1 <= timeout_ms <= 0x7fffffff:
+            raise ValueError("invalid one-shot watch timeout")
+        return await self._watch(count, interval_ms, timeout_ms, stop_after_samples)
 
     async def run_job(self, kind, timeout_ms, *profile, cancel_after_steps=None) -> JobReply:
         if not self.session:
@@ -426,7 +516,12 @@ async def _fixture_command(args):
                                           cancel_after_steps=args.cancel_after_steps)
             ok = reply.ok
         elif args.command == "watch":
-            reply = await session.run_watch(*map(int, args.arguments))
+            count, interval = map(int, args.arguments)
+            if args.oneshot is None:
+                reply = await session.run_watch(count, interval, stop_after_samples=args.stop_after_samples)
+            else:
+                reply = await session.run_oneshot_watch(count, interval, args.oneshot,
+                                                        stop_after_samples=args.stop_after_samples)
             ok = reply.ok
         else:
             reply = await session.observe(args.command)
@@ -441,10 +536,14 @@ def main():
     parser.add_argument("--library", required=True, help="expected linked library version")
     parser.add_argument("--model", choices=sorted(MODELS), default="TMP117")
     parser.add_argument("--cancel-after-steps", type=int, help="cancel an active fixture job after N steps")
+    parser.add_argument("--oneshot", type=int, metavar="MS", help="explicit per-sample one-shot watch deadline")
+    parser.add_argument("--stop-after-samples", type=int, metavar="N", help="send stop after observing N watch samples")
     parser.add_argument("--job-timeout-ms", type=int, help="firmware job deadline in milliseconds (default 1000)")
     parser.add_argument("command", choices=(*OBSERVATIONS, "job", "watch"))
     parser.add_argument("arguments", nargs="*", help="watch count and interval (ms), or job selector and optional profile")
     args = parser.parse_args()
+    if args.command != "watch" and (args.oneshot is not None or args.stop_after_samples is not None):
+        parser.error("watch options require the watch command")
     if args.command == "job":
         if not args.arguments or args.arguments[0] not in JOB_KINDS:
             parser.error("job requires an explicit job selector")
