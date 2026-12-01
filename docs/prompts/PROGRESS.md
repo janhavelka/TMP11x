@@ -11,8 +11,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
-**Last completed stage:** 31 (cancellation, ambiguous effects, timeout and health).
-**Last update:** 2026-12-01. The [stage 32 review](../reports/prompt_32.md#phase-c-review) strengthened the historical sample check after outside interference. All 20 focused suites passed.
+**Last completed stage:** 32 (independent variant fixtures).
+**Last update:** 2026-12-01. [Stage 32 acceptance](../reports/prompt_32.md#phase-d-acceptance) verified the six-model fixtures with 30 registered Release suites and a 20-suite focused run. Stage 33 consumes the fixtures for native qualification.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -61,7 +61,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [29](29_cooperative-config.md) | Cooperative initialization, configuration and recovery | COMPLETE — [acceptance report](../reports/prompt_29.md#phase-d-acceptance). All 29 Release suites passed. Literal traces verified recovery of drifted polarity, both limits and managed OFFSET where supported across all six models. |
 | [30](30_cooperative-measurement.md) | Cooperative measurement jobs | COMPLETE — [acceptance report](../reports/prompt_30.md#phase-d-acceptance). All 30 Release suites and the tests-off consumer passed. The measurement suites cover bus interleaving, guarded one-shot, READY consumption and retention of read evidence at expiry. |
 | [31](31_failure-recovery.md) | Cancellation, ambiguous effects, timeout and health | COMPLETE — [acceptance report](../reports/prompt_31.md#phase-d-acceptance). All 30 Release and UBSan trap suites passed, including 14 focused suites. The fault matrices, public wrap deadline and power-loss recovery were independently reviewed. |
-| [32](32_variant-model-fixtures.md) | Independent variant fixtures | PARTIAL — [phase-c review](../reports/prompt_32.md#phase-c-review). Both independent reviews are complete. The corrected interference test awaits clean-revision acceptance. |
+| [32](32_variant-model-fixtures.md) | Independent variant fixtures | COMPLETE — [phase-d acceptance](../reports/prompt_32.md#phase-d-acceptance). The six BOM selections passed literal startup, readback, identity and interference fixtures. All 30 registered Release suites passed. |
 | [33](33_native-suite.md) | Native qualification | NOT_STARTED |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | NOT_STARTED |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |
