@@ -191,6 +191,11 @@ Each timed callback, including the last, follows this order.
    time again before a deferred terminal success/publication.
    Expiry suppresses publication and further I²C.
 
+For example, a 12 ms LATEST job starts at tick 100. Its TEMP check sees 102.
+If bus authorization next sees 101 after wrap, the elapsed interval since
+102 exhausts the remaining 10 ms. The result has zero callbacks, DATA_READY
+stays available on the sensor, and the historical sample remains in the cache.
+
 For a minimum wait of `d` ms after a callback with floor reading `t`, the
 earliest eligible elapsed interval from `t` is `q + ceil(d/q) * q`. The
 extra tick covers the unknown sub-tick completion phase. Some stage 6

@@ -70,3 +70,5 @@
 - Added cooperative latest, continuous-fresh and shutdown one-shot reads.
   A TEMP word read at expiry stays in the timed-out result and leaves the
   historical sample intact. CONFIG flags remain available to the alert consumer.
+- Fixed a cooperative TEMP read that could acknowledge DATA_READY after its
+  deadline when the clock wrapped between the TEMP check and bus authorization.

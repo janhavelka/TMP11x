@@ -173,6 +173,37 @@ void dirtyLatestDeadlines(Model model) {
   CHECK(timely.sample->profileGeneration == f.device.getSettingsSnapshot().verifiedGeneration);
 }
 
+void expiryBeforeTempCallback() {
+  Fixture f;
+  f.begin();
+  f.chip.words[0] = 0x0D00;
+  Sample prior;
+  CHECK(f.device.readLatest(prior).ok());
+  f.bus.trace.clear();
+  const auto health = f.device.healthSnapshot();
+  f.tick = 100;
+  f.start(ReadKind::LATEST, 12);
+  f.chip.words[0] = 0x0C80;
+  f.chip.words[1] |= 0x2000;
+  // Dispatch at 100, check TEMP at 102, then authorize the callback at 101
+  // after wrap. At the next reading (103), the low word alone looks timely.
+  f.onClock = [&f, checks = 0u]() mutable {
+    ++checks;
+    if (checks == 2) f.tick = 102;
+    if (checks == 3) f.tick = 101;
+    if (checks >= 4) f.tick = 103;
+  };
+  CHECK(f.device.poll(0, 1).is(Err::OPERATION_TIMEOUT));
+  CHECK(f.bus.trace.empty() && (f.chip.words[1] & 0x2000));
+  const auto expired = f.take(Err::OPERATION_TIMEOUT, ReadKind::LATEST, 0);
+  CHECK(!expired.lastPhysicalStatus && !expired.lastRead && expired.readClearMask == 0);
+  CHECK(expired.possibleReadClearMask == 0 && !expired.writePossible);
+  const auto after = f.device.healthSnapshot();
+  CHECK(after.totalSuccess == health.totalSuccess && after.totalFailures == health.totalFailures);
+  Sample cached;
+  CHECK(f.device.getLastSample(cached).ok() && cached.raw == prior.raw && cached.observedAtMs == prior.observedAtMs);
+}
+
 void sharedBusShots(Model model, bool shutdownReadback) {
   Fixture f{Mode::SHUTDOWN, model};
   f.begin();
@@ -687,6 +718,7 @@ void continuousEvidence(Model model) {
 }  // namespace
 
 int main() {
+  expiryBeforeTempCallback();
   for (const auto model : models) {
     dirtyLatestDeadlines(model);
     continuousEvidence(model);

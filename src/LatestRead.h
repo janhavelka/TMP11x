@@ -4,13 +4,6 @@
 
 namespace TMP11x::detail {
 
-// The timed owner has already admitted and rounded the budget in the binding's
-// clock epoch. remainingMs is the budget left at previousMs.
-struct ReadBudget {
-  std::uint32_t previousMs;
-  std::uint32_t remainingMs;
-};
-
 // One TEMP (0x00) observation. A complete raw word acknowledges DATA_READY,
 // including at expiry. An attempted transfer without a word may have consumed
 // readiness. With no attempt there was no read effect or physical outcome.
@@ -28,7 +21,7 @@ struct LatestRead {
   std::uint32_t generation;
   std::optional<Sample>& cache;
 
-  LatestReadResult read(Sample& out, std::optional<ReadBudget> budget = std::nullopt,
+  LatestReadResult read(Sample& out, OperationBudget* budget = nullptr,
                         ReadKind kind = ReadKind::LATEST) const;
 
  private:

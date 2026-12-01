@@ -179,6 +179,11 @@ void forbiddenFixtureTransfers() {
   expectForbidden([&] { bus.writeRead(0x0C, &reset, 1, rx, 2, 50, &bus); });
   expectForbidden([&] { bus.writeRead(0x49, limitWord, 3, rx, 2, 50, &bus); });  // Permitted pointer, bad shape.
   expectForbidden([&] { bus.writeRead(0x49, unlock, 3, rx, 2, 50, &bus); });
+  for (const std::uint8_t foreignPointer : {0x0B, 0x0C}) {
+    for (const std::uint8_t address : {0x49, 0x48}) {  // Populated and absent routes.
+      expectForbidden([&] { bus.writeRead(address, &foreignPointer, 1, rx, 2, 50, &bus); });
+    }
+  }
   expectForbidden([&] { bus.write(0x49, unlock, 3, 50, &bus); });
   for (const std::uint8_t pointer : {0x05, 0x06, 0x07, 0x08}) {
     const std::uint8_t data[]{pointer, 0, 0};

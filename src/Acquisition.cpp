@@ -218,9 +218,7 @@ Status AcquisitionSteps::dispatch(Sample& out) {
     case Phase::TRIGGER: return writeConfig();
     case Phase::TEMP: {
       if (kind != ReadKind::LATEST && !live.readyPending) return notReady;
-      std::optional<ReadBudget> readBudget;
-      if (timed) readBudget = ReadBudget{budget.previousMs, budget.remainingMs};
-      return LatestRead{device}.read(out, readBudget, kind).status;
+      return LatestRead{device}.read(out, timed ? &budget : nullptr, kind).status;
     }
   }
   return Status::Error(Err::INVALID_PARAM, "Unknown acquisition phase");

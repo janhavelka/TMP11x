@@ -138,7 +138,9 @@ void clocklessLatest() {
       const auto health = f.device.healthSnapshot();
       CHECK(health.totalSuccess == 2 && health.totalFailures == 0 && !health.lastSuccessMsValid);
       const auto saved = view.cache.value();
-      const auto refused = view.read(out, ReadBudget{0, 10});
+      OperationBudget budget;
+      budget.remainingMs = 10;
+      const auto refused = view.read(out, &budget);
       CHECK(refused.status.is(Err::CLOCK_REQUIRED) && !refused.transfer.attempted);
       CHECK(!refused.raw && !refused.transfer.completedMs && f.bus.trace.size() == 2);
       sameSample(out, callerValue);
@@ -207,7 +209,6 @@ void failedReadsAndLifecycle() {
 }
 
 void wrappedDeadline() {
-  constexpr ReadBudget budget{0xFFFFFFF8u, 12};
   constexpr struct {
     std::uint32_t before;
     std::uint32_t completed;
@@ -227,12 +228,14 @@ void wrappedDeadline() {
       Sample prior;
       CHECK(view.read(prior).status.ok() && prior.raw == 0x0D00);
 
-      f.ticks = {row.before, row.completed};
+      f.ticks = {0xFFFFFFF8u, row.before, row.completed};
+      OperationBudget budget;
+      budget.start(f.config, 12);
       f.chip.words[0] = 0x0C80;
       f.chip.words[1] = 0xE000;
       if (shortRead) f.bus.script.push_back({Status::Error(Err::I2C_SHORT_TRANSFER, "short", 1), 1, true});
       auto out = callerValue;
-      const auto result = view.read(out, budget);
+      const auto result = view.read(out, &budget);
       CHECK(f.ticks.empty() && f.bus.trace.size() == 2);
       checkTempFrame(f, row.grant);
       CHECK(result.transfer.attempted && result.transfer.completedMs == row.completed);
@@ -271,8 +274,10 @@ void wrappedDeadline() {
   CHECK(view.read(prior).status.ok());
   auto out = callerValue;
   f.chip.words[1] = 0xE000;
-  f.ticks = {4};
-  const auto expired = view.read(out, budget);
+  f.ticks = {0xFFFFFFF8u, 4};
+  OperationBudget budget;
+  budget.start(f.config, 12);
+  const auto expired = view.read(out, &budget);
   CHECK(expired.status.is(Err::OPERATION_TIMEOUT) && !expired.transfer.attempted);
   CHECK(!expired.raw && !expired.transfer.completedMs);
   sameSample(out, callerValue);
@@ -283,7 +288,6 @@ void wrappedDeadline() {
 }
 
 void tempConsumesRetainedReadiness() {
-  constexpr ReadBudget budget{1000, 5};
   constexpr struct {
     std::uint32_t before;
     std::uint32_t completed;
@@ -314,14 +318,16 @@ void tempConsumesRetainedReadiness() {
     const auto firstAlert = evidence.alerts();
 
     f.chip.words[1] |= 0x6000;  // New LOW/READY since the captured HIGH.
-    f.ticks = {row.before};
+    f.ticks = {1000, row.before};
+    OperationBudget budget;
+    budget.start(f.config, 5);
     const bool attempted = row.before < 1005;
     if (attempted) f.ticks.push_back(row.completed);
     if (row.shortRead) {
       f.bus.script.push_back({Status::Error(Err::I2C_SHORT_TRANSFER, "TEMP short"), 1, row.clearsReady});
     }
     auto out = callerValue;
-    const auto result = LatestRead{f.device}.read(out, budget);
+    const auto result = LatestRead{f.device}.read(out, &budget);
     CHECK(result.status.is(row.expected) && result.transfer.attempted == attempted);
     CHECK(evidence.readyPending() == !attempted);
     CHECK(evidence.readyHistoryUncertain() == row.shortRead);

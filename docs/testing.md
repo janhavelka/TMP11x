@@ -62,7 +62,7 @@ adapter and fixture evidence. [Bus framing](board-integration.md#register-transf
 
 ### Limits of the register fixture
 
-The bus fixture treats an invalid frame, a transfer outside `0x48–0x4B`,
+The bus fixture treats an invalid frame, an unmapped pointer, a transfer outside `0x48–0x4B`,
 or a data write to EEPROM_UL or a shadow as a test failure, even in a
 scenario expecting a NACK. Data at pointer `0x07` requires an attached
 offset-capable device. The transport suite deliberately submits forbidden

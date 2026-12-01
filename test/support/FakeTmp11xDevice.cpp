@@ -109,7 +109,7 @@ Status exchange(FakeTmp11xDevice* device, TransferTrace& frame, const std::uint8
   const bool protectedWrite = tx && frame.txLen > 1 &&
       (tx[0] == 0x04 || tx[0] == 0x05 || tx[0] == 0x06 || tx[0] == 0x08 ||
        (tx[0] == 0x07 && (!device || !isTmp117Like(device->model))));
-  if (!validFrame || !targetAddress(frame.address) || protectedWrite) {
+  if (!validFrame || !targetAddress(frame.address) || protectedWrite || (tx[0] > 0x08 && tx[0] != 0x0F)) {
     char message[96];
     std::snprintf(message, sizeof(message), "Forbidden fixture transfer at 0x%02X, first byte 0x%02X",
                   unsigned(frame.address), tx && frame.txLen ? unsigned(tx[0]) : 0u);
@@ -117,9 +117,6 @@ Status exchange(FakeTmp11xDevice* device, TransferTrace& frame, const std::uint8
   }
   if (device == nullptr) {
     return Status::Error(Err::I2C_NACK_ADDR, "No device at fixture address");
-  }
-  if (tx[0] > 0x08 && tx[0] != 0x0F) {
-    return Status::Error(Err::I2C_ERROR, "Unexpected fixture pointer");
   }
   return frame.combinedRead ? readWord(*device, tx[0], rx, frame, outcome) :
                               writeWord(*device, tx, outcome);
