@@ -16,6 +16,7 @@
 #include <io.h>
 #else
 #include <cerrno>
+#include <fcntl.h>
 #include <poll.h>
 #include <unistd.h>
 #endif
@@ -44,15 +45,40 @@ bool selectModel(std::string_view text, TMP11x::Model& model) {
   return false;
 }
 
-std::size_t send(void*, const std::uint8_t* data, std::size_t size) {
-  return std::fwrite(data, 1, size, stdout);
+bool openOutput() {
+#ifdef _WIN32
+  const auto handle = GetStdHandle(STD_OUTPUT_HANDLE);
+  DWORD mode = PIPE_NOWAIT;
+  return GetFileType(handle) != FILE_TYPE_PIPE || SetNamedPipeHandleState(handle, &mode, nullptr, nullptr);
+#else
+  const int flags = fcntl(STDOUT_FILENO, F_GETFL);
+  return flags >= 0 && fcntl(STDOUT_FILENO, F_SETFL, flags | O_NONBLOCK) == 0;
+#endif
+}
+
+std::size_t send(void* user, const std::uint8_t* data, std::size_t size) {
+#ifdef _WIN32
+  DWORD sent{};
+  if (WriteFile(GetStdHandle(STD_OUTPUT_HANDLE), data, static_cast<DWORD>(size), &sent, nullptr)) return sent;
+#else
+  const auto sent = ::write(STDOUT_FILENO, data, size);
+  if (sent >= 0) return static_cast<std::size_t>(sent);
+  if (errno == EAGAIN || errno == EWOULDBLOCK || errno == EINTR) return 0;
+#endif
+  *static_cast<bool*>(user) = true;
+  return 0;
 }
 
 bool flush(tmp11x_cli::Cli& cli) {
+  bool failed = false;
   while (cli.pending()) {
-    if (cli.drain(nullptr, send) == 0) return false;
+    if (cli.drain(&failed, send) == 0) {
+      if (failed) return false;
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      cli.service();
+    }
   }
-  return std::fflush(stdout) == 0;
+  return true;
 }
 
 // Keep stdin open between requests. A bounded idle turn services the driver
@@ -113,6 +139,7 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
   if (_setmode(_fileno(stdin), _O_BINARY) < 0 || _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
 #endif
+  if (!openOutput()) return 1;
   cli_test::Fixture fixture(model, live);
   fixture.shortAt = shortAt;
   fixture.shotCounts = -128;

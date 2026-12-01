@@ -127,14 +127,14 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   else if (name == "offset") {
     if (args[0] != "unmanaged") {
       status = device_.setTemperatureOffset(number<std::int16_t>(args[0]) / 128.0);
+    } else if (!device_.isBound()) {
+      status = Status::Error(Err::NOT_BOUND, "Sensor is unbound");
+    } else if (command::accessFor(device_.identityInfo().model, command::offset) != command::Access::GUARDED_OFFSET) {
+      status = Status::Error(Err::UNSUPPORTED, "No hardware offset");
+    } else if (!platform_.discoveryBinding) {
+      status = missingBoard;
     } else {
-      if (!device_.isBound()) return Status::Error(Err::NOT_BOUND, "Sensor is unbound");
       auto binding = currentBinding();
-      Capabilities caps{};
-      status = getCapabilities(binding.model, caps);
-      if (!status.ok()) return status;
-      if (!caps.hasOffset) return Status::Error(Err::UNSUPPORTED, "No hardware offset");
-      if (!platform_.discoveryBinding) return missingBoard;
       binding.settings.managedOffsetCounts.reset();
       status = device_.configure(binding);
     }

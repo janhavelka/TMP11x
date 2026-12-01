@@ -8,21 +8,21 @@ Use the session header or passive session-zero `version` bootstrap. Match `proto
 
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
 
-## Phase b build evidence
+## Phase c build evidence
 
-All seven protocol-v1 profiles linked on the working tree based on `0af7a355d534d032cff39b1e81d65cac68682b87`. Each embeds `0af7a355d534d032cff39b1e81d65cac68682b87-dirty` in the application BIN. The four Arduino links use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The native links use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). All profiles were built under `build/p38/` and refreshed after the common source was frozen. The commands and package-cache settings are in the [stage report](reports/prompt_38.md#verification-commands).
+All seven protocol-v1 profiles linked after the phase-c bind-mask and offset changes on the working tree based on `a58701faab0ecc376113ddcb09bfece7f12723bd`. Each embeds `a58701faab0ecc376113ddcb09bfece7f12723bd-dirty` in the application BIN. The four Arduino links use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The native links use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). All profiles were built under `build/p38c/` and refreshed after the common source was frozen. The commands and package-cache settings are in the [stage report](reports/prompt_38.md#verification-commands).
 
 | Backend | Target and profile | Address mask | Application ELF SHA-256 | Application BIN SHA-256 |
 | --- | --- | --- | --- | --- |
-| Arduino | esp32s2, 100 kHz | 1 | `bba0f25e75fedb9b3d3a96c0a13c4b4d92434b6d7f3c2fe0f8855eb7460e42d5` | `72aea81e57519140cc5b15557648e297f0910d7a9713c03725d4fa4448c47440` |
-| Arduino | esp32s3, 100 kHz | 1 | `8e7c6c18a43dfde6e1c664da9538b0188e0e2c4f863a9658b51a3e3de694a67f` | `0486496f9a80736b9103967b0c626ebd724a0362259710ac39276c27bd79cda3` |
-| Arduino | esp32s2, 39,063 Hz | 1 | `8d9b4074ef1f92023038861731319ea011aca3141a44b488f892d3b9d6000f8d` | `c1ea33adcb846dc183d77165ed0b94b7f88b265b99e2d048c43f6d6bf9889df8` |
-| Arduino | esp32s3, 1 kHz | 3 | `b2d856229f17136351e3857337487627ea2a995d457a864d2d21ca0abd59c5cb` | `4e8e04127ad6bfd01275fcb3673bfa6db857829aa2cac7d0fba2271a154b2428` |
-| IDF | esp32s2, 100 kHz | 1 | `e19168d06028c5c68455835e9bd2d44bafb38f3681617f7e3a94f3b49ca6b9c9` | `2a25d8ea76dc91dafd5264d9f25149e83cc4d727d0b2cf8774817a4663bd97a0` |
-| IDF | esp32s3, 100 kHz | 1 | `0fa3dd9f800f612cede6019392269969f9fa498fe2bf332848c91801262d3351` | `7b71257a226061ae30d1c46ba274f1527006d7f595f477f84fdc78566459e0f3` |
-| IDF | esp32s3, 100 kHz | 3 | `80b5b35f564f3ce2b1c7e87224a362915c72a7a395a634869c56f3fe7a4bac42` | `2b8662f6a176521188982a5847459ab8c9b133f3080d7f2b0f4997bb3a2b4fe7` |
+| Arduino | esp32s2, 100 kHz | 1 | `742159a7441918ea30b253b9a48a8c552281965d2e4fbf8a9c3d459f88179324` | `2ae67ad01cd623a33d2f9c00f622ebf33760bc6efb93432bd898a94bf6b00e70` |
+| Arduino | esp32s3, 100 kHz | 1 | `d3ce98ad99e95fa9fc17cf518fbd8ec2a74f2b9e0b9da305e39abd61bb39c92d` | `b45f59b1059d40e90189a82e08a76afbc23c28ac81aa399f46b37a0eedb66a78` |
+| Arduino | esp32s2, 39,063 Hz | 1 | `70b16af84437357a3f66d2f4838b8b69557d6832aab55a9d026115c13f6e7429` | `5692d125a0cf37c2c2023715174897dba2f93e0c881d8f63d54a068e4b41c5c0` |
+| Arduino | esp32s3, 1 kHz | 3 | `706b105a44b03c2becd4a6208357887fc1e679b0c912683c3209928d2c0f1cbc` | `5a021be8a369aa367bc911f989cb33d772fe26233b3abcdb75f2f0a2d0a3f169` |
+| IDF | esp32s2, 100 kHz | 1 | `4225e6cd9e1df02216f84d39c0741667c296a7585c6aee101665625d72131322` | `3541bb3891fbb4534d314ea8ab9534699f4fb37345924000e40a1acb3aa2a89e` |
+| IDF | esp32s3, 100 kHz | 1 | `c47d37ad319ff413cecc707df6b18e75d37e50b01ff10728e233fb6b25ca43f2` | `f7343e508a0818ff695149710b3bf690944449469a354c5da5db058ba6e0ae47` |
+| IDF | esp32s3, 100 kHz | 3 | `304cbbf45c9d92291640204c05d3e153439bbff384aeb785f0d53b447e0d18e1` | `f293cb24cad2601ddd85024898a8804ecbc1830b940ddcfe3a8f4f3cd2a63243` |
 
-Arduino application artifacts are `build/p38/{default,edges}/build/{esp32s2dev,esp32s3dev}/firmware.{elf,bin}`. Native artifacts are `build/p38/basic-<target>-<second>/tmp11x_observation.{elf,bin}`, where `second` is 0 or 1. The build verifier checked each BIN's chip ID, embedded source stamp, and ELF digest at offset 0xB0. The object inventories contain all three common CLI translation units. Each linked ELF contains the parser, owner service, retained-result route and backend entry points. Native compile commands contain no Arduino sources. Full local records are under `build/p38/images.json`.
+Arduino application artifacts are `build/p38c/{default,edges}/build/{esp32s2dev,esp32s3dev}/firmware.{elf,bin}`. Native artifacts are `build/p38c/basic-<target>-<second>/tmp11x_observation.{elf,bin}`, where `second` is 0 or 1. The build verifier checked each BIN's chip ID, embedded source stamp, and ELF digest at offset 0xB0. The object inventories contain all three common CLI translation units. Each linked ELF contains the parser, owner service, retained-result route and backend entry points. Native compile commands contain no Arduino sources. Full local records are under `build/p38c/images.json`. The phase-b images and inventory remain under `build/p38/`.
 
 A separate console test drove three framed requests through the actual shared firmware pump using the host device fixture. With TX stalled, the boot header remained queued and the sensor saw zero transfers. After job admission the owner serviced the deadline under a second output stall. Three-byte writes then delivered the requests and terminals in order, preserving an input suffix across frames.
 
@@ -30,6 +30,6 @@ Clean-source acceptance must refresh the hashes for the resulting revision. Stag
 
 ## Shared-core compatibility links
 
-The updated cancellation evidence is part of the public driver. ESP-IDF 5.5.5 linked the two standalone minimal consumers (S2 and S3) and the separate P4 default, single-device and optional-peer profiles on the same edited core. The seven CLI images above are the runner candidates. These five compatibility links exercise separate applications. Their compile inventories contain the updated core and exclude the shared CLI.
+The updated cancellation evidence is part of the public driver. ESP-IDF 5.5.5 linked the two standalone minimal consumers (S2 and S3) and the separate P4 default, single-device and optional-peer profiles on the phase-b core with source stamp `0af7a355d534d032cff39b1e81d65cac68682b87-dirty`. Phase c rechecked their stored hashes and embedded ELF digests. Its edits affect the example CLI and host fixture only. The seven CLI images above are the runner candidates. These five compatibility links exercise separate applications. Their compile inventories contain the updated core and exclude the shared CLI.
 
 The checks ran `build/p38/minimal.ps1 minimal esp32s2` and `esp32s3`, and `build/p38/p4.ps1 default`, `OFF` and `ON`, using the stage 52 cache and profile settings with output redirected to `build/p38/`. The ON input contained the 14 pinned TMP1x2 blobs from `0791429f8fce1170e2082f1b011456fc461318b8`. The P4 verification inspected the linked board settings and boot refusal branch before bus open, peer symbols and UART console. Target headers, embedded source stamps and all five ELF/BIN digest pairs passed. Local results are in `build/p38/compatibility-images.json`. Physical transfer and waveform gates stay with stages 34 through 36.

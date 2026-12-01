@@ -1,10 +1,12 @@
 """Replay checked-in requests through the compiled fixture, including its byte I/O."""
 
 import difflib
+import os
 from pathlib import Path
 import subprocess
 import sys
 from threading import Timer
+import time
 
 
 HERE = Path(__file__).resolve().parent
@@ -111,8 +113,66 @@ def interactive_boot(executable):
         proc.stdout.close()
 
 
+def fill_pipe(fd):
+    if os.name == "nt":
+        # Get the actual capacity on all supported Python versions (3.10+).
+        import ctypes
+        import msvcrt
+        size = ctypes.c_ulong()
+        handle = ctypes.c_void_p(msvcrt.get_osfhandle(fd))
+        assert ctypes.windll.kernel32.GetNamedPipeInfo(handle, None, ctypes.byref(size), None, None)
+        assert size.value and os.write(fd, bytes(size.value)) == size.value
+        return size.value
+    was_blocking = os.get_blocking(fd)
+    os.set_blocking(fd, False)
+    total = 0
+    try:
+        for block in (bytes(4096), bytes(1)):
+            while True:
+                try:
+                    total += os.write(fd, block)
+                except BlockingIOError:
+                    break
+    finally:
+        os.set_blocking(fd, was_blocking)
+    return total
+
+
+def stalled_output(executable):
+    read_fd, write_fd = os.pipe()
+    with os.fdopen(read_fd, "rb") as replies, os.fdopen(write_fd, "wb", buffering=0) as writer:
+        with subprocess.Popen([executable, "--session", "42"], stdin=subprocess.PIPE, stdout=writer) as proc:
+            timer = Timer(10, proc.kill)
+            timer.start()
+            try:
+                assert fields(replies.readline())["type"] == "session"
+                filled = fill_pipe(writer.fileno())
+                writer.close()
+                body = b"Q1 42 1 job start init 1000"
+                proc.stdin.write(body + b" *" + checksum(body) + b"\n")
+                proc.stdin.flush()
+                time.sleep(1.2)  # Hold the admission reply past the operation deadline.
+                assert filled and replies.read(filled) == bytes(filled)
+                admitted = fields(replies.readline())
+                assert admitted["req"] == "1" and admitted["token"] == "1"
+                body = b"Q1 42 2 job result 1"
+                proc.stdin.write(body + b" *" + checksum(body) + b"\n")
+                proc.stdin.flush()
+                result = fields(replies.readline())
+                assert result["type"] == "operation" and result["op_status"] == "OK", result
+                assert result["write_possible"] == "1" and result["token"] == "1"
+                end = fields(replies.readline())
+                assert end["req"] == "2" and end["status"] == "OK" and end["rows"] == "1"
+                proc.stdin.close()
+                assert proc.wait(timeout=5) == 0
+            finally:
+                timer.cancel()
+                proc.kill()
+
+
 if __name__ == "__main__":
     trial(sys.argv[1], "observation", [])
     trial(sys.argv[1], "fault", ["--short-at", "3"])
     trial(sys.argv[1], "operations", [])
     interactive_boot(sys.argv[1])
+    stalled_output(sys.argv[1])

@@ -31,7 +31,7 @@ void invalidAndForbidden() {
                    "bind TMP118 72", "reset general", "ara", "uid", "eeprom unlock", "eeprom program",
                    "eeprom 7 0", "write 4 32768", "raw 7 0", "alert-response", "general-call",
                    "average 8", "threshold 1 2", "stress", "mode oneshot", "avg 0", "limits 1",
-                   "oneshot 2147483648", "watch 65536 1", "watch 1 0", "job start reset 99",
+                   "oneshot 2147483648", "watch 0 1", "watch 65536 1", "watch 1 0", "job start reset 99",
                    "job step 2", "job cancel 1", "job result 0", "offset -32769", "discover 12",
                    "begin --startup 1", "recover --startup 0", "invalidate 100", "stop 1"}) {
     status(h, cmd, "INVALID_PARAM");
@@ -52,6 +52,17 @@ void invalidAndForbidden() {
   }
   status(h, "bind TMP117 0x49", "INVALID_CONFIG");
   CHECK(h.f.bus.trace.empty());
+
+  Harness noRoutes(Model::TMP117, [](Fixture& f) {
+    tmp11x_cli::Platform platform{};
+    platform.session = 37;
+    platform.discoveryBinding = &f.config;
+    platform.discoverMask = 1;
+    return platform;
+  });
+  status(noRoutes, "bind TMP117 0x49", "INVALID_CONFIG");
+  status(noRoutes, "bind TMP117 0x48", "INVALID_CONFIG");
+  CHECK(noRoutes.f.device.identityInfo().i2cAddress == 0x48 && noRoutes.f.bus.trace.empty());
 }
 
 void lifecycleAndSettings() {
@@ -62,6 +73,11 @@ void lifecycleAndSettings() {
     status(h, "end");
     status(h, "unbind");
     status(h, "read", "NOT_BOUND");
+    for (auto cmd : {"offset 0", "offset unmanaged"}) {
+      const auto refused = h.run(cmd);
+      CHECK(field(refused, "status", "NOT_BOUND") && field(refused, "profile_trust", "UNKNOWN"));
+      CHECK(field(refused, "write_possible", "0"));
+    }
     status(h, std::string("bind ") + tmp11x_cli::modelName(model) + " 0x48");
     CHECK(h.f.bus.trace.empty());
     status(h, "begin");
@@ -74,9 +90,14 @@ void lifecycleAndSettings() {
     const auto changed = h.run("cycle 7");
     CHECK(field(changed, "status", "OK") && field(changed, "route_may_clear", "57344"));
     h.f.chip.words[1] |= 0x2000;
-    const auto verified = h.run("cycle 7");
-    CHECK(field(verified, "status", "OK") && field(verified, "route_may_clear", "57344"));
+    h.f.chip.words[3] ^= 1;  // CONFIG is read before low-limit drift stops the setter.
+    const auto priorWrites = h.f.counts.dataWrites;
+    const auto drift = h.run("cycle 7");
+    CHECK(field(drift, "status", "CONFIG_MISMATCH") && field(drift, "route_may_clear", "57344"));
+    CHECK(field(drift, "profile_trust", "DIRTY") && field(drift, "write_possible", "0"));
+    CHECK(h.f.counts.dataWrites == priorWrites);
     CHECK((h.f.chip.words[1] & 0x2000) == 0);
+    status(h, "recover");
     status(h, "avg 64");
     status(h, "limits -32768 32767");
     for (auto comp : {"alert", "therm"}) for (auto pol : {"low", "high"}) for (auto pin : {"threshold", "ready"}) {
@@ -95,8 +116,11 @@ void lifecycleAndSettings() {
       status(h, "offset 0");
     } else {
       const auto before = h.f.bus.trace.size();
-      status(h, "offset unmanaged", "UNSUPPORTED");
-      status(h, "offset 0", "UNSUPPORTED");
+      for (auto cmd : {"offset 0", "offset unmanaged"}) {
+        const auto refused = h.run(cmd);
+        CHECK(field(refused, "status", "UNSUPPORTED") && field(refused, "profile_trust", "VERIFIED"));
+        CHECK(field(refused, "write_possible", "0"));
+      }
       status(h, "reset", "UNSUPPORTED");
       CHECK(!field(h.run("job start configure 500 shutdown 0 1 -12 45 alert low threshold 1"), "status", "OK"));
       CHECK(h.f.bus.trace.size() == before && h.f.chip.words[7] == 0x3333);
@@ -113,8 +137,12 @@ void lifecycleAndSettings() {
     const auto beforeEnd = h.f.bus.trace.size();
     status(h, "end");
     CHECK(!h.f.device.isInitialized() && h.f.device.isBound() && h.f.bus.trace.size() == beforeEnd);
-    status(h, "begin");
+    h.f.advanceClock = false;
+    status(h, "begin", "WORK_LIMIT");
+    CHECK(h.f.bus.trace.size() == beforeEnd + 1);  // FIRST_ACK cannot reach the guard on a frozen clock.
     CHECK(h.f.bus.trace[beforeEnd].tx == std::vector<std::uint8_t>{15});
+    h.f.advanceClock = true;
+    status(h, "begin");
     CHECK(h.f.device.getSettingsSnapshot().desired.mode == TMP11x::Mode::SHUTDOWN);
     const auto beforeInvalidate = h.f.bus.trace.size();
     status(h, "invalidate");
@@ -249,10 +277,10 @@ void finiteWatch() {
   CHECK(h.f.bus.trace.size() == 3);  // Backpressure retains the first sample.
   CHECK(field(h.drain(1), "index", "0"));
   CHECK(field(h.run("stop"), "completed", "1"));
-  status(h, "watch 65535 1");
+  CHECK(field(h.run("watch 65535 2147483647"), "remaining", "65535"));
   status(h, "begin", "BUSY");
   const auto stopped = h.run("stop");
-  CHECK(field(stopped, "status", "OK") && h.f.bus.trace.size() == 3);
+  CHECK(field(stopped, "status", "OK") && field(stopped, "completed", "0") && h.f.bus.trace.size() == 3);
 
   h.f.advanceClock = true;
   status(h, "begin");
@@ -284,7 +312,14 @@ void finiteWatch() {
   for (int i = 0; i < 100 && h.f.counts.dataWrites == writes; ++i) serviceOnce(h);
   CHECK(h.f.counts.dataWrites > writes && !h.cli.pending());
   const auto before = h.f.bus.trace.size();
-  CHECK(field(h.run("stop"), "write_possible", "1"));
+  const auto stop = h.run("stop");
+  const auto boundary = stop.find('\n');
+  CHECK(boundary != std::string::npos);
+  const auto op = stop.substr(0, boundary), end = stop.substr(boundary + 1);
+  CHECK(field(op, "type", "operation") && field(op, "op_status", "CANCELLED") && field(op, "write_possible", "1"));
+  CHECK(field(end, "type", "end") && field(end, "status", "OK") && field(end, "rows", "1"));
+  CHECK(field(end, "watch_req", std::to_string(watchId + 1)) && field(end, "completed", "0"));
+  CHECK(field(end, "write_possible", "1") && h.f.device.getOperationSnapshot().state == OperationState::FREE);
   for (int i = 0; i < 3; ++i) serviceOnce(h);
   CHECK(h.f.bus.trace.size() == before && !h.cli.pending());
   allowedTransfers(h, true);

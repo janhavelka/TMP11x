@@ -27,7 +27,7 @@ struct Platform {
   void* user{};
   Counters (*counters)(void*){};
   /// Configured routes available to an explicit bind (bit zero selects 0x48).
-  std::uint8_t bindMask{0x0f};
+  std::uint8_t bindMask{};
 };
 
 /// Space-separated machine fields. Invalid text or overflow poisons the reply.
