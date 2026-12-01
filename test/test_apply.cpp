@@ -1170,25 +1170,39 @@ void workLimitsWrapAndLoadSuppression() {
   CHECK(coarse.bus.trace.back().timeoutMs == 20);
   coarse.now = 70;
   CHECK(oneStep(apply, coarse).is(Err::OPERATION_TIMEOUT) && transcript(coarse) == "R0F");
+}
 
-  // SBOS740A p.17 permits BUSY clear and ignored writes during loading.
-  // An unusually long load can outlast the project's 3 ms policy interval.
-  Fixture loading{Model::TMP116};
-  loading.beforeTransfer = [&](bool read, std::uint8_t) {
-    if (!read) {
-      TransferOutcome ignored;
-      ignored.ignoreSuccessfulWrite = true;
-      loading.bus.script.push_back(ignored);
+void conflictingTmp116LoadBusy(Model model) {
+  using LoadBusy = FakeTmp11xDevice::Tmp116LoadBusy;
+  // An unusually long load can outlast the project's startup wait. With
+  // BUSY clear, only readback exposes the ignored shutdown write.
+  Fixture clear{model};
+  clear.chip.beginStartupLoad(LoadBusy::CLEAR);
+  CHECK(clear.device.begin(clear.config).is(Err::CONFIG_MISMATCH));
+  CHECK(transcript(clear) == "R0F R04 R01 R03 R02 W01=0620 R01");
+  CHECK(clear.chip.words[1] == 0 && !clear.device.isInitialized());
+
+  Fixture busy{model};
+  const auto programmed = busy.chip.words;
+  busy.chip.beginStartupLoad(LoadBusy::SET);
+  unsigned guards = 0;
+  busy.beforeTransfer = [&](bool read, std::uint8_t pointer) {
+    if (read && pointer == 4 && ++guards == 2) {
+      busy.chip.loadProgrammedStartup(programmed);
     }
   };
-  CHECK(loading.device.begin(loading.config).is(Err::CONFIG_MISMATCH));
-  CHECK(transcript(loading) == "R0F R04 R01 R03 R02 W01=0620 R01");
-  CHECK(loading.chip.words[1] == 0 && !loading.device.isInitialized());
+  CHECK(busy.device.begin(busy.config).ok());
+  CHECK(transcript(busy) == "R0F R04 R04 R01 R03 R02 W01=0620 R01 "
+                            "W03=0000 R03 W02=0500 R02 R01 W01=0220 R01");
+  CHECK((busy.bus.trace[1].rx == std::vector<std::uint8_t>{0x40, 0x00}));
+  CHECK((busy.bus.trace[2].rx == std::vector<std::uint8_t>{0x00, 0x00}));
 }
 
 }  // namespace
 
 int main() {
+  conflictingTmp116LoadBusy(Model::TMP116);
+  conflictingTmp116LoadBusy(Model::TMP116N);
   allModelsBeginRecoverLatest();
   admissionPreservesBinding();
   startupFromCompatibleCompletion();

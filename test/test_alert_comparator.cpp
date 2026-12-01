@@ -248,6 +248,45 @@ void externalAlertResponse(Model model) {
   f.checkAddressedTransfers();
 }
 
+void reportedOutsideInterference(Model model) {
+  enum class Outside { ARA_LATCHES_REMAIN, ARA_LATCHES_ABSENT, RESET, LIMIT_WRITE };
+  for (const auto event : {Outside::ARA_LATCHES_REMAIN, Outside::ARA_LATCHES_ABSENT,
+                           Outside::RESET, Outside::LIMIT_WRITE}) {
+    Fixture f{model};
+    f.config.settings.pinFunction = PinFunction::DATA_READY;
+    CHECK(f.device.begin(f.config).ok());
+    CHECK(f.chip.addContinuousConversion(-831));
+    f.checkConfig(true, false, true);  // Historical HIGH from an addressed read.
+    const auto history = f.device.getAlertStatus();
+    CHECK(history.pendingHigh && history.firstEvent && !history.possibleLoss);
+    Sample sample;
+    CHECK(f.device.readLatest(sample).ok() && sample.raw == 0xFCC1);
+    CHECK(f.chip.addContinuousConversion(-831) && f.chip.addContinuousConversion(-1345));
+    CHECK((f.chip.words[1] & 0xE000u) == 0xE000u);
+
+    // The owner reports interference. For simultaneous flags on the READY
+    // route, supply alternative post-ARA observations independently.
+    if (event == Outside::ARA_LATCHES_ABSENT) f.chip.words[1] &= 0x1FFFu;
+    if (event == Outside::RESET) f.chip.loadProgrammedStartup({});
+    if (event == Outside::LIMIT_WRITE) f.chip.words[2] = 0x4000;
+    f.bus.trace.clear();
+    CHECK(f.device.invalidateDeviceState().ok() && f.bus.trace.empty());
+    CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::UNKNOWN);
+    CHECK(!f.device.getSettingsSnapshot().config && !f.device.getSettingsSnapshot().high);
+    CHECK(f.device.tryReadFresh(sample).is(Err::NOT_INITIALIZED) && f.bus.trace.empty());
+    CHECK(f.device.getLastSample(sample).ok() && sample.raw == 0xFCC1);
+    const auto lost = f.device.getAlertStatus();
+    CHECK(lost.pendingHigh && !lost.pendingLow && lost.possibleLoss && lost.firstEvent);
+    CHECK(lost.firstEvent->observedAtMs == history.firstEvent->observedAtMs);
+    CHECK(f.device.recover().ok());
+    const auto recovered = f.device.getAlertStatus();
+    CHECK(recovered.possibleLoss && recovered.pendingHigh);
+    CHECK(recovered.pendingLow == (event == Outside::ARA_LATCHES_REMAIN || event == Outside::LIMIT_WRITE));
+    CHECK(f.chip.words[2] == 0xFCC0 && f.chip.words[3] == 0xFAC0);
+    f.checkAddressedTransfers();
+  }
+}
+
 void identityMismatchBreaksAlertHistory() {
   for (const bool managed : {false, true}) {
     Fixture f{Model::TMP117};
@@ -279,6 +318,7 @@ int main() {
     thermHysteresisAndShutdown(model);
     eightPinRoutes(model);
     externalAlertResponse(model);
+    reportedOutsideInterference(model);
   }
   gpioObservationOnly();
   identityMismatchBreaksAlertHistory();

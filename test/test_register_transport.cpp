@@ -69,6 +69,49 @@ void protectedWritesDenyEveryPayload() {
   }
 }
 
+// One byte denotes an addressed pointer/read, three bytes an addressed write.
+// Compare the requested lengths too: the trace may keep only a prefix of bad TX.
+using WireSequence = std::vector<std::vector<std::uint8_t>>;
+
+bool matchesSequence(const std::vector<TransferTrace>& frames, const WireSequence& expected) {
+  if (frames.size() != expected.size()) return false;
+  for (std::size_t i = 0; i < frames.size(); ++i) {
+    const auto& frame = frames[i];
+    const bool read = expected[i].size() == 1;
+    if (frame.address != 0x4B || frame.combinedRead != read || frame.tx != expected[i] ||
+        frame.txLen != expected[i].size() || frame.rxLen != (read ? 2u : 0u)) return false;
+  }
+  return true;
+}
+
+void forbiddenFrameControls(const TransferTrace& id, const TransferTrace& lowWrite) {
+  CHECK(matchesSequence({id}, {{0x0F}}));
+  CHECK(matchesSequence({lowWrite}, {{0x03, 0xFB, 0x00}}));
+  auto wrong = id;
+  wrong.address = 0x0C;  // ARA
+  CHECK(!matchesSequence({wrong}, {{0x0F}}));
+  wrong = id;
+  wrong.rxLen = 3;  // Appended CRC
+  CHECK(!matchesSequence({wrong}, {{0x0F}}));
+  for (const std::uint8_t foreignPointer : {0x0B, 0x0C}) {  // Foreign ID and UID
+    wrong = id;
+    wrong.tx = {foreignPointer};
+    CHECK(!matchesSequence({id, wrong}, {{0x0F}}));  // Fallback after ID
+    CHECK(!matchesSequence({wrong}, {{0x0F}}));
+  }
+  wrong = lowWrite;
+  wrong.address = 0;
+  wrong.tx = {0x06};  // General-call reset
+  wrong.txLen = 1;
+  CHECK(!matchesSequence({wrong}, {{0x03, 0xFB, 0x00}}));
+  for (const std::vector<std::uint8_t>& payload :
+       WireSequence{{2, 0xFB, 0x00}, {4, 0x80, 0x00}, {5, 0x12, 0x34}}) {
+    wrong = lowWrite;
+    wrong.tx = payload;  // Swapped limit, EUN unlock, EEPROM1 data write
+    CHECK(!matchesSequence({wrong}, {{0x03, 0xFB, 0x00}}));
+  }
+}
+
 void publicRoutesPreserveEeprom() {
   for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
                            Model::TMP117M, Model::TMP117N, Model::TMP119}) {
@@ -76,6 +119,7 @@ void publicRoutesPreserveEeprom() {
     FakeTmp11xDevice chip{model};
     FakeTmp11xBus bus;
     auto config = configFor(bus, model, 0x4B);
+    config.settings.limits = {-1280, 4736};
     CHECK(bus.attach(config.i2cAddress, chip));
     std::uint32_t tick = 0;
     config.timeUser = &tick;
@@ -87,19 +131,8 @@ void publicRoutesPreserveEeprom() {
     chip.words[0x08] = 0xD5B6;
     const auto initialWords = chip.words;
 
-    auto checkTrace = [&](bool initialization) {
-      CHECK(!bus.trace.empty());
-      for (const auto& frame : bus.trace) {
-        CHECK(frame.address == config.i2cAddress);
-        if (frame.combinedRead) {
-          CHECK(frame.txLen == 1 && frame.rxLen == 2);
-        } else {
-          CHECK(initialization && frame.txLen == 3 && frame.rxLen == 0);
-          const auto pointer = frame.tx[0];
-          CHECK(pointer == 0x01 || pointer == 0x02 || pointer == 0x03);
-          if (pointer == 0x01) CHECK((frame.tx[2] & 0x02) == 0);  // Soft_Reset
-        }
-      }
+    auto checkTrace = [&](const WireSequence& expected) {
+      CHECK(matchesSequence(bus.trace, expected));
       for (std::uint8_t pointer = 0x04; pointer <= 0x08; ++pointer) {
         CHECK(chip.words[pointer] == initialWords[pointer]);
       }
@@ -108,18 +141,31 @@ void publicRoutesPreserveEeprom() {
 
     ::TMP11x::TMP11x device;
     CHECK(device.begin(config).ok());
-    checkTrace(true);
+    WireSequence apply{{0x0F}, {4}, {1}, {3}, {2}, {1, 0x06, 0x20}, {1},
+                       {3, 0xFB, 0x00}, {3}, {2, 0x12, 0x80}, {2}};
+    if (!fourShadows) apply.push_back({7});  // Observe unmanaged OFFSET.
+    apply.insert(apply.end(), {{1}, {1, 0x02, 0x20}, {1}});
+    forbiddenFrameControls(bus.trace.at(0), bus.trace.at(7));
+    checkTrace(apply);
     Sample latest;
     CHECK(device.readLatest(latest).ok());
-    checkTrace(false);
+    checkTrace({{0}});
     std::uint16_t word = 0;
-    for (std::uint8_t index = 1; index <= (fourShadows ? 4 : 3); ++index) {
+    const WireSequence shadows = fourShadows ? WireSequence{{5}, {6}, {7}, {8}} :
+                                              WireSequence{{5}, {6}, {8}};
+    for (std::uint8_t index = 1; index <= shadows.size(); ++index) {
       CHECK(device.readEepromWord(index, word).ok());
-      checkTrace(false);
+      checkTrace({shadows[index - 1]});
     }
     EepromSnapshot snapshot;
     CHECK(device.readEepromSnapshot(snapshot).ok());
-    checkTrace(false);
+    WireSequence scan{{0x0F}, {4}};
+    scan.insert(scan.end(), shadows.begin(), shadows.end());
+    checkTrace(scan);
+    if (fourShadows) {
+      CHECK(device.setTemperatureOffset(0.0).is(Err::UNSUPPORTED));
+      checkTrace({});
+    }
   }
 }
 

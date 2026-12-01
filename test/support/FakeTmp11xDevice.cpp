@@ -52,19 +52,21 @@ Status writeWord(FakeTmp11xDevice& device, const std::uint8_t* tx,
                  const TransferOutcome& outcome) {
   const auto pointer = tx[0];
   const auto value = static_cast<std::uint16_t>((tx[1] << 8) | tx[2]);
-  if (pointer == 0x01 && isTmp117Like(device.model) && (value & 0xF803) == 0x0002) {
-    if (outcome.addressedResetWords) device.loadResetImage(*outcome.addressedResetWords);
-    return outcome.status;
-  }
-  // Ordinary CONFIG writes select canonical settings or the MOD=11 command.
+  const bool reset = pointer == 0x01 && isTmp117Like(device.model) && (value & 0xF803) == 0x0002;
+  // The device also accepts the external writer's alternate continuous encoding.
   // Rejection here does not prescribe a silicon NACK for a policy violation.
-  const bool stable = (value & 0xF803) == 0;
-  const bool oneShot = (value & 0xFC03) == 0x0C00;
-  const bool allowed = (pointer == 0x01 && (stable || oneShot)) ||
+  const bool settingsOrShot = (value & 0xF003) == 0;
+  const bool allowed = reset || (pointer == 0x01 && settingsOrShot) ||
                        pointer == 0x02 || pointer == 0x03 ||
                        (pointer == 0x07 && isTmp117Like(device.model));
   if (!allowed) {
     return Status::Error(Err::I2C_ERROR, "Unexpected fixture write");
+  }
+  if (device.startupIgnoresWrite(pointer)) return outcome.status;
+  if (reset) {
+    if (outcome.addressedResetWords) device.loadResetImage(*outcome.addressedResetWords);
+    device.words[1] &= 0xFFFD;  // Soft_Reset always reads zero.
+    return outcome.status;
   }
   if (outcome.status.ok()) {
     if (outcome.ignoreSuccessfulWrite) return outcome.status;
@@ -75,8 +77,14 @@ Status writeWord(FakeTmp11xDevice& device, const std::uint8_t* tx,
         const auto comparatorMask = (value & 0x0010) != 0 ? 0x8000 : 0xC000;
         status = (status & 0x3000) | (outcome.comparatorFlagsOnModeChange & comparatorMask);
       }
-      device.applyConfigWord(static_cast<std::uint16_t>(status | value));
-      if (oneShot && device.reportShutdownForOneShot) device.words[pointer] &= 0xF7FF;
+      const auto mode = value & 0x0C00;
+      if (mode == 0x0400) {
+        const auto uncertain = (value & 0x0010) ? 0x2000 : 0xE000;
+        status &= ~(outcome.clearOnShutdown & uncertain);
+      }
+      const auto readback = mode == 0x0800 ? value & 0xF7FF : value;
+      device.applyConfigWord(static_cast<std::uint16_t>(status | readback));
+      if (mode == 0x0C00 && device.reportShutdownForOneShot) device.words[pointer] &= 0xF7FF;
     } else {
       device.words[pointer] = value;
     }
@@ -110,11 +118,26 @@ Status exchange(FakeTmp11xDevice* device, TransferTrace& frame, const std::uint8
 
 void FakeTmp11xDevice::loadResetImage(const RegisterWords& image) {
   words = image;
+  _loading = false;
   _sum = 0;
   _count = 0;
   _blockUncertain = false;
   _explicitShutdown = false;
   _oneShotActive = false;
+}
+
+void FakeTmp11xDevice::beginStartupLoad(Tmp116LoadBusy tmp116Busy) {
+  _loading = true;
+  const bool busy = isTmp117Like(model) || tmp116Busy == Tmp116LoadBusy::SET;
+  // The scenario seeds the other readable bits during the load.
+  words[1] = static_cast<std::uint16_t>((words[1] & 0xEFFF) | (busy ? 0x1000 : 0));
+  words[4] = busy ? 0x4000 : 0;  // EUN is locked.
+}
+
+bool FakeTmp11xDevice::startupIgnoresWrite(std::uint8_t pointer) const {
+  // SBOS740A p.17: all writes. SNOSD82D p.18 / SNIS236 p.20: CONFIG and
+  // limits. For OFFSET the scenario selects applied or ignored via the outcome.
+  return _loading && (!isTmp117Like(model) || (pointer >= 1 && pointer <= 3));
 }
 
 void FakeTmp11xDevice::loadProgrammedStartup(const RegisterWords& programmed) {
@@ -159,7 +182,7 @@ bool FakeTmp11xDevice::addConversion(std::int16_t counts) {
   const bool therm = (config & 0x0010u) != 0;
   const auto low = signedCounts(words[0x03]);
   const auto high = signedCounts(words[0x02]);
-  if (_blockUncertain || (therm && low > high)) return false;
+  if (_loading || _blockUncertain || (therm && low > high)) return false;
   constexpr unsigned lengths[] = {1, 8, 32, 64};
   const auto length = lengths[(config >> 5) & 3u];
   const auto sum = _sum + counts;

@@ -108,6 +108,52 @@ void allPublicProfiles() {
   }
 }
 
+void externalModeReadbacks(Model model) {
+  Fixture f{model};
+  CHECK(f.device.bind(f.config).ok());
+  FakeTmp11xBus external;
+  CHECK(external.attach(0x4A, f.chip));
+  const auto writeMode = [&](std::uint8_t high, std::uint8_t low) {
+    const std::uint8_t frame[] = {1, high, low};
+    CHECK(external.write(0x4A, frame, 3, 5, &external).ok());
+    CHECK(f.device.invalidateDeviceState().ok());
+  };
+  const auto observe = [&](std::uint8_t pointer) {
+    RegisterObservation observation;
+    CHECK(f.device.readRegister(pointer, observation).ok());
+    return observation.raw;
+  };
+
+  f.chip.words[0] = 0xFE80;
+  f.chip.words[1] = 0xA220;  // HIGH + READY before the external MOD=10 write.
+  writeMode(0x0A, 0x20);
+  CHECK(observe(0) == 0xFE80);
+  const auto afterTemp = observe(1);
+  CHECK(afterTemp == 0x8220 && observe(1) == 0x0220);
+
+  // Independent SD-entry observations. Only the scenario selects which
+  // uncertain flags survive. Remaining in therm preserves the hysteresis flag.
+  constexpr struct {
+    std::uint16_t initial, clear, firstRead, secondRead;
+    std::uint8_t sdLowByte;
+  } cases[] = {
+      {0xE220, 0x0000, 0xE620, 0x0620, 0x20},
+      {0xE220, 0x6000, 0x8620, 0x0620, 0x20},
+      {0xE220, 0xE000, 0x0620, 0x0620, 0x20},
+      {0xA230, 0x0000, 0xA630, 0x8630, 0x30},
+      {0xA230, 0xE000, 0x8630, 0x8630, 0x30},
+  };
+  for (const auto& row : cases) {
+    f.chip.words[1] = row.initial;
+    TransferOutcome shutdown;
+    shutdown.clearOnShutdown = row.clear;
+    external.script.push_back(shutdown);
+    writeMode(0x06, row.sdLowByte);
+    CHECK(observe(1) == row.firstRead && observe(1) == row.secondRead);
+  }
+  for (const auto& frame : f.bus.trace) CHECK(frame.combinedRead);
+}
+
 void checkRefused(Fixture& f, Err error) {
   const auto tick = f.tick;
   const auto frames = f.bus.trace.size();
@@ -342,6 +388,10 @@ void ambiguousShutdownDuringBlock() {
 
 int main() {
   allPublicProfiles();
+  for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
+                           Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    externalModeReadbacks(model);
+  }
   localRefusalsAndPreflightDrift();
   readinessAfterPreflightFailure();
   ambiguousShutdownDuringBlock();

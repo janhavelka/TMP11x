@@ -244,6 +244,59 @@ void failedReadsPreserveEvidence() {
   CHECK(!sensor.isInitialized() && sensor.configTrust() == ConfigTrust::UNKNOWN);
 }
 
+void bomGradeAcrossRoutes() {
+  // Application metadata for a single qualified condition: +37 C, 3.3 V,
+  // AVG=8, 1 Hz. SBOS740A p.5 uses an oil bath. SNOSD82D p.6 specifies
+  // the unsoldered DRV pad and the SCL/SDA test levels. Values are mK.
+  constexpr struct { Model model; int maxErrorMilliK; } gradeRows[] = {
+      {Model::TMP116N, 300}, {Model::TMP117M, 100}, {Model::TMP117N, 200},
+      {Model::TMP119, 80},  // SNIS236 p.7, including its assembly conditions.
+  };
+  FakeTmp11xBus bomRoute, otherRoute;
+  FakeTmp11xDevice tmp116n{Model::TMP116N}, tmp117m{Model::TMP117M};
+  FakeTmp11xDevice tmp117n{Model::TMP117N}, tmp119{Model::TMP119}, unrelated{Model::TMP116};
+  CHECK(otherRoute.attach(0x48, unrelated));
+  // On the other mux route, an unrelated responder happens to return the same
+  // ID bytes. This fixture uses only its two-byte register storage.
+  unrelated.words[0x0F] = 0x2117;
+  Device sensor;
+  const auto observe = [&](FakeTmp11xBus& route, Model selected, std::uint16_t raw,
+                           int revision, int expectedMaxError) {
+    const auto cfg = binding(route, selected, 0x48);
+    const auto before = route.trace.size();
+    CHECK(sensor.bind(cfg).ok());
+    checkNoObservation(sensor, cfg);
+    CHECK(sensor.probe().ok());
+    checkRead(route, before + 1, cfg, {static_cast<std::uint8_t>(raw >> 8),
+                                      static_cast<std::uint8_t>(raw)});
+    const auto id = sensor.identityInfo();
+    CHECK(id.compatible && id.raw == raw && id.model == selected);
+    CHECK(id.revisionValid == (revision >= 0));
+    if (id.revisionValid) CHECK(id.revision == revision);
+    int declaredError = 0;
+    for (const auto& grade : gradeRows) {
+      if (grade.model == id.model) declaredError = grade.maxErrorMilliK;
+    }
+    CHECK(declaredError == expectedMaxError);
+  };
+  tmp116n.words[0x0F] = 0x1116;
+  CHECK(bomRoute.attach(0x48, tmp116n));
+  observe(bomRoute, Model::TMP116N, 0x1116, -1, 300);
+  tmp117m.words[0x0F] = 0x2117;
+  CHECK(bomRoute.attach(0x48, tmp117m));
+  observe(bomRoute, Model::TMP117M, 0x2117, 2, 100);
+  tmp117n.words[0x0F] = 0x2117;
+  CHECK(bomRoute.attach(0x48, tmp117n));
+  observe(bomRoute, Model::TMP117N, 0x2117, 2, 200);
+  observe(otherRoute, Model::TMP117N, 0x2117, 2, 200);
+  tmp119.words[0x0F] = 0x2117;
+  CHECK(bomRoute.attach(0x48, tmp119));
+  observe(bomRoute, Model::TMP119, 0x2117, 2, 80);
+  tmp119.words[0x0F] = 0xA117;
+  observe(bomRoute, Model::TMP119, 0xA117, 10, 80);
+  CHECK(bomRoute.trace.size() == 5 && otherRoute.trace.size() == 1);
+}
+
 void independentRoutesAndTeardown() {
   FakeTmp11xBus routeA, routeB;
   FakeTmp11xDevice targetA{Model::TMP116}, targetB{Model::TMP117M};
@@ -302,6 +355,7 @@ int main() {
   clocklessFamilyChecks();
   rejectedRebindPreservesTarget();
   failedReadsPreserveEvidence();
+  bomGradeAcrossRoutes();
   independentRoutesAndTeardown();
   return EXIT_SUCCESS;
 }

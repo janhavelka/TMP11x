@@ -20,11 +20,11 @@ CTest registers these cases when `TMP11X_BUILD_TESTS=ON`.
 | --- | --- |
 | `version_cpp` | Rebuild the version string from its numeric constants and compare it with the header string and the linked library's version. The executable checks its results in Release builds. |
 | `value_types_cpp` | Compile the new public headers in separate translation units and exercise Status, all model and address values, ID and capability literals, selector bounds, settings defaults and observation evidence. Release checks stay active and guard against ordinary C++ heap allocation during the cases. |
-| `register_transport_cpp` | Check the command table, address and pointer bytes, timeout grants, partial reads and ambiguous writes. Sweep every payload and typed write purpose at protected EEPROM pointers. Trace begin, latest and EEPROM reads for forbidden addresses, writes and reset commands. |
+| `register_transport_cpp` | Check the command table, address and pointer bytes, timeout grants, partial reads and ambiguous writes. Sweep every payload and typed write purpose at protected EEPROM pointers. Compare six-model begin, latest and EEPROM traces with literal frames. Corrupt copies with a swapped limit, forbidden address, protected write, extra byte or foreign pointer to test the comparison. |
 | `reset_cpp` | Trace public reset on all six models. Check command admission, separately rounded waits, guard renewal, partial and late observations, historical alerts, recovery timing and the 256-dispatch limit. |
-| `reset_outcomes_cpp` | Vary addressed-reset effects independently of the command result. Trace explicit recovery with changed limits, managed and unmanaged calibration and seeded EEPROM shadows. Check the programmed CONFIG subset in a separate external POR/general-call fixture. |
+| `reset_outcomes_cpp` | Vary addressed-reset effects independently of the command result. Trace explicit recovery with changed limits, managed and unmanaged calibration and seeded EEPROM shadows. Reload the same programmed cells twice around volatile changes. Exercise model-specific loading writes, TMP116/N BUSY alternatives and both OFFSET observations during loading. |
 | `identity_cpp` | Validate all six model selections, observed groups and revision fields. Check shared-bus TMP114 and TMP118 responses, coincidental matches, transfer failures and local refusals against the callback trace and output evidence. |
-| `binding_cpp` | Exercise the public device lifecycle with the register fake. Check structural validation, rejected and accepted rebinds, callback-free teardown, retained ID evidence after errors, and two independent routes to address `0x48`. |
+| `binding_cpp` | Exercise the public device lifecycle with the register fake. Check structural validation, rejected and accepted rebinds, callback-free teardown, retained ID evidence after errors, and two independent routes to address `0x48`. Check BOM grade selection with identical ID bytes on different routes and alternate TMP119 revisions. |
 | `eeprom_cpp` | Check scalar indexing and snapshot frame order across six models, short reads at each position, cached and newly observed ID mismatches, per-read timestamps, EUN retention, BUSY, alert preservation and health neutrality. |
 | `diagnostics_cpp` | Exercise checked register reads and the ID-first dump across all six BOM selections. Check full pointer-byte validation, model-specific labels and signed values, stopping at the first failed pointer, and CONFIG/TEMP effects on retained alerts and readiness. |
 | `health_cpp` | Compare tracked outcomes with the callback trace, including mixed reads and writes, local refusals and an ordinary success from OFFLINE. Check neutral identity diagnostics, lifecycle resets, saturating counters, optional and wrapping timestamps, and the online predicate. |
@@ -39,10 +39,10 @@ CTest registers these cases when `TMP11X_BUILD_TESTS=ON`.
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
 | `timing_cpp` | Check all 32 CONV × AVG settings on each selected model against literal periods, standby budgets and count-scaled active estimates. Check the nominal update rate, software windows and output preservation on invalid input. |
-| `conversion_settings_cpp` | Exercise 384 public steady profiles. Trace a change through shutdown and final verification, including preflight drift, ambiguous writes, late readback, retained alerts and sample provenance. |
+| `conversion_settings_cpp` | Exercise 384 public steady profiles. Trace a change through shutdown and final verification, including preflight drift, ambiguous writes, late readback, retained alerts and sample provenance. Read CONFIG after an outside MOD=10 write and after shutdown with independently scripted READY and alert latches. |
 | `averaging_blocks_cpp` | Feed synthetic counts on six models in continuous and one-shot modes. Check TEMP and READY at block completion, acknowledgement, shutdown abort and the first full block after resuming. |
 | `limits_cpp` | Trace signed limit and routing changes through guarded shutdown, ordered writes and final readback. Exercise both partial pair reads and replay after drift or an ambiguous write. |
-| `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. |
+| `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
 | `version_generator_check` | Compare `Version.h` and the ESP-IDF manifest's version with `library.json` using the generator's check command. |
 | `version_sync` | Run the delegated version check through the checker script. |
 | `version_generator_regressions` | Exercise IDF version drift and an unwritable mirror. |
@@ -55,6 +55,25 @@ result. Use the filters `^identity_cpp$` for the private identity cases and
 `^binding_cpp$` for the public lifecycle cases.
 Adapter timing, repeated START and ACK/NACK on the wires require separate
 adapter and fixture evidence. [Bus framing](board-integration.md#register-transfers).
+
+### Limits of the register fixture
+
+The fake accepts an application-selected model and a scenario's raw register
+words. An outside writer can share the simulated chip through a separate bus
+trace. This lets a test change volatile settings, report the interference to
+the driver and inspect exactly which frames the driver sends during recovery.
+Stored cells for POR/general-call reload come from a separate test image.
+Addressed-reset cases supply their own outcomes.
+
+Tests choose the two conflicting TMP116 startup BUSY indications, possible
+OFFSET writes during TMP117/TMP119 startup, and alternative READY or
+alert-latch observations on shutdown entry. Therm HIGH follows hysteresis
+while therm mode continues. The averaging stimuli use integral means. The
+timing and flag fixtures leave physical TEMP byte coherence, the clear edge
+on the bus, shutdown pin persistence and offset/comparator ordering open.
+TMP116 block-end comparison is inferred. Grade rows describe the populated
+BOM under the specified conditions. [Behavior vectors](registers/behavior-vectors.json),
+[accuracy conditions](board-integration.md#guaranteed-accuracy).
 
 ## Source consumer
 

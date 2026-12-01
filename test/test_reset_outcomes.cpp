@@ -89,7 +89,11 @@ void addressedOutcomeAndRecovery(Model model, bool managed, AddressedOutcome out
   }
   if (outcome != AddressedOutcome::UNCHANGED) {
     expected[7] = 0xFF90;
-    f.scriptReset(expected);
+    auto image = expected;
+    // Poison the command bit independently of the companion settings.
+    // Even this scripted response must read back 0 at CONFIG bit 1.
+    image[1] |= 0x0002;
+    f.scriptReset(image);
   }
 
   const auto status = f.device.reset();
@@ -100,6 +104,7 @@ void addressedOutcomeAndRecovery(Model model, bool managed, AddressedOutcome out
   CHECK(!f.device.isInitialized() && f.writes() == resetCommand);
   const auto observed = f.device.getSettingsSnapshot();
   CHECK(observed.config && observed.config->raw == expected[1]);
+  CHECK((observed.config->raw & 0x0002) == 0);
   CHECK(observed.low && observed.low->raw == expected[3]);
   CHECK(observed.high && observed.high->raw == expected[2]);
   CHECK(observed.offset && observed.offset->raw == expected[7]);
@@ -208,6 +213,68 @@ void reportedProgrammedReload(Model model) {
   f.checkReplayWrites();
   CHECK(f.chip.words[1] == 0x0220 && f.chip.words[2] == 0x1280 && f.chip.words[3] == 0xFB00);
   for (unsigned i = 5; i <= 8; ++i) CHECK(f.chip.words[i] == programmed[i]);
+
+  // An outside change to the live shadows (including calibration on the
+  // offset-capable models) leaves the independently seeded cells intact.
+  f.bus.trace.clear();
+  f.chip.words[5] = 0xCAFE;
+  f.chip.words[7] = 0x0123;
+  CHECK(f.device.invalidateDeviceState().ok());
+  f.chip.loadProgrammedStartup(programmed);
+  CHECK(f.bus.trace.empty() && f.chip.words[1] == 0x06AC && f.chip.words[0] == 0x8000);
+  CHECK(f.chip.words[2] == 0x2580 && f.chip.words[3] == 0xF600);
+  CHECK(f.device.readEepromSnapshot(snapshot).ok() && snapshot.words[0].raw == 0xBEEF);
+  if (fourShadows) {
+    CHECK(snapshot.words[2].raw == 0xFF90);
+  } else {
+    RegisterObservation offset;
+    CHECK(f.device.readRegister(7, offset).ok() && offset.raw == 0xFF90);
+  }
+  CHECK(f.writes().empty());
+}
+
+void writesDuringStartup(Model model) {
+  using LoadBusy = FakeTmp11xDevice::Tmp116LoadBusy;
+  const bool tmp116 = model == Model::TMP116 || model == Model::TMP116N;
+  for (const auto indication : {LoadBusy::CLEAR, LoadBusy::SET}) {
+    Fixture f{model, false};
+    const auto stored = f.chip.words;
+    f.chip.beginStartupLoad(indication);
+    CHECK(f.device.invalidateDeviceState().ok());
+    FakeTmp11xBus external;
+    CHECK(external.attach(0x49, f.chip));
+    const auto write = [&](std::uint8_t pointer, std::uint8_t hi, std::uint8_t lo) {
+      const std::uint8_t frame[] = {pointer, hi, lo};
+      CHECK(external.write(0x49, frame, 3, 5, &external).ok());
+    };
+    const auto observe = [&](std::uint8_t pointer) {
+      RegisterObservation word;
+      CHECK(f.device.readRegister(pointer, word).ok());
+      return word.raw;
+    };
+    const bool expectBusy = !tmp116 || indication == LoadBusy::SET;
+    CHECK(observe(4) == (expectBusy ? 0x4000 : 0));
+    CHECK(!f.chip.addContinuousConversion(42));
+    write(1, 0x04, 0x60);
+    write(2, 0x07, 0x80);
+    write(3, 0xFE, 0xC0);
+    CHECK(observe(1) == (expectBusy ? 0x1220 : 0x0220));
+    CHECK(observe(2) == 0x1280 && observe(3) == 0xFB00);
+    if (!tmp116) {
+      // Independent possible OFFSET effects before the load finishes.
+      TransferOutcome ignored;
+      ignored.ignoreSuccessfulWrite = true;
+      external.script.push_back(ignored);
+      write(7, 0xFF, 0x80);
+      CHECK(observe(7) == 0x0040);
+      write(7, 0xFF, 0x80);
+      CHECK(observe(7) == 0xFF80);
+    }
+    f.chip.loadProgrammedStartup(stored);
+    CHECK(observe(4) == 0 && observe(1) == 0x0220);
+    CHECK(observe(0) == 0x8000 && observe(7) == 0x0040);
+    CHECK(f.writes().empty());
+  }
 }
 
 }  // namespace
@@ -226,6 +293,7 @@ int main() {
   for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M,
                            Model::TMP117N, Model::TMP119}) {
     reportedProgrammedReload(model);
+    writesDuringStartup(model);
   }
   return EXIT_SUCCESS;
 }

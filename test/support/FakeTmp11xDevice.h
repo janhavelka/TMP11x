@@ -22,6 +22,11 @@ struct FakeTmp11xDevice {
 
   // Install a scenario's register image with an empty conversion accumulator.
   void loadResetImage(const RegisterWords& image);
+  // Start an external reload. On TMP116/N, the prose and tables conflict
+  // about BUSY. The scenario chooses an interpretation; TMP117/119 report BUSY.
+  enum class Tmp116LoadBusy { CLEAR, SET };
+  void beginStartupLoad(Tmp116LoadBusy tmp116Busy);
+  bool startupIgnoresWrite(std::uint8_t pointer) const;
   // Settled POR or external general-call reload, before the first conversion.
   // The source is an independently seeded programmed image in pointer order.
   void loadProgrammedStartup(const RegisterWords& programmed);
@@ -49,6 +54,7 @@ struct FakeTmp11xDevice {
   bool _blockUncertain = false;
   bool _explicitShutdown = false;
   bool _oneShotActive = false;
+  bool _loading = false;
 };
 
 struct TransferOutcome {
@@ -63,6 +69,9 @@ struct TransferOutcome {
   // At an addressed reset attempt, optionally replace the words even on a
   // transport error. Unchanged words and a supplied image are model choices.
   std::optional<FakeTmp11xDevice::RegisterWords> addressedResetWords{};
+  // Select which existing READY/alert latches disappear at the SD boundary.
+  // Therm HIGH obeys hysteresis. Its value cannot be cleared by this mask.
+  std::uint16_t clearOnShutdown = 0;
 };
 
 struct TransferTrace {

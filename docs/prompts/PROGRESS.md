@@ -12,7 +12,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
 **Last completed stage:** 31 (cancellation, ambiguous effects, timeout and health).
-**Last update:** 2026-12-01. The [stage 32 brief](../reports/prompt_32.md) identifies the remaining six-model fixture work, including startup loading, canonical MOD readback and controls for forbidden transactions.
+**Last update:** 2026-12-01. The [stage 32 fixtures](../reports/prompt_32.md#phase-b-implementation) now exercise startup loading, canonical MOD readback, grade selection across routes and forbidden-frame controls on the host.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -61,7 +61,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [29](29_cooperative-config.md) | Cooperative initialization, configuration and recovery | COMPLETE — [acceptance report](../reports/prompt_29.md#phase-d-acceptance). All 29 Release suites passed. Literal traces verified recovery of drifted polarity, both limits and managed OFFSET where supported across all six models. |
 | [30](30_cooperative-measurement.md) | Cooperative measurement jobs | COMPLETE — [acceptance report](../reports/prompt_30.md#phase-d-acceptance). All 30 Release suites and the tests-off consumer passed. The measurement suites cover bus interleaving, guarded one-shot, READY consumption and retention of read evidence at expiry. |
 | [31](31_failure-recovery.md) | Cancellation, ambiguous effects, timeout and health | COMPLETE — [acceptance report](../reports/prompt_31.md#phase-d-acceptance). All 30 Release and UBSan trap suites passed, including 14 focused suites. The fault matrices, public wrap deadline and power-loss recovery were independently reviewed. |
-| [32](32_variant-model-fixtures.md) | Independent variant fixtures | PARTIAL — [phase-a brief](../reports/prompt_32.md). All twelve inputs verified. Fixture implementation is next. |
+| [32](32_variant-model-fixtures.md) | Independent variant fixtures | PARTIAL — [phase-b implementation](../reports/prompt_32.md#phase-b-implementation). Six-model fixture changes await fresh review and acceptance. |
 | [33](33_native-suite.md) | Native qualification | NOT_STARTED |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | NOT_STARTED |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |
