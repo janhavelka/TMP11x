@@ -104,11 +104,12 @@ def _check_envelope(fields: dict[str, str]) -> None:
         if kind == "end":
             rows = integer(fields, "rows", 0, 10)
             integer(fields, "index", rows, rows)
-            integer(fields, "detail", -(1 << 31), (1 << 31) - 1)
-            if not re.fullmatch(r"[A-Z][A-Z_0-9]*", fields.get("status", "")):
-                raise ProtocolError("missing or malformed terminal status")
         else:
             integer(fields, "index", 0, 65534 if kind == "watch" else 9)
+        if kind in {"end", "watch"}:
+            integer(fields, "detail", -(1 << 31), (1 << 31) - 1)
+            if not re.fullmatch(r"[A-Z][A-Z_0-9]*", fields.get("status", "")):
+                raise ProtocolError("missing or malformed status")
     if kind == "session" or (kind == "end" and fields["cmd"] == "version"
                              and fields["status"] == "OK"):
         if fields.get("protocol") != "1" or fields.get("library") in {None, "null"}:

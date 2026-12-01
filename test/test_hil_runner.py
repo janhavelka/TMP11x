@@ -206,6 +206,77 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
             await session.observe("xfer")
 
 
+class WatchTests(unittest.IsolatedAsyncioTestCase):
+    def exchange(self, edits=(), *, records=4, eof=True, **limits):
+        boot, _, xfer, read = golden("observation.golden").splitlines()[:4]
+        payload = read.split(b" rows=0 ", 1)[1].split(b" *")[0]
+        envelope = b"R1 session=37 seq=2 req=1 cmd=watch type=end index=0 model=TMP117 addr=72 id=null"
+        admitted = envelope + b" status=OK detail=0 rows=0 remaining=2"
+        first = envelope.replace(b"seq=2", b"seq=3").replace(b"type=end", b"type=watch")
+        first += b" " + payload + b" status=OK detail=0 remaining=1 done=0 campaign_write_possible=0"
+        second = first.replace(b"seq=3", b"seq=5").replace(b"index=0", b"index=1").replace(
+            b"remaining=1 done=0", b"remaining=0 done=1")
+        counters = xfer.split(b" *")[0].replace(b"seq=3", b"seq=4").replace(b"reads=0", b"reads=1")
+        bodies = [admitted, first, counters, second]
+        for i, old, new in edits:
+            self.assertIn(old, bodies[i])
+            bodies[i] = bodies[i].replace(old, new)
+        reader = asyncio.StreamReader(limit=1023)
+        reader.feed_data(boot + b"\n" + b"".join(frame(body) for body in bodies[:records]))
+        if eof:
+            reader.feed_eof()
+        return ObservationSession(reader, RecordingWriter(), CorrelationTests.target, **limits)
+
+    async def test_sample_before_and_after_passive_reply(self):
+        session = self.exchange()
+        await session.connect()
+        for count, interval in ((0, 1), (65536, 1), (1, 0), (1, 2**31)):
+            with self.assertRaises(ValueError):
+                await session.run_watch(count, interval)
+        reply = await session.run_watch(2, 1)
+        self.assertTrue(reply.ok)
+        self.assertEqual([r["seq"] for r in reply.samples], ["3", "5"])
+        self.assertEqual(reply.counters["seq"], "4")
+        self.assertEqual(session.writer.sent, [encode_request(37, 1, "watch", "2", "1"),
+                                              encode_request(37, 2, "xfer")])
+
+    async def test_incomplete_or_contradictory_watch(self):
+        for edit in [
+            (0, b"remaining=2", b"remaining=3"), (1, b"req=1", b"req=2"),
+            (1, b"cmd=watch", b"cmd=read"), (1, b"session=37", b"session=38"),
+            (1, b"id=null", b"id=279"), (1, b"index=0", b"index=1"),
+            (1, b"status=OK", b"status=ok"), (1, b" detail=0", b""),
+            (1, b"remaining=1", b"remaining=0"), (1, b"done=0", b"done=1"),
+            (1, b"campaign_write_possible=0", b"campaign_write_possible=1"),
+            (1, b"counts=-128", b"counts=128"), (1, b"cleared=8192", b"cleared=0"),
+            (1, b"fresh=null", b"fresh=1"), (1, b"ptr=0", b"ptr=7"),
+            (2, b" reads=1", b""), (2, b"id=null", b"id=279"),
+            (3, b"index=1", b"index=0"), (3, b"done=1", b"done=0"),
+        ]:
+            with self.subTest(edit=edit):
+                session = self.exchange([edit])
+                await session.connect()
+                with self.assertRaises(ProtocolError):
+                    await session.run_watch(2, 1)
+                with self.assertRaises(ProtocolError):
+                    await session.observe("xfer")
+
+    async def test_watch_bounds_and_refusal(self):
+        for options, error in (({"records": 3}, ProtocolError),
+                               ({"records": 3, "eof": False, "timeout": 0.05}, asyncio.TimeoutError),
+                               ({"byte_limit": 750}, ProtocolError)):
+            session = self.exchange(**options)
+            await session.connect()
+            with self.assertRaises(error):
+                await session.run_watch(2, 1)
+        session = self.exchange([(0, b"status=OK", b"status=BUSY")], records=1)
+        await session.connect()
+        result = await session.run_watch(2, 1)
+        self.assertFalse(result.ok)
+        self.assertEqual(result.admission["status"], "BUSY")
+        self.assertEqual(len(session.writer.sent), 1)
+
+
 class JobTests(unittest.IsolatedAsyncioTestCase):
     def cancelled_exchange(self, edits=(), drop=()):
         # Skip the golden's deliberate wrong-token take. Renumber the subsequent

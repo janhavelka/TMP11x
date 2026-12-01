@@ -1,4 +1,4 @@
-"""Correlate protocol-v1 observations and cooperative jobs on a compiled fixture."""
+"""Correlate protocol-v1 observations, finite watches and cooperative jobs."""
 
 import argparse
 import asyncio
@@ -15,6 +15,8 @@ OBSERVATIONS = ("version", "model", "addr", "caps", "health", "settings", "jobs"
 JOB_KINDS = {"init": ("INITIALIZE", "null"), "recover": ("RECOVER", "null"),
              "configure": ("CONFIGURE", "null"), "read": ("READ", "LATEST"),
              "tryfresh": ("READ", "CONTINUOUS_FRESH"), "oneshot": ("READ", "ONE_SHOT")}
+TRANSPORT_ERRORS = {"I2C_ERROR", "I2C_NACK", "I2C_NACK_ADDR", "I2C_NACK_DATA",
+                    "I2C_SHORT_TRANSFER", "I2C_TIMEOUT", "I2C_BUS"}
 
 
 @dataclass(frozen=True)
@@ -67,12 +69,82 @@ def _check_flags(op, key):
         raise ProtocolError(f"invalid CONFIG flags in {key}")
 
 
+def _check_temperature(word):
+    raw = integer(word, "raw", 0, 0xffff)
+    if integer(word, "counts", -32768, 32767) != (raw if raw < 32768 else raw - 65536):
+        raise ProtocolError("signed counts differ from the TEMP word")
+    _nullable_integer(word, "at", 0, U32_MAX)
+    if word.get("trust") not in {"VERIFIED", "DIRTY", "UNKNOWN"}:
+        raise ProtocolError("missing or invalid sample trust")
+    integer(word, "generation", 0, U32_MAX)
+
+
+def _check_ordinary_read(sample):
+    register = sample.get("source") == "REGISTER"
+    success = sample["status"] == "OK"
+    if register:
+        if sample.get("fresh") != "null" or "valid" in sample:
+            raise ProtocolError("invalid register observation")
+    elif integer(sample, "valid", 0, 1) != success:
+        raise ProtocolError("sample validity differs from TEMP status")
+    if not success:
+        possible = "8192" if sample["status"] in TRANSPORT_ERRORS else "0"
+        if (sample.get("raw"), sample.get("at"), sample.get("possible_cleared")) != ("null", "null", possible):
+            raise ProtocolError("invalid failed TEMP read evidence")
+        return
+    _check_temperature(sample)
+    if sample.get("cleared") != "8192":
+        raise ProtocolError("TEMP read lacks DATA_READY clear evidence")
+    if register:
+        if (sample.get("ptr"), sample.get("reg")) != ("0", "TEMP"):
+            raise ProtocolError("expected the TEMP register")
+        integer(sample, "startup_proven", 0, 1)
+    else:
+        if (sample.get("source"), sample.get("fresh")) != ("LATEST", "0"):
+            raise ProtocolError("expected latest sample without freshness evidence")
+        integer(sample, "offset_state", 0, 3)
+        _nullable_integer(sample, "offset_counts", -32768, 32767)
+
+
+@dataclass
+class WatchReply:
+    admission: dict[str, str]
+    samples: list[dict[str, str]]
+    counters: dict[str, str] | None = None
+
+    @property
+    def done(self):
+        return bool(self.samples) and self.samples[-1]["done"] == "1"
+
+    @property
+    def ok(self):
+        return (self.done and self.samples[-1]["status"] == "OK"
+                and self.counters is not None and self.counters["status"] == "OK")
+
+    def accept_sample(self, record):
+        index = len(self.samples)
+        if (self.done or record["type"] != "watch" or record["cmd"] != "watch"
+                or record["req"] != self.admission["req"] or record["index"] != str(index)):
+            raise ProtocolError("unexpected watch record, request or sample index")
+        if record["id"] != self.admission["id"]:
+            raise ProtocolError("reported device ID changed during a TEMP watch")
+        remaining = int(self.admission["remaining"]) - index - 1
+        if record.get("remaining") != str(remaining):
+            raise ProtocolError("unexpected remaining watch count")
+        done = remaining == 0 or record["status"] != "OK"
+        if integer(record, "done", 0, 1) != done:
+            raise ProtocolError("watch completion disagrees with count or status")
+        if record.get("campaign_write_possible") != "0":
+            raise ProtocolError("ordinary TEMP watch requires zero possible data writes")
+        _check_ordinary_read(record)
+        self.samples.append(record)
+
+
 def _check_operation_evidence(op, read_kind):
     callbacks = integer(op, "callbacks", 0, U32_MAX)
     physical = op.get("last_physical_status")
     if callbacks:
-        if physical not in {"OK", "I2C_ERROR", "I2C_NACK", "I2C_NACK_ADDR", "I2C_NACK_DATA",
-                            "I2C_SHORT_TRANSFER", "I2C_TIMEOUT", "I2C_BUS"}:
+        if physical != "OK" and physical not in TRANSPORT_ERRORS:
             raise ProtocolError("missing or invalid last physical status")
         integer(op, "last_detail", -(1 << 31), (1 << 31) - 1)
     elif physical != "null" or op["write_possible"] != "0" or "last_detail" in op:
@@ -95,16 +167,11 @@ def _check_operation_evidence(op, read_kind):
     if valid != (read_kind != "null" and op["op_status"] == "OK"):
         raise ProtocolError("sample validity differs from read outcome")
     if valid:
-        raw = integer(op, "raw", 0, 0xffff)
-        counts = integer(op, "counts", -32768, 32767)
-        if op.get("last_ptr") != "0" or raw != last_raw or counts != (raw if raw < 32768 else raw - 65536):
+        _check_temperature(op)
+        if op.get("last_ptr") != "0" or int(op["raw"]) != last_raw:
             raise ProtocolError("sample differs from the final TEMP word")
         if op.get("source") != read_kind or op.get("fresh") != ("0" if read_kind == "LATEST" else "1"):
             raise ProtocolError("sample provenance differs from the admitted read kind")
-        _nullable_integer(op, "at", 0, U32_MAX)
-        if op.get("trust") not in trusts:
-            raise ProtocolError("missing or invalid sample trust")
-        integer(op, "generation", 0, U32_MAX)
         integer(op, "offset_state", 0, 3)
         _nullable_integer(op, "offset_counts", -32768, 32767)
 
@@ -205,13 +272,43 @@ class ObservationSession:
             raise ValueError("unsupported synchronous observation")
         return await self._bounded(self._request, command)
 
-    async def _request(self, command, *args):
+    async def run_watch(self, count, interval_ms) -> WatchReply:
+        """Observe a finite TEMP watch and a passive xfer request under one deadline."""
+        if not self.session:
+            raise ProtocolError("connect before sending a request")
+        if type(count) is not int or not 1 <= count <= 65535:
+            raise ValueError("watch count must be 1 through 65535")
+        if type(interval_ms) is not int or not 1 <= interval_ms <= 0x7fffffff:
+            raise ValueError("invalid watch interval")
+        return await self._bounded(self._run_watch, count, interval_ms)
+
+    async def _run_watch(self, count, interval_ms):
+        admission = (await self._request("watch", str(count), str(interval_ms))).terminal
+        result = WatchReply(admission, [])
+        if admission["status"] == "OK":
+            if admission.get("remaining") != str(count):
+                raise ProtocolError("watch admission differs from requested count")
+            result.counters = (await self._request("xfer", watch=result)).terminal
+            if result.counters["id"] != admission["id"]:
+                raise ProtocolError("reported device ID changed during watch counter query")
+            if result.counters["status"] == "OK":
+                for key in ("pointer_writes", "data_writes", "reads", "mux_writes"):
+                    integer(result.counters, key, 0, U32_MAX)
+                integer(result.counters, "saturated", 0, 1)
+            while not result.done:
+                result.accept_sample(await self._receive())
+        return result
+
+    async def _request(self, command, *args, watch=None):
         request = self.last_request + 1
         await self._send(encode_request(self.session, request, command, *args))
         self.last_request = request
         rows = []
         while True:
             record = await self._receive()
+            if watch is not None and record["type"] == "watch":
+                watch.accept_sample(record)
+                continue
             if record["req"] != str(request) or record["cmd"] != command:
                 raise ProtocolError("reply belongs to another request or command")
             if int(record["index"]) != len(rows):
@@ -322,11 +419,14 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
 
 async def _fixture_command(args):
     job = args.command == "job"
-    async with compiled_fixture(args.fixture, args.model, args.library, live_clock=job) as session:
+    async with compiled_fixture(args.fixture, args.model, args.library, live_clock=job or args.command == "watch") as session:
         await session.connect()
         if job:
-            reply = await session.run_job(args.job_args[0], args.job_timeout_ms, *args.job_args[1:],
+            reply = await session.run_job(args.arguments[0], args.job_timeout_ms, *args.arguments[1:],
                                           cancel_after_steps=args.cancel_after_steps)
+            ok = reply.ok
+        elif args.command == "watch":
+            reply = await session.run_watch(*map(int, args.arguments))
             ok = reply.ok
         else:
             reply = await session.observe(args.command)
@@ -336,22 +436,26 @@ async def _fixture_command(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation or job.")
+    parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation, watch or job.")
     parser.add_argument("--fixture", required=True, help="path to the tmp11x_cli_fixture executable")
     parser.add_argument("--library", required=True, help="expected linked library version")
     parser.add_argument("--model", choices=sorted(MODELS), default="TMP117")
     parser.add_argument("--cancel-after-steps", type=int, help="cancel an active fixture job after N steps")
     parser.add_argument("--job-timeout-ms", type=int, help="firmware job deadline in milliseconds (default 1000)")
-    parser.add_argument("command", choices=(*OBSERVATIONS, "job"))
-    parser.add_argument("job_args", nargs="*", help="job selector and optional configure profile")
+    parser.add_argument("command", choices=(*OBSERVATIONS, "job", "watch"))
+    parser.add_argument("arguments", nargs="*", help="watch count and interval (ms), or job selector and optional profile")
     args = parser.parse_args()
     if args.command == "job":
-        if not args.job_args or args.job_args[0] not in JOB_KINDS:
+        if not args.arguments or args.arguments[0] not in JOB_KINDS:
             parser.error("job requires an explicit job selector")
         if args.job_timeout_ms is None:
             args.job_timeout_ms = 1000
-    elif args.job_args or args.cancel_after_steps is not None or args.job_timeout_ms is not None:
-        parser.error("job arguments require the job command")
+    elif args.cancel_after_steps is not None or args.job_timeout_ms is not None:
+        parser.error("job options require the job command")
+    elif args.command == "watch" and len(args.arguments) != 2:
+        parser.error("watch requires count and interval in milliseconds")
+    elif args.command != "watch" and args.arguments:
+        parser.error("unexpected observation arguments")
     try:
         return asyncio.run(_fixture_command(args))
     except (OSError, ValueError, asyncio.TimeoutError) as exc:

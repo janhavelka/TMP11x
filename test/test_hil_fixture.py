@@ -35,7 +35,24 @@ async def main(executable):
         await asyncio.wait_for(exchange(executable, model, library), 15)
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True), 15)
     await asyncio.wait_for(job_trials(executable, library), 30)
-    print("Six host EEPROM maps, a short-read dump and fixture job trials verified.")
+    await asyncio.wait_for(watch_trials(executable, library), 15)
+    print("Six host EEPROM maps, a short-read dump, jobs and finite TEMP watches verified.")
+
+
+async def watch_trials(executable, library):
+    for short_at in (None, 2):
+        async with compiled_fixture(executable, "TMP117", library, live_clock=True, short_at=short_at) as session:
+            await session.connect()
+            reply = await session.run_watch(3, 5)
+            assert reply.ok == (short_at is None)
+            assert reply.samples[0]["counts"] == "-128" and reply.samples[0]["fresh"] == "null"
+            last = reply.samples[-1]
+            assert last["remaining"] == ("0" if short_at is None else "1")
+            if short_at:
+                assert last["status"] == "I2C_SHORT_TRANSFER" and last["possible_cleared"] == "8192"
+            end = (await session.observe("xfer")).terminal
+            assert end["data_writes"] == end["saturated"] == "0"
+            assert end["pointer_writes"] == end["reads"] == str(len(reply.samples))
 
 
 async def job_trials(executable, library):
@@ -49,6 +66,8 @@ async def job_trials(executable, library):
         assert cancelled.operation["last_ptr"] == "15" and cancelled.operation["write_possible"] == "0"
 
         assert (await session.run_job("init", 3000)).ok
+        watch = await session.run_watch(2, 1)
+        assert watch.ok and all(s["source"] == "LATEST" and s["fresh"] == "0" for s in watch.samples)
         latest = await session.run_job("read", 3000)
         assert latest.ok and latest.operation["counts"] == "-128" and latest.operation["fresh"] == "0"
         fresh = await session.run_job("tryfresh", 100)
