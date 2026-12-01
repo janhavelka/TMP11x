@@ -11,8 +11,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
-**Last completed stage:** 51 (cooperative operations and native qualification audit).
-**Last update:** 2026-12-01. The [P4 shared-bus review](../reports/prompt_36.md#phase-c-review) corrected mux deadline handling and verified cancellation on the optional TMP102. Phase d owns exact-revision acceptance.
+**Last completed stage:** 36 (P4 shared-bus consumer).
+**Last update:** 2026-12-01. The [P4 shared-bus acceptance](../reports/prompt_36.md#phase-d-acceptance) verified the standalone consumer, pinned-peer cancellation, and all eight firmware links on `1737292`.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -66,7 +66,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | COMPLETE — [acceptance report](../reports/prompt_51.md#phase-d-acceptance). Release and UBSan trap each passed 30/30. The 45-file source export passed the consumer and six-model fixture. |
 | [34](34_arduino-examples.md) | Arduino adapters and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_34.md#phase-d-acceptance). The wrapper passed all 31 native tests and both default and boundary profiles linked at `7952d5c`. Hard wall-time qualification is BLOCKED pending finite setup, scheduling, logging and return bounds. |
 | [35](35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback wall time and terminal controller quiescence after a fault remain BLOCKED. Stage 36 can consume the verified source. |
-| [36](36_p4-consumer.md) | P4 consumer integration | PARTIAL — [phase-c review](../reports/prompt_36.md#phase-c-review). Three P4 profiles linked. The focused host and pinned-peer tests passed on the deadline fix. Exact-revision acceptance is pending. |
+| [36](36_p4-consumer.md) | P4 consumer integration | COMPLETE — [phase-d acceptance](../reports/prompt_36.md#phase-d-acceptance). All 33 native tests, both standalone builds, the optional peer test, and three P4 and five S2/S3 firmware links passed on `1737292`. Hardware and the first busy-bus clear waveform remain unverified. |
 | [52](52_audit-34-36.md) | Audit prompts 34–36 with P4 evidence where available | NOT_STARTED |
 | 37–39 | Shared CLI and Python HIL runner | NOT_STARTED |
 | [53](53_audit-37-39.md) | Audit prompts 37–39 before physical qualification and packaging | NOT_STARTED |

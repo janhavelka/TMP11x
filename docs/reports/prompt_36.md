@@ -125,3 +125,54 @@ The firmware stamp was `bb92cd7487444cfe69e8923118c2b31912d2f8f1-dirty`. Host ch
 | S2/S3 adapter regressions | Ran `build/p36c/s2s3/link.ps1` for basic and minimal on S2 and S3 and `basic esp32s3 -second`. All five linked. `verify_images.py` in the same directory passed the source stamps, target/type checks, console and transfer symbols, embedded ELF digests and two-device storage check. The image hashes and commands are retained in that directory. |
 
 Phase d owns the exact-revision receipt and repeatable acceptance checks. Hardware and upload were NOT RUN. Stage 52 retains the independent firmware audit, and stage 43 owns deliberate remote CI.
+
+## Phase d acceptance
+
+**COMPLETE, 2026-12-01.** The stage 36 software acceptance passed on
+`1737292465ff634f1e98e1ea3abcdd37d397a59d`. Its parent is
+`bb92cd7487444cfe69e8923118c2b31912d2f8f1`. The commit subject and all 14
+changed paths match `commit_20261201-161205.json`. The wrapper passed 33
+native tests on the edited parent tree at 16:38:57 Prague time
+(`local-checks/20261201-163811-native-81008/receipt.json`), committed the
+checked files at 16:39:03 and verified equality with `origin/main` at
+16:39:16. The clean-source acceptance receipt
+`local-checks/20261201-164221-acceptance-59968/receipt.json` passed configure,
+build, whitespace and 33/33 native tests on the resulting SHA. The two
+independent reviews and their corrections are recorded in [phase c](#phase-c-review).
+
+| Check | Command and result |
+| --- | --- |
+| Standalone shared-bus consumer | CMake 4.0.1 and MinGW GCC 15.1.0, using `cmake -S examples/shared_bus -B build/p36d/host-<peer> -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_WITH_TMP1X2=<peer>`, then `cmake --build build/p36d/host-<peer> --parallel 4` and `tmp11x_shared_bus_consumer.exe` from each build. Both OFF and ON passed. OFF reported 25 °C at tick 164 direct and 25/−1 °C at ticks 184/185 with routed TMP117s. ON reported 25/−1 °C at ticks 184/57 for TMP117/TMP102. Each sample carried its own freshness evidence. |
+| Pinned peer and cancellation | ON also used `-DBUILD_TESTING=ON` and `-DFETCHCONTENT_SOURCE_DIR_TMP1X2=<checkout>/build/p36/deps/TMP1x2`. `git hash-object --no-filters` matched all 14 paths and blob IDs in `build/p36/deps/pin.json` for `0791429f8fce1170e2082f1b011456fc461318b8`. `ctest --test-dir build/p36d/host-ON -C Release -R '^shared_bus_peer_cpp$' --no-tests=error --output-on-failure` passed 1/1, including both cancellation boundaries, address and register refusal and retirement across both bindings. |
+| Three ESP32-P4 full links | Ran `build/p36d/idf-profiles/link.ps1 OFF` and `ON`, then `idf.py --ccache -C examples/esp_idf/p4 -B build/p36d/p4-default -D IDF_TARGET=esp32p4 build` without wiring overrides. All three links passed with ESP-IDF v5.5.5 and RISC-V GCC 14.2.0. The two configured profiles used synthetic wiring inputs. `idf-profiles/verify.py` and `verify_boot.py` checked image target, embedded ELF digest, clean source stamp, real job/transfer references and peer inclusion. The default profile's disassembly and board data show the startup guard returns before the bus opens. All three images identify chip ID 18 and minimum revision 301 (v3.1). |
+| Five ESP32-S2/S3 regression links | Ran `build/p36d/s2s3/link.ps1` for basic and minimal on S2 and S3 and `basic esp32s3 -second`. `s2s3/verify_images.py` passed all five image identities, source stamps, embedded ELF digests, native compile inventories, applicable console and transfer symbols, and doubled sensor storage in the two-address build. |
+| Repository checks | `python scripts/check_promptset.py` passed all 55 stages. `python scripts/check_references.py` verified all 14 pinned PDFs. `git diff --check` passed. The managed `scripts/pio.cmd --version` reported Core 6.2.0. |
+
+All three image verifiers took the clean SHA above. The full command and
+output logs, maps, ELF/BIN pairs, sdkconfig and dependency locks are retained
+under `build/p36d/`. `p4-images.json`, `boot.log` and `s2s3/images.json`
+record image verification.
+
+| Firmware profile | BIN bytes | ELF SHA-256 | BIN SHA-256 |
+| --- | ---: | --- | --- |
+| P4 default | 229232 | `ad4ddebdb1618a3ba24b02d9ce85be493635459d2a3782ba7774661421dcc747` | `66402d6cbaf13c899b586145e5fb243a9ab2b6f343bbf1b2d2a5aa762911f1e7` |
+| P4 direct TMP117 | 229232 | `d5cf835c738cff1cbb2be8fe1305591dfe1fcdb910d763f5e09614e7b3df4d0a` | `b4d3f08f62238d4c4885e52db2eaa86179493687602f409cbfdb08f99cc42993` |
+| P4 routed TMP117/TMP102 | 241840 | `428c723c92037db75fbe093dfc8b779d9840e99d42635b52f27c2afb89bdb39f` | `4d58bcd6b737e299cb2820765c0626c4b39e99eec7ae32097cef1d8c5d1e73e8` |
+| S2 basic | 195680 | `0ed2048f5a249854474293ec598c0e51b23923dabb259f12158b13db4a3bcc2a` | `c5409cdfd5ce1abd5fa58b81b8faa7f1f6e5f4bdb0e9d5a50013e489c4e737d8` |
+| S2 minimal | 131824 | `809585f16ff70def62ad1ce0b1061bd76203684db2539aac62e8ffee570f57f8` | `623420b53f764e0e2d57aa95e105eee7727e0de270c42d7f5cfd4da4a070812a` |
+| S3 basic | 232960 | `ff66b2b488453c2f353a3becf2ad12fe89f53cc6fb7f3e853b6e6ed9bd783c22` | `4c2fd30079d1f2b5d9d42f4ba380e4ff1128031be29ffec3c480f8434d305266` |
+| S3 basic, two addresses | 233712 | `6028c0c80aef6c3b2afda4ab79f1b31cab58199877865e9bae15e60fecb3dbb7` | `9e9e0b6417a2d1a81331abb293ce11333dde9813f0d10c86b432f13cf6126586` |
+| S3 minimal | 161360 | `8cb8cb1ef9a1f7fa6e2471cf0fd0f45616b801f491bfc5dea2f771835171bbcc` | `bf88b7ee5ecef5f9b15dfcee58134a9390121d7c69e6c2c2e61307d475545ee9` |
+
+`p4-consumer-source` is the [portable consumer and routes](../../examples/shared_bus)
+with the [native P4 application](../../examples/esp_idf/p4).
+`p4-build-record` is the exact-revision link and image evidence above.
+Stage 52 owns the independent firmware audit. Stage 42 can reuse the portable
+consumer for package qualification. Stage 43 owns deliberate remote CI.
+
+Hardware and upload were **NOT RUN**. The first busy-bus clear waveform,
+including its SCL frequency and margins across visible segments, still needs a
+fixture trace. Stage 35 separately retains **BLOCKED** hard callback wall time
+and terminal controller quiescence. The normal P4 profiles request 100 kHz on
+every handle. Physical silicon revision, electrical behavior and thermal
+qualification remain open.
