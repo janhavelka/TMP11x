@@ -1,6 +1,8 @@
 #include "FakeTmp11xDevice.h"
 
 #include <algorithm>
+#include <cstdio>
+#include <stdexcept>
 
 namespace TMP11x::test {
 namespace {
@@ -100,12 +102,21 @@ Status writeWord(FakeTmp11xDevice& device, const std::uint8_t* tx,
 
 Status exchange(FakeTmp11xDevice* device, TransferTrace& frame, const std::uint8_t* tx,
                 std::uint8_t* rx, const TransferOutcome& outcome) {
+  // Fail the test even when the caller expects a transport error. A simulated
+  // NACK would otherwise hide the attempt to address the bus or write EEPROM.
+  const bool validFrame = tx && (frame.combinedRead ? frame.txLen == 1 && rx && frame.rxLen == 2
+                                                    : frame.txLen == 3 && frame.rxLen == 0);
+  const bool protectedWrite = tx && frame.txLen > 1 &&
+      (tx[0] == 0x04 || tx[0] == 0x05 || tx[0] == 0x06 || tx[0] == 0x08 ||
+       (tx[0] == 0x07 && (!device || !isTmp117Like(device->model))));
+  if (!validFrame || !targetAddress(frame.address) || protectedWrite) {
+    char message[96];
+    std::snprintf(message, sizeof(message), "Forbidden fixture transfer at 0x%02X, first byte 0x%02X",
+                  unsigned(frame.address), tx && frame.txLen ? unsigned(tx[0]) : 0u);
+    throw std::logic_error(message);
+  }
   if (device == nullptr) {
     return Status::Error(Err::I2C_NACK_ADDR, "No device at fixture address");
-  }
-  if (tx == nullptr || frame.txLen != (frame.combinedRead ? 1u : 3u) ||
-      (frame.combinedRead && (rx == nullptr || frame.rxLen != 2))) {
-    return Status::Error(Err::I2C_ERROR, "Unexpected fixture frame");
   }
   if (tx[0] > 0x08 && tx[0] != 0x0F) {
     return Status::Error(Err::I2C_ERROR, "Unexpected fixture pointer");

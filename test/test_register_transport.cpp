@@ -6,6 +6,8 @@
 #include <cstdio>
 #include <cstdlib>
 #include <optional>
+#include <stdexcept>
+#include <string_view>
 #include <vector>
 
 void testCommandTable();
@@ -69,6 +71,46 @@ void protectedWritesDenyEveryPayload() {
   }
 }
 
+void invalidWritePurposes() {
+  for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
+                           Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    FakeTmp11xDevice chip{model};
+    chip.words.fill(0x5AC3);
+    const auto original = chip.words;
+    FakeTmp11xBus bus;
+    CHECK(bus.attach(0x48, chip));
+    const auto config = configFor(bus, model);
+    const bool eepromAt07 = model == Model::TMP116 || model == Model::TMP116N;
+    const struct { std::uint8_t pointer; Err error; const char* message; } cases[] = {
+        {0x00, Err::UNSUPPORTED, "Register writes are prohibited"},
+        {0x01, Err::INVALID_PARAM, "Expected canonical stable CONFIG fields"},
+        {0x02, Err::INVALID_PARAM, "Expected limit write"},
+        {0x03, Err::INVALID_PARAM, "Expected limit write"},
+        {0x04, Err::UNSUPPORTED, "Register writes are prohibited"},
+        {0x05, Err::UNSUPPORTED, "Register writes are prohibited"},
+        {0x06, Err::UNSUPPORTED, "Register writes are prohibited"},
+        {0x07, eepromAt07 ? Err::UNSUPPORTED : Err::INVALID_PARAM,
+               eepromAt07 ? "Register writes are prohibited" : "Expected managed offset write"},
+        {0x08, Err::UNSUPPORTED, "Register writes are prohibited"},
+        {0x0F, Err::UNSUPPORTED, "Register writes are prohibited"},
+        {0x12, Err::INVALID_PARAM, "Unmapped register pointer"},
+    };
+    // Five defined purposes occupy 0..4. Include a negative representation.
+    for (int raw = -1; raw <= 255; ++raw) {
+      if (raw >= 0 && raw <= 4) continue;
+      const WriteAccess access{static_cast<WritePurpose>(raw), true, true};
+      for (const auto& test : cases) {
+        const auto result = writeWord(config, test.pointer, 0x0220, access, 50);
+        CHECK(result.status.is(test.error) && result.status.detail == 0);
+        CHECK(result.status.msg && std::string_view(result.status.msg) == test.message);
+        CHECK(!result.completedMs);
+        checkRefused(result, bus, 0);
+      }
+    }
+    CHECK(chip.words == original);
+  }
+}
+
 // One byte denotes an addressed pointer/read, three bytes an addressed write.
 // Compare the requested lengths too: the trace may keep only a prefix of bad TX.
 using WireSequence = std::vector<std::vector<std::uint8_t>>;
@@ -110,6 +152,30 @@ void forbiddenFrameControls(const TransferTrace& id, const TransferTrace& lowWri
     wrong.tx = payload;  // Swapped limit, EUN unlock, EEPROM1 data write
     CHECK(!matchesSequence({wrong}, {{0x03, 0xFB, 0x00}}));
   }
+}
+
+void forbiddenFixtureTransfers() {
+  FakeTmp11xDevice chip{Model::TMP116N};
+  FakeTmp11xBus bus;
+  CHECK(bus.attach(0x49, chip));
+  auto expectForbidden = [&](auto transfer) {
+    try {
+      transfer();
+    } catch (const std::logic_error& error) {
+      CHECK(std::string_view(error.what()).find("Forbidden fixture transfer") == 0);
+      return;
+    }
+    CHECK(false);  // Returning even a transport error would hide the forbidden attempt.
+  };
+  std::uint8_t rx[2]{};
+  const std::uint8_t reset = 0x06, unlock[]{0x04, 0x80, 0x00}, shadow[]{0x07, 0, 0};
+  expectForbidden([&] { bus.write(0x00, &reset, 1, 50, &bus); });
+  expectForbidden([&] { bus.writeRead(0x0C, &reset, 1, rx, 2, 50, &bus); });
+  expectForbidden([&] { bus.writeRead(0x49, unlock, 3, rx, 2, 50, &bus); });
+  expectForbidden([&] { bus.write(0x49, unlock, 3, 50, &bus); });
+  expectForbidden([&] { bus.write(0x49, shadow, 3, 50, &bus); });
+  expectForbidden([&] { bus.write(0x48, shadow, 3, 50, &bus); });  // Unpopulated route.
+  CHECK(bus.writeRead(0x48, shadow, 1, rx, 2, 50, &bus).is(Err::I2C_NACK_ADDR));
 }
 
 void publicRoutesPreserveEeprom() {
@@ -454,6 +520,9 @@ void terminalStatusesAndReadPublication() {
     const auto write = writeWord(config, 2, 0xABCD, limit, 50);
     CHECK(write.attempted && bus.trace.size() == before + 1);
     CHECK(write.status.is(failure.expected) && write.status.detail == -703);
+    const char* expectedMessage = failure.adapter == failure.expected
+                                      ? "adapter diagnostic" : "Invalid I2C callback status";
+    CHECK(write.status.msg && std::string_view(write.status.msg) == expectedMessage);
     CHECK(bus.trace.back().result.is(failure.adapter));
     // A short-transfer adapter reports an actual partial read and overwrites scratch.
     if (failure.adapter == Err::I2C_SHORT_TRANSFER) outcome.receivedBytes = 1;
@@ -463,6 +532,7 @@ void terminalStatusesAndReadPublication() {
     const auto read = readWord(config, 0x0F, output, 50);
     CHECK(read.attempted && bus.trace.size() == before + 1);
     CHECK(read.status.is(failure.expected) && read.status.detail == -703 && output == 0xBEEF);
+    CHECK(read.status.msg && std::string_view(read.status.msg) == expectedMessage);
     CHECK(bus.trace.back().result.is(failure.adapter) && bus.trace.back().result.detail == -703);
     if (failure.adapter == Err::I2C_SHORT_TRANSFER) CHECK(bus.trace.back().rx == std::vector<std::uint8_t>{0xA1});
   }
@@ -575,6 +645,8 @@ int main() {
   testCommandTable();
   registerAccessByModel();
   protectedWritesDenyEveryPayload();
+  invalidWritePurposes();
+  forbiddenFixtureTransfers();
   addressedResetAdmission();
   publicRoutesPreserveEeprom();
   bindingAndBudget();

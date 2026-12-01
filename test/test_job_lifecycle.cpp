@@ -913,6 +913,81 @@ void allocationFreeLifecycle() {
   CHECK(f.take(token).callbackCount == 1 && reads == 2 && allocations == before);
 }
 
+// Plain word storage keeps all allocation inside the measured driver calls
+// visible. Only the synchronous profile and TEMP frames used below are legal.
+struct CountedBus {
+  FakeTmp11xDevice::RegisterWords words{};
+  unsigned reads = 0;
+  unsigned writes = 0;
+  std::uint32_t clockCalls = 0;
+
+  static Status read(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
+                     std::uint8_t* rx, std::size_t rxLen, std::uint32_t grant, void* user) {
+    auto& bus = *static_cast<CountedBus*>(user);
+    CHECK(address == 0x49 && tx && txLen == 1 && rx && rxLen == 2 && grant > 0 && grant <= 50);
+    CHECK(tx[0] <= 0x04 || tx[0] == 0x07 || tx[0] == 0x0F);
+    const auto word = bus.words[tx[0]];
+    rx[0] = static_cast<std::uint8_t>(word >> 8);
+    rx[1] = static_cast<std::uint8_t>(word);
+    ++bus.reads;
+    return Status::Ok();
+  }
+
+  static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
+                      std::uint32_t grant, void* user) {
+    auto& bus = *static_cast<CountedBus*>(user);
+    CHECK(address == 0x49 && tx && len == 3 && grant > 0 && grant <= 50);
+    CHECK(tx[0] == 0x01 || tx[0] == 0x02 || tx[0] == 0x03);
+    if (tx[0] == 0x01) CHECK((tx[2] & 0x03) == 0);  // No reset command.
+    bus.words[tx[0]] = static_cast<std::uint16_t>((tx[1] << 8) | tx[2]);
+    ++bus.writes;
+    return Status::Ok();
+  }
+};
+
+void allocationFreePublicOperations(Model model) {
+  const bool hasOffset = model != Model::TMP116 && model != Model::TMP116N;
+  CountedBus bus;
+  bus.words[0x0F] = hasOffset ? 0x2117 : 0x1116;
+  bus.words[0x07] = 0x3456;
+  bus.words[0x00] = 0xFC80;
+  Config config;
+  config.model = model;
+  config.i2cAddress = 0x49;
+  config.i2cWriteRead = CountedBus::read;
+  config.i2cWrite = CountedBus::write;
+  config.i2cUser = config.timeUser = &bus;
+  config.nowMs = [](void* user) { return ++static_cast<CountedBus*>(user)->clockCalls; };
+  const auto before = allocations;
+  Device device;
+  CHECK(device.bind(config).ok() && bus.reads == 0 && bus.writes == 0 && bus.clockCalls == 0);
+  const unsigned applyReads = hasOffset ? 11 : 10;  // Optional unmanaged OFFSET readback.
+  auto checkApply = [&](auto operation, unsigned parkedClockReads) {
+    const auto reads = bus.reads, writes = bus.writes;
+    const auto start = bus.clockCalls;
+    CHECK(operation().ok());
+    CHECK(bus.reads - reads == applyReads && bus.writes - writes == 4);
+    // Budget start, then dispatch/transfer completion/step completion per
+    // frame. First initialization also parks twice at the 1 ms clock rate.
+    CHECK(bus.clockCalls - start == 1 + 3 * (applyReads + 4) + parkedClockReads);
+    CHECK(allocations == before);
+  };
+  checkApply([&] { return device.begin(); }, 2);
+  config.settings.polarity = Polarity::ACTIVE_HIGH;
+  config.settings.limits = {-256, 384};
+  checkApply([&] { return device.configure(config); }, 0);
+  bus.words[1] = bus.words[2] = bus.words[3] = 0;  // Outside drift before explicit replay.
+  checkApply([&] { return device.recover(); }, 0);
+  CHECK(bus.words[1] == 0x0228 && bus.words[2] == 0x0180 && bus.words[3] == 0xFF00);
+  CHECK(bus.words[7] == 0x3456);
+  const auto start = bus.clockCalls;
+  Sample sample;
+  CHECK(device.readLatest(sample).ok() && sample.raw == 0xFC80 && sample.celsius == -7.0);
+  CHECK(sample.timestampValid && sample.observedAtMs == start + 1 && bus.clockCalls == start + 1);
+  CHECK(device.end().ok() && allocations == before);
+  CHECK(bus.reads == 3 * applyReads + 1 && bus.writes == 12 && bus.clockCalls == start + 1);
+}
+
 }  // namespace
 
 int main() {
@@ -922,6 +997,7 @@ int main() {
   }
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
     passiveSnapshotAtExpiry(model);
+    allocationFreePublicOperations(model);
   }
   resultTakenExactlyOnce();
   abandonedReadiness();

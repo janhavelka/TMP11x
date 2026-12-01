@@ -10,11 +10,15 @@ Keep generated output under the ignored `build/` directory.
 ```sh
 cmake -S . -B build/host -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
 cmake --build build/host --config Release --parallel
-cmake -E chdir build/host ctest -C Release --output-on-failure
+cmake -E chdir build/host ctest -C Release --output-on-failure --no-tests=error
 ```
 
 On Windows with MinGW, add `-G "MinGW Makefiles"` to the configure command.
-CTest registers these cases when `TMP11X_BUILD_TESTS=ON`.
+The tests-on build compiles each header under `include/TMP11x/` in a
+separate C++17 translation unit using the library's public include directory.
+CTest gives each registered case a 120-second timeout. With CTest 3.16,
+omit `--no-tests=error` and check that discovery (`ctest -N`) lists the suites
+below before running them.
 
 | Test | Check |
 | --- | --- |
@@ -58,6 +62,18 @@ adapter and fixture evidence. [Bus framing](board-integration.md#register-transf
 
 ### Limits of the register fixture
 
+The bus fixture treats an invalid frame, a transfer outside `0x48–0x4B`,
+or a data write to EEPROM_UL or a shadow as a test failure, even in a
+scenario expecting a NACK. Data at pointer `0x07` requires an attached
+offset-capable device. The transport suite deliberately submits forbidden
+frames to test this distinction. It also checks the exact error code, message
+and detail on invalid write-purpose encodings and malformed callback statuses.
+
+The lifecycle suite uses fixed-storage callbacks to count ordinary C++
+allocations, bus transfers and clock reads through successful begin, configure,
+recover and latest-read calls on every BOM selection. The register fake used
+by other tests allocates its trace in the harness.
+
 The fake accepts an application-selected model and a scenario's raw register
 words. An outside writer can share the simulated chip through a separate bus
 trace. This lets a test change volatile settings, report the interference to
@@ -100,6 +116,10 @@ the same [measurement function](../examples/native_consumer/read_temperature.h)
 initializes the requested profile and returns the stored TEMP sample.
 `sync_api_cpp` runs that path with the register fixture, including the
 returned word, Celsius value, acquisition kind and callback trace.
+The [stage 33 verification plan](reports/prompt_33.md#verification-plan)
+includes the isolated source build, the expected stdout and a separate link
+of that six-model fixture to the exported library. Stage 42 owns installed
+package relocation.
 
 ## Version and package checks
 

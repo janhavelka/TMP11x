@@ -36,6 +36,19 @@ if(TMP11X_BUILD_TESTS)
   enable_testing()
   find_package(Python3 3.10 REQUIRED COMPONENTS Interpreter)
 
+  # Compile each shipped header as the first and only include, with the
+  # same public include path a standalone source consumer receives.
+  file(GLOB_RECURSE shipped_headers CONFIGURE_DEPENDS
+    RELATIVE "${CMAKE_CURRENT_SOURCE_DIR}/include" "include/TMP11x/*.h")
+  add_library(tmp11x_header_checks OBJECT)
+  target_link_libraries(tmp11x_header_checks PRIVATE TMP11x)
+  set_target_properties(tmp11x_header_checks PROPERTIES UNITY_BUILD OFF)
+  foreach(header IN LISTS shipped_headers)
+    set(unit "${CMAKE_CURRENT_BINARY_DIR}/header_checks/${header}.cpp")
+    file(GENERATE OUTPUT "${unit}" CONTENT "#include <${header}>\n")
+    target_sources(tmp11x_header_checks PRIVATE "${unit}")
+  endforeach()
+
   add_executable(tmp11x_version_test test/test_version.cpp)
   target_link_libraries(tmp11x_version_test PRIVATE TMP11x)
   add_test(NAME version_cpp COMMAND tmp11x_version_test)
@@ -192,7 +205,8 @@ if(TMP11X_BUILD_TESTS)
   target_link_libraries(tmp11x_measurement_jobs_test PRIVATE TMP11x)
   add_test(NAME measurement_jobs_cpp COMMAND tmp11x_measurement_jobs_test)
 
-  foreach(target TMP11x tmp11x_value_types_test tmp11x_register_transport_test tmp11x_identity_test
+  foreach(target TMP11x tmp11x_header_checks tmp11x_version_test
+                 tmp11x_value_types_test tmp11x_register_transport_test tmp11x_identity_test
                  tmp11x_binding_test tmp11x_health_test tmp11x_temperature_test tmp11x_latest_test
                  tmp11x_configuration_test tmp11x_apply_test tmp11x_trust_test tmp11x_timing_test
                  tmp11x_conversion_settings_test tmp11x_averaging_blocks_test tmp11x_acquisition_test
@@ -218,4 +232,7 @@ if(TMP11X_BUILD_TESTS)
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_register_ledger.py")
   add_test(NAME register_ledger_regressions
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_register_ledger.py")
+
+  get_property(host_tests DIRECTORY PROPERTY TESTS)
+  set_tests_properties(${host_tests} PROPERTIES TIMEOUT 120)
 endif()
