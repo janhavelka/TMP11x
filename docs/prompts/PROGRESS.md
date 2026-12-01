@@ -12,7 +12,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
 **Last completed stage:** 52 (firmware adapter and P4 integration audit).
-**Last update:** 2026-12-01. [Stage 52 acceptance](../reports/prompt_52.md#phase-d-acceptance) verified the Wire fault and board-setting fixes on `c7fdcae`. All 33 native tests, twelve firmware links and both portable consumers passed.
+**Last update:** 2026-12-01. [Stage 37 intake](../reports/prompt_37.md) verified the CLI inputs and recorded the observation routes, framing bounds and host test plan on `1ec7926`.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -68,7 +68,8 @@ every planned deliverable a producer and checks consumer dependencies.
 | [35](35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback wall time and terminal controller quiescence after a fault remain BLOCKED. Stage 36 can consume the verified source. |
 | [36](36_p4-consumer.md) | P4 consumer integration | COMPLETE — [phase-d acceptance](../reports/prompt_36.md#phase-d-acceptance). All 33 native tests, both standalone builds, the optional peer test, and three P4 and five S2/S3 firmware links passed on `1737292`. Hardware and the first busy-bus clear waveform remain unverified. |
 | [52](52_audit-34-36.md) | Audit prompts 34–36 with P4 evidence where available | COMPLETE — [Acceptance report](../reports/prompt_52.md#phase-d-acceptance). Verified 33/33 native tests, all twelve firmware images, standalone consumers and peer cancellation/fault checks at `c7fdcae`. Stages 34–36 retain their timing, post-fault and electrical evidence gates. |
-| 37–39 | Shared CLI and Python HIL runner | NOT_STARTED |
+| [37](37_cli-baseline.md) | Shared observation CLI and wire protocol | PARTIAL — [Phase-a brief](../reports/prompt_37.md). Driver and adapter inputs verified. Phase b owns the processor, protocol and compiled fixture. |
+| 38–39 | Complete firmware CLI and Python HIL runner | NOT_STARTED |
 | [53](53_audit-37-39.md) | Audit prompts 37–39 before physical qualification and packaging | NOT_STARTED |
 | 40–41 | Physical HIL qualification (fixture-dependent) | NOT_STARTED; physical evidence NOT RUN |
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
