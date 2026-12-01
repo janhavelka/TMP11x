@@ -57,6 +57,8 @@ containing commit without a self-referential hash inside that commit.
 | [34 — Arduino adapters and observation example](prompt_34.md#phase-d-acceptance) | PARTIAL | All 31 native tests and four S2/S3 links passed at `7952d5c`. Image identities, digests and optional secondary instance were verified. | Hard callback wall time is BLOCKED pending finite backend and task bounds. Stage 38 owns CLI integration. Stage 52 owns the independent firmware audit. |
 | [35 — Native ESP-IDF adapter and examples](prompt_35.md#phase-d-acceptance) | PARTIAL | All 32 native tests and five S2/S3 links passed at `f0b5cc8`, including the two-device S3 image. Image identities and ELF digests were verified. | Hard callback wall time and terminal controller quiescence after a fault remain BLOCKED. Stage 36 can consume the verified source. |
 
+See also the [stage 36 P4 consumer brief](prompt_36.md) for verified prerequisites, SDK limits and planned host and target checks.
+
 See [PROGRESS.md](../prompts/PROGRESS.md) for scheduled audit stages 45–55 and
 current execution status. Hardware qualification remains NOT RUN and the
 physical fixture is unconfirmed.
