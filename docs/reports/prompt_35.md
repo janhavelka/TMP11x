@@ -113,3 +113,55 @@ For `idf-build-record`, the retained `build/p35/link.ps1` activated `C:/esp/acti
 `python build/p35/verify_images.py` checked chip ID 2/9, the source stamp and application descriptor including the ELF digest at offset 0xB0. The five link maps and ELF symbol tables resolve `app_main` and `TMP11x::version()`. The basic ELFs also resolve `i2c_master_transmit_receive`. The S3 sensor array grows from 704 to 1,408 bytes when the second address is enabled. Compile inventories contain no Arduino sources. The observation images select 1000 Hz, default kernel and native USB. The two minimal consumers use the SDK default 100 Hz and have no adapter. Logs, maps, generated configs, ELF/BIN pairs, verifier and `images.json` are under `build/p35/`.
 
 Python 3.12.10 passed promptset, reference hashes (14 PDFs), six-model ledger, its 31 regressions and version sync. Phase c should review the final diff, buffer retirement, timing assumptions and clean-revision target identity. Phase d owns wrapper acceptance and fresh exact-revision links. No upload or physical check ran. Stage 38 owns CLI integration and stage 43 owns deliberate remote CI.
+
+## Phase c review
+
+**PARTIAL, 2026-12-01.** The 23 paths and subject in `commit_20261201-135412.json` match the full diff from `42789782be21b0aba5789a3e344074f8c7f66d1f` to `c84292c531bfffa8806befca4d739a6a56ec5cad`. The wrapper passed 32/32 tests on the edited parent tree at 14:14:35 Prague and recorded upstream equality for the child at 14:14:40. The receipt is `local-checks/20261201-141428-native-58844/receipt.json`. Phase d owns exact-revision acceptance. Stage 52 owns the independent firmware audit.
+
+### Findings and corrections
+
+- **S2 startup.** The phase-b link map contains `esp_usb_console_is_installed` but omits `esp_usb_console_init`. The former reads a flag initialized by the latter. With the restricted component list the app could exit before its first observation on every boot. The basic component now requires VFS and its console registration. On S2 the SDK startup hook calls `esp_vfs_console_register`, which initializes ROM CDC before `app_main`. The profile requires VFS I/O at compile time. On S3, standard output now shares the installed USB Serial/JTAG driver's TX ring with the application. This also resolves the missing `esp_vfs.h` exposed by the first S3 rebuild. SDK sources are `components/esp_vfs_console/vfs_console.c:240–276` and `components/esp_driver_usb_serial_jtag/src/usb_serial_jtag_vfs.c`.
+- **USB backpressure.** S2 ROM `cdc_acm_irq_tx_ready` reads and clears an event. IDF's USB ISR consumes it even without an application select listener. In addition, `esp_usb_console_flush_internal(0)` can discard staged bytes when the FIFO accepts zero. The S2 hook now queries the actual bulk-IN FIFO and writes at most one packet. A single-core critical section keeps the space check and copy together. The returned byte count advances the owner's cursor. The pinned ROM ELF's `cdc_acm_fifo_fill` uses endpoint `0x84` at `cdc_acm_ep_data + 20`. Its `usb_dc_ep_write_would_block` and `usb_dc_ep_write` check the same FIFO count. Inspected with the installed Xtensa objdump against `esp32s2_rev0_rom.elf` SHA-256 `cabae5c901fe816aea5e74fbb621ad6479ad1b399d6e7212295191559654572d`. IDF source is `components/esp_system/port/usb_console.c:212–223,354–424,471–477`. USB behavior on an attached host remains unmeasured.
+- **Route error timing.** The old post-route millisecond floor classified a failed route with 1 µs left as expired and discarded native error detail at expiry. The adapter now compares elapsed microseconds before flooring the remaining sensor grant. At a 136 ms deadline the test returns `I2C_ERROR` at 135,999 µs and `I2C_TIMEOUT` at 136,000 µs. Both preserve detail 259, count the mux attempt and emit zero sensor frames. Recovery from a route refusal still permits the next valid direct transfer. [Adapter](../../examples/esp_idf/basic/main/IdfTransport.h), [regression](../../test/test_idf_adapter.cpp).
+- **Synchronous error output.** A clear or transfer fault can invoke multiple `ESP_LOGE` calls from `i2c_master.c:99,159,548,557,600`. The S2 ROM FIFO wrapper contains a 100,000 µs retry allowance. The S3 VFS console uses a 50 ms TX allowance. Either exceeds the configured 8 ms scheduling/logging reserve. The app now sets and checks the `i2c.master` tag level before bus setup. A failed filter check stops setup. The owner prints SDK status and detail after the transaction. This removes that console output from the admitted path. Log filtering, critical sections, interrupt latency and scheduling still lack a proven aggregate bound. [Application](../../examples/esp_idf/basic/main/main.cpp).
+
+### Timing, ownership and observation
+
+The local v5.5.5 SDK is still at `b774170ff46c393eeb5e495ea37936038d3f4f4f`. Both sibling source revisions match phase a. A sweep of each admitted integer SCL request through the pinned LL divider equations checked 360,938 S2 settings with an 80 MHz APB and 399,001 S3 settings with a 40 MHz XTAL. S2's setup field fits from 39,063 Hz. At the S3 1 kHz boundary the divisor is 40, half-cycle 500 and wait-high field 125. The programmed nominal rates fit the sensor range. Actual SCL, pullups, clock tolerance and the assumed 25% period allowance require board evidence.
+
+The three- and six-command transactions fit both 32-byte FIFOs. A combined read sends an explicit pointer, repeated START, ACK on byte one, NACK on byte two and STOP. The reviewed command loop, one bus lock, event wait and strict-`>` NACK poll support the conservative six/nine variable waits. One pre-transfer clear and one alternative error clear each allow 51 ticks. The final FSM reset requests no clear. The selected 32-bit conversion, two-tick floor, adverse tick phase and cap of 4,294,967 ms preserve the configured admission formulas of `118 + 6t` and `118 + 9t` ms. The 2/3/8/2 ms setup/recovery/scheduling/return reserves and the 100/200 µs controller/IRQ allowances are example assumptions. A hard callback wall time remains **BLOCKED**.
+
+The owner creates the bus and IRQ on CPU 0. For a successful combined read the same-core ISR drains the SDK buffer before the owner can resume. SDK error or late return retires both handles and leaves the caller's bytes unchanged. The host suite exercises delayed writes into private boot-lifetime storage and refuses subsequent traffic at either address. A mask and FSM reset after failure do not establish terminal controller quiescence. That gate remains **BLOCKED**. Bus-silent binding, identity mismatch, partial observation, read-clear flags, unknown TEMP freshness, startup attempts and passive health agree with the phase-b traces. The boot session, firmware source, ELF digest and library version have separate origins.
+
+### Phase-c checks
+
+The following checks passed on the edited tree based on `c84292c`. The IDF component manager used its normal local dependency resolution. Each build directory contains its generated `sdkconfig`, dependency lock, compile inventory, map, ELF and BIN. No explicit `SDKCONFIG` override was supplied. The retained `build/p35c/link.ps1` activates IDF v5.5.5 and invokes its Python with `tools/idf.py --ccache -C examples/esp_idf/<app> -B <out> -D IDF_TARGET=<chip> build`. Basic also sets `TMP11X_SECOND_SENSOR`. The installed Xtensa compiler is GCC 14.2.0. The portable core and minimal consumer gained no console dependencies.
+
+```powershell
+cmake --build build/p35b-host --target tmp11x_idf_adapter_test --parallel 4
+ctest --test-dir build/p35b-host -C Release -R '^(idf_adapter|register_transport|diagnostics|measurement_jobs)_cpp$' --no-tests=error --output-on-failure
+foreach ($app in 'basic','minimal') {
+    foreach ($chip in 'esp32s2','esp32s3') {
+        & ./build/p35c/link.ps1 $app $chip
+        if ($LASTEXITCODE) { throw "Link failed for $app on $chip" }
+    }
+}
+& ./build/p35c/link.ps1 basic esp32s3 -second
+python build/p35c/verify_images.py c84292c531bfffa8806befca4d739a6a56ec5cad-dirty
+python build/p35c/clock_fields.py
+python scripts/check_references.py
+python scripts/check_promptset.py
+git diff --check
+```
+
+Four focused Release tests passed. The verifier checked the five image descriptors against their ELF digests, source stamps, chip IDs, library symbols and native-only compile inventories. It confirmed the VFS startup hook in each basic ELF, the CDC initializer and direct FIFO calls on S2, the shared VFS driver on S3, the filtered logging calls, CPU affinity, tick rate and doubled sensor storage in the two-device image. All 14 pinned PDF hashes and the 55-stage promptset check passed. The wrapper owns the full native suite on these edits and the acceptance receipt for their resulting commit.
+
+| App / target | BIN bytes | Firmware BIN SHA-256 |
+| --- | ---: | --- |
+| Basic / S2 | 195328 | `a0f62e568d972ea3d482196587f1cc1ce30ddfb0dfa0fbc8d71aceb94fed8823` |
+| Basic / S3 | 232608 | `5405d7b0374c7e7372c2c92512e3d2e6904479cbc2131372cd92b91c48a2a6d4` |
+| Basic / S3, two devices | 233344 | `938094df01ffe957d3a6458d6768ee84ce1c5e8bcf5151b4a055bda7e97c3bdd` |
+| Minimal / S2 | 131824 | `1621fa8a614faca80e869175b87e40df84847e24f57fc6c819bdae451fd2838f` |
+| Minimal / S3 | 161360 | `6e0994ebc9344d375a1441473f9bb37ea55fa201fc1db8568d0fe34a9a07cb41` |
+
+Full ELF hashes and build settings are in `build/p35c/images.json`. These pre-CLI builds carry the edited-tree stamp. No firmware upload or hardware test ran. Stage 38 owns CLI integration and stage 43 owns deliberate remote CI.

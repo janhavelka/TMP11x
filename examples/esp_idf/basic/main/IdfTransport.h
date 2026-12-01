@@ -120,23 +120,25 @@ class Transport {
 
  private:
   static Status invalid() { return Status::Error(Err::INVALID_PARAM, "Invalid TMP117 IDF frame"); }
-  static Status exhausted() { return Status::Error(Err::I2C_TIMEOUT, "Insufficient IDF callback budget"); }
-  std::uint32_t remainingMs(std::uint64_t start, std::uint64_t budgetUs) const {
+  static Status exhausted(std::int32_t detail = 0) {
+    return Status::Error(Err::I2C_TIMEOUT, "Insufficient IDF callback budget", detail);
+  }
+  std::uint64_t remainingUs(std::uint64_t start, std::uint64_t budgetUs) const {
     const auto elapsedUs = backend_.nowUs() - start;
-    return elapsedUs < budgetUs ? static_cast<std::uint32_t>((budgetUs - elapsedUs) / 1000) : 0U;
+    return elapsedUs < budgetUs ? budgetUs - elapsedUs : 0;
   }
   Status transfer(std::uint8_t address, const std::uint8_t* tx, std::uint8_t* rx,
                   std::uint32_t budgetMs, std::uint64_t start) {
     const std::uint64_t budgetUs = std::uint64_t(budgetMs) * 1000;
     if (retired_) return Status::Error(Err::I2C_BUS, "IDF bus retired after transfer fault");
-    const auto beforeRoute = remainingMs(start, budgetUs);
-    if (!timing::timeoutFor(beforeRoute, chip_, hz_, rx != nullptr)) return exhausted();
+    const auto beforeRouteMs = static_cast<std::uint32_t>(remainingUs(start, budgetUs) / 1000);
+    if (!timing::timeoutFor(beforeRouteMs, chip_, hz_, rx != nullptr)) return exhausted();
     typename Backend::Handle handle{};
-    const auto route = backend_.select(address, beforeRoute, counts_, handle);
-    const auto afterRoute = remainingMs(start, budgetUs);
-    if (!afterRoute) return exhausted();
+    const auto route = backend_.select(address, beforeRouteMs, counts_, handle);
+    const auto afterRouteUs = remainingUs(start, budgetUs);
+    if (!afterRouteUs) return exhausted(route.detail);
     if (!route.ok()) return route;
-    const auto ms = timing::timeoutFor(afterRoute, chip_, hz_, rx != nullptr);
+    const auto ms = timing::timeoutFor(afterRouteUs / 1000, chip_, hz_, rx != nullptr);
     if (!ms) return exhausted();
 
     Status status;

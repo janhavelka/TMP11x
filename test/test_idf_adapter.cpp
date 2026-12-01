@@ -46,6 +46,7 @@ struct Backend {
   std::uint64_t clock = UINT64_C(0xFFFFFFFE) * 1000;
   unsigned selectCalls{}, routeUs{}, dispatchUs{}, clockStepUs{};
   bool mux{}, wrongId{};
+  int routeError{};
   int failOn = -1;
   int error = 259;  // Opaque native error; observed SDK INVALID_STATE covers several causes.
   int lastTimeout{};
@@ -64,7 +65,7 @@ struct Backend {
     if (mux) counts.increment(counts.muxWrites);
     clock += routeUs;
     dev = addr;
-    return Status::Ok();
+    return demo::sdkStatus(routeError, 263);
   }
   Status result(int ms) {
     lastTimeout = ms;
@@ -120,6 +121,14 @@ void dispatchAndBudget() {
   f.sdk.routeUs = 1;  // Even a fractional millisecond consumes the 136-ms boundary.
   CHECK(read(136).is(Err::I2C_TIMEOUT));
   CHECK(f.bus.snapshot().muxWrites == 1 && f.sdk.trace.empty());
+  f.sdk.routeError = 259;
+  f.sdk.routeUs = 135999;  // A failed route returns one microsecond before expiry.
+  const auto onTimeRoute = read(136);
+  CHECK(onTimeRoute.is(Err::I2C_ERROR) && onTimeRoute.detail == 259 && f.sdk.trace.empty());
+  f.sdk.routeUs = 136000;
+  const auto lateRoute = read(136);
+  CHECK(lateRoute.is(Err::I2C_TIMEOUT) && lateRoute.detail == 259 && f.sdk.trace.empty());
+  f.sdk.routeError = 0;
   f.sdk.routeUs = 200000;
   CHECK(read(136).is(Err::I2C_TIMEOUT) && f.sdk.trace.empty());
   f.sdk.routeUs = 1000;
@@ -132,13 +141,13 @@ void dispatchAndBudget() {
   CHECK(f.sdk.sdkTx != write && f.sdk.lastTimeout == 2);
   const auto counts = f.bus.snapshot();
   CHECK(counts.session == 73 && counts.reads == 1 && counts.pointerWrites == 1 && counts.dataWrites == 1);
-  CHECK(counts.muxWrites == 4 && !counts.saturated);
+  CHECK(counts.muxWrites == 6 && !counts.saturated);
   write[0] = 4;
   CHECK(f.bus.write(0x49, write, 3, 1000, &f.bus).is(Err::INVALID_PARAM));
   CHECK(f.bus.write(0x00, write, 3, 1000, &f.bus).is(Err::INVALID_PARAM));
   CHECK(f.bus.writeRead(0x48, &ptr, 1, rx, 1, 1000, &f.bus).is(Err::INVALID_PARAM));
   CHECK(f.bus.writeRead(0x4A, &ptr, 1, rx, 2, 1000, &f.bus).is(Err::INVALID_CONFIG));
-  CHECK(f.sdk.trace.size() == 2 && f.bus.snapshot().muxWrites == 4);
+  CHECK(f.sdk.trace.size() == 2 && f.bus.snapshot().muxWrites == 6);
   demo::Attempts full{};
   full.reads = UINT32_MAX - 1;
   full.increment(full.reads);

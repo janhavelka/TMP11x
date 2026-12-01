@@ -6,13 +6,19 @@
 
 #include <driver/i2c_master.h>
 #include <esp_app_desc.h>
+#include <esp_log.h>
 #include <esp_random.h>
 #include <esp_timer.h>
 #include <freertos/task.h>
-#if CONFIG_ESP_CONSOLE_USB_CDC
+#if !CONFIG_VFS_SUPPORT_IO
+#error "The observation console requires IDF VFS I/O at startup"
+#endif
+#if CONFIG_IDF_TARGET_ESP32S2 && CONFIG_ESP_CONSOLE_USB_CDC
+#include <esp32s2/rom/usb/usb_device.h>
 #include <esp_private/usb_console.h>
-#elif CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
+#elif CONFIG_IDF_TARGET_ESP32S3 && CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
 #include <driver/usb_serial_jtag.h>
+#include <driver/usb_serial_jtag_vfs.h>
 #else
 #error "Select ROM USB CDC on S2 or USB Serial/JTAG on S3"
 #endif
@@ -54,6 +60,11 @@ struct Bus {
   static std::uint64_t nowUs() { return static_cast<std::uint64_t>(esp_timer_get_time()); }
 
   esp_err_t open() {
+    // Error logging in the synchronous driver can wait on USB. Keep the
+    // native error for the owner's report outside the transfer instead.
+    static constexpr char masterTag[] = "i2c.master";
+    esp_log_level_set(masterTag, ESP_LOG_NONE);
+    if (esp_log_level_get(masterTag) != ESP_LOG_NONE) return ESP_ERR_INVALID_STATE;
     i2c_master_bus_config_t config{};
     config.i2c_port = I2C_NUM_0;
     config.sda_io_num = GPIO_NUM_8;
@@ -98,20 +109,30 @@ struct Bus {
 
 struct UsbPort {
 #if CONFIG_ESP_CONSOLE_USB_CDC
+  portMUX_TYPE txLock = portMUX_INITIALIZER_UNLOCKED;
   bool open() { return esp_usb_console_is_installed(); }
   int read(std::uint8_t* out, std::size_t len) { return esp_usb_console_read_buf(reinterpret_cast<char*>(out), len); }
   int write(const char* data, std::size_t len) {
-    if (!esp_usb_console_write_available()) return 0;
-    const int accepted = esp_usb_console_write_buf(data, len);
-    if (esp_usb_console_write_available()) (void)esp_usb_console_flush();
-    return accepted;
+    // S2 ROM CDC bulk IN endpoint. The IDF console ISR consumes the TX-ready
+    // event. Query FIFO space directly and keep the check and copy on this
+    // single core together so another console writer cannot take the space.
+    constexpr std::uint8_t bulkIn = 0x84;
+    std::uint32_t accepted = 0;
+    portENTER_CRITICAL(&txLock);
+    if (usb_write_would_block(bulkIn) == 0 &&
+        usb_write(bulkIn, reinterpret_cast<const std::uint8_t*>(data), len, &accepted) != 0)
+      accepted = 0;
+    portEXIT_CRITICAL(&txLock);
+    return static_cast<int>(accepted);
   }
 #else
   bool open() {
     usb_serial_jtag_driver_config_t config{};
     config.rx_buffer_size = 256;
     config.tx_buffer_size = 512;
-    return usb_serial_jtag_driver_install(&config) == ESP_OK;
+    if (usb_serial_jtag_driver_install(&config) != ESP_OK) return false;
+    usb_serial_jtag_vfs_use_driver();  // SDK output shares the driver's TX ring.
+    return true;
   }
   int read(std::uint8_t* out, std::size_t len) { return usb_serial_jtag_read_bytes(out, len, 0); }
   int write(const char* data, std::size_t len) {

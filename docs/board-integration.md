@@ -321,8 +321,10 @@ The sensor's 20–40 ms held-line/no-clock timeout is independent of the
 bus clear both before a transfer and while handling an error. Every attached
 participant must tolerate this recovery. The example retires the bus for
 the boot after a failed or late SDK transfer. Its owner retains private
-transfer storage for the lifetime of the controller. A supported hard bound
-for cumulative scheduling, SDK logging and cleanup remains open.
+transfer storage for the lifetime of the controller. Before opening the bus,
+the app verifies that the `i2c.master` log tag is silent. The observation
+report prints the native transfer error after the callback returns. Scheduling,
+log-filter overhead and controller cleanup still lack a hard time bound.
 [Timing analysis and build evidence](reports/prompt_35.md).
 
 ## Fixture evidence
