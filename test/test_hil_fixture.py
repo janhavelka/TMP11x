@@ -33,10 +33,29 @@ async def main(executable):
     library = json.loads((ROOT / "library.json").read_text(encoding="utf-8"))["version"]
     for model in sorted(MODELS):
         await asyncio.wait_for(exchange(executable, model, library), 15)
+        await asyncio.wait_for(observation_trial(executable, model, library), 15)
+    await asyncio.wait_for(observation_trial(executable, "TMP117", library, short_at=1), 15)
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True), 15)
     await asyncio.wait_for(job_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
-    print("Six host EEPROM maps, a short-read dump, jobs and finite TEMP watches verified.")
+    print("Six host EEPROM maps, TEMP campaign counters, short reads, jobs and finite watches verified.")
+
+
+async def observation_trial(executable, model, library, short_at=None):
+    async with compiled_fixture(executable, model, library, short_at=short_at) as session:
+        await session.connect()
+        campaign = await session.run_observation_campaign()
+        assert campaign.ok == (short_at is None)
+        assert campaign.version["model"] == model and campaign.version["addr"] == "72"
+        assert campaign.initial["reads"] == campaign.initial["pointer_writes"] == "0"
+        assert campaign.final["reads"] == campaign.final["pointer_writes"] == "1"
+        for snapshot in (campaign.initial, campaign.final):
+            assert snapshot["data_writes"] == snapshot["mux_writes"] == snapshot["saturated"] == "0"
+        if short_at:
+            assert campaign.temperature["status"] == "I2C_SHORT_TRANSFER"
+            assert campaign.temperature["possible_cleared"] == "8192"
+        else:
+            assert campaign.temperature["counts"] == "-128" and campaign.temperature["fresh"] == "null"
 
 
 async def watch_trials(executable, library):

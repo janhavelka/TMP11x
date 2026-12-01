@@ -133,6 +133,98 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
             reader.feed_eof()
         return ObservationSession(reader, RecordingWriter(), self.target, **kwargs)
 
+    def campaign_stream(self, edits=(), *, records=5):
+        boot, version, initial, read = [line.split(b" *")[0] for line in
+                                        golden("observation.golden").splitlines()[:4]]
+        initial = initial.replace(b"pointer_writes=0", b"pointer_writes=8").replace(b"reads=0", b"reads=8")
+        final = initial.replace(b"seq=3 req=2", b"seq=5 req=4")
+        final = final.replace(b"pointer_writes=8", b"pointer_writes=9").replace(b"reads=8", b"reads=9")
+        bodies = [boot, version, initial, read, final]
+        for index, old, new in edits:
+            self.assertIn(old, bodies[index])
+            bodies[index] = bodies[index].replace(old, new)
+        return self.stream(b"".join(frame(body) for body in bodies[:records]))
+
+    async def test_observation_counter_boundaries(self):
+        session = self.campaign_stream()
+        await session.connect()
+        result = await session.run_observation_campaign()
+        self.assertTrue(result.ok)
+        self.assertEqual((result.initial["reads"], result.final["reads"]), ("8", "9"))
+        self.assertEqual(result.temperature["cleared"], "8192")
+        self.assertEqual(session.writer.sent, [encode_request(37, request, command) for request, command
+                                              in enumerate(("version", "xfer", "read", "xfer"), 1)])
+
+        for index in (2, 4):
+            reads = b"8" if index == 2 else b"9"
+            for old, new in (
+                (b"data_writes=0", b"data_writes=1"), (b"saturated=0", b"saturated=1"),
+                (b"saturated=0", b"saturated=2"), (b" reads=" + reads, b""),
+                (b"reads=" + reads, b"reads=01"), (b"mux_writes=0", b"mux_writes=1"),
+                (b"reads=" + reads, b"reads=4294967295"), (b"status=OK", b"status=UNSUPPORTED"),
+            ):
+                with self.subTest(index=index, new=new):
+                    session = self.campaign_stream([(index, old, new)])
+                    await session.connect()
+                    result = await session.run_observation_campaign()
+                    self.assertFalse(result.ok)
+                    self.assertTrue(result.failure)
+                    self.assertEqual(result.temperature is None, index == 2)
+                    self.assertEqual(len(session.writer.sent), index)
+
+    async def test_counter_change_must_account_for_temp(self):
+        for value in (b"7", b"8", b"10"):
+            session = self.campaign_stream([(4, b"pointer_writes=9", b"pointer_writes=" + value),
+                                            (4, b"reads=9", b"reads=" + value)])
+            await session.connect()
+            result = await session.run_observation_campaign()
+            self.assertFalse(result.ok)
+            self.assertIn("counter", result.failure)
+        for index, old, new in ((4, b"reads=9", b"reads=8"), (3, b"cleared=8192", b"cleared=0"),
+                                (3, b"source=REGISTER", b"source=LATEST"),
+                                (3, b"cleared=8192", b"cleared=8192 possible_cleared=57344")):
+            session = self.campaign_stream([(index, old, new)])
+            await session.connect()
+            self.assertFalse((await session.run_observation_campaign()).ok)
+
+    async def test_failed_temp_before_bus_dispatch_keeps_final_snapshot(self):
+        body = golden("observation.golden").splitlines()[3].split(b" *")[0]
+        payload = body.split(b" status=", 1)[1]
+        refused = b"I2C_TIMEOUT detail=0 rows=0 raw=null at=null possible_cleared=8192 source=REGISTER fresh=null"
+        session = self.campaign_stream([(3, payload, refused), (4, b"pointer_writes=9", b"pointer_writes=8"),
+                                        (4, b"reads=9", b"reads=8")])
+        await session.connect()
+        result = await session.run_observation_campaign()
+        self.assertFalse(result.ok)
+        self.assertEqual(result.failure, "TEMP returned I2C_TIMEOUT")
+        self.assertEqual(result.temperature["possible_cleared"], "8192")
+        self.assertEqual(result.initial["reads"], result.final["reads"])
+
+    async def test_campaign_requires_continuity_through_final_snapshot(self):
+        for edits, count in (([], 4), ([(4, b"session=37", b"session=38")], 5),
+                             ([(3, b"addr=72", b"addr=73")], 5), ([(4, b"id=null", b"id=279")], 5),
+                             ([(1, b"build=scripted", b"build=foreign")], 5)):
+            session = self.campaign_stream(edits, records=count)
+            await session.connect()
+            with self.assertRaises(ProtocolError):
+                await session.run_observation_campaign()
+            with self.assertRaises(ProtocolError):
+                await session.observe("xfer")
+
+    async def test_data_write_count_cannot_reset_between_campaigns(self):
+        boot, version, xfer = [line.split(b" *")[0] for line in (self.header, self.version, self.xfer)]
+        dirty = xfer.replace(b"data_writes=0", b"data_writes=1")
+        version2 = version.replace(b"seq=2 req=1", b"seq=4 req=3").replace(b"last_req=1", b"last_req=3")
+        reset = xfer.replace(b"seq=3 req=2", b"seq=5 req=4")
+        session = self.stream(b"".join(frame(body) for body in (boot, version, dirty, version2, reset)))
+        await session.connect()
+        first = await session.run_observation_campaign()
+        self.assertIn("data-write", first.failure)
+        second = await session.run_observation_campaign()
+        self.assertIn("decreased", second.failure)
+        self.assertIsNone(second.temperature)
+        self.assertEqual(len(session.writer.sent), 4)
+
     async def test_midboot_watermark(self):
         # Version was sent with session zero. Its echoed req and last_req differ.
         bootstrap = frame(self.version.rsplit(b" *", 1)[0].replace(b"req=1 cmd", b"req=94 cmd"))

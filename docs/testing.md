@@ -65,6 +65,8 @@ below before running them.
 | `register_ledger` | Validate the six-model register ledger and its references. |
 | `register_ledger_regressions` | Exercise the ledger validator against valid and deliberately inconsistent inputs. |
 
+Run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library <linked-version>` for the default direct-route TEMP observation. The JSON includes the verified version, initial and final adapter counters, and the bound-only TEMP result. An invalid starting snapshot stops the campaign before TEMP. A short read retains its possible DATA_READY loss and the final counters, and exits nonzero. These counters describe software attempts on the compiled fixture.
+
 Run an ordinary fixture watch with `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library <linked-version> watch 3 10`. This requests three TEMP reads spaced 10 ms from the preceding completion. JSON includes the admission, samples and an interleaved counter snapshot. A failed acquisition returns a nonzero exit and its reported read-clear uncertainty.
 
 Add `--stop-after-samples N` to request a stop after observing N samples. Samples already in flight can arrive before the stop reply. A watch interrupted before completion exits nonzero and includes the stop terminal and any retained operation. For explicit one-shot trials, `hil_runner_fixture` initializes and configures shutdown in one fixture session, then calls `run_oneshot_watch(count, interval_ms, timeout_ms)`. The single-command CLI starts a new bound-only fixture, so `watch 2 10 --oneshot 1000` reports `NOT_INITIALIZED`.

@@ -51,6 +51,27 @@ class Reply:
 
 
 @dataclass
+class ObservationCampaign:
+    version: dict[str, str]
+    initial: dict[str, str] | None = None
+    temperature: dict[str, str] | None = None
+    final: dict[str, str] | None = None
+    failure: str | None = None
+
+    @property
+    def ok(self):
+        return (self.failure is None and self.final is not None
+                and self.temperature is not None and self.temperature["status"] == "OK")
+
+
+def _transfer_counts(record):
+    counts = {key: integer(record, key, 0, U32_MAX)
+              for key in ("pointer_writes", "data_writes", "reads", "mux_writes")}
+    integer(record, "saturated", 0, 1)
+    return counts
+
+
+@dataclass
 class JobReply:
     admission: dict[str, str]
     control: dict[str, str] | None = None
@@ -94,11 +115,12 @@ def _check_ordinary_read(sample):
         raise ProtocolError("sample validity differs from TEMP status")
     if not success:
         possible = "8192" if sample["status"] in TRANSPORT_ERRORS else "0"
-        if (sample.get("raw"), sample.get("at"), sample.get("possible_cleared")) != ("null", "null", possible):
+        if ("cleared" in sample or
+                (sample.get("raw"), sample.get("at"), sample.get("possible_cleared")) != ("null", "null", possible)):
             raise ProtocolError("invalid failed TEMP read evidence")
         return
     _check_temperature(sample)
-    if sample.get("cleared") != "8192":
+    if sample.get("cleared") != "8192" or "possible_cleared" in sample:
         raise ProtocolError("TEMP read lacks DATA_READY clear evidence")
     if register:
         if (sample.get("ptr"), sample.get("reg")) != ("0", "TEMP"):
@@ -269,6 +291,8 @@ class ObservationSession:
         self.last_request = 0
         self._busy = False
         self._failed = False
+        self._last_counts = None
+        self._counter_error = None
 
     async def _bounded(self, action, *args):
         if self._failed or self._busy:
@@ -346,6 +370,78 @@ class ObservationSession:
             raise ValueError("unsupported synchronous observation")
         return await self._bounded(self._request, command)
 
+    async def run_observation_campaign(self) -> ObservationCampaign:
+        """Check bound-only TEMP and since-boot counters on the declared direct route."""
+        if not self.session:
+            raise ProtocolError("connect before starting an observation campaign")
+        return await self._bounded(self._run_observation_campaign)
+
+    def _record_counts(self, record):
+        # A later snapshot in this boot cannot repair earlier lost evidence.
+        if self._counter_error is not None:
+            return
+        try:
+            counts = _transfer_counts(record)
+            if record["saturated"] == "1" or U32_MAX in counts.values():
+                raise ProtocolError("transfer counters reached saturation")
+            if self._last_counts is not None and any(value < self._last_counts[key] for key, value in counts.items()):
+                raise ProtocolError("since-boot transfer counter decreased")
+            if counts["pointer_writes"] != counts["reads"]:
+                raise ProtocolError("combined word-read attempt counters disagree")
+            self._last_counts = counts
+        except ProtocolError as error:
+            self._counter_error = str(error)
+
+    def _direct_observation_counts(self, record):
+        if record["status"] != "OK":
+            raise ProtocolError(f"counter query returned {record['status']}")
+        if self._counter_error is not None:
+            raise ProtocolError(self._counter_error)
+        if self._last_counts["data_writes"]:
+            raise ProtocolError("sensor data-write attempts since boot")
+        if self._last_counts["mux_writes"]:
+            raise ProtocolError("unexpected mux attempts on direct route")
+        return self._last_counts
+
+    async def _run_observation_campaign(self):
+        version = (await self._request("version")).terminal
+        result = ObservationCampaign(version)
+        if version["status"] != "OK":
+            result.failure = "campaign version query failed"
+            return result
+        result.initial = (await self._request("xfer")).terminal
+        if result.initial["id"] != version["id"]:
+            raise ProtocolError("reported device ID changed before TEMP observation")
+        try:
+            initial = self._direct_observation_counts(result.initial)
+        except ProtocolError as error:
+            result.failure = f"initial counters: {error}"
+            return result
+
+        result.temperature = (await self._request("read")).terminal
+        if result.temperature["id"] != version["id"]:
+            raise ProtocolError("reported device ID changed during TEMP observation")
+        result.final = (await self._request("xfer")).terminal
+        if result.final["id"] != version["id"]:
+            raise ProtocolError("reported device ID changed after TEMP observation")
+        try:
+            final = self._direct_observation_counts(result.final)
+            attempts = final["reads"] - initial["reads"]
+            success = result.temperature["status"] == "OK"
+            # Adapter rejection before bus dispatch can fail with zero attempts.
+            if attempts not in (0, 1) or (success and attempts != 1):
+                self._counter_error = "counter change disagrees with one TEMP request"
+                raise ProtocolError(self._counter_error)
+            if (result.temperature.get("source") != "REGISTER"
+                    or result.temperature["status"] not in TERMINAL_STATUSES):
+                raise ProtocolError("expected a bound-only TEMP result")
+            _check_ordinary_read(result.temperature)
+            if not success:
+                result.failure = f"TEMP returned {result.temperature['status']}"
+        except ProtocolError as error:
+            result.failure = str(error)
+        return result
+
     async def run_watch(self, count, interval_ms, *, stop_after_samples=None) -> WatchReply:
         """Observe a finite TEMP watch and a passive xfer request under one deadline."""
         return await self._watch(count, interval_ms, None, stop_after_samples)
@@ -372,9 +468,7 @@ class ObservationSession:
             if result.counters["id"] != admission["id"]:
                 raise ProtocolError("reported device ID changed during watch counter query")
             if result.counters["status"] == "OK":
-                for key in ("pointer_writes", "data_writes", "reads", "mux_writes"):
-                    integer(result.counters, key, 0, U32_MAX)
-                integer(result.counters, "saturated", 0, 1)
+                _transfer_counts(result.counters)
             while not result.done and (stop_after is None or len(result.samples) < stop_after):
                 result.accept_sample(await self._receive())
             if stop_after is not None:
@@ -400,6 +494,8 @@ class ObservationSession:
             if rows and record["id"] != rows[0]["id"]:
                 raise ProtocolError("reported device ID changed within the reply")
             if record["type"] == "end":
+                if command == "xfer" and record["status"] == "OK":
+                    self._record_counts(record)
                 if command == "version" and record["status"] == "OK":
                     self.expected.check_version(record)
                     if record["last_req"] != str(request) or rows:
@@ -511,7 +607,10 @@ async def _fixture_command(args):
     job = args.command == "job"
     async with compiled_fixture(args.fixture, args.model, args.library, live_clock=job or args.command == "watch") as session:
         await session.connect()
-        if job:
+        if args.command == "observe":
+            reply = await session.run_observation_campaign()
+            ok = reply.ok
+        elif job:
             reply = await session.run_job(args.arguments[0], args.job_timeout_ms, *args.arguments[1:],
                                           cancel_after_steps=args.cancel_after_steps)
             ok = reply.ok
@@ -539,7 +638,7 @@ def main():
     parser.add_argument("--oneshot", type=int, metavar="MS", help="explicit per-sample one-shot watch deadline")
     parser.add_argument("--stop-after-samples", type=int, metavar="N", help="send stop after observing N watch samples")
     parser.add_argument("--job-timeout-ms", type=int, help="firmware job deadline in milliseconds (default 1000)")
-    parser.add_argument("command", choices=(*OBSERVATIONS, "job", "watch"))
+    parser.add_argument("command", nargs="?", default="observe", choices=(*OBSERVATIONS, "observe", "job", "watch"))
     parser.add_argument("arguments", nargs="*", help="watch count and interval (ms), or job selector and optional profile")
     args = parser.parse_args()
     if args.command != "watch" and (args.oneshot is not None or args.stop_after_samples is not None):
