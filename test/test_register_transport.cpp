@@ -410,7 +410,7 @@ void terminalStatusesAndReadPublication() {
     CHECK(write.status.is(failure.expected) && write.status.detail == -703);
     CHECK(bus.trace.back().result.is(failure.adapter));
     // A short-transfer adapter reports an actual partial read and overwrites scratch.
-    outcome.failedReadBytes = (failure.adapter == Err::I2C_SHORT_TRANSFER) ? 1 : 0;
+    if (failure.adapter == Err::I2C_SHORT_TRANSFER) outcome.receivedBytes = 1;
     bus.script.push_back(outcome);
     before = bus.trace.size();
     std::uint16_t output = 0xBEEF;
@@ -418,13 +418,12 @@ void terminalStatusesAndReadPublication() {
     CHECK(read.attempted && bus.trace.size() == before + 1);
     CHECK(read.status.is(failure.expected) && read.status.detail == -703 && output == 0xBEEF);
     CHECK(bus.trace.back().result.is(failure.adapter) && bus.trace.back().result.detail == -703);
-    if (outcome.failedReadBytes) CHECK(bus.trace.back().rx == std::vector<std::uint8_t>{0xA1});
+    if (failure.adapter == Err::I2C_SHORT_TRANSFER) CHECK(bus.trace.back().rx == std::vector<std::uint8_t>{0xA1});
   }
   std::uint8_t rx[] = {0x0D, 0x3B};
   const std::uint8_t pointer = 0x0F;
   TransferOutcome shortRead{};
-  shortRead.status = Status::Error(Err::I2C_SHORT_TRANSFER, "one byte", 1);
-  shortRead.failedReadBytes = 1;
+  shortRead.receivedBytes = 1;
   bus.script.push_back(shortRead);
   const auto result = readFrame(config, &pointer, 1, rx, 2, 50);
   CHECK(result.attempted && result.status.is(Err::I2C_SHORT_TRANSFER));
@@ -478,7 +477,7 @@ void ambiguousEffects() {
     CHECK(device.words[2] == afterFailure.value_or(0xABCD));
   }
   failure.failedWriteWord.reset();
-  failure.failedReadBytes = 1;
+  failure.receivedBytes = 1;
   for (const bool consumed : {false, true}) {
     failure.consumeOnFailure = consumed;
     constexpr std::uint8_t destructive[] = {0, 1};

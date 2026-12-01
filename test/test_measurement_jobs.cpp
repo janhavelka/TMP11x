@@ -80,7 +80,7 @@ struct Fixture {
   // word, so a misplaced write, wrong address or reliance on an old pointer fails.
   void frame(int pointer, std::uint16_t word, Err expected = Err::IN_PROGRESS) {
     const auto count = bus.trace.size();
-    CHECK(device.poll(0x55555555u, 1).is(expected));
+    CHECK(device.poll(count % 2 ? UINT32_MAX : 0u, 1).is(expected));
     CHECK(bus.trace.size() == count + 1);
     const auto& transfer = bus.trace.back();
     CHECK(transfer.address == config.i2cAddress && transfer.tx[0] == std::abs(pointer));
@@ -88,6 +88,10 @@ struct Fixture {
     CHECK(transfer.tx.size() == (pointer >= 0 ? 1u : 3u));
     CHECK(transfer.rxLen == (pointer >= 0 ? 2u : 0u));
     CHECK(transfer.timeoutMs > 0 && transfer.timeoutMs <= config.i2cTimeoutMs);
+    if (pointer >= 0 && !transfer.result.ok()) {
+      CHECK(transfer.rx.size() < 2);
+      return;
+    }
     const auto& bytes = pointer >= 0 ? transfer.rx : transfer.tx;
     CHECK(bytes.size() >= 2 && static_cast<unsigned>((bytes[bytes.size() - 2] << 8) | bytes.back()) == word);
   }
@@ -373,6 +377,128 @@ void lateOrFailedObservation() {
   }
 }
 
+struct ReadFrame {
+  int pointer;  // Negative for a CONFIG write, as in Fixture::frame.
+  std::uint16_t word;
+  unsigned advanceMs = 0;
+};
+
+void interruptRead(ReadKind kind, const std::vector<ReadFrame>& frames, std::size_t stop, Err outcome) {
+  Fixture f{kind == ReadKind::CONTINUOUS_FRESH ? Mode::CONTINUOUS : Mode::SHUTDOWN};
+  f.config.settings.cycle = Cycle::CODE_0;
+  f.config.settings.averaging = Averaging::SAMPLES_1;
+  f.begin();
+  f.chip.words[0] = 0x0D00;
+  Sample prior;
+  CHECK(f.device.readLatest(prior).ok());
+  f.bus.trace.clear();
+  f.chip.words[0] = 0x0C80;
+  f.tick += 100;  // The continuous read is due from its established baseline.
+  const auto expiry = f.tick + 1000;
+  const auto before = f.device.healthSnapshot();
+  const bool cancelled = outcome == Err::CANCELLED;
+  const bool late = outcome == Err::OPERATION_TIMEOUT;
+  const bool failure = !cancelled && !late;
+  const auto terminal = outcome == Err::IN_PROGRESS ? Err::I2C_ERROR : outcome;
+  f.start(kind, 1000);
+  bool wrote = false;
+  std::uint16_t flags = 0, acknowledged = 0, possibleLoss = 0;
+  auto lastTick = f.tick;
+  for (std::size_t i = 0; i <= stop; ++i) {
+    const auto& frame = frames[i];
+    if (i == stop && cancelled) {
+      CHECK(f.device.cancel().is(terminal));
+      break;
+    }
+    f.tick += frame.advanceMs;
+    if (frame.pointer == 1) {
+      // Supply independent comparator, READY and BUSY observations. The
+      // preceding driver writes still determine every stable CONFIG field.
+      f.chip.words[1] = (f.chip.words[1] & 0x0FFFu) | (frame.word & 0xF000u);
+    }
+    const auto mask = frame.pointer == 1 ? 0xE000u : frame.pointer == 0 ? 0x2000u : 0u;
+    if (i == stop && failure) {
+      TransferOutcome fault;
+      fault.status = Status::Error(outcome, "injected callback", 71);
+      fault.consumeOnFailure = true;
+      if (frame.pointer < 0) fault.failedWriteWord = frame.word;
+      f.bus.script.push_back(fault);
+      possibleLoss = mask;
+    } else {
+      if (i == stop && late) {
+        f.tick = expiry - 3;
+        f.expireAfterNextCallback(expiry);
+      }
+      acknowledged |= mask;
+      if (frame.pointer == 1) flags |= frame.word & 0xE000u;
+    }
+    f.frame(frame.pointer, frame.word, i == stop ? terminal : Err::IN_PROGRESS);
+    const auto& physical = f.bus.trace.back();
+    CHECK(physical.result.is(i == stop && failure ? outcome : Err::OK));
+    CHECK(physical.timeoutMs == (i == stop && late ? 3u : f.config.i2cTimeoutMs));
+    wrote |= frame.pointer < 0;
+    lastTick = f.tick;
+  }
+  f.onClock = {};
+
+  const auto count = cancelled ? stop : stop + 1;
+  CHECK(f.device.poll(19, 255).is(terminal));
+  Sample cached;
+  CHECK(f.device.readLatest(cached).is(Err::BUSY));
+  const auto result = f.take(terminal, kind, static_cast<unsigned>(count));
+  CHECK(f.bus.trace.size() == count && result.writePossible == wrote);
+  CHECK(result.observedFlags == flags && result.readClearMask == acknowledged);
+  CHECK(result.possibleReadClearMask == possibleLoss && result.lastPhysicalStatus.has_value() == (count > 0));
+  const auto health = f.device.healthSnapshot();
+  CHECK(health.totalSuccess == before.totalSuccess + count - (failure ? 1u : 0u));
+  CHECK(health.totalFailures == before.totalFailures + (failure ? 1u : 0u));
+  if (failure) {
+    CHECK(result.lastPhysicalStatus->is(terminal) && result.lastPhysicalStatus->detail == 71);
+    CHECK(result.status.detail == 71 && health.lastError.is(terminal) && health.lastError.detail == 71);
+    CHECK(health.lastErrorMsValid && health.lastErrorMs == lastTick);
+  } else if (count > 0) {
+    CHECK(result.lastPhysicalStatus->ok() && health.lastSuccessMsValid && health.lastSuccessMs == lastTick);
+  }
+  if (late) CHECK(lastTick == expiry);
+  const bool completeRead = count > 0 && !failure && frames[count - 1].pointer >= 0;
+  CHECK(result.lastRead.has_value() == completeRead);
+  if (completeRead) {
+    const auto& observed = frames[count - 1];
+    CHECK(result.lastRead->pointer == observed.pointer && result.lastRead->raw == observed.word);
+    CHECK(result.lastRead->observedAtMs == lastTick);
+    if (observed.pointer == 1) {
+      const auto config = f.device.getSettingsSnapshot().config;
+      CHECK(config && config->raw == observed.word && config->timestampValid && config->observedAtMs == lastTick);
+    }
+  }
+  AlertStatus alerts;
+  CHECK(f.device.takeAlertEvents(alerts).ok() && alerts.pendingHigh == ((flags & 0x8000) != 0));
+  CHECK(alerts.pendingLow == ((flags & 0x4000) != 0) && alerts.possibleLoss == (possibleLoss == 0xE000));
+  CHECK(f.device.takeAlertEvents(alerts).ok() && !alerts.pendingLow && !alerts.pendingHigh);
+  const bool ambiguous = failure && frames[stop].pointer < 0;
+  CHECK(f.device.configTrust() == (ambiguous ? ConfigTrust::DIRTY : ConfigTrust::VERIFIED));
+  CHECK(f.device.getSettingsSnapshot().dirtyReason == (ambiguous ? DirtyReason::AMBIGUOUS_WRITE : DirtyReason::NONE));
+  CHECK(f.device.getLastSample(cached).ok() && cached.raw == prior.raw && cached.observedAtMs == prior.observedAtMs);
+  CHECK(cached.profileGeneration == prior.profileGeneration && cached.configTrust == prior.configTrust);
+}
+
+void interruptEveryReadPhase() {
+  const auto sweep = [](ReadKind kind, const std::vector<ReadFrame>& frames) {
+    for (std::size_t i = 0; i < frames.size(); ++i) {
+      for (auto outcome : {Err::I2C_NACK, Err::I2C_TIMEOUT, Err::I2C_BUS, Err::IN_PROGRESS,
+                           Err::OPERATION_TIMEOUT, Err::CANCELLED}) {
+        interruptRead(kind, frames, i, outcome);
+      }
+    }
+  };
+  sweep(ReadKind::LATEST, {{0, 0x0C80}});
+  // BUSY on CONFIG revokes the first guard. A later LOW/READY and a
+  // previous HIGH must survive the renewed guard and the terminal result.
+  sweep(ReadKind::CONTINUOUS_FRESH, {{4, 0}, {1, 0x9000}, {4, 0, 2}, {1, 0x6000, 50}, {0, 0x0C80}});
+  sweep(ReadKind::ONE_SHOT, {{4, 0}, {1, 0x9400}, {4, 0, 2}, {1, 0x0400}, {-1, 0x0400}, {1, 0x0400},
+                             {-1, 0x0C00}, {1, 0x0C00, 20}, {1, 0x6C00, 6}, {0, 0x0C80}});
+}
+
 void missedOneShot() {
   Fixture f;
   f.begin();
@@ -571,6 +697,7 @@ int main() {
   }
   guardAndPreflight();
   ambiguousTrigger();
+  interruptEveryReadPhase();
   busyWorkLimit();
   blockingTimeoutBeforeJob();
   recoverAfterOutsideAccess();

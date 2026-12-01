@@ -106,7 +106,7 @@ void checkFailedRead(FakeTmp11xBus& bus, const Config& binding, Status error,
                      std::size_t delivered = 0) {
   TransferOutcome fault;
   fault.status = error;
-  fault.failedReadBytes = delivered;
+  fault.receivedBytes = delivered;
   bus.script.push_back(fault);
   const auto before = bus.trace.size();
   IdentityInfo out = previous;

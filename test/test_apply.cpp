@@ -487,7 +487,7 @@ void managedOffsetWriteFailures() {
         }
       } else if (wrote && failure == Err::I2C_SHORT_TRANSFER) {
         outcome.status = Status::Error(failure, "short OFFSET readback");
-        outcome.failedReadBytes = 1;
+        outcome.receivedBytes = 1;
       }
       f.bus.script.push_back(outcome);
     };

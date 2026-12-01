@@ -147,12 +147,14 @@ std::string initialTrace(bool offset) {
          (offset ? " R07" : "") + " R01 W01=0220 R01";
 }
 
-std::string configureTrace(bool therm, bool offset) {
+std::string configureTrace(bool therm, bool offset, OperationKind kind = OperationKind::CONFIGURE,
+                           bool renewGuard = false) {
+  const auto current = std::string("R0F R04 R01") + (renewGuard ? " R04 R01" : "") + " R03 R02";
   if (therm) {
-    return std::string("R0F R04 R01 R03 R02 W01=05CC R01 W02=0180 R02 W03=FF00 R03") +
+    return current + " W01=05CC R01 W02=0180 R02 W03=FF00 R03" +
            (offset ? " W07=FFE0 R07" : "") + " W01=05DC R01 W01=05DC R01";
   }
-  return std::string("R0F R04 R01 R03 R02") + (offset ? " R07" : "") +
+  return current + (offset && kind == OperationKind::CONFIGURE ? " R07" : "") +
          " W01=0620 R01 W03=FE00 R03 W02=FC00 R02" + (offset ? " R07" : "") + " R01 W01=0220 R01";
 }
 
@@ -355,43 +357,145 @@ Config prepareChange(Fixture& f, bool enteringTherm) {
   return alertTarget(f);
 }
 
-enum class Interruption { CANCEL, ERROR, IGNORE_WRITE };
+enum class Interruption { CANCEL, ERROR, LATE_OK, IGNORE_WRITE };
 
-void interruptEveryApplyPhase() {
-  for (bool enteringTherm : {true, false}) {
+struct Injection {
+  Interruption stop;
+  Err physical = Err::OK;
+};
+
+Config startMatrixJob(Fixture& f, bool enteringTherm, OperationKind kind) {
+  const auto candidate = prepareChange(f, enteringTherm);
+  if (kind == OperationKind::RECOVER) {
+    // Own the destination profile, then lose power and reload the old image.
+    const auto image = f.chip.words;
+    CHECK(f.device.configure(candidate).ok());
+    CHECK(f.device.invalidateDeviceState().ok());
+    f.chip.loadResetImage(image);
+    f.bus.trace.clear();
+    CHECK(f.device.startRecover(12345, 500, f.token).inProgress());
+  } else {
+    CHECK(f.device.startConfigure(candidate, 12345, 500, f.token).inProgress());
+  }
+  // BUSY appears after the first safe guard. The first CONFIG consumes READY
+  // and samples HIGH. The owner must acquire another guard before continuing.
+  f.onClock = [&f] {
+    if (f.bus.trace.size() == 2) f.chip.words[1] |= 0xB000;
+    if (f.bus.trace.size() == 3) f.chip.words[1] &= 0xEFFF;
+  };
+  return candidate;
+}
+
+// Derive cumulative effects independently from frames which reached the sensor.
+std::uint8_t checkFrameEffects(const Fixture& f, const OperationResult& result) {
+  std::uint8_t affected = 0;
+  std::uint16_t observed = 0, cleared = 0, possibleLoss = 0;
+  bool stickyHigh = false;
+  for (const auto& frame : f.bus.trace) {
+    const auto pointer = frame.tx[0];
+    if (!frame.combinedRead) {
+      switch (pointer) {
+        case 1: affected |= 1; break;
+        case 3: affected |= 2; break;
+        case 2: affected |= 4; break;
+        case 7: affected |= 8; break;
+        default: CHECK(false);
+      }
+    } else if (pointer == 1) {
+      if (!frame.result.ok()) {
+        possibleLoss |= 0xE000;
+        continue;
+      }
+      const auto raw = (frame.rx[0] << 8) | frame.rx[1];
+      observed |= raw & 0xE000;
+      cleared |= raw & 0x0010 ? 0x2000 : 0xE000;
+      if (!(raw & 0x0010) && (raw & 0x8000)) stickyHigh = true;
+    }
+  }
+  CHECK(result.observedFlags == observed && result.readClearMask == cleared);
+  CHECK(result.possibleReadClearMask == possibleLoss && result.writePossible == (affected != 0));
+  const auto alerts = f.device.getAlertStatus();
+  CHECK(alerts.pendingHigh == stickyHigh);
+  if (possibleLoss) CHECK(alerts.possibleLoss);
+  return affected;
+}
+
+void checkLateRead(const Fixture& f, const RegisterObservation& word, std::uint32_t deadline) {
+  const auto settings = f.device.getSettingsSnapshot();
+  CHECK(word.observedAtMs == deadline);
+  CHECK(word.profileGeneration == settings.verifiedGeneration && word.trust == settings.trust);
+  CHECK(word.identity.model == f.config.model && word.identity.compatible);
+  switch (word.pointer) {
+    case 0x0F: CHECK(word.raw == 0x2117); break;
+    case 4: CHECK(word.raw == 0); break;
+    case 1:
+      CHECK((word.raw & 0xA000) == 0xA000);
+      CHECK(settings.config && settings.config->raw == word.raw && settings.config->observedAtMs == deadline);
+      if (word.raw & 0x0010) CHECK(f.device.getAlertStatus().thermHigh == true);
+      break;
+    case 2:
+    case 3:
+    case 7: {
+      const auto& observed = word.pointer == 2 ? settings.high : (word.pointer == 3 ? settings.low : settings.offset);
+      CHECK(observed && observed->raw == word.raw && observed->observedAtMs == deadline);
+      break;
+    }
+    default: CHECK(false);
+  }
+}
+
+void interruptEveryApplyPhase(OperationKind kind) {
+  const Injection cases[] = {
+      {Interruption::CANCEL}, {Interruption::LATE_OK}, {Interruption::IGNORE_WRITE},
+      {Interruption::ERROR, Err::I2C_SHORT_TRANSFER}, {Interruption::ERROR, Err::I2C_NACK_DATA},
+      {Interruption::ERROR, Err::I2C_NACK}, {Interruption::ERROR, Err::I2C_TIMEOUT},
+      {Interruption::ERROR, Err::I2C_BUS}, {Interruption::ERROR, Err::IN_PROGRESS}};
+  for (const bool enteringTherm : {true, false}) {
     Fixture good;
-    const auto desired = prepareChange(good, enteringTherm);
-    CHECK(good.device.startConfigure(desired, 0, 500, good.token).inProgress());
-    CHECK(good.finish().ok() && transcript(good) == configureTrace(enteringTherm, true));
+    startMatrixJob(good, enteringTherm, kind);
+    const auto expectedTrace = configureTrace(enteringTherm, true, kind, true);
+    CHECK(good.finish(1).ok() && transcript(good) == expectedTrace);
     for (std::size_t i = 0; i < good.bus.trace.size(); ++i) {
       const auto& frame = good.bus.trace[i];
-      for (auto stop : {Interruption::CANCEL, Interruption::ERROR, Interruption::IGNORE_WRITE}) {
-        if (stop == Interruption::IGNORE_WRITE && frame.combinedRead) continue;
+      for (const auto& injection : cases) {
+        const auto stop = injection.stop;
+        if (frame.combinedRead && (stop == Interruption::IGNORE_WRITE || injection.physical == Err::I2C_NACK_DATA)) continue;
+        if (!frame.combinedRead && injection.physical == Err::I2C_SHORT_TRANSFER) continue;
         Fixture f;
-        const auto candidate = prepareChange(f, enteringTherm);
+        const auto candidate = startMatrixJob(f, enteringTherm, kind);
+        const auto deadline = f.tick + 500;
         const auto old = f.device.getSettingsSnapshot();
         const auto health = f.device.healthSnapshot();
-        CHECK(f.device.startConfigure(candidate, 0, 500, f.token).inProgress());
         f.pendingThrough(i);
         Err expected = Err::CANCELLED;
         if (stop == Interruption::CANCEL) {
           CHECK(f.device.cancel().is(expected));
+          CHECK(f.bus.trace.size() == i);
+        } else if (stop == Interruption::LATE_OK) {
+          f.tick = deadline - 3;
+          f.onClock = [&, updateBusy = f.onClock] {
+            updateBusy();
+            if (f.bus.trace.size() == i + 1) f.tick = deadline;
+          };
+          if (frame.combinedRead && frame.tx[0] == 1) f.chip.words[1] |= 0xA000;
+          expected = Err::OPERATION_TIMEOUT;
+          CHECK(f.poll(255).is(expected) && f.bus.trace.size() == i + 1);
+          CHECK(f.bus.trace.back().timeoutMs == 3);
         } else if (stop == Interruption::ERROR) {
-          expected = frame.combinedRead ? Err::I2C_SHORT_TRANSFER : Err::I2C_NACK_DATA;
-          TransferOutcome fault;
-          fault.status = Status::Error(expected, "injected at frame", 73);
-          fault.failedReadBytes = 1;
-          fault.consumeOnFailure = true;
+          expected = injection.physical == Err::IN_PROGRESS ? Err::I2C_ERROR : injection.physical;
+          TransferOutcome fault{Status::Error(injection.physical, "injected at frame", 73),
+                                injection.physical == Err::I2C_SHORT_TRANSFER ? 1u : 0u, true};
           if (!frame.combinedRead) fault.failedWriteWord = 0x0400;
           f.bus.script.push_back(fault);
-          CHECK(f.poll(255).is(expected) && f.bus.trace.size() == i + 1);
-          CHECK(f.bus.trace.back().tx == frame.tx);
+          CHECK(f.finish().is(expected) && f.bus.trace.size() == i + 1);
+          CHECK(f.bus.trace.back().result.is(injection.physical));
         } else {
           const auto requested = (frame.tx[1] << 8) | frame.tx[2];
-          if (requested == f.chip.words[frame.tx[0]]) {
+          const auto stored = f.chip.words[frame.tx[0]];
+          if (requested == (frame.tx[0] == 1 ? stored & 0x0FFF : stored)) {
             // A same-word ACK cannot expose this failure by readback.
             CHECK(f.device.cancel().is(Err::CANCELLED));
-            f.take(Err::CANCELLED, OperationKind::CONFIGURE);
+            f.take(Err::CANCELLED, kind);
             continue;
           }
           TransferOutcome ignored;
@@ -402,53 +506,49 @@ void interruptEveryApplyPhase() {
           CHECK(f.bus.trace[i].tx == frame.tx && f.bus.trace.back().tx[0] == frame.tx[0]);
         }
 
-        auto result = f.take(expected, OperationKind::CONFIGURE);
-        std::uint8_t affected = 0;
-        for (const auto& done : f.bus.trace) {
-          if (done.combinedRead) continue;
-          switch (done.tx[0]) {
-            case 1: affected |= 1; break;
-            case 3: affected |= 2; break;
-            case 2: affected |= 4; break;
-            case 7: affected |= 8; break;
-            default: CHECK(false);
-          }
-        }
-        CHECK(result.writePossible == (affected != 0));
+        f.onClock = {};
+        const auto actualTrace = transcript(f);
+        CHECK(expectedTrace.compare(0, actualTrace.size(), actualTrace) == 0);
+        const auto result = f.take(expected, kind);
+        const auto affected = checkFrameEffects(f, result);
         const auto physicalFailures = stop == Interruption::ERROR ? 1u : 0u;
-        CHECK(f.device.healthSnapshot().totalFailures == health.totalFailures + physicalFailures);
-        CHECK(f.device.healthSnapshot().totalSuccess == health.totalSuccess + result.callbackCount - physicalFailures);
+        const auto after = f.device.healthSnapshot();
+        CHECK(after.totalFailures == health.totalFailures + physicalFailures);
+        CHECK(after.totalSuccess == health.totalSuccess + result.callbackCount - physicalFailures);
         CHECK(result.lastPhysicalStatus.has_value() == !f.bus.trace.empty());
         if (stop == Interruption::ERROR) {
           CHECK(result.lastPhysicalStatus->is(expected) && result.lastPhysicalStatus->detail == 73);
           CHECK(!result.lastRead && result.status.detail == 73);
-          if (frame.combinedRead && frame.tx[0] == 1) {
-            CHECK(result.possibleReadClearMask == 0xE000 && f.device.getAlertStatus().possibleLoss);
-          }
+          CHECK(after.lastError.is(expected) && after.lastError.detail == 73);
+          CHECK(after.lastErrorMsValid && after.lastErrorMs == f.tick);
         } else if (!f.bus.trace.empty()) {
           const auto& last = f.bus.trace.back();
           CHECK(result.lastPhysicalStatus->ok() && result.lastRead.has_value() == last.combinedRead);
           if (last.combinedRead) {
             CHECK(result.lastRead->pointer == last.tx[0]);
             CHECK(result.lastRead->raw == ((last.rx[0] << 8) | last.rx[1]));
+            if (stop == Interruption::LATE_OK) checkLateRead(f, *result.lastRead, deadline);
           }
+          if (stop == Interruption::LATE_OK) CHECK(after.lastSuccessMsValid && after.lastSuccessMs == deadline);
         }
         const auto& target = affected ? candidate.settings : old.desired;
         const auto partial = f.device.getSettingsSnapshot();
         sameSettings(partial.desired, target);
-        CHECK(partial.trust == (affected ? ConfigTrust::DIRTY : ConfigTrust::VERIFIED));
+        CHECK(partial.trust == (affected ? ConfigTrust::DIRTY : old.trust));
+        CHECK(f.device.isInitialized() == (kind == OperationKind::CONFIGURE));
         CHECK(partial.affectedFields == affected && partial.verifiedGeneration == old.verifiedGeneration);
         CHECK(partial.verifiedAtMs == old.verifiedAtMs);
         if (affected) CHECK(partial.dirtyReason != DirtyReason::NONE);
         if (!frame.combinedRead && stop == Interruption::ERROR) CHECK(partial.dirtyReason == DirtyReason::AMBIGUOUS_WRITE);
         f.bus.trace.clear();
+        f.chip.words[1] &= 0xEFFF;  // A deliberately interrupted BUSY interval has elapsed.
         CHECK(f.device.startRecover(0, 500, f.token).inProgress());
         CHECK(f.finish().ok());
         f.take(Err::OK, OperationKind::RECOVER);
         const auto restored = f.device.getSettingsSnapshot();
         sameSettings(restored.desired, target);
         CHECK(restored.trust == ConfigTrust::VERIFIED && restored.verifiedGeneration == old.verifiedGeneration + 1);
-        CHECK(f.chip.words[1] == (target.alertMode == AlertMode::THERM ? 0x05DC : 0x0220));
+        CHECK((f.chip.words[1] & 0x0FFF) == (target.alertMode == AlertMode::THERM ? 0x05DC : 0x0220));
         CHECK(f.chip.words[3] == static_cast<std::uint16_t>(target.limits.lowCounts));
         CHECK(f.chip.words[2] == static_cast<std::uint16_t>(target.limits.highCounts));
         CHECK(f.chip.words[7] == (target.managedOffsetCounts || !enteringTherm ? 0xFFE0 : 0x1234));
@@ -583,7 +683,8 @@ int main() {
   startupAndGuardAcrossTurns();
   pendingAddressedReset();
   busyFinalVerification();
-  interruptEveryApplyPhase();
+  interruptEveryApplyPhase(OperationKind::CONFIGURE);
+  interruptEveryApplyPhase(OperationKind::RECOVER);
   deadlineAtFirstWrite();
   pollDeadlineAndPublication();
   waitAndDispatchBounds();

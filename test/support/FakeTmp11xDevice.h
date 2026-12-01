@@ -53,7 +53,7 @@ struct FakeTmp11xDevice {
 
 struct TransferOutcome {
   Status status{};                           // Raw adapter status, even an incoherent one.
-  std::size_t failedReadBytes = 0;           // Prefix delivered to the caller's scratch.
+  std::optional<std::size_t> receivedBytes{}; // By default a complete word on OK, zero bytes on error.
   bool consumeOnFailure = false;             // Device may acknowledge flags before failure.
   std::optional<std::uint16_t> failedWriteWord{};  // Explicit post-error word, or preserve old.
   // Script HIGH/LOW (bits 15:14) on a successful change of comparator mode.

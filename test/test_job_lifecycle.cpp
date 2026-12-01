@@ -30,6 +30,9 @@ struct OperationTestAccess {
   static void leaveOneSerial(TMP11x& device) {
     device._lastSerial = std::numeric_limits<std::uint32_t>::max() - 1;
   }
+  static bool ownsTrigger(const TMP11x& device) {
+    return device._live.trigger == OwnedTrigger::CONFIRMED;
+  }
 };
 }  // namespace TMP11x::detail
 
@@ -578,8 +581,10 @@ void pollBudgetAndDeadline() {
   CHECK(limited.lastRead && limited.lastRead->pointer == 4);
 }
 
-void lastCallbackEvidence() {
-  for (auto physical : {Err::OK, Err::I2C_SHORT_TRANSFER, Err::I2C_NACK_DATA}) {
+void publicLatestAtExpiry() {
+  // An empty outcome expires before dispatch. The other cases return at equality.
+  const std::optional<Err> outcomes[] = {std::nullopt, Err::OK, Err::I2C_SHORT_TRANSFER, Err::I2C_NACK_DATA};
+  for (const auto physical : outcomes) {
     Fixture f;
     f.begin();
     f.chip.words[0] = 0x0D00;
@@ -588,37 +593,204 @@ void lastCallbackEvidence() {
     f.bus.trace.clear();
     const auto health = f.device.healthSnapshot();
     f.tick = 0xFFFFFFF8u;
-    const auto token = f.admit(readTemp, 12, OperationKind::READ);
+    OperationToken token{};
+    CHECK(f.device.startRead(ReadKind::LATEST, 100000, 12, token).inProgress());
     f.chip.words[0] = 0x0C80;
-    if (physical != Err::OK) {
+    if (physical == Err::I2C_SHORT_TRANSFER) {
+      // The mock adapter receives one byte and derives its terminal error from the count.
       TransferOutcome fault;
-      fault.status = Status::Error(physical, "Fixture", 17);
-      fault.failedReadBytes = physical == Err::I2C_SHORT_TRANSFER ? 1 : 0;
+      fault.receivedBytes = 1;
       fault.consumeOnFailure = true;
       f.bus.script.push_back(fault);
+    } else if (physical == Err::I2C_NACK_DATA) {
+      f.bus.script.push_back({Status::Error(*physical, "Fixture NACK", 17)});
     }
-    f.tick = 1;
+    f.tick = physical ? 1 : 4;
     f.callbackMs = 3;
-    CHECK(f.device.poll(0, 255).is(Err::OPERATION_TIMEOUT));
+    CHECK(f.device.poll(0, physical ? 255 : 0).is(Err::OPERATION_TIMEOUT));
+    const auto calls = f.clockCalls;
+    CHECK(f.device.poll(UINT32_MAX, 255).is(Err::OPERATION_TIMEOUT));
+    Sample value;
+    CHECK(f.device.readLatest(value).is(Err::BUSY));
     const auto result = f.take(token);
-    CHECK(f.bus.trace.size() == 1 && f.bus.trace[0].timeoutMs == 3 && f.bus.trace[0].tx[0] == 0);
+    CHECK(f.clockCalls == calls && f.bus.trace.size() == result.callbackCount);
     CHECK(result.kind == OperationKind::READ && result.readKind == ReadKind::LATEST);
-    CHECK(result.status.is(Err::OPERATION_TIMEOUT) && result.callbackCount == 1 && !result.sample && !result.writePossible);
-    CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->is(physical));
+    CHECK(result.status.is(Err::OPERATION_TIMEOUT) && !result.sample && !result.writePossible);
+    if (physical) {
+      CHECK(result.callbackCount == 1 && f.bus.trace[0].timeoutMs == 3 && f.bus.trace[0].tx[0] == 0);
+      CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->is(*physical));
+    }
     const auto after = f.device.healthSnapshot();
     if (physical == Err::OK) {
       CHECK(after.totalSuccess == health.totalSuccess + 1 && after.totalFailures == health.totalFailures);
       CHECK(result.lastRead && result.lastRead->pointer == 0 && result.lastRead->raw == 0x0C80);
       CHECK(result.lastRead->observedAtMs == 4 && result.lastRead->readClearMask == 0x2000);
       CHECK(result.lastRead->identity.model == f.config.model && result.readClearMask == 0x2000);
-    } else {
+    } else if (physical) {
       CHECK(after.totalFailures == health.totalFailures + 1 && after.totalSuccess == health.totalSuccess);
-      CHECK(result.lastPhysicalStatus->detail == 17 && !result.lastRead && result.possibleReadClearMask == 0x2000);
+      CHECK(!result.lastRead && result.possibleReadClearMask == 0x2000 && after.lastErrorMs == 4);
+      if (physical == Err::I2C_SHORT_TRANSFER) {
+        CHECK(f.bus.trace[0].rx == std::vector<std::uint8_t>{0x0C} && result.lastPhysicalStatus->detail == 1);
+      } else {
+        CHECK(result.lastPhysicalStatus->detail == 17);
+      }
+    } else {
+      CHECK(result.callbackCount == 0 && !result.lastRead && !result.lastPhysicalStatus);
+      CHECK(result.readClearMask == 0 && result.possibleReadClearMask == 0);
+      CHECK(after.totalFailures == health.totalFailures && after.totalSuccess == health.totalSuccess);
     }
-    Sample value;
     CHECK(f.device.getLastSample(value).ok() && value.raw == 0x0D00 && value.observedAtMs == prior.observedAtMs);
     CHECK(f.device.configTrust() == ConfigTrust::VERIFIED);
   }
+  Fixture f;
+  f.begin();
+  f.tick = 100;
+  OperationToken token{};
+  CHECK(f.device.startRead(ReadKind::LATEST, 0, 12, token).inProgress());
+  --f.tick;  // Unsigned elapsed time exceeds the entire remaining budget.
+  CHECK(f.device.poll(101, 1).is(Err::OPERATION_TIMEOUT));
+  const auto expired = f.take(token);
+  CHECK(expired.status.is(Err::OPERATION_TIMEOUT) && !expired.lastPhysicalStatus && f.bus.trace.empty());
+}
+
+OperationToken triggerOneShot(Fixture& f) {
+  const auto count = f.bus.trace.size();
+  OperationToken token{};
+  CHECK(f.device.startRead(ReadKind::ONE_SHOT, 0, 500, token).inProgress());
+  CHECK(f.device.poll(0, 5).inProgress() && f.bus.trace.size() == count + 5);
+  CHECK((f.bus.trace.back().tx == std::vector<std::uint8_t>{1, 0x0E, 0x20}));
+  CHECK(detail::OperationTestAccess::ownsTrigger(f.device));
+  return token;
+}
+
+void endDiscardsTrigger() {
+  Fixture f;
+  f.config.settings.mode = Mode::SHUTDOWN;
+  f.begin();
+  const auto token = triggerOneShot(f);
+  CHECK(f.device.cancel().is(Err::CANCELLED) && f.take(token).writePossible);
+  CHECK(detail::OperationTestAccess::ownsTrigger(f.device));
+  CHECK(f.device.end().ok() && !detail::OperationTestAccess::ownsTrigger(f.device));
+  CHECK(f.bus.trace.size() == 5 && !f.device.isInitialized());
+  f.advanceClock = true;
+  CHECK(f.device.begin().ok() && f.device.isInitialized());
+}
+
+void powerLossDuringOneShot(bool cooperative) {
+  Fixture f;
+  f.config.settings.mode = Mode::SHUTDOWN;
+  f.config.settings.limits = {-256, 1500};
+  f.config.settings.managedOffsetCounts = -32;
+  f.begin();
+  const Config saved = f.config;
+  const auto verified = f.device.getSettingsSnapshot();
+  f.chip.words[0] = 0x0D00;
+  Sample prior;
+  CHECK(f.device.readLatest(prior).ok());
+  f.bus.script.push_back({Status::Error(Err::I2C_BUS, "previous bus fault", 73)});
+  Sample sample;
+  CHECK(f.device.readLatest(sample).is(Err::I2C_BUS));
+  f.chip.words[1] |= 0xA000;
+  f.bus.trace.clear();
+  auto token = triggerOneShot(f);
+  const auto event = f.device.getAlertStatus().firstEvent;
+  CHECK(event && event->profileGeneration == prior.profileGeneration);
+  const auto health = f.device.healthSnapshot();
+  const auto clocks = f.clockCalls;
+
+  // Power is lost during the conversion wait. Stop servicing the job immediately.
+  CHECK(f.device.invalidateDeviceState().is(Err::BUSY));
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  CHECK(f.device.invalidateDeviceState().is(Err::BUSY) && f.device.recover().is(Err::BUSY));
+  const auto stopped = f.take(token);
+  CHECK(stopped.status.is(Err::CANCELLED) && stopped.writePossible && !stopped.sample);
+  CHECK(stopped.observedFlags == 0xA000 && stopped.callbackCount == 5);
+  CHECK(detail::OperationTestAccess::ownsTrigger(f.device));
+  CHECK(f.device.invalidateDeviceState().ok() && !detail::OperationTestAccess::ownsTrigger(f.device));
+  CHECK(f.device.isBound() && !f.device.isInitialized());
+  CHECK(f.device.startRead(ReadKind::ONE_SHOT, 0, 500, token).is(Err::NOT_INITIALIZED));
+  const auto invalid = f.device.getSettingsSnapshot();
+  CHECK(invalid.trust == ConfigTrust::UNKNOWN && !invalid.config && !invalid.low && !invalid.high && !invalid.offset);
+  CHECK(invalid.verifiedGeneration == verified.verifiedGeneration && invalid.verifiedAtMs == verified.verifiedAtMs);
+  CHECK(invalid.desired.mode == Mode::SHUTDOWN && invalid.desired.managedOffsetCounts == -32);
+  CHECK(invalid.desired.limits.lowCounts == -256 && invalid.desired.limits.highCounts == 1500);
+  const auto retained = f.device.healthSnapshot();
+  CHECK(retained.totalFailures == health.totalFailures && retained.totalSuccess == health.totalSuccess);
+  CHECK(retained.lastError.is(Err::I2C_BUS) && retained.lastError.detail == 73);
+  CHECK(retained.lastErrorMs == health.lastErrorMs && retained.lastSuccessMs == health.lastSuccessMs);
+  const auto alerts = f.device.getAlertStatus();
+  CHECK(alerts.pendingHigh && alerts.possibleLoss && alerts.firstEvent && alerts.firstEvent->observedAtMs == event->observedAtMs);
+  CHECK(f.device.getLastSample(sample).ok() && sample.raw == prior.raw && sample.observedAtMs == prior.observedAtMs);
+  CHECK(f.bus.trace.size() == 5 && f.clockCalls == clocks);
+
+  auto replay = [&] {
+    if (!cooperative) return f.device.recover();
+    CHECK(f.device.startRecover(UINT32_MAX, 500, token).inProgress());
+    Status status;
+    for (unsigned i = 0; i < 50; ++i) {
+      status = f.device.poll(0, 1);
+      if (!status.inProgress()) break;
+    }
+    CHECK(!status.inProgress() && f.take(token).status.is(status.code));
+    return status;
+  };
+  f.advanceClock = true;
+  f.bus.trace.clear();
+  f.bus.script.push_back({Status::Error(Err::I2C_NACK_ADDR, "unpowered")});
+  CHECK(replay().is(Err::I2C_NACK_ADDR) && f.bus.trace.size() == 1 && f.bus.trace[0].tx[0] == 15);
+  auto image = f.chip.words;
+  image[1] = 0x0020;
+  image[2] = 0;
+  image[3] = 0;
+  image[7] = 0x0100;
+  f.chip.loadProgrammedStartup(image);
+  f.tick += 1000;
+  f.chip.words[15] = 0x1116;
+  CHECK(replay().is(Err::IDENTITY_MISMATCH) && f.bus.trace.size() == 2 && f.bus.trace[1].tx[0] == 15);
+  f.chip.words[15] = 0x0117;
+  f.chip.words[4] = 0xC000;
+  CHECK(replay().is(Err::EEPROM_UNSAFE) && f.bus.trace.size() == 4);
+  CHECK(f.bus.trace[2].tx[0] == 15 && f.bus.trace[3].tx[0] == 4);
+  for (const auto& frame : f.bus.trace) CHECK(frame.combinedRead);
+  f.chip.words[4] = 0;  // Owner corrected EUN and maintains stable power through replay.
+  CHECK(f.device.invalidateDeviceState().ok());
+  f.bus.trace.clear();
+  if (cooperative) {
+    f.advanceClock = false;
+    CHECK(f.device.startRecover(12345, 500, token).inProgress());
+    f.callbackMs = 7;
+    CHECK(f.device.poll(0, 1).inProgress() && f.bus.trace.size() == 1 && f.bus.trace[0].tx[0] == 15);
+    f.callbackMs = 0;
+    f.chip.words[4] = 0x4000;
+    f.tick += 3;
+    CHECK(f.device.poll(UINT32_MAX, 1).inProgress() && f.bus.trace.size() == 1);
+    ++f.tick;
+    CHECK(f.device.poll(0, 1).inProgress() && f.bus.trace.size() == 2 && f.bus.trace.back().tx[0] == 4);
+    f.chip.words[4] = 0;
+    ++f.tick;
+    CHECK(f.device.poll(100000, 1).inProgress() && f.bus.trace.size() == 2);
+    ++f.tick;
+    CHECK(f.device.poll(0, 1).inProgress() && f.bus.trace.size() == 3 && f.bus.trace.back().tx[0] == 4);
+    CHECK(f.device.poll(0, 255).ok() && f.take(token).status.ok());
+  } else {
+    CHECK(replay().ok());
+    CHECK(f.bus.trace.size() >= 2 && f.bus.trace[0].tx[0] == 15 && f.bus.trace[1].tx[0] == 4);
+  }
+  std::vector<std::vector<std::uint8_t>> writes;
+  for (const auto& frame : f.bus.trace) {
+    CHECK(frame.address == saved.i2cAddress);
+    if (!frame.combinedRead) writes.push_back(frame.tx);
+  }
+  const std::vector<std::vector<std::uint8_t>> expected{
+      {1, 0x06, 0x20}, {3, 0xFF, 0x00}, {2, 0x05, 0xDC}, {7, 0xFF, 0xE0}, {1, 0x06, 0x20}};
+  CHECK(writes == expected && f.device.isInitialized() && f.device.configTrust() == ConfigTrust::VERIFIED);
+  CHECK(f.device.getSettingsSnapshot().verifiedGeneration == verified.verifiedGeneration + 1);
+  CHECK(f.device.getLastSample(sample).ok() && sample.profileGeneration == prior.profileGeneration);
+  f.advanceClock = true;
+  CHECK(f.device.configure(saved).ok());
+}
+
+void lastCallbackEvidence() {
   // Copy an actual timely READ sample. A zero clock tick is valid.
   Fixture f;
   f.begin();
@@ -704,7 +876,7 @@ void lastCallbackEvidence() {
   AlertStatus events;
   CHECK(f.device.takeAlertEvents(events).ok() && events.pendingHigh);
   TransferOutcome shortConfig;
-  shortConfig.failedReadBytes = 1;
+  shortConfig.receivedBytes = 1;
   shortConfig.consumeOnFailure = true;
   shortConfig.status = Status::Error(Err::I2C_SHORT_TRANSFER, "Incomplete CONFIG");
   f.bus.script.push_back(shortConfig);
@@ -754,6 +926,10 @@ int main() {
   resultTakenExactlyOnce();
   abandonedReadiness();
   pollBudgetAndDeadline();
+  publicLatestAtExpiry();
+  powerLossDuringOneShot(false);
+  powerLossDuringOneShot(true);
+  endDiscardsTrigger();
   lastCallbackEvidence();
   allocationFreeLifecycle();
 }

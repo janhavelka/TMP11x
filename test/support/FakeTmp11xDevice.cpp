@@ -34,12 +34,16 @@ Status readWord(FakeTmp11xDevice& device, std::uint8_t pointer, std::uint8_t* rx
   const auto word = device.words[pointer];
   const std::uint8_t bytes[] = {static_cast<std::uint8_t>(word >> 8),
                                 static_cast<std::uint8_t>(word)};
-  const auto delivered = outcome.status.ok() ? sizeof(bytes) :
-                         std::min(outcome.failedReadBytes, sizeof(bytes));
+  const auto delivered = std::min(outcome.receivedBytes.value_or(outcome.status.ok() ? sizeof(bytes) : 0),
+                                  sizeof(bytes));
   std::copy_n(bytes, delivered, rx);
   frame.rx.assign(bytes, bytes + delivered);
-  if (outcome.status.ok() || outcome.consumeOnFailure) {
+  const bool complete = delivered == frame.rxLen;
+  if ((outcome.status.ok() && complete) || outcome.consumeOnFailure) {
     consumeFlags(device, pointer);
+  }
+  if (outcome.status.ok() && !complete) {
+    return Status::Error(Err::I2C_SHORT_TRANSFER, "Incomplete fixture read", static_cast<int>(delivered));
   }
   return outcome.status;
 }
