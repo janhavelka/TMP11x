@@ -19,8 +19,8 @@ struct Hardware {
   FakeTmp11xDevice chips[2]{FakeTmp11xDevice(TMP11x::Model::TMP117), FakeTmp11xDevice(TMP11x::Model::TMP117)};
   FakeTmp11xBus routes[2];
   std::uint64_t us = UINT64_C(0xFFFFFFF8) * 1000;
-  unsigned mask{}, muxUs{}, sensorUs{};
-  int muxError{};
+  unsigned mask{}, lookupUs{}, muxUs{}, sensorUs{};
+  int muxError{}, muxTimeoutMs{};
   std::uint8_t* sdkBuffer{};
   std::uint64_t readyAt[2]{};
   unsigned shotCount[2]{};
@@ -32,9 +32,13 @@ struct Hardware {
     }
   }
   std::uint64_t nowUs() const { return us; }
-  Handle device(std::uint8_t addr) const { return addr == 0x48 ? addr : 0; }
+  Handle device(std::uint8_t addr) {
+    us += lookupUs;
+    return addr == 0x48 ? addr : 0;
+  }
   Status selectMask(const std::uint8_t* value, int ms) {
     CHECK(ms > 0 && (*value == 1 || *value == 2));
+    muxTimeoutMs = ms;
     us += muxUs;
     mask = *value;  // A failed selector write can still change the pins.
     return muxError ? Status::Error(Err::I2C_ERROR, "mux NACK", muxError) : Status::Ok();
@@ -170,6 +174,33 @@ void successfulRouteConsumesGrant() {
   CHECK(read(200).ok() && rx[0] == 0x21 && rx[1] == 0x17);
   CHECK(f.bus.snapshot().muxWrites == 1 && f.bus.snapshot().reads == 1);
 }
+
+void selectorDeadlineIncludesLookup(int muxError) {
+  Fixture f;
+  auto binding = f.bus.binding(first);
+  const auto config = binding.tmp117Config();
+  const std::uint8_t ptr = 15;
+  std::uint8_t rx[]{0xAA, 0x55};
+  const auto read = [&] {
+    return config.i2cWriteRead(0x48, &ptr, 1, rx, 2, 200, config.i2cUser);
+  };
+  for (const auto delay : {70001U, 200000U}) {
+    f.hw.lookupUs = delay;
+    CHECK(read().is(Err::I2C_TIMEOUT));
+    CHECK(f.bus.snapshot().muxWrites == 0 && f.bus.snapshot().reads == 0);
+  }
+  f.hw.lookupUs = 50000;
+  f.hw.muxUs = 150000;  // A physical selector finishes exactly at the outer deadline.
+  f.hw.muxError = muxError;
+  const Status late = read();
+  CHECK(late.is(Err::I2C_TIMEOUT) && late.detail == muxError);
+  CHECK(f.hw.muxTimeoutMs == 5 && f.bus.snapshot().muxWrites == 1 && f.bus.snapshot().reads == 0);
+  CHECK(rx[0] == 0xAA && rx[1] == 0x55);
+  auto other = f.bus.binding(second);
+  const auto secondConfig = other.tmp117Config();
+  CHECK(secondConfig.i2cWriteRead(0x48, &ptr, 1, rx, 2, 1000, secondConfig.i2cUser).is(Err::I2C_BUS));
+  CHECK(f.bus.snapshot().muxWrites == 1 && f.bus.snapshot().reads == 0);
+}
 void collisions() {
   Hardware hw;
   const Endpoint root{0x48, -1}, other{0x49, -1}, bad{0x48, 8};
@@ -242,5 +273,7 @@ int main() {
   cancelOneDevice(CancelAt::initialized);
   cancelOneDevice(CancelAt::shot);
   successfulRouteConsumesGrant();
+  selectorDeadlineIncludesLookup(0);
+  selectorDeadlineIncludesLookup(259);
   for (unsigned i = 0; i < 3; ++i) failedRouteOrTransfer(i);
 }

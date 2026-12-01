@@ -107,8 +107,8 @@ class SharedBus {
       return self->bus_.transport_.readOn(address, tx, n, rx, m, ms, allowed, self->selector());
     }
     auto selector() {
-      return [this](std::uint32_t ms, Attempts& counts, Handle& handle) {
-        return bus_.select(endpoint_, ms, counts, handle);
+      return [this](tmp11x_idf::timing::Deadline deadline, Attempts& counts, Handle& handle) {
+        return bus_.select(endpoint_, deadline, counts, handle);
       };
     }
 #if TMP11X_WITH_TMP1X2
@@ -133,7 +133,7 @@ class SharedBus {
   Binding binding(Endpoint endpoint) { return Binding(*this, endpoint); }
 
  private:
-  Status select(Endpoint endpoint, std::uint32_t remainingMs, Attempts& counts, Handle& handle) {
+  Status select(Endpoint endpoint, tmp11x_idf::timing::Deadline deadline, Attempts& counts, Handle& handle) {
     if (!validTopology(endpoint, nullptr, muxAddress_))
       return Status::Error(Err::INVALID_CONFIG, "Invalid mux topology");
     handle = hardware_.device(endpoint.address);
@@ -141,7 +141,7 @@ class SharedBus {
     if (muxAddress_ == -1 || selectedChannel_ == endpoint.channel) return Status::Ok();
 
     const auto start = hardware_.nowUs();
-    const auto grant = std::min(remainingMs, muxBudgetMs);
+    const auto grant = std::min<std::uint64_t>(deadline.remainingUs(start) / 1000, muxBudgetMs);
     // The existing three-byte write allowance also bounds the one-byte selector frame.
     const auto sdkMs = tmp11x_idf::timing::timeoutFor(grant, chip, clockHz, false);
     if (!sdkMs) return Status::Error(Err::I2C_TIMEOUT, "Insufficient selector budget");

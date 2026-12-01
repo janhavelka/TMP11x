@@ -4,7 +4,8 @@
 
 - Added a native ESP32-P4 shared-bus example with board-supplied wiring,
   optional TCA9548A routes and an optional pinned TMP102 driver. The portable
-  consumer reports each device's one-shot result and observation time.
+  consumer reports each device's one-shot result and observation time. Mux
+  selection and the following sensor transfer share one callback deadline.
 
 - Added native ESP-IDF S2/S3 observation and minimal component apps, with
   checked transfer budgets, private SDK buffers and per-boot attempt counts.

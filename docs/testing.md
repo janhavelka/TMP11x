@@ -41,7 +41,7 @@ below before running them.
 | `measurement_jobs_cpp` | Drive all three public read kinds. Check dirty LATEST at expiry, continuous baseline loss and profile changes, two sensors sharing a bus, both owned-trigger MOD readbacks, ambiguous OS, guard pacing and partial averaging blocks. Check single-use READY across blocking timeout, job cancellation and recovery after outside access. At each callback in three literal read traces, check errors, cancellation and a successful return at the clipped deadline. |
 | `arduino_adapter_cpp` | Exercise both deadline checks, tick limits, slow-SCL START/STOP timing, short TX cancellation, partial RX, errors, late returns and counter saturation. Check USB byte limits and short writes after the port advertises space. Trace the fixed observation at two addresses, on identity mismatch and on a failed TEMP read. |
 | `idf_adapter_cpp` | Check the pinned tick conversion cap, per-target clock limits and cumulative SDK wait budget. Inject a route error one microsecond before and exactly at expiry. Verify native error detail and mux counts with no sensor dispatch. Inject late returns and delayed access to private staging, then attempt the next transfer. Trace bounded USB byte operations and register-write-free observation at two addresses. |
-| `shared_bus_cpp` | Run the managed consumer against routed TMP117 fixtures. Check route collisions, interleaved jobs, cancellation effects and failures shared across the bus. The independent [coexistence executable](../examples/shared_bus) also supports the pinned TMP102 driver. |
+| `shared_bus_cpp` | Run the managed consumer against routed TMP117 fixtures. Check route collisions, the selector grant after handle lookup, interleaved jobs, cancellation effects and bus-wide retirement. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
@@ -62,6 +62,14 @@ result. Use the filters `^identity_cpp$` for the private identity cases and
 `^binding_cpp$` for the public lifecycle cases.
 Adapter timing, repeated START and ACK/NACK on the wires require separate
 adapter and fixture evidence. [Bus framing](board-integration.md#register-transfers).
+
+The [portable shared-bus consumer](../examples/shared_bus) also builds with
+the pinned TMP102 driver. Configure that project with
+`-DTMP11X_WITH_TMP1X2=ON -DBUILD_TESTING=ON`, build it, then run CTest in
+its build directory. The optional `shared_bus_peer_cpp` suite cancels the
+TMP102 before its first write and after its trigger while the TMP117 finishes
+its own shot. It also checks the peer's address and pointer policy and fault
+propagation across both bindings.
 
 ### Limits of the register fixture
 

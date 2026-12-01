@@ -29,6 +29,15 @@ static_assert(pdMS_TO_TICKS(4294967U) == 4294967U && pdMS_TO_TICKS(4294968U) == 
 namespace tmp11x_idf {
 
 namespace timing {
+struct Deadline {
+  std::uint64_t startUs, budgetUs;
+
+  std::uint64_t remainingUs(std::uint64_t nowUs) const {
+    const auto elapsedUs = nowUs - startUs;
+    return elapsedUs < budgetUs ? budgetUs - elapsedUs : 0;
+  }
+};
+
 enum class Chip { s2, s3, p4 };
 constexpr bool clockSupported(Chip chip, std::uint32_t hz) {
   // The P4 consumer configures every HP master handle at this one XTAL rate.
@@ -149,7 +158,8 @@ class Transport {
 
  private:
   auto direct(std::uint8_t address) {
-    return [this, address](std::uint32_t ms, Attempts& counts, typename Backend::Handle& handle) {
+    return [this, address](timing::Deadline deadline, Attempts& counts, typename Backend::Handle& handle) {
+      const auto ms = static_cast<std::uint32_t>(deadline.remainingUs(backend_.nowUs()) / 1000);
       return backend_.select(address, ms, counts, handle);
     };
   }
@@ -157,20 +167,16 @@ class Transport {
   static Status exhausted(std::int32_t detail = 0) {
     return Status::Error(Err::I2C_TIMEOUT, "Insufficient IDF callback budget", detail);
   }
-  std::uint64_t remainingUs(std::uint64_t start, std::uint64_t budgetUs) const {
-    const auto elapsedUs = backend_.nowUs() - start;
-    return elapsedUs < budgetUs ? budgetUs - elapsedUs : 0;
-  }
   template<class Select>
   Status transfer(const std::uint8_t* tx, std::uint8_t* rx, std::uint32_t budgetMs,
                   std::uint64_t start, Select select) {
-    const std::uint64_t budgetUs = std::uint64_t(budgetMs) * 1000;
+    const timing::Deadline deadline{start, std::uint64_t(budgetMs) * 1000};
     if (retired_) return Status::Error(Err::I2C_BUS, "IDF bus retired after transfer fault");
-    const auto beforeRouteMs = static_cast<std::uint32_t>(remainingUs(start, budgetUs) / 1000);
+    const auto beforeRouteMs = deadline.remainingUs(backend_.nowUs()) / 1000;
     if (!timing::timeoutFor(beforeRouteMs, chip_, hz_, rx != nullptr)) return exhausted();
     typename Backend::Handle handle{};
-    const auto route = select(beforeRouteMs, counts_, handle);
-    const auto afterRouteUs = remainingUs(start, budgetUs);
+    const auto route = select(deadline, counts_, handle);
+    const auto afterRouteUs = deadline.remainingUs(backend_.nowUs());
     if (!afterRouteUs) return exhausted(route.detail);
     if (!route.ok()) return route;
     const auto ms = timing::timeoutFor(afterRouteUs / 1000, chip_, hz_, rx != nullptr);
@@ -187,7 +193,7 @@ class Transport {
       counts_.increment(counts_.dataWrites);
       status = backend_.write(handle, tx_, ms);
     }
-    if (backend_.nowUs() - start >= budgetUs) {
+    if (!deadline.remainingUs(backend_.nowUs())) {
       status = Status::Error(Err::I2C_TIMEOUT, "IDF callback deadline reached", status.detail);
     }
     retired_ = !status.ok();
