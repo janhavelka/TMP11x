@@ -245,7 +245,11 @@ accessing a fixture.
 | ALERT | The fixed demo does not sample this pin. For a used ALERT, pull DRV pin 3 or YBG C2 up to a compatible rail. Active-high signaling still uses an open-drain pin. Retain the TMP116/N connection qualification in the electrical guidance above. |
 
 The example selects 100 kHz. Set `TMP11X_SDA`, `TMP11X_SCL` and
-`TMP11X_SCL_HZ` in the board's build flags to match the wiring. The S3
+`TMP11X_SCL_HZ` in the board's build flags to match the wiring. Both pins
+must be distinct, output-capable GPIOs on the selected chip. The build checks
+their full values before Wire stores them as signed 8-bit pin numbers.
+The pinned Arduino HAL also enables internal pullups. Include them in the
+effective resistance when sizing the external pullups. The S3
 profile accepts 1,000–400,000 Hz. The S2 profile accepts 39,063–400,000 Hz
 because the selected 80 MHz clock must fit the controller's setup fields.
 Enable `-DTMP11X_SECOND_SENSOR=1` only for the second populated address.

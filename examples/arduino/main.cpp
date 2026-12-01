@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <driver/gpio.h>
 #include <esp_app_desc.h>
 #include <esp_random.h>
 
@@ -32,7 +33,12 @@ namespace {
 namespace demo = tmp11x_arduino;
 static_assert(TMP11X_SCL_HZ >= demo::wireTiming::minimumSclHz && TMP11X_SCL_HZ <= 400000U,
               "SCL outside target range (minimum 39063 Hz on S2, 1000 Hz on S3, maximum 400000 Hz)");
-static_assert(TMP11X_SDA >= 0 && TMP11X_SCL >= 0 && TMP11X_SDA != TMP11X_SCL, "Choose two distinct GPIOs");
+constexpr bool validWirePin(std::int64_t pin) {
+  // Bound the SDK mask shift before Wire narrows the pin numbers to int8_t.
+  return pin < SOC_GPIO_PIN_COUNT && GPIO_IS_VALID_OUTPUT_GPIO(pin);
+}
+static_assert(validWirePin(TMP11X_SDA) && validWirePin(TMP11X_SCL) && TMP11X_SDA != TMP11X_SCL,
+              "Choose two distinct output-capable GPIOs on the selected ESP32");
 static_assert(TMP11X_SECOND_SENSOR == 0 || TMP11X_SECOND_SENSOR == 1, "Use 0 or 1 for the second sensor");
 
 struct Clock {
