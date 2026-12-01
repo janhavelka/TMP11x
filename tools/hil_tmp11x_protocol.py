@@ -77,6 +77,8 @@ def _check_envelope(fields: dict[str, str]) -> None:
     kind = fields["type"]
     if kind not in {"session", "error", "row", "end", "operation", "watch"}:
         raise ProtocolError("unknown reply type")
+    if seq == 1 and kind != "session":
+        raise ProtocolError("first boot record must be a session announcement")
     if fields["model"] == "null":
         if fields["addr"] != "null":
             raise ProtocolError("unbound reply has an address")
@@ -117,6 +119,28 @@ def _check_envelope(fields: dict[str, str]) -> None:
         integer(fields, "last_req", 0, U32_MAX)
 
 
+class ReplyDecoder:
+    """Validate consecutive LF-terminated records from a single boot."""
+
+    def __init__(self):
+        self.session = None
+        self.previous_seq = 0
+
+    def decode_line(self, line: bytes) -> dict[str, str]:
+        if len(line) > 1024 or not line.endswith(b"\n"):
+            raise ProtocolError("oversized or unterminated reply")
+        fields = _decode(line[:-1])
+        seq = int(fields["seq"])
+        if self.session is not None:
+            if self.session != fields["session"]:
+                raise ProtocolError("boot session changed")
+            if seq != self.previous_seq + 1:
+                raise ProtocolError("missing, duplicate or out-of-order sequence")
+        self.session = fields["session"]
+        self.previous_seq = seq
+        return fields
+
+
 def iter_replies(chunks: Iterable[bytes]) -> Iterator[dict[str, str]]:
     """Yield complete records from one boot, retaining at most one partial line.
 
@@ -124,8 +148,7 @@ def iter_replies(chunks: Iterable[bytes]) -> Iterator[dict[str, str]]:
     transport time and total traffic, and matches records to sent requests.
     """
     line = bytearray()
-    session = None
-    previous_seq = 0
+    decoder = ReplyDecoder()
     for chunk in chunks:
         for byte in chunk:
             if byte != 10:
@@ -133,16 +156,9 @@ def iter_replies(chunks: Iterable[bytes]) -> Iterator[dict[str, str]]:
                     raise ProtocolError("reply exceeds 1024 bytes including LF")
                 line.append(byte)
                 continue
-            fields = _decode(bytes(line))
+            line.append(byte)
+            fields = decoder.decode_line(bytes(line))
             line.clear()
-            seq = int(fields["seq"])
-            if session is not None:
-                if session != fields["session"]:
-                    raise ProtocolError("boot session changed")
-                if seq != previous_seq + 1:
-                    raise ProtocolError("missing, duplicate or out-of-order sequence")
-            session = fields["session"]
-            previous_seq = seq
             yield fields
     if line:
         raise ProtocolError("unterminated reply at EOF")

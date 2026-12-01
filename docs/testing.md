@@ -2,6 +2,8 @@
 
 ## Host suite
 
+To inspect one synthetic reply, run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library 0.1.0 --model TMP117 eeprom` with the expected linked library version. The runner prints the ordered rows and terminal as JSON, labels the source as a compiled fixture and reports physical testing as NOT RUN. A failed command or interrupted exchange exits nonzero.
+
 From a development checkout, use CMake 3.16 or newer, a C++17 compiler,
 the selected CMake generator's build tool and Python 3.10 or newer.
 The Python checks use the standard library.
@@ -45,7 +47,8 @@ below before running them.
 | `cli_parser_cpp` | Exercise the shared processor with split, corrupt, lost and overlong input, short writes and quiet bursts. Inspect the fake bus across six model selections, read-to-clear effects, failed scans, cache provenance and passive job inspection after expiry. |
 | `cli_operations_cpp` | Exercise typed setters, lifecycle, all job kinds and finite watches through framed commands. Inspect complete callback traces for forbidden addresses and writes, zero-I/O refusals, bounded polls, offset preservation, one-shot evidence, deadlines and retained cancellation outcomes. |
 | `cli_golden` | Compare observation, failure and job-result transcripts with literal records. Receive the session header, a request terminal and two correlated watch samples over open stdin/stdout pipes. Fill stdout, hold the admission reply past the deadline and verify the owner completed initialization during the stall. |
-| `hil_runner_unit` | Check Python request framing and incremental reply decoding against literal v1 traffic. Exercise length limits, corrupt frames, partial EOF, boot changes and sequence gaps. Run directly with `python -B test/test_hil_runner.py`. |
+| `hil_runner_unit` | Check framing, boot identity and watermark, correlated rows and terminals, missing completion at EOF, timeout and traffic budget. Run directly with `python -B test/test_hil_runner.py`. |
+| `hil_runner_fixture` | Run the Python session over the compiled fixture's stdin/stdout pipes. Check all six model-specific EEPROM maps, a short CONFIG read during dump, retained rows and read/write counters. Run directly with `python -B test/test_hil_fixture.py <fixture-executable>`. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |

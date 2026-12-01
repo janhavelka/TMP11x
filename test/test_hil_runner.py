@@ -1,5 +1,6 @@
 """TMP11x runner tests using literal v1 vectors and damaged wire records."""
 
+import asyncio
 import sys
 import unittest
 from pathlib import Path
@@ -7,6 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 from hil_tmp11x_protocol import ProtocolError, checksum, encode_request, iter_replies
+from hil_tmp11x_runner import ExpectedTarget, ObservationSession
 
 
 def golden(name):
@@ -107,6 +109,101 @@ class WireTests(unittest.TestCase):
         for suffix in (b"", b" reason=PASS"):
             with self.assertRaises(ProtocolError):
                 list(iter_replies([frame(error + suffix)]))
+
+
+class RecordingWriter:
+    def __init__(self):
+        self.sent = []
+
+    def write(self, data):
+        self.sent.append(data)
+
+    async def drain(self):
+        pass
+
+
+class CorrelationTests(unittest.IsolatedAsyncioTestCase):
+    header, version, xfer = golden("observation.golden").splitlines(keepends=True)[:3]
+    target = ExpectedTarget("0.1.0", "host-fixture", "scripted", "native", "TMP117", 72)
+
+    def stream(self, data, *, eof=True, **kwargs):
+        reader = asyncio.StreamReader(limit=1023)
+        reader.feed_data(data)
+        if eof:
+            reader.feed_eof()
+        return ObservationSession(reader, RecordingWriter(), self.target, **kwargs)
+
+    async def test_midboot_watermark(self):
+        # Version was sent with session zero. Its echoed req and last_req differ.
+        bootstrap = frame(self.version.rsplit(b" *", 1)[0].replace(b"req=1 cmd", b"req=94 cmd"))
+        session = self.stream(bootstrap + self.xfer)
+        await session.connect(bootstrap_id=94)
+        result = await session.observe("xfer")
+        self.assertEqual(result.terminal["req"], "2")
+        self.assertEqual(session.writer.sent, [encode_request(0, 94, "version"),
+                                              encode_request(37, 2, "xfer")])
+
+    async def test_reject_foreign_boot_or_unqualified_bootstrap(self):
+        for data, bootstrap_id in (
+            (self.version, None), (self.version, 94),
+            (frame(self.version.split(b" *")[0].replace(b"seq=2", b"seq=1")), 1),
+            (frame(self.header.split(b" *")[0].replace(b"build=scripted", b"build=null")), None),
+            (frame(self.header.split(b" *")[0].replace(b"addr=72", b"addr=73")), None),
+            (self.header + self.version, 1),  # A passive query cannot advance the watermark.
+        ):
+            with self.subTest(bootstrap_id=bootstrap_id, data=data):
+                session = self.stream(data)
+                with self.assertRaises(ProtocolError):
+                    await session.connect(bootstrap_id=bootstrap_id)
+                with self.assertRaises(ProtocolError):
+                    await session.observe("xfer")
+
+    async def test_unresolved_rows_reject_reuse(self):
+        row = b"R1 session=37 seq=2 req=1 cmd=dump type=row index=0 model=TMP117 addr=72 id=279"
+        end = row.replace(b"seq=2", b"seq=3").replace(b"type=row index=0", b"type=end index=1")
+        end += b" status=OK detail=0 rows=1"
+        for suffix in (
+            b"", frame(end.replace(b"cmd=dump", b"cmd=eeprom")), frame(end.replace(b"req=1", b"req=2")),
+            frame(end.replace(b"rows=1", b"rows=0").replace(b"index=1", b"index=0")),
+            frame(end.replace(b"model=TMP117", b"model=TMP119")), frame(row.replace(b"seq=2", b"seq=3")),
+            frame(end.replace(b"session=37", b"session=38")),
+            frame(end.replace(b"id=279", b"id=0")), frame(end.replace(b"id=279", b"id=null")),
+        ):
+            with self.subTest(suffix=suffix):
+                session = self.stream(self.header + frame(row) + suffix)
+                await session.connect()
+                with self.assertRaises(ProtocolError):
+                    await session.observe("dump")
+                with self.assertRaises(ProtocolError):
+                    await session.observe("dump")
+                self.assertEqual(session.writer.sent, [encode_request(37, 1, "dump")])
+
+    async def test_timeout_budget_and_observation_scope(self):
+        session = self.stream(self.header, eof=False)
+        await session.connect()
+        with self.assertRaises(ValueError):
+            await session.observe("discover")
+        self.assertFalse(session.writer.sent)
+        session.timeout = 0.05
+        with self.assertRaises(asyncio.TimeoutError):
+            await session.observe("read")
+        with self.assertRaises(ProtocolError):
+            await session.observe("read")
+        self.assertEqual(len(session.writer.sent), 1)
+
+        wire = encode_request(37, 1, "version")
+        for limit in (len(self.header) + len(wire) - 1, len(self.header + wire + self.version) - 1):
+            session = self.stream(self.header + self.version, byte_limit=limit)
+            await session.connect()
+            with self.assertRaisesRegex(ProtocolError, "byte limit"):
+                await session.observe("version")
+
+    async def test_unexpected_row_for_scalar_observation(self):
+        body = self.version.split(b" *")[0].replace(b"cmd=version type=end", b"cmd=xfer type=row")
+        session = self.stream(self.header + frame(body))
+        await session.connect()
+        with self.assertRaises(ProtocolError):
+            await session.observe("xfer")
 
 
 if __name__ == "__main__":
