@@ -12,7 +12,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
 **Last completed stage:** 37 (shared observation CLI and wire protocol).
-**Last update:** 2026-12-01. [Stage 38 intake](../reports/prompt_38.md#phase-a-intake) verified its inputs at `883582b` and recorded the CLI and firmware acceptance cases.
+**Last update:** 2026-12-01. [Stage 38 implementation](../reports/prompt_38.md#phase-b-implementation) connected the shared CLI, job and watch routes to the firmware consoles.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -69,7 +69,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [36](36_p4-consumer.md) | P4 consumer integration | COMPLETE — [phase-d acceptance](../reports/prompt_36.md#phase-d-acceptance). All 33 native tests, both standalone builds, the optional peer test, and three P4 and five S2/S3 firmware links passed on `1737292`. Hardware and the first busy-bus clear waveform remain unverified. |
 | [52](52_audit-34-36.md) | Audit prompts 34–36 with P4 evidence where available | COMPLETE — [Acceptance report](../reports/prompt_52.md#phase-d-acceptance). Verified 33/33 native tests, all twelve firmware images, standalone consumers and peer cancellation/fault checks at `c7fdcae`. Stages 34–36 retain their timing, post-fault and electrical evidence gates. |
 | [37](37_cli-baseline.md) | Shared observation CLI and wire protocol | COMPLETE — [Acceptance](../reports/prompt_37.md#phase-d-acceptance). All 35 native tests passed on clean source `4c70432`, including the compiled parser and golden transcripts. Stage 38 owns firmware wiring and links. |
-| [38](38_cli-device-operations.md) | Device operations and firmware CLI | PARTIAL — [Intake](../reports/prompt_38.md#phase-a-intake). Implementation, host command tests and fresh Arduino/IDF links are open. |
+| [38](38_cli-device-operations.md) | Device operations and firmware CLI | PARTIAL — [Phase b](../reports/prompt_38.md#phase-b-implementation). Shared routes, executable command tests and both backend integrations are in place. Independent review and clean-source acceptance remain open. |
 | [39](39_python-hil-runner.md) | Python HIL runner | NOT_STARTED |
 | [53](53_audit-37-39.md) | Audit prompts 37–39 before physical qualification and packaging | NOT_STARTED |
 | 40–41 | Physical HIL qualification (fixture-dependent) | NOT_STARTED; physical evidence NOT RUN |

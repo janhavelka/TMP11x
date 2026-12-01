@@ -3,6 +3,7 @@
 #include <TMP11x/TMP11x.h>
 #include <cstddef>
 #include <cstdint>
+#include <string_view>
 
 namespace tmp11x_cli {
 
@@ -25,6 +26,8 @@ struct Platform {
   std::uint8_t discoverMask{};
   void* user{};
   Counters (*counters)(void*){};
+  /// Configured routes available to an explicit bind (bit zero selects 0x48).
+  std::uint8_t bindMask{0x0f};
 };
 
 /// Space-separated machine fields. Invalid text or overflow poisons the reply.
@@ -48,20 +51,28 @@ class Reply {
   TMP11x::Status status{};
   Fields terminal;
   Fields& addRow();
+  /// Emit a retained driver result as an operation record before the retrieval terminal.
+  Fields& addOperation();
  private:
   friend class Cli;
   void reset();
   bool valid() const;
   static constexpr std::size_t maxRows = 10;
   char terminalData_[600]{};
-  char rowData_[maxRows][320]{};
+  char firstRow_[700]{};
+  char rowData_[maxRows - 1][320]{};
   Fields rows_[maxRows]{};
   std::size_t count_{};
   bool overflow_{};
+  bool operation_{};
 };
 
 /// Protocol spelling of the selected model, or "null" for an unknown selection.
 const char* modelName(TMP11x::Model model);
+const char* trustName(TMP11x::ConfigTrust trust);
+const char* jobName(TMP11x::OperationKind kind);
+const char* readName(TMP11x::ReadKind kind);
+void sampleFields(Fields& fields, const TMP11x::Sample& sample);
 
 void observe(TMP11x::TMP11x& device, const Platform& platform, const char* command,
              bool fresh, Reply& out);
@@ -80,6 +91,9 @@ class Cli {
   /// Report an unterminated request at true stream EOF.
   void endInput();
   bool pending() const { return sent_ < size_; }
+  /// Service the owner once per turn after feeding available input, even during
+  /// output backpressure. A manual step and auto service share one poll budget.
+  void service();
   /// Send at most 64 bytes. Writer returns the exact length accepted, including zero.
   std::size_t drain(void* user, std::size_t (*write)(void*, const std::uint8_t*, std::size_t));
  private:
@@ -88,6 +102,12 @@ class Cli {
   void prepareRecord(const char* type, const Fields& fields);
   void nextRecord();
   void metadata();
+  TMP11x::Status operate(std::string_view command, const std::string_view* args, std::size_t count);
+  TMP11x::Status job(const std::string_view* args, std::size_t count);
+  TMP11x::Status startWatch(const std::string_view* args, std::size_t count);
+  TMP11x::Status stopWatch();
+  void serviceWatch();
+  TMP11x::Config currentBinding() const;
   TMP11x::TMP11x& device_;
   Platform platform_;
   TMP11x::IdentityInfo responseIdentity_{};
@@ -100,6 +120,13 @@ class Cli {
   std::uint64_t sequence_{};
   std::size_t nextRow_{};
   bool moreRecords_{};
+  bool automatic_{true};
+  bool stepped_{};
+  struct Watch {
+    std::uint32_t request{}, remaining{}, index{}, interval{}, timeout{}, lastTick{};
+    TMP11x::OperationToken token{};
+    bool writePossible{};
+  } watch_;
   char output_[1025]{};
   std::size_t size_{}, sent_{};
 };

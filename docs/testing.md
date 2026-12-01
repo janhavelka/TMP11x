@@ -43,7 +43,8 @@ below before running them.
 | `idf_adapter_cpp` | Check the pinned tick conversion cap, per-target clock limits and cumulative SDK wait budget. Inject a route error one microsecond before and exactly at expiry. Verify native error detail and mux counts with no sensor dispatch. Inject late returns and delayed access to private staging, then attempt the next transfer. Trace bounded USB byte operations and register-write-free observation at two addresses. |
 | `shared_bus_cpp` | Run the managed consumer against routed TMP117 fixtures. Check route collisions, the selector grant after handle lookup, interleaved jobs, cancellation effects and bus-wide retirement. |
 | `cli_parser_cpp` | Exercise the shared processor with split, corrupt, lost and overlong input, short writes and quiet bursts. Inspect the fake bus across six model selections, read-to-clear effects, failed scans, cache provenance and passive job inspection after expiry. |
-| `cli_golden` | Send checked-in byte streams to the compiled fixture, check each reply against the literal transcripts, and verify that a pipe client can receive a response while keeping stdin open. |
+| `cli_operations_cpp` | Exercise typed setters, lifecycle, all job kinds and finite watches through framed commands. Inspect complete callback traces for forbidden addresses and writes, zero-I/O refusals, bounded polls, offset preservation, one-shot evidence, deadlines and retained cancellation outcomes. |
+| `cli_golden` | Compare observation, failure and job-result transcripts with literal records. Receive the session header, a request terminal and two correlated watch samples over open stdin/stdout pipes. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
@@ -82,11 +83,15 @@ at 0x48 with a synthetic −1 °C word and no startup transfers. Only that addre
 is authorized for discovery. A default launch chooses a boot nonce. Supply
 `--session 37` for repeatable captures, `--model TMP116N` to change the BOM model,
 or `--short-at 3` to inject a one-byte result at the third combined read.
+The owner services jobs and watches while the host is idle. Its live test clock
+starts at tick 100 and advances with elapsed monotonic time. The golden replay
+uses `--clock fixed` to hold observation timestamps at 100. A synthetic ADC
+feeds one complete averaging block after an explicit one-shot trigger.
 The fixed `host-fixture/scripted/native` metadata identifies the synthetic
 application in the golden files. [Framing and commands](cli-protocol.md)
 
 ```sh
-ctest --test-dir build/host -C Release -R "^cli_(parser_cpp|golden)$" --output-on-failure --no-tests=error
+ctest --test-dir build/host -C Release -R "^cli_(parser_cpp|operations_cpp|golden)$" --output-on-failure --no-tests=error
 ```
 
 ### Limits of the register fixture

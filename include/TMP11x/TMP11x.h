@@ -261,6 +261,7 @@ struct OperationSnapshot {
   std::optional<OperationKind> kind;              ///< Active or retained operation kind.
   std::optional<ReadKind> readKind;               ///< Selector for a READ request.
   std::optional<Status> terminalStatus;           ///< Present only while the result is pending.
+  bool writePossible{};                          ///< A mutating callback has been attempted in this job.
 };
 
 /// Terminal job evidence retained until a matching take, including on timeout or cancellation.

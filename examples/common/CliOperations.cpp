@@ -1,0 +1,308 @@
+#include "Tmp11xCli.h"
+
+#include <TMP11x/CommandTable.h>
+#include <charconv>
+#include <cstdint>
+
+namespace tmp11x_cli {
+namespace {
+using namespace ::TMP11x;
+using Word = std::string_view;
+
+constexpr auto busy = Status::Error(Err::BUSY, "Device is owned");
+constexpr auto missingBoard = Status::Error(Err::INVALID_CONFIG, "Missing board binding");
+
+// The shared route grammar checks each selector, numeric range and arity before dispatch.
+template<class T>
+T number(Word arg) {
+  T value{};
+  std::from_chars(arg.data(), arg.data() + arg.size(), value);
+  return value;
+}
+
+Mode mode(Word value) { return value == "shutdown" ? Mode::SHUTDOWN : Mode::CONTINUOUS; }
+Averaging averaging(Word value) {
+  if (value == "1") return Averaging::SAMPLES_1;
+  if (value == "8") return Averaging::SAMPLES_8;
+  if (value == "32") return Averaging::SAMPLES_32;
+  return Averaging::SAMPLES_64;
+}
+
+Limits limits(const Word* args) { return {number<std::int16_t>(args[0]), number<std::int16_t>(args[1])}; }
+AlertMode alertMode(Word arg) { return arg == "therm" ? AlertMode::THERM : AlertMode::ALERT; }
+Polarity polarity(Word arg) { return arg == "high" ? Polarity::ACTIVE_HIGH : Polarity::ACTIVE_LOW; }
+PinFunction pin(Word arg) { return arg == "ready" ? PinFunction::DATA_READY : PinFunction::THRESHOLD; }
+
+SensorSettings profile(const Word* args) {
+  SensorSettings settings{};
+  settings.mode = mode(args[0]);
+  settings.cycle = static_cast<Cycle>(number<unsigned>(args[1]));
+  settings.averaging = averaging(args[2]);
+  settings.limits = limits(args + 3);
+  settings.alertMode = alertMode(args[5]);
+  settings.polarity = polarity(args[6]);
+  settings.pinFunction = pin(args[7]);
+  if (args[8] != "unmanaged") settings.managedOffsetCounts = number<std::int16_t>(args[8]);
+  return settings;
+}
+
+void operationFields(Fields& fields, const OperationResult& result) {
+  fields.number("token", result.token.serial);
+  fields.add("kind", jobName(result.kind));
+  fields.add("read_kind", result.readKind ? readName(*result.readKind) : "null");
+  fields.add("op_status", errorName(result.status.code));
+  fields.number("op_detail", result.status.detail);
+  fields.flag("write_possible", result.writePossible);
+  fields.number("callbacks", result.callbackCount);
+  fields.add("last_physical_status", result.lastPhysicalStatus ? errorName(result.lastPhysicalStatus->code) : "null");
+  if (result.lastPhysicalStatus) fields.number("last_detail", result.lastPhysicalStatus->detail);
+  fields.number("cleared", result.readClearMask);
+  fields.number("possible_cleared", result.possibleReadClearMask);
+  fields.number("observed_flags", result.observedFlags);
+  if (result.lastRead) {
+    const auto& word = *result.lastRead;
+    fields.number("last_ptr", word.pointer);
+    fields.number("last_raw", word.raw);
+    if (word.observedAtMs) fields.number("last_at", *word.observedAtMs);
+    else fields.add("last_at", "null");
+    fields.number("last_cleared", word.readClearMask);
+    fields.add("last_trust", trustName(word.trust));
+    fields.number("last_generation", word.profileGeneration);
+    fields.flag("last_startup_proven", word.startupReady);
+  } else {
+    fields.add("last_raw", "null");
+  }
+  fields.flag("valid", result.sample.has_value());
+  if (result.sample) sampleFields(fields, *result.sample);
+}
+
+}  // namespace
+
+Config Cli::currentBinding() const {
+  auto binding = platform_.discoveryBinding ? *platform_.discoveryBinding : Config{};
+  const auto identity = device_.identityInfo();
+  binding.model = identity.model;
+  binding.i2cAddress = identity.i2cAddress;
+  binding.settings = device_.getSettingsSnapshot().desired;
+  return binding;
+}
+
+Status Cli::operate(Word name, const Word* args, std::size_t count) {
+  if (name == "stop") return stopWatch();
+  if (watch_.remaining) return busy;
+  if (name == "job") return job(args, count);
+  if (name == "watch") return startWatch(args, count);
+  if (device_.getOperationSnapshot().state != OperationState::FREE) return busy;
+  if (name == "bind") {
+    if (!platform_.discoveryBinding) return missingBoard;
+    auto binding = *platform_.discoveryBinding;
+    binding.settings = {};
+    for (unsigned m = 1; m <= static_cast<unsigned>(Model::TMP119); ++m) {
+      if (modelName(static_cast<Model>(m)) == args[0]) binding.model = static_cast<Model>(m);
+    }
+    const auto address = args[1];
+    if (address.substr(0, 2) == "0x") {
+      std::from_chars(address.data() + 2, address.data() + address.size(), binding.i2cAddress, 16);
+    } else binding.i2cAddress = number<std::uint8_t>(address);
+    if (!(platform_.bindMask & (1u << (binding.i2cAddress - 0x48)))) {
+      return Status::Error(Err::INVALID_CONFIG, "Address outside board routes");
+    }
+    return device_.bind(binding);
+  }
+  if (name == "end") return device_.end();
+  if (name == "unbind") return device_.unbind();
+  if (name == "invalidate") return device_.invalidateDeviceState();
+
+  const auto before = platform_.counters ? platform_.counters(platform_.user) : Counters{};
+  Status status{};
+  if (name == "begin") status = device_.begin();
+  else if (name == "recover") status = device_.recover();
+  else if (name == "reset") status = device_.reset();
+  else if (name == "shutdown" || name == "mode") {
+    status = device_.setMode(name == "shutdown" ? Mode::SHUTDOWN : mode(args[0]));
+  } else if (name == "cycle") status = device_.setCycle(static_cast<Cycle>(number<unsigned>(args[0])));
+  else if (name == "avg") status = device_.setAveraging(averaging(args[0]));
+  else if (name == "limits") status = device_.setLimits(limits(args));
+  else if (name == "alert") status = device_.setAlert(alertMode(args[0]), polarity(args[1]), pin(args[2]));
+  else if (name == "offset") {
+    if (args[0] != "unmanaged") {
+      status = device_.setTemperatureOffset(number<std::int16_t>(args[0]) / 128.0);
+    } else {
+      if (!device_.isBound()) return Status::Error(Err::NOT_BOUND, "Sensor is unbound");
+      auto binding = currentBinding();
+      Capabilities caps{};
+      status = getCapabilities(binding.model, caps);
+      if (!status.ok()) return status;
+      if (!caps.hasOffset) return Status::Error(Err::UNSUPPORTED, "No hardware offset");
+      if (!platform_.discoveryBinding) return missingBoard;
+      binding.settings.managedOffsetCounts.reset();
+      status = device_.configure(binding);
+    }
+  } else if (name == "oneshot") {
+    Sample sample{};
+    status = device_.readOneShotBlocking(sample, number<std::uint32_t>(args[0]));
+    reply_.terminal.flag("valid", status.ok());
+    if (status.ok()) sampleFields(reply_.terminal, sample);
+  } else return Status::Error(Err::INVALID_PARAM, "Unknown operation");
+  // These typed operations can verify CONFIG even when they issue no data write.
+  reply_.terminal.number("route_may_clear", command::dataReady | command::highFlag | command::lowFlag);
+  if (platform_.counters) {
+    const auto after = platform_.counters(platform_.user);
+    if (before.dataWrites != after.dataWrites) reply_.terminal.flag("write_possible", true);
+    else if (!before.saturated && !after.saturated) reply_.terminal.flag("write_possible", false);
+    else reply_.terminal.add("write_possible", "null");
+  } else reply_.terminal.add("write_possible", "null");
+  reply_.terminal.add("profile_trust", trustName(device_.configTrust()));
+  return status;
+}
+
+Status Cli::job(const Word* args, std::size_t count) {
+  if (args[0] == "auto") {
+    if (count == 2) automatic_ = args[1] == "1";
+    reply_.terminal.flag("auto", automatic_);
+    return Status::Ok();
+  }
+  if (args[0] == "step") {
+    stepped_ = true;
+    return device_.poll(0, 1);
+  }
+  if (args[0] == "cancel") {
+    const auto status = device_.cancel();
+    const auto slot = device_.getOperationSnapshot();
+    if (slot.token.issuer) {
+      reply_.terminal.number("token", slot.token.serial);
+      reply_.terminal.flag("write_possible", slot.writePossible);
+    }
+    return status;
+  }
+  if (args[0] == "result") {
+    OperationResult result{};
+    const auto status = device_.takeResult({&device_, number<std::uint32_t>(args[1])}, result);
+    if (status.ok()) operationFields(reply_.addOperation(), result);
+    return status;
+  }
+
+  OperationToken token{};
+  const auto timeout = number<std::uint32_t>(args[2]);
+  const auto kind = args[1];
+  Status status{};
+  if (kind == "init") status = device_.startInitialize(0, timeout, token);
+  else if (kind == "recover") status = device_.startRecover(0, timeout, token);
+  else if (kind == "configure") {
+    if (!platform_.discoveryBinding) return missingBoard;
+    auto candidate = currentBinding();
+    candidate.settings = profile(args + 3);
+    status = device_.startConfigure(candidate, 0, timeout, token);
+  } else {
+    auto read = ReadKind::LATEST;
+    if (kind == "tryfresh") read = ReadKind::CONTINUOUS_FRESH;
+    if (kind == "oneshot") read = ReadKind::ONE_SHOT;
+    status = device_.startRead(read, 0, timeout, token);
+  }
+  if (!status.inProgress()) return status;
+  const auto slot = device_.getOperationSnapshot();
+  reply_.terminal.number("token", token.serial);
+  reply_.terminal.add("kind", jobName(*slot.kind));
+  reply_.terminal.add("read_kind", slot.readKind ? readName(*slot.readKind) : "null");
+  return Status::Ok();
+}
+
+Status Cli::startWatch(const Word* args, std::size_t count) {
+  if (device_.getOperationSnapshot().state != OperationState::FREE) return busy;
+  if (!device_.isBound()) return Status::Error(Err::NOT_BOUND, "Sensor is unbound");
+  if (!platform_.discoveryBinding || !platform_.discoveryBinding->nowMs) {
+    return Status::Error(Err::CLOCK_REQUIRED, "Watch needs board clock");
+  }
+  Watch next{};
+  next.request = request_;
+  next.remaining = number<std::uint32_t>(args[0]);
+  next.interval = number<std::uint32_t>(args[1]);
+  if (count == 4) {
+    next.timeout = number<std::uint32_t>(args[3]);
+    const auto status = device_.startRead(ReadKind::ONE_SHOT, 0, next.timeout, next.token);
+    if (!status.inProgress()) return status;
+  }
+  watch_ = next;
+  reply_.terminal.number("remaining", next.remaining);
+  return Status::Ok();
+}
+
+Status Cli::stopWatch() {
+  reply_.terminal.flag("active", watch_.remaining != 0);
+  if (watch_.remaining) {
+    reply_.terminal.number("watch_req", watch_.request);
+    reply_.terminal.number("completed", watch_.index);
+    if (watch_.token.issuer) {
+      if (device_.getOperationSnapshot().state == OperationState::ACTIVE) device_.cancel();
+      OperationResult result{};
+      const auto taken = device_.takeResult(watch_.token, result);
+      if (!taken.ok()) return taken;
+      watch_.writePossible |= result.writePossible;
+      operationFields(reply_.addOperation(), result);
+    }
+  }
+  reply_.terminal.flag("write_possible", watch_.writePossible);
+  watch_ = {};
+  return Status::Ok();
+}
+
+void Cli::service() {
+  if (stepped_) {
+    stepped_ = false;
+    return;
+  }
+  if (watch_.remaining) serviceWatch();
+  else if (automatic_ && device_.getOperationSnapshot().state == OperationState::ACTIVE) device_.poll(0, 1);
+}
+
+void Cli::serviceWatch() {
+  const auto& clock = *platform_.discoveryBinding;
+  if (watch_.token.issuer && device_.getOperationSnapshot().state == OperationState::ACTIVE) {
+    device_.poll(0, 1);
+  }
+  if (pending()) return;  // A completed poll retains its result while the console drains.
+  if (watch_.token.issuer && device_.getOperationSnapshot().state == OperationState::ACTIVE) return;
+  const auto now = clock.nowMs(clock.timeUser);
+  if (!watch_.token.issuer && watch_.index && now - watch_.lastTick < watch_.interval) return;
+  reply_.reset();
+  auto& fields = reply_.terminal;
+  if (watch_.timeout) {
+    if (!watch_.token.issuer) {
+      reply_.status = device_.startRead(ReadKind::ONE_SHOT, 0, watch_.timeout, watch_.token);
+      if (reply_.status.inProgress()) return;
+    } else {
+      OperationResult result{};
+      reply_.status = device_.takeResult(watch_.token, result);
+      if (reply_.status.ok()) {
+        watch_.writePossible |= result.writePossible;
+        operationFields(fields, result);
+        reply_.status = result.status;
+      }
+      watch_.token = {};
+    }
+  } else {
+    observe(device_, platform_, "read", false, reply_);
+  }
+  const auto status = reply_.status;
+  --watch_.remaining;
+  const bool done = !watch_.remaining || !status.ok();
+  fields.add("status", errorName(status.code));
+  fields.number("detail", status.detail);
+  fields.number("remaining", watch_.remaining);
+  fields.flag("done", done);
+  fields.flag("campaign_write_possible", watch_.writePossible);
+  request_ = watch_.request;
+  command_ = "watch";
+  nextRow_ = watch_.index++;
+  moreRecords_ = false;
+  responseIdentity_ = device_.identityInfo();
+  if (!reply_.valid()) {
+    watch_ = {};
+    frameError("output_loss");
+    return;
+  }
+  prepareRecord("watch", fields);
+  if (done) watch_ = {};
+  else watch_.lastTick = clock.nowMs(clock.timeUser);
+}
+}  // namespace tmp11x_cli

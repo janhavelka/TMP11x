@@ -8,6 +8,14 @@ conversion or startup interval runs. [Public API and operation gates](api-contra
 
 ## Code and package boundaries
 
+The Arduino, native IDF basic and host consoles use the same command table and
+processor under `examples/common/`. The board supplies the binding template,
+authorized addresses, counters, boot session and image identity. A firmware
+owner turn feeds buffered input, services the driver and drains a bounded
+output chunk. The driver retains each job result across console backpressure.
+A finite watch owns its schedule and consumes only its own one-shot result.
+[CLI protocol](cli-protocol.md)
+
 The native IDF project registers the root library as a component. Its app
 component owns the I2C controller, device handles, transfer buffers, USB
 console and boot identity. The minimal IDF consumer links the same root

@@ -5,4 +5,4 @@ R1 session=37 seq=4 req=1 cmd=dump type=row index=1 model=TMP117 addr=72 id=279 
 R1 session=37 seq=5 req=1 cmd=dump type=end index=2 model=TMP117 addr=72 id=279 status=I2C_SHORT_TRANSFER detail=1 rows=2 failed_ptr=1 possible_cleared=57344 pending_high=0 pending_low=0 alert_loss=1 mixed=0 therm_high=null last_config_at=null last_config_source=null first_source=null first_mode=null first_generation=null first_at=null *16658aba
 R1 session=37 seq=6 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=3 data_writes=0 reads=3 mux_writes=0 saturated=0 *1ad6b088
 R1 session=37 seq=7 req=3 cmd=begin type=end index=0 model=TMP117 addr=72 id=279 status=INVALID_PARAM detail=0 rows=0 *9cd0f336
-R1 session=37 seq=8 req=4 cmd=shutdown type=end index=0 model=TMP117 addr=72 id=279 status=UNSUPPORTED detail=0 rows=0 *b4c2098d
+R1 session=37 seq=8 req=4 cmd=shutdown type=end index=0 model=TMP117 addr=72 id=279 status=NOT_INITIALIZED detail=0 rows=0 route_may_clear=57344 write_possible=0 profile_trust=UNKNOWN reason=Managed_initialization_required *7e6e10b7

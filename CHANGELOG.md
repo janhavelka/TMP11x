@@ -2,6 +2,10 @@
 
 ## 0.1.0 development
 
+- Attached protocol v1 to the Arduino and native ESP-IDF S2/S3 consoles.
+  Added typed volatile settings, lifecycle, owner-driven jobs and finite watch.
+  Job results retain physical outcomes through timeout or cancellation.
+
 - Added the shared observation CLI, versioned byte protocol and compiled host
   fixture. Native tests exercise parser recovery, passive job inspection and
   six-model read-only diagnostics.

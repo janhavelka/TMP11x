@@ -16,6 +16,8 @@ void optionalNumber(Fields& fields, const char* key, const std::optional<T>& val
   else fields.add(key, "null");
 }
 
+}  // namespace
+
 const char* trustName(ConfigTrust trust) {
   switch (trust) {
     case ConfigTrust::UNKNOWN: return "UNKNOWN";
@@ -44,6 +46,21 @@ const char* jobName(OperationKind kind) {
   return "UNKNOWN";
 }
 
+void sampleFields(Fields& fields, const Sample& sample) {
+  fields.number("raw", sample.raw);
+  fields.number("counts", sample.counts);
+  if (sample.timestampValid) fields.number("at", sample.observedAtMs);
+  else fields.add("at", "null");
+  fields.add("source", readName(sample.acquisitionKind));
+  fields.flag("fresh", sample.freshConversion);
+  fields.add("trust", trustName(sample.configTrust));
+  fields.number("generation", sample.profileGeneration);
+  fields.number("offset_state", static_cast<unsigned>(sample.offset.state));
+  if (sample.offset.countsValid) fields.number("offset_counts", sample.offset.counts);
+  else fields.add("offset_counts", "null");
+}
+
+namespace {
 bool transportError(Status status) {
   // The driver normalizes callback failures into these terminal transport codes.
   switch (status.code) {
@@ -194,17 +211,7 @@ void temperature(Device& device, bool cached, bool fresh, Reply& out) {
   else out.status = device.readLatest(sample);
   fields.flag("valid", out.status.ok());
   if (out.status.ok()) {
-    fields.number("raw", sample.raw);
-    fields.number("counts", sample.counts);
-    if (sample.timestampValid) fields.number("at", sample.observedAtMs);
-    else fields.add("at", "null");
-    fields.add("source", readName(sample.acquisitionKind));
-    fields.flag("fresh", sample.freshConversion);
-    fields.add("trust", trustName(sample.configTrust));
-    fields.number("generation", sample.profileGeneration);
-    fields.number("offset_state", static_cast<unsigned>(sample.offset.state));
-    if (sample.offset.countsValid) fields.number("offset_counts", sample.offset.counts);
-    else fields.add("offset_counts", "null");
+    sampleFields(fields, sample);
     fields.number("cleared", cached ? 0 : command::dataReady);
     if (cached) {
       std::uint32_t age{};

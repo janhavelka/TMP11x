@@ -7,7 +7,7 @@
 namespace tmp11x_idf {
 
 // One nonblocking endpoint call, at most one packet. The caller retains the
-// unaccepted suffix. Stage 38 can attach these same hooks to the shared CLI.
+// unaccepted suffix.
 template<class Port>
 class Console {
  public:

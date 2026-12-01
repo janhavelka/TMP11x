@@ -28,20 +28,14 @@ set. The corresponding steady settings encode as `0x0620`.
 
 ## Read the device ID
 
-The native host fixture exposes the shared diagnostic CLI over stdin/stdout.
-It binds a simulated sensor and supports passive queries and explicit register
-observations. The wire protocol includes framed request examples and the
-firmware integration boundary. [CLI protocol](docs/cli-protocol.md).
-
-The ESP32-S2/S3 Arduino example performs a fixed ID, CONFIG and stored
-temperature observation after binding. The board guide gives the build
-commands, wiring, read effects and callback timing limits.
-[Arduino observation example](docs/board-integration.md#arduino-observation-example).
-
-The native ESP-IDF example links the core as an IDF component on S2 and S3.
-It reads the strapped TMP117 through an application-owned master bus and
-reports its firmware identity, boot session and transfer counts over USB.
-[Native IDF build and wiring](docs/board-integration.md#native-esp-idf-observation-example).
+The host fixture, ESP32-S2/S3 Arduino example and native ESP-IDF basic app
+share protocol v1. The firmware binds the configured sensor at boot. Send
+`identity` for the first ID observation or `read` for stored TEMP. Initialization,
+volatile settings, one-shot triggers and addressed reset require explicit commands.
+The same console supports retained jobs, finite watch and passive transfer counters.
+[Wire protocol and framing examples](docs/cli-protocol.md),
+[Board wiring and transport limits](docs/board-integration.md) and
+[Firmware image identities](docs/firmware-cli-handoff.md).
 
 The ESP32-P4 example runs managed initialization and a one-shot measurement
 on the application's selected route. It supports a second TMP117 or an

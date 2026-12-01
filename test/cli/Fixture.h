@@ -5,13 +5,15 @@
 
 #include <cstdint>
 #include <cstdlib>
+#include <chrono>
 
 namespace cli_test {
 
 // The host application owns the emulated bus and clock just as the firmware
 // owns its adapter. Counters survive trace clearing and include failed calls.
 struct Fixture {
-  explicit Fixture(TMP11x::Model model = TMP11x::Model::TMP117) : chip(model) {
+  explicit Fixture(TMP11x::Model model = TMP11x::Model::TMP117, bool live = false)
+      : chip(model), liveClock(live) {
     chip.words[0] = 0xff80;  // A synthetic -1 C sample.
     chip.words[1] = 0xe000;  // HIGH, LOW and READY in alert mode.
     chip.words[5] = 0x1111;
@@ -28,6 +30,10 @@ struct Fixture {
     config.timeUser = this;
     config.nowMs = [](void* user) {
       auto& f = *static_cast<Fixture*>(user);
+      if (f.liveClock) {
+        const auto elapsed = std::chrono::steady_clock::now() - f.boot;
+        return f.tick + static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+      }
       if (f.advanceClock) ++f.tick;
       return f.tick;
     };
@@ -43,6 +49,7 @@ struct Fixture {
     p.busHz = 100000;
     p.discoveryBinding = &config;
     p.discoverMask = 1;  // Only 0x48 is authorized in this simulated setup.
+    p.bindMask = 1;
     p.user = this;
     p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
     return p;
@@ -57,7 +64,15 @@ struct Fixture {
                               std::uint32_t timeout, void* user) {
     auto& f = *static_cast<Fixture*>(user);
     f.increment(f.counts.dataWrites);
-    return TMP11x::test::FakeTmp11xBus::write(addr, tx, length, timeout, &f.bus);
+    auto status = TMP11x::test::FakeTmp11xBus::write(addr, tx, length, timeout, &f.bus);
+    if (status.ok() && length == 3 && tx[0] == 1 && (tx[1] & 12) == 12 && f.shotCounts) {
+      // The scripted ADC supplies one complete averaging block per explicit trigger.
+      // The host still needs the driver's guarded baseline, wait and hardware READY.
+      for (unsigned i = 0; i < 64 && !(f.chip.words[1] & 0x2000); ++i) {
+        f.chip.addOneShotConversion(*f.shotCounts);
+      }
+    }
+    return status;
   }
 
   static TMP11x::Status read(std::uint8_t addr, const std::uint8_t* tx, std::size_t length,
@@ -82,6 +97,9 @@ struct Fixture {
   std::uint32_t tick = 100;
   bool advanceClock = false;
   std::uint32_t shortAt = 0;
+  std::optional<std::int16_t> shotCounts;
+  bool liveClock;
+  std::chrono::steady_clock::time_point boot = std::chrono::steady_clock::now();
 };
 
 }  // namespace cli_test

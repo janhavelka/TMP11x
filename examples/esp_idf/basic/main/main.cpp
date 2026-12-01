@@ -1,8 +1,7 @@
 #include "Console.h"
 #include "FirmwareRevision.h"
 #include "IdfTransport.h"
-#include "Observation.h"
-#include <TMP11x/Version.h>
+#include "CliConsole.h"
 
 #include <driver/i2c_master.h>
 #include <esp_app_desc.h>
@@ -23,8 +22,6 @@
 #error "Select ROM USB CDC on S2 or USB Serial/JTAG on S3"
 #endif
 
-#include <cinttypes>
-#include <cstdarg>
 #include <cstdio>
 
 #ifndef TMP11X_SECOND_SENSOR
@@ -144,89 +141,48 @@ struct UsbPort {
 };
 
 Bus backend;
-demo::Observation sensors[deviceCount];
 using Transport = demo::Transport<Bus>;
-
-// Persist the boot report until the endpoint accepts each byte.
-struct Output {
-  char bytes[1536]{};
-  std::size_t size{}, sent{};
-  __attribute__((format(printf, 2, 3))) void append(const char* format, ...) {
-    const auto room = sizeof(bytes) - size;
-    va_list args;
-    va_start(args, format);
-    const int n = std::vsnprintf(bytes + size, room, format, args);
-    va_end(args);
-    if (n >= 0 && static_cast<std::size_t>(n) < room) size += static_cast<std::size_t>(n);
-    else {
-      constexpr char message[] = "Observation output overflow\n";
-      std::memcpy(bytes, message, sizeof(message));
-      size = sizeof(message) - 1;
-      sent = 0;
-    }
-  }
-} output;
-
-void report(std::size_t i) {
-  const auto& obs = sensors[i];
-  constexpr const char* steps[] = {"bind", "ID", "CONFIG", "TEMP"};
-  output.append("BOM=TMP117 addr=0x%02X step=%s status=%s detail=%" PRId32, unsigned(addresses[i]),
-                steps[static_cast<unsigned>(obs.step)], TMP11x::errorName(obs.status.code), obs.status.detail);
-  if (obs.identity.rawValid) output.append(" ID=0x%04X compatible=%u", unsigned(obs.identity.raw), unsigned(obs.identity.compatible));
-  if (obs.config) output.append(" CONFIG=0x%04X clear_mask=0x%04X", unsigned(obs.config->raw), unsigned(obs.config->readClearMask));
-  if (obs.temperature) output.append(" TEMP_counts=%d fresh=unknown clear_mask=0x%04X",
-                                     int(*obs.temperature->signedCounts()), unsigned(obs.temperature->readClearMask));
-  if (!obs.status.ok() && (obs.step == demo::Observation::Step::config || obs.step == demo::Observation::Step::temperature))
-    output.append(" flags_may_have_been_acknowledged");
-  output.append("\n");
-}
 }  // namespace
 
 extern "C" void app_main() {
-  std::uint64_t session;
-  esp_fill_random(&session, sizeof(session));
+  std::uint64_t session{};
+  do { esp_fill_random(&session, sizeof(session)); } while (!session);
   static Transport bus(backend, chip, sclHz, session);
   UsbPort port;
-  if (!port.open()) { std::fprintf(stderr, "Observation USB console unavailable\n"); return; }
-  demo::Console<UsbPort> console(port);
-  const auto* app = esp_app_get_description();
-  output.append("Observation source=%s target=%s sdk=%s boot=%016" PRIx64 " library=%s elf=",
-                TMP11X_SOURCE_REVISION, CONFIG_IDF_TARGET, app->idf_ver, session, TMP11x::version());
-  for (auto byte : app->app_elf_sha256) output.append("%02x", unsigned(byte));
-  output.append("\n");
-
-  const auto opened = backend.open();
-  std::size_t next = 0;
-  if (opened == ESP_OK) {
-    for (std::size_t i = 0; i < deviceCount; ++i) {
-      TMP11x::Config config{};
-      config.model = TMP11x::Model::TMP117;
-      config.i2cAddress = addresses[i];
-      config.i2cTimeoutMs = 1000;
-      config.i2cWrite = Transport::write;
-      config.i2cWriteRead = Transport::writeRead;
-      config.i2cUser = &bus;
-      config.nowMs = [](void*) { return static_cast<std::uint32_t>(Bus::nowUs() / 1000); };
-      sensors[i].bind(config);
+  if (!port.open()) { std::fprintf(stderr, "CLI USB console unavailable\n"); return; }
+  demo::Console<UsbPort> usb(port);
+  static char imageId[65];
+  tmp11x_cli::formatImageDigest(esp_app_get_description()->app_elf_sha256, imageId);
+  tmp11x_cli::Platform platform{};
+  platform.session = session;
+  platform.firmware = TMP11X_SOURCE_REVISION;
+  platform.build = imageId;
+  platform.target = CONFIG_IDF_TARGET;
+  platform.busHz = sclHz;
+  platform.bindMask = 0;
+  platform.counters = [](void*) {
+    const auto c = bus.snapshot();
+    return tmp11x_cli::Counters{c.pointerWrites, c.dataWrites, c.reads, c.muxWrites, c.saturated};
+  };
+  static TMP11x::TMP11x sensor;
+  static TMP11x::Config binding;
+  if (backend.open() == ESP_OK) {
+    binding.model = TMP11x::Model::TMP117;
+    binding.i2cAddress = addresses[0];
+    binding.i2cTimeoutMs = 1000;
+    binding.i2cWrite = Transport::write;
+    binding.i2cWriteRead = Transport::writeRead;
+    binding.i2cUser = &bus;
+    binding.nowMs = [](void*) { return static_cast<std::uint32_t>(Bus::nowUs() / 1000); };
+    if (sensor.bind(binding).ok()) {
+      platform.discoveryBinding = &binding;
+      platform.bindMask = platform.discoverMask = TMP11X_SECOND_SENSOR ? 3 : 1;
     }
-  } else {
-    output.append("IDF bus setup failed: %s (%d)\n", esp_err_to_name(opened), int(opened));
-    next = deviceCount;
   }
-
-  bool countsReported = false;
+  static tmp11x_cli::Cli cli(sensor, platform);
+  tmp11x_cli::CliConsole console;
   for (;;) {
-    if (next < deviceCount) {
-      sensors[next].poll();
-      if (sensors[next].done) report(next++);
-    } else if (!countsReported) {
-      const auto counts = bus.snapshot();
-      output.append("Attempts pointer=%" PRIu32 " data_write=%" PRIu32 " read=%" PRIu32
-                    " mux=%" PRIu32 " saturated=%u\n", counts.pointerWrites, counts.dataWrites,
-                    counts.reads, counts.muxWrites, unsigned(counts.saturated));
-      countsReported = true;
-    }
-    output.sent += console.writeBytes(output.bytes + output.sent, output.size - output.sent);
+    console.turn(cli, usb);
     vTaskDelay(1);
   }
 }

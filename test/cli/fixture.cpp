@@ -4,10 +4,20 @@
 #include <cstdio>
 #include <random>
 #include <string_view>
+#include <thread>
 #include <utility>
 #ifdef _WIN32
+#define WIN32_LEAN_AND_MEAN
+#ifndef NOMINMAX
+#define NOMINMAX
+#endif
+#include <windows.h>
 #include <fcntl.h>
 #include <io.h>
+#else
+#include <cerrno>
+#include <poll.h>
+#include <unistd.h>
 #endif
 
 namespace {
@@ -44,19 +54,54 @@ bool flush(tmp11x_cli::Cli& cli) {
   }
   return std::fflush(stdout) == 0;
 }
+
+// Keep stdin open between requests. A bounded idle turn services the driver
+// even when the pipe client is waiting for watch output or a job deadline.
+int receive(std::uint8_t* bytes, unsigned capacity, bool& eof) {
+#ifdef _WIN32
+  const auto handle = GetStdHandle(STD_INPUT_HANDLE);
+  if (GetFileType(handle) == FILE_TYPE_PIPE) {
+    DWORD available{};
+    if (!PeekNamedPipe(handle, nullptr, 0, nullptr, &available, nullptr)) {
+      eof = GetLastError() == ERROR_BROKEN_PIPE;
+      return eof ? 0 : -1;
+    }
+    if (!available) {
+      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      return 0;
+    }
+    if (available < capacity) capacity = static_cast<unsigned>(available);
+  }
+  const auto n = _read(_fileno(stdin), bytes, capacity);
+#else
+  pollfd input{STDIN_FILENO, POLLIN, 0};
+  const auto ready = poll(&input, 1, 1);
+  if (ready == 0 || (ready < 0 && errno == EINTR)) return 0;
+  if (ready < 0) return -1;
+  const auto n = ::read(STDIN_FILENO, bytes, capacity);
+  if (n < 0 && errno == EINTR) return 0;
+#endif
+  eof = n == 0;
+  return static_cast<int>(n);
+}
 }  // namespace
 
 int main(int argc, char** argv) {
   TMP11x::Model model = TMP11x::Model::TMP117;
   std::uint64_t session = 0;
   std::uint32_t shortAt = 0;
+  bool live = true;
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
+    if (key == "--clock" && i + 1 < argc && std::string_view(argv[i + 1]) == "fixed") {
+      live = false;
+      continue;
+    }
     if (i + 1 >= argc ||
         !((key == "--session" && positiveDecimal(argv[i + 1], session)) ||
           (key == "--short-at" && positiveDecimal(argv[i + 1], shortAt)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed]\n", stderr);
       return 2;
     }
   }
@@ -68,19 +113,26 @@ int main(int argc, char** argv) {
 #ifdef _WIN32
   if (_setmode(_fileno(stdin), _O_BINARY) < 0 || _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
 #endif
-  cli_test::Fixture fixture(model);
+  cli_test::Fixture fixture(model, live);
   fixture.shortAt = shortAt;
+  fixture.shotCounts = -128;
   tmp11x_cli::Cli cli(fixture.device, fixture.platform(session));
   if (!flush(cli)) return 1;
-  int value;
-  while ((value = std::fgetc(stdin)) != EOF) {
-    const auto byte = static_cast<std::uint8_t>(value);
-    if (cli.feed(&byte, 1) != 1) return 1;
-    if (cli.pending() && !flush(cli)) return 1;
-    // Keep only per-request trace storage in this long-lived process.
+  std::uint8_t input[64];
+  std::size_t next = 0, count = 0;
+  bool eof = false;
+  while (!eof) {
+    if (next == count) {
+      const auto n = receive(input, sizeof(input), eof);
+      if (n < 0) return 1;
+      next = 0;
+      count = static_cast<std::size_t>(n);
+    }
+    if (next < count) next += cli.feed(input + next, count - next);
+    if (!eof) cli.service();
+    if (!flush(cli)) return 1;
     fixture.bus.trace.clear();
   }
-  if (std::ferror(stdin)) return 1;
   cli.endInput();
   return flush(cli) ? 0 : 1;
 }

@@ -1,0 +1,300 @@
+#include "Harness.h"
+
+namespace {
+using namespace cli_test;
+using TMP11x::Model;
+using TMP11x::OperationState;
+
+void status(Harness& h, const std::string& command, const char* expected = "OK") {
+  const auto reply = h.run(command);
+  if (!field(reply, "status", expected)) {
+    std::fprintf(stderr, "%s expected %s, received %s", command.c_str(), expected, reply.c_str());
+    std::exit(1);
+  }
+}
+
+void allowedTransfers(const Harness& h, bool supportsOffset) {
+  for (const auto& t : h.f.bus.trace) {
+    CHECK(t.address == 0x48 && !t.tx.empty());
+    if (t.combinedRead) {
+      CHECK(t.tx.size() == 1 && (t.tx[0] <= 8 || t.tx[0] == 15));
+    } else {
+      CHECK(t.tx.size() == 3);
+      CHECK(t.tx[0] == 1 || t.tx[0] == 2 || t.tx[0] == 3 || (supportsOffset && t.tx[0] == 7));
+    }
+  }
+}
+
+void invalidAndForbidden() {
+  Harness h;
+  for (auto cmd : {"read 0x00", "bind TMP117 0x00", "bind TMP117 0x0C", "bind TMP114 72",
+                   "bind TMP118 72", "reset general", "ara", "uid", "eeprom unlock", "eeprom program",
+                   "eeprom 7 0", "write 4 32768", "raw 7 0", "alert-response", "general-call",
+                   "average 8", "threshold 1 2", "stress", "mode oneshot", "avg 0", "limits 1",
+                   "oneshot 2147483648", "watch 65536 1", "watch 1 0", "job start reset 99",
+                   "job step 2", "job cancel 1", "job result 0", "offset -32769", "discover 12",
+                   "begin --startup 1", "recover --startup 0", "invalidate 100", "stop 1"}) {
+    status(h, cmd, "INVALID_PARAM");
+  }
+  // Every valid command name rejects extra arguments without dispatch.
+  for (auto cmd : {"help", "version", "model", "addr", "caps", "health", "settings", "jobs", "bus",
+                   "latest", "xfer", "read", "identity", "config", "status", "dump", "eeprom",
+                   "discover", "unbind", "end", "shutdown", "reset"}) {
+    status(h, std::string(cmd) + " unexpected", "INVALID_PARAM");
+  }
+  for (auto cmd : {"begin", "reset", "oneshot 500", "job start init 100", "offset 0"}) {
+    CHECK(field(h.send(request(h.next + 1, cmd, 38)), "reason", "session"));
+  }
+  const auto help = h.run("help");
+  CHECK(field(help, "status", "OK"));
+  for (auto term : {"shutdown", "oneshot", "job:start", "job:result", "watch", "offset", "alert", "limits"}) {
+    CHECK(help.find(term) != std::string::npos);
+  }
+  status(h, "bind TMP117 0x49", "INVALID_CONFIG");
+  CHECK(h.f.bus.trace.empty());
+}
+
+void lifecycleAndSettings() {
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Harness h(model);
+    const bool offset = model != Model::TMP116 && model != Model::TMP116N;
+    h.f.advanceClock = true;
+    status(h, "end");
+    status(h, "unbind");
+    status(h, "read", "NOT_BOUND");
+    status(h, std::string("bind ") + tmp11x_cli::modelName(model) + " 0x48");
+    CHECK(h.f.bus.trace.empty());
+    status(h, "begin");
+    CHECK(h.f.device.isInitialized() && h.f.bus.trace.front().tx == std::vector<std::uint8_t>{15});
+    const auto transfers = h.f.bus.trace.size();
+    CHECK(!field(h.run("oneshot 100"), "status", "OK"));
+    CHECK(!field(h.run("job start oneshot 100"), "status", "OK"));
+    CHECK(!field(h.run("watch 1 1 --oneshot 100"), "status", "OK"));
+    CHECK(h.f.bus.trace.size() == transfers);
+    const auto changed = h.run("cycle 7");
+    CHECK(field(changed, "status", "OK") && field(changed, "route_may_clear", "57344"));
+    h.f.chip.words[1] |= 0x2000;
+    const auto verified = h.run("cycle 7");
+    CHECK(field(verified, "status", "OK") && field(verified, "route_may_clear", "57344"));
+    CHECK((h.f.chip.words[1] & 0x2000) == 0);
+    status(h, "avg 64");
+    status(h, "limits -32768 32767");
+    for (auto comp : {"alert", "therm"}) for (auto pol : {"low", "high"}) for (auto pin : {"threshold", "ready"}) {
+      status(h, std::string("alert ") + comp + " " + pol + " " + pin);
+      const auto bits = (comp[0] == 't' ? 16 : 0) | (pol[0] == 'h' ? 8 : 0) | (pin[0] == 'r' ? 4 : 0);
+      CHECK((h.f.chip.words[1] & 28) == bits);
+    }
+    CHECK(h.f.chip.words[2] == 0x7fff && h.f.chip.words[3] == 0x8000);
+    CHECK((h.f.chip.words[1] & 0x03e0) == 0x03e0);
+    if (offset) {
+      status(h, "offset -32768");
+      CHECK(h.f.chip.words[7] == 0x8000);
+      CHECK(field(h.run("settings"), "managed_offset", "-32768"));
+      status(h, "offset unmanaged");
+      CHECK(h.f.chip.words[7] == 0x8000 && field(h.run("settings"), "managed_offset", "null"));
+      status(h, "offset 0");
+    } else {
+      const auto before = h.f.bus.trace.size();
+      status(h, "offset unmanaged", "UNSUPPORTED");
+      status(h, "offset 0", "UNSUPPORTED");
+      status(h, "reset", "UNSUPPORTED");
+      CHECK(!field(h.run("job start configure 500 shutdown 0 1 -12 45 alert low threshold 1"), "status", "OK"));
+      CHECK(h.f.bus.trace.size() == before && h.f.chip.words[7] == 0x3333);
+    }
+    status(h, "shutdown");
+    const auto shutdownWord = h.f.chip.words[1];
+    status(h, "mode continuous");
+    status(h, "mode shutdown");
+    CHECK(h.f.chip.words[1] == shutdownWord && (shutdownWord & 0x0c00) == 0x0400);
+    status(h, "avg 1");
+    h.f.shotCounts = -23;
+    const auto one = h.run("oneshot 1000");
+    CHECK(field(one, "source", "ONE_SHOT") && field(one, "fresh", "1") && field(one, "counts", "-23"));
+    const auto beforeEnd = h.f.bus.trace.size();
+    status(h, "end");
+    CHECK(!h.f.device.isInitialized() && h.f.device.isBound() && h.f.bus.trace.size() == beforeEnd);
+    status(h, "begin");
+    CHECK(h.f.bus.trace[beforeEnd].tx == std::vector<std::uint8_t>{15});
+    CHECK(h.f.device.getSettingsSnapshot().desired.mode == TMP11x::Mode::SHUTDOWN);
+    const auto beforeInvalidate = h.f.bus.trace.size();
+    status(h, "invalidate");
+    CHECK(h.f.bus.trace.size() == beforeInvalidate && !h.f.device.isInitialized());
+    status(h, "recover");
+    if (offset) status(h, "reset");
+    allowedTransfers(h, offset);
+  }
+  for (const auto guard : {0x8000, 0x4000}) {
+    Harness h;
+    h.f.advanceClock = true;
+    status(h, "begin");
+    const auto writes = h.f.counts.dataWrites;
+    h.f.chip.words[4] = static_cast<std::uint16_t>(guard);
+    const auto result = h.run("limits -30 20");
+    CHECK(!field(result, "status", "OK") && h.f.counts.dataWrites == writes);
+    allowedTransfers(h, true);
+  }
+}
+
+void serviceOnce(Harness& h) {
+  const auto before = h.f.bus.trace.size();
+  h.cli.service();
+  CHECK(h.f.bus.trace.size() <= before + 1);
+}
+
+void manualAndAutomatic() {
+  Harness h;
+  CHECK(field(h.run("job auto"), "auto", "1"));
+  status(h, "job auto 0");
+  CHECK(field(h.run("job start init 10"), "token", "1"));
+  h.f.tick += 10;
+  serviceOnce(h);
+  CHECK(field(h.run("jobs"), "state", "ACTIVE"));
+  CHECK(!field(h.run("job step"), "status", "OK"));
+  CHECK(field(h.run("jobs"), "state", "RESULT_PENDING"));
+  status(h, "read", "BUSY");
+  status(h, "job result 2", "TOKEN_MISMATCH");
+  const auto expired = h.run("job result 1");
+  const auto end = expired.find('\n');
+  CHECK(end != std::string::npos && field(expired.substr(0, end), "type", "operation"));
+  CHECK(field(expired.substr(0, end), "op_status", "OPERATION_TIMEOUT") && field(expired.substr(0, end), "token", "1"));
+  CHECK(field(expired.substr(end + 1), "type", "end") && field(expired.substr(end + 1), "rows", "1"));
+  status(h, "job result 1", "RESULT_NOT_AVAILABLE");
+  CHECK(h.f.bus.trace.empty());
+
+  h.f.advanceClock = true;
+  status(h, "job auto 1");
+  status(h, "job start init 1000");
+  const auto before = h.f.bus.trace.size();
+  h.run("job step");
+  serviceOnce(h);
+  CHECK(h.f.bus.trace.size() <= before + 1);
+  // Leave the passive jobs reply stalled while the owner drives initialization.
+  const auto pending = request(++h.next, "jobs");
+  CHECK(h.cli.feed(reinterpret_cast<const std::uint8_t*>(pending.data()), pending.size()) == pending.size());
+  for (int i = 0; i < 500 && h.f.device.getOperationSnapshot().state == OperationState::ACTIVE; ++i) serviceOnce(h);
+  CHECK(h.cli.pending() && h.f.device.getOperationSnapshot().state == OperationState::RESULT_PENDING);
+  h.drain(1);
+  CHECK(field(h.run("job result 2"), "op_status", "OK"));
+
+  for (const auto cmd : {"recover", "configure 1000 continuous 0 1 -12 45 alert low threshold 0", "read", "tryfresh"}) {
+    std::string start = std::string("job start ") + cmd;
+    if (start.find("configure") == std::string::npos) start += " 1000";
+    h.f.chip.words[1] |= 0x2000;
+    status(h, start);
+    auto serial = h.f.device.getOperationSnapshot().token.serial;
+    for (int i = 0; i < 500 && h.f.device.getOperationSnapshot().state == OperationState::ACTIVE; ++i) serviceOnce(h);
+    const auto result = h.run("job result " + std::to_string(serial));
+    if (!field(result, "op_status", "OK")) std::fprintf(stderr, "%s -> %s", cmd, result.c_str());
+    CHECK(field(result, "type", "operation") && field(result, "op_status", "OK"));
+    CHECK(field(result, "last_physical_status", "OK"));
+  }
+  CHECK(field(h.run("settings"), "low_counts", "-12"));
+  status(h, "shutdown");
+  h.f.shotCounts = 37;
+  status(h, "job start oneshot 1000");
+  const auto token = h.f.device.getOperationSnapshot().token.serial;
+  for (int i = 0; i < 500 && h.f.device.getOperationSnapshot().state == OperationState::ACTIVE; ++i) serviceOnce(h);
+  CHECK(field(h.run("job result " + std::to_string(token)), "op_status", "OK"));
+  CHECK(field(h.run("latest"), "counts", "37"));
+  status(h, "job start recover 1000");
+  const auto writes = h.f.counts.dataWrites;
+  for (int i = 0; i < 100 && h.f.counts.dataWrites == writes; ++i) serviceOnce(h);
+  CHECK(h.f.counts.dataWrites > writes);
+  const auto transfers = h.f.bus.trace.size();
+  const auto cancelledToken = std::to_string(h.f.device.getOperationSnapshot().token.serial);
+  const auto cancel = h.run("job cancel");
+  CHECK(field(cancel, "status", "CANCELLED") && field(cancel, "write_possible", "1") && field(cancel, "token", cancelledToken));
+  const auto cancelled = h.run("job result " + cancelledToken);
+  CHECK(field(cancelled, "op_status", "CANCELLED") && field(cancelled, "write_possible", "1"));
+  CHECK(h.f.bus.trace.size() == transfers);
+  allowedTransfers(h, true);
+}
+
+void destructiveJobFailure() {
+  Harness h;
+  h.f.advanceClock = true;
+  status(h, "begin");
+  status(h, "read");
+  h.f.shortAt = h.f.counts.reads + 1;
+  status(h, "job start read 100");
+  for (int i = 0; i < 10 && h.f.device.getOperationSnapshot().state == OperationState::ACTIVE; ++i) serviceOnce(h);
+  const auto failure = h.run("job result 1");
+  CHECK(field(failure, "op_status", "I2C_SHORT_TRANSFER") && field(failure, "last_physical_status", "I2C_SHORT_TRANSFER"));
+  CHECK(field(failure, "possible_cleared", "8192") && field(failure, "last_raw", "null") && field(failure, "valid", "0"));
+  h.f.chip.words[0] = 123;
+  CHECK(field(h.run("latest"), "counts", "-128"));
+}
+
+void finiteWatch() {
+  Harness h;
+  status(h, "watch 2 50");
+  const auto owner = h.next;
+  std::string events;
+  for (int i = 0; i < 110; ++i) {
+    ++h.f.tick;
+    serviceOnce(h);
+    events += h.drain(2);
+  }
+  CHECK(std::count(events.begin(), events.end(), '\n') == 2);
+  const auto first = events.substr(0, events.find('\n'));
+  const auto last = events.substr(events.find('\n') + 1);
+  CHECK(field(first, "type", "watch") && field(first, "req", std::to_string(owner)) && field(first, "index", "0"));
+  CHECK(field(last, "req", std::to_string(owner)) && field(last, "index", "1") && field(last, "done", "1"));
+  CHECK(h.f.bus.trace.size() == 2 && h.f.counts.dataWrites == 0 && h.f.counts.reads == 2);
+  status(h, "watch 2 1");
+  serviceOnce(h);
+  CHECK(h.cli.pending());
+  h.f.tick += 1000;
+  serviceOnce(h);
+  CHECK(h.f.bus.trace.size() == 3);  // Backpressure retains the first sample.
+  CHECK(field(h.drain(1), "index", "0"));
+  CHECK(field(h.run("stop"), "completed", "1"));
+  status(h, "watch 65535 1");
+  status(h, "begin", "BUSY");
+  const auto stopped = h.run("stop");
+  CHECK(field(stopped, "status", "OK") && h.f.bus.trace.size() == 3);
+
+  h.f.advanceClock = true;
+  status(h, "begin");
+  status(h, "shutdown");
+  status(h, "avg 1");
+  status(h, "offset 0");
+  h.f.shotCounts = -2741;
+  const auto watchId = ++h.next;
+  const auto start = request(watchId, "watch 1 1 --oneshot 1000");
+  CHECK(h.cli.feed(reinterpret_cast<const std::uint8_t*>(start.data()), start.size()) == start.size());
+  Recorder stalled{{}, 0};
+  // Keep the admission terminal stalled until the driver finishes. The later
+  // watch record must still carry this job's sample and the original request.
+  for (int i = 0; i < 500 && h.f.device.getOperationSnapshot().state == OperationState::ACTIVE; ++i) {
+    CHECK(h.cli.drain(&stalled, Recorder::write) == 0);
+    serviceOnce(h);
+  }
+  CHECK(h.f.device.getOperationSnapshot().state == OperationState::RESULT_PENDING);
+  const auto admitted = h.drain(1);
+  CHECK(field(admitted, "type", "end") && field(admitted, "req", std::to_string(watchId)));
+  serviceOnce(h);
+  const auto shot = h.drain(1);
+  CHECK(field(shot, "type", "watch") && field(shot, "index", "0") && field(shot, "req", std::to_string(watchId)));
+  CHECK(field(shot, "op_status", "OK") && field(shot, "last_physical_status", "OK") && field(shot, "write_possible", "1"));
+  CHECK(field(shot, "source", "ONE_SHOT") && field(shot, "fresh", "1") && field(shot, "counts", "-2741"));
+  CHECK(field(shot, "done", "1") && field(shot, "remaining", "0"));
+  status(h, "watch 5 1 --oneshot 500");
+  auto writes = h.f.counts.dataWrites;
+  for (int i = 0; i < 100 && h.f.counts.dataWrites == writes; ++i) serviceOnce(h);
+  CHECK(h.f.counts.dataWrites > writes && !h.cli.pending());
+  const auto before = h.f.bus.trace.size();
+  CHECK(field(h.run("stop"), "write_possible", "1"));
+  for (int i = 0; i < 3; ++i) serviceOnce(h);
+  CHECK(h.f.bus.trace.size() == before && !h.cli.pending());
+  allowedTransfers(h, true);
+}
+}  // namespace
+
+int main() {
+  invalidAndForbidden();
+  lifecycleAndSettings();
+  manualAndAutomatic();
+  destructiveJobFailure();
+  finiteWatch();
+}

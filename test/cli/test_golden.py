@@ -4,6 +4,7 @@ import difflib
 from pathlib import Path
 import subprocess
 import sys
+from threading import Timer
 
 
 HERE = Path(__file__).resolve().parent
@@ -34,7 +35,7 @@ def fields(line):
 
 def trial(executable, name, args):
     completed = subprocess.run(
-        [executable, "--session", "37", *args], input=stored(name + ".in"),
+        [executable, "--session", "37", "--clock", "fixed", *args], input=stored(name + ".in"),
         capture_output=True, timeout=15, check=True,
     )
     assert not completed.stderr, completed.stderr
@@ -46,7 +47,7 @@ def trial(executable, name, args):
     ends = [r for r in records if r["type"] == "end"]
     assert [int(r["req"]) for r in ends] == list(range(1, len(ends) + 1))
     for end in ends:
-        rows = [r for r in records if r["type"] == "row" and r["req"] == end["req"]]
+        rows = [r for r in records if r["type"] in ("row", "operation") and r["req"] == end["req"]]
         assert [int(r["index"]) for r in rows] == list(range(len(rows)))
         assert len(rows) == int(end["rows"])
     if name == "observation":
@@ -57,11 +58,19 @@ def trial(executable, name, args):
         assert ends[2]["counts"] == "-128" and ends[2]["cleared"] == "8192"
         assert ends[3]["valid"] == "0" and ends[4]["id"] == "279"
         assert ends[-1]["data_writes"] == "0" and ends[-1]["reads"] == "7"
-    else:
-        assert [r["status"] for r in ends] == ["I2C_SHORT_TRANSFER", "OK", "INVALID_PARAM", "UNSUPPORTED"]
+    elif name == "fault":
+        assert [r["status"] for r in ends] == ["I2C_SHORT_TRANSFER", "OK", "INVALID_PARAM", "NOT_INITIALIZED"]
         assert ends[1]["pointer_writes"] == "3" and ends[1]["reads"] == "3"
         assert ends[1]["data_writes"] == "0"
         assert any(r["type"] == "error" for r in records)
+    else:
+        assert [r["status"] for r in ends] == ["OK", "OK", "CANCELLED", "TOKEN_MISMATCH", "OK", "OK"]
+        assert ends[1]["kind"] == "INITIALIZE" and ends[1]["token"] == "1"
+        op, = (r for r in records if r["type"] == "operation")
+        assert op["req"] == "5" and op["token"] == "1" and op["op_status"] == "CANCELLED"
+        assert op["write_possible"] == "0" and op["last_physical_status"] == "null"
+        assert int(op["seq"]) + 1 == int(ends[4]["seq"])
+        assert ends[-1]["reads"] == ends[-1]["data_writes"] == "0"
     expected = stored(name + ".golden")
     if completed.stdout != expected:
         diff = difflib.unified_diff(
@@ -74,6 +83,8 @@ def trial(executable, name, args):
 def interactive_boot(executable):
     # A runner must receive its boot nonce and a reply while stdin stays open.
     proc = subprocess.Popen([executable, "--session", "245"], stdin=subprocess.PIPE, stdout=subprocess.PIPE)
+    timer = Timer(10, proc.kill)
+    timer.start()
     try:
         assert fields(proc.stdout.readline())["session"] == "245"
         body = b"Q1 245 1 version"
@@ -81,9 +92,20 @@ def interactive_boot(executable):
         proc.stdin.flush()
         answer = fields(proc.stdout.readline())
         assert answer["type"] == "end" and answer["req"] == "1" and answer["session"] == "245"
+        body = b"Q1 245 2 watch 2 10"
+        proc.stdin.write(body + b" *" + checksum(body) + b"\n")
+        proc.stdin.flush()
+        admitted = fields(proc.stdout.readline())
+        assert admitted["req"] == "2" and admitted["type"] == "end" and admitted["status"] == "OK"
+        for index in ("0", "1"):
+            sample = fields(proc.stdout.readline())
+            assert sample["type"] == "watch" and sample["req"] == "2"
+            assert sample["index"] == index and sample["status"] == "OK"
+        assert sample["done"] == "1"
         proc.stdin.close()
         assert proc.wait(timeout=5) == 0
     finally:
+        timer.cancel()
         proc.kill()
         proc.wait()
         proc.stdout.close()
@@ -92,4 +114,5 @@ def interactive_boot(executable):
 if __name__ == "__main__":
     trial(sys.argv[1], "observation", [])
     trial(sys.argv[1], "fault", ["--short-at", "3"])
+    trial(sys.argv[1], "operations", [])
     interactive_boot(sys.argv[1])

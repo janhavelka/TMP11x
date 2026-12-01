@@ -71,7 +71,7 @@ bool argument(Word term, Word word) {
 struct Route {
   const char* name;
   Word arguments;
-  bool available;
+  bool observation;
 };
 constexpr Route routes[] = {
     {"help", "", true}, {"version", "", true}, {"model", "", true}, {"addr", "", true},
@@ -107,21 +107,22 @@ bool matches(Word syntax, const Word* words, std::size_t count) {
 }
 
 void help(Fields& fields) {
-  char names[192]{};
+  char names[570]{};
   std::size_t used = 0;
   for (const auto& route : routes) {
-    if (!route.available) continue;
-    // The only implemented option is --fresh; render it without a field separator.
-    const int count = std::snprintf(names + used, sizeof(names) - used, "%s%s%s%s",
+    const auto start = used;
+    const int n = std::snprintf(names + used, sizeof(names) - used, "%s%s%s%s",
         used ? "," : "", route.name, route.arguments.empty() ? "" : ":",
         route.arguments.empty() ? "" : route.arguments.data());
-    if (count < 0 || static_cast<std::size_t>(count) >= sizeof(names) - used) {
-      fields.add("commands", nullptr);  // Format failure invalidates the response.
+    if (n < 0 || static_cast<std::size_t>(n) >= sizeof(names) - used) {
+      fields.add("commands", nullptr);
       return;
     }
-    used += static_cast<std::size_t>(count);
+    used += static_cast<std::size_t>(n);
+    std::replace(names + start, names + used, ' ', ':');
   }
   fields.add("commands", names);
+  fields.add("job_kinds", "init,configure,recover,read,tryfresh,oneshot");
 }
 
 }  // namespace
@@ -159,6 +160,7 @@ void Fields::number(const char* key, std::int64_t value) {
 void Reply::reset() {
   count_ = 0;
   overflow_ = false;
+  operation_ = false;
   status = TMP11x::Status::Ok();
   terminal.reset(terminalData_, sizeof(terminalData_));
 }
@@ -169,9 +171,15 @@ Fields& Reply::addRow() {
     return terminal;  // The processor rejects this reply in full before transmission.
   }
   auto& fields = rows_[count_];
-  fields.reset(rowData_[count_], sizeof(rowData_[count_]));
+  if (count_ == 0) fields.reset(firstRow_, sizeof(firstRow_));
+  else fields.reset(rowData_[count_ - 1], sizeof(rowData_[0]));
   ++count_;
   return fields;
+}
+
+Fields& Reply::addOperation() {
+  operation_ = true;
+  return addRow();
 }
 
 bool Reply::valid() const {
@@ -293,14 +301,29 @@ void Cli::completeLine() {
     if (words[3] != route.name) continue;
     command_ = route.name;
     if (!matches(route.arguments, words + 4, count - 4)) continue;
-    if (!route.available) {
-      reply_.status = TMP11x::Status::Error(TMP11x::Err::UNSUPPORTED, "Reserved command");
-      break;
-    }
+    const Word name = route.name;
     reply_.status = TMP11x::Status::Ok();
-    if (words[3] == "version") metadata();
-    else if (words[3] == "help") help(reply_.terminal);
-    else observe(device_, platform_, command_, words[3] == "read" && count == 5, reply_);
+    if (name == "version") metadata();
+    else if (name == "help") help(reply_.terminal);
+    else if (route.observation) {
+      const bool live = name == "read" || name == "identity" || name == "config" || name == "status" ||
+                        name == "dump" || name == "eeprom" || name == "discover";
+      if (live && watch_.remaining) {
+        reply_.status = TMP11x::Status::Error(TMP11x::Err::BUSY, "Watch owns the device");
+      } else {
+        observe(device_, platform_, command_, name == "read" && count == 5, reply_);
+      }
+    } else {
+      reply_.status = operate(name, words + 4, count - 4);
+      if (!reply_.status.ok() && !reply_.status.inProgress()) {
+        char reason[96]{};
+        std::snprintf(reason, sizeof(reason), "%s", reply_.status.msg ? reply_.status.msg : "unknown");
+        for (char& byte : reason) {
+          if (byte == ' ' || byte == '=' || byte == '*') byte = '_';
+        }
+        reply_.terminal.add("reason", reason);
+      }
+    }
     break;
   }
   if (!reply_.valid()) {
@@ -316,7 +339,7 @@ void Cli::completeLine() {
 void Cli::nextRecord() {
   moreRecords_ = nextRow_ < reply_.count_;
   if (moreRecords_) {
-    prepareRecord("row", reply_.rows_[nextRow_]);
+    prepareRecord(reply_.operation_ && nextRow_ == 0 ? "operation" : "row", reply_.rows_[nextRow_]);
     ++nextRow_;
   } else {
     prepareRecord("end", reply_.terminal);
@@ -335,7 +358,7 @@ void Cli::prepareRecord(const char* type, const Fields& fields) {
         static_cast<unsigned>(reply_.count_));
   }
   // The largest header, bounded fields and 11-byte trailer fit in one record.
-  static_assert(600 + 350 + 11 < sizeof(output_), "reply exceeds record budget");
+  static_assert(700 + 300 + 11 < sizeof(output_), "reply exceeds record budget");
   const int n = std::snprintf(output_, sizeof(output_) - 11,
       "R1 session=%llu seq=%llu req=%lu cmd=%s type=%s index=%u model=%s addr=%s id=%s%s%s",
       static_cast<unsigned long long>(platform_.session), static_cast<unsigned long long>(++sequence_),

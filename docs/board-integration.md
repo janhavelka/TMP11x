@@ -223,7 +223,7 @@ under the expected bus load and thermal conditions.
 
 ## Arduino observation example
 
-The [fixed demo](../examples/arduino/main.cpp) uses one Arduino task and the
+The [CLI firmware](../examples/arduino/main.cpp) uses one Arduino task and the
 first Wire controller on either an ESP32-S2-Saola-1 or an ESP32-S3-DevKitC-1.
 The [build profiles](../platformio.ini) select TinyUSB CDC on S2 and USB
 Serial/JTAG on S3. The Saola-1 v1.2 Micro-USB port goes to its UART bridge.
@@ -242,7 +242,7 @@ accessing a fixture.
 | GPIO8 → SDA, GPIO9 → SCL | Connect SDA to DRV pin 6 or YBG A1 and SCL to DRV pin 1 or YBG A2. Use external pullups to 3.3 V sized for the measured bus capacitance and selected speed. Check that the chosen GPIOs are free on the actual board. |
 | 3V3 and common GND | V+ is DRV pin 5 or YBG B1. GND is DRV pin 2 or YBG B2. Place 100 nF between them at the sensor. Verify logic thresholds and supply limits for all participants. |
 | ADD0 | Ground DRV pin 4 or YBG C1 for the primary address 0x48. The optional second TMP117 uses V+ and 0x49. The SDA and SCL straps select 0x4A and 0x4B respectively. |
-| ALERT | The fixed demo does not sample this pin. For a used ALERT, pull DRV pin 3 or YBG C2 up to a compatible rail. Active-high signaling still uses an open-drain pin. Retain the TMP116/N connection qualification in the electrical guidance above. |
+| ALERT | The CLI firmware leaves this pin unconnected to the driver. For a used ALERT, pull DRV pin 3 or YBG C2 up to a compatible rail. Active-high signaling still uses an open-drain pin. Retain the TMP116/N connection qualification in the electrical guidance above. |
 
 The example selects 100 kHz. Set `TMP11X_SDA`, `TMP11X_SCL` and
 `TMP11X_SCL_HZ` in the board's build flags to match the wiring. Both pins
@@ -254,17 +254,17 @@ effective resistance when sizing the external pullups. The S3
 profile accepts 1,000–400,000 Hz. The S2 profile accepts 39,063–400,000 Hz
 because the selected 80 MHz clock must fit the controller's setup fields.
 Enable `-DTMP11X_SECOND_SENSOR=1` only for the second populated address.
-Both instances use one controller from the same task. Only the addressed
-transfer owns Wire. There is no mux, bus scan or background conversion job.
+The CLI can bind the primary or explicitly configured second address through
+one owner task. At boot it binds the primary TMP117 without issuing a sensor
+transfer, then emits its source revision, target, image digest and boot nonce.
+Send the protocol-v1 bootstrap to identify an image after reconnect. The
+first sensor transfer requires an explicit command. CONFIG can acknowledge
+READY and alert flags. TEMP can acknowledge READY and at startup may still
+hold the reset value. Use the reported freshness and read-clear evidence.
+USB output advances only by the acknowledged byte count. Check record
+sequence and checksum across disconnects. [Protocol](cli-protocol.md) and
+[Firmware image handoff](firmware-cli-handoff.md)
 
-At boot the example records its source revision, target, image digest and
-boot nonce, then binds and reads ID, CONFIG and TEMP in order. A failed
-identity check ends that sensor's sequence. CONFIG can acknowledge READY
-and alert flags. TEMP can acknowledge READY again and reports the stored
-temperature with unknown freshness. At startup, a stored `0x8000` can still
-be the reset value. Firmware retains unsent output and advances by the byte
-count the USB driver accepts. USB acceptance does not confirm host delivery
-across a disconnect. No sensor data write is part of startup.
 If a dispatched Wire transfer fails or reaches its deadline, both addresses
 return a bus error on subsequent calls for that boot. Wire gives the SDK the
 same buffers at both addresses, and post-fault controller quiescence is
@@ -278,8 +278,9 @@ The [Wire policy](../examples/arduino/WireTransport.h) budgets a callback
 across SDK waits, possible bus clears and cleanup. Hard wall-time qualification
 is open for first-use allocation, internal locks, logging and scheduling.
 The sensor's 20–40 ms line-held timeout has a separate electrical meaning.
-The fixed demo leaves the installed conversion and averaging settings in
-effect. Compare them with the exact-grade accuracy conditions above. Allow
+The CLI leaves the installed conversion and averaging settings in effect
+until an explicit initialization or configuration command. Compare them with
+the exact-grade accuracy conditions above. Allow
 the assembled package to settle, and assess I²C activity, self-heating and
 DRV pad strain or YBG mounting on the actual board.
 
@@ -299,15 +300,17 @@ input with an external pullup. ALERT remains open-drain with active-high
 polarity. Check the BOM grade and DRV/YBG pinout against the package, rail,
 temperature and accuracy rows above. Allow the board to settle and evaluate
 thermal contact, bus activity, solder-pad stress and package strain under
-the measurement conditions. The example preserves the existing sensor settings.
+the measurement conditions. Binding and observation preserve the existing
+settings. Explicit initialization and mutation commands can change them.
 [Orderable packages and conditions](#orderable-packages-and-conditions),
 [thermal layout](#thermal-layout-and-precision).
 
 Use the native USB data connection described above. S2 uses IDF's ROM USB
-CDC console and S3 uses USB Serial/JTAG. One owner turn issues at most one
-diagnostic call. Binding emits no I2C. A compatible ID permits CONFIG then
-TEMP. CONFIG can clear READY and alert flags, and TEMP can clear READY. A
-stored temperature in signed 1/128 °C counts has unknown conversion freshness.
+CDC console and S3 uses USB Serial/JTAG. The owner opens the configured
+handles, binds the primary sensor without I2C and serves the same protocol as
+the Arduino app. Each turn gives an active cooperative job one transfer of
+polling budget. Explicit synchronous commands retain their own operation
+bounds. Bind to the second device with `bind TMP117 0x49` when configured.
 Attempts include failed and health-neutral reads. Each combined call counts
 one pointer and one read, even when the SDK cannot identify the failed phase.
 Compare counts within the printed boot session while saturation is clear.
@@ -333,8 +336,8 @@ bus clear both before a transfer and while handling an error. Every attached
 participant must tolerate this recovery. The example retires the bus for
 the boot after a failed or late SDK transfer. Its owner retains private
 transfer storage for the lifetime of the controller. Before opening the bus,
-the app verifies that the `i2c.master` log tag is silent. The observation
-report prints the native transfer error after the callback returns. Scheduling,
+the app verifies that the `i2c.master` log tag is silent. The CLI
+reports the returned transfer status and native detail. Scheduling,
 log-filter overhead and controller cleanup still lack a hard time bound.
 [Timing analysis and build evidence](reports/prompt_35.md).
 

@@ -1,0 +1,8 @@
+R1 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=1 library=0.1.0 firmware=host-fixture build=scripted target=native last_req=0 *ff0f0dcc
+R1 session=37 seq=2 req=1 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 auto=0 *f33bff57
+R1 session=37 seq=3 req=2 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 token=1 kind=INITIALIZE read_kind=null *93485168
+R1 session=37 seq=4 req=3 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=CANCELLED detail=0 rows=0 token=1 write_possible=0 reason=Operation_cancelled *00a7e675
+R1 session=37 seq=5 req=4 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=TOKEN_MISMATCH detail=0 rows=0 reason=Token_does_not_match_retained_result *bc06ad46
+R1 session=37 seq=6 req=5 cmd=job type=operation index=0 model=TMP117 addr=72 id=null token=1 kind=INITIALIZE read_kind=null op_status=CANCELLED op_detail=0 write_possible=0 callbacks=0 last_physical_status=null cleared=0 possible_cleared=0 observed_flags=0 last_raw=null valid=0 *b93d1ed8
+R1 session=37 seq=7 req=5 cmd=job type=end index=1 model=TMP117 addr=72 id=null status=OK detail=0 rows=1 *ecb8ec4a
+R1 session=37 seq=8 req=6 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 mux_writes=0 saturated=0 *27ca01fd
