@@ -1,0 +1,18 @@
+cmake_minimum_required(VERSION 3.16)
+project(tmp11x_shared_bus_consumer LANGUAGES CXX)
+
+option(TMP11X_WITH_TMP1X2 "Exercise the pinned TMP102 driver on the second route" OFF)
+set(TMP11X_SOURCE_DIR "${CMAKE_CURRENT_LIST_DIR}/../.." CACHE PATH "TMP11x source package")
+set(TMP11X_BUILD_TESTS OFF)
+add_subdirectory("${TMP11X_SOURCE_DIR}" tmp11x)
+
+add_executable(tmp11x_shared_bus_consumer main.cpp)
+target_link_libraries(tmp11x_shared_bus_consumer PRIVATE TMP11x)
+target_compile_definitions(tmp11x_shared_bus_consumer PRIVATE TMP11X_WITH_TMP1X2=$<BOOL:${TMP11X_WITH_TMP1X2}>)
+if(TMP11X_WITH_TMP1X2)
+  include(Peer.cmake)
+  tmp11x_resolve_peer(peer_dir)
+  set(TMP1X2_BUILD_TESTS OFF)
+  add_subdirectory("${peer_dir}" tmp1x2)
+  target_link_libraries(tmp11x_shared_bus_consumer PRIVATE TMP1x2)
+endif()

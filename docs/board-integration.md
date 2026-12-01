@@ -327,6 +327,68 @@ report prints the native transfer error after the callback returns. Scheduling,
 log-filter overhead and controller cleanup still lack a hard time bound.
 [Timing analysis and build evidence](reports/prompt_35.md).
 
+## ESP32-P4 shared-bus example
+
+The [native P4 application](../examples/esp_idf/p4) uses one CPU0 owner task
+and its board-supplied high-power I²C controller. With no board settings the
+image prints a setup message before opening the bus. Once configured, it runs
+**managed volatile initialization and a one-shot acquisition** on each selected
+device. Each driver may change CONFIG and temperature limits. Use this example
+on devices whose volatile settings the application owns.
+
+From the checkout root in PowerShell, activate native ESP-IDF 5.5.5. The first
+command after activation opens the project settings. Under **TMP11x shared bus**,
+enter the HP port, SDA and SCL GPIOs, the TMP117 ADD0 address and its route.
+Use GPIOs the board exposes for open-drain input/output. Leave the second
+address at zero for a single TMP117, or supply another TMP117's address and
+route. The optional TMP102 build requires its own confirmed address and route.
+
+```powershell
+. C:/esp/activate.ps1 5.5.5
+$idfPython = Join-Path $env:IDF_PYTHON_ENV_PATH 'Scripts/python.exe'
+$out = Join-Path $PWD 'build/p4-local'
+& $idfPython "$env:IDF_PATH/tools/idf.py" -C examples/esp_idf/p4 -B $out -D IDF_TARGET=esp32p4 menuconfig
+& $idfPython "$env:IDF_PATH/tools/idf.py" -C examples/esp_idf/p4 -B $out build
+```
+
+For TMP102, configure a separate output directory and add
+`-D TMP11X_WITH_TMP1X2=ON` to the first IDF command. The sample resolves
+TMP1x2 at commit `0791429f8fce1170e2082f1b011456fc461318b8`. The core
+library has no TMP1x2 dependency. The SDK's default minimum P4 silicon
+revision is v3.1. Check the generated configuration against the actual board
+before deployment. [Optional dependency](../examples/shared_bus/Peer.cmake).
+
+Supply external pullups and check voltage, capacitance, rise/fall times,
+decoupling and thermal conditions on the root and every selected branch.
+TMP102 specifies a 1.4–3.6 V supply. Apply the TMP117 grade and temperature
+limits above and check the pullup rail against the P4 and mux I/O limits.
+All device handles, including the TCA9548A, use the same nominal 100 kHz,
+inside the 1–400 kHz range of TMP117 and TMP102 fast-mode transfers. Respect
+every visible device's limits when adding traffic to the board. The TMP117 held-line
+timeout is 20–40 ms, and the TMP102 timeout is 30–40 ms. The callback
+budget and controller stretch timer serve separate purposes. Confirm actual
+SCL, low/high times, repeated START and STOP at the farthest active device.
+[Electrical conditions](#pullups-logic-levels-and-decoupling),
+[TMP102 datasheet SBOS397I](https://github.com/janhavelka/TMP1x2/blob/0791429f8fce1170e2082f1b011456fc461318b8/docs/reference/tmp102.pdf).
+
+With a TCA9548A, enter its strapped seven-bit address (0x70–0x77). Channel
+`-1` selects the root with all branches off. Channels 0–7 select a single
+branch. A root device remains visible with any selected branch. Two devices
+at the same address require separate downstream channels. Check the complete
+address inventory, including other root and downstream devices. The app
+assumes exclusive control of the mux and controller. A changed route costs
+one selector write, capped at 250 ms inside the callback deadline. Polling
+releases the bus during conversions. Cancellation leaves an applied mux mask
+or volatile sensor write in hardware.
+
+Results carry per-device status, possible writes, temperature, observation
+time and fresh-conversion evidence. Separate one-shots have separate sampling
+windows. SDK bus clear can affect all reachable devices. A failed or late
+physical call retires the shared transport for that boot and keeps its private
+buffers alive. Hard elapsed-time and controller-idle guarantees after a fault
+remain open. [Portable consumer](../examples/shared_bus/Consumer.h),
+[verification record](reports/prompt_36.md).
+
 ## Fixture evidence
 
 The board revision, installed part, controller pins, route, wiring, supply and

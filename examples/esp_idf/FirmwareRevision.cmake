@@ -19,7 +19,7 @@ if(EXISTS "${library_root}/.git")
     WORKING_DIRECTORY "${library_root}" OUTPUT_VARIABLE head
     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE head_result)
   execute_process(COMMAND git --no-optional-locks status --porcelain --untracked-files=normal
-    -- CMakeLists.txt library.json idf_component.yml include src examples/common examples/esp_idf
+    -- CMakeLists.txt library.json idf_component.yml include src examples/common examples/esp_idf examples/shared_bus
     WORKING_DIRECTORY "${library_root}" OUTPUT_VARIABLE changes
     OUTPUT_STRIP_TRAILING_WHITESPACE ERROR_QUIET RESULT_VARIABLE status_result)
   if(head_result STREQUAL "0" AND status_result STREQUAL "0")

@@ -1,0 +1,11 @@
+get_filename_component(library_root "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSOLUTE)
+get_filename_component(library_component "${library_root}" NAME)
+set(deps ${library_component} esp_driver_i2c esp_driver_gpio esp_hw_support esp_timer freertos log)
+idf_build_get_property(with_peer TMP11X_P4_WITH_PEER)
+if(with_peer)
+  list(APPEND deps TMP1x2)
+endif()
+idf_component_register(SRCS "main.cpp" "Board.cpp"
+  INCLUDE_DIRS "../../../shared_bus" PRIV_REQUIRES ${deps})
+target_compile_definitions(${COMPONENT_LIB} PRIVATE TMP11X_WITH_TMP1X2=$<BOOL:${TMP11X_WITH_TMP1X2}>)
+include("${CMAKE_CURRENT_LIST_DIR}/../../FirmwareRevision.cmake")

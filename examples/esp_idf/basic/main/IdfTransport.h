@@ -11,8 +11,15 @@
 #include <esp_idf_version.h>
 #include <freertos/FreeRTOS.h>
 static_assert(ESP_IDF_VERSION == ESP_IDF_VERSION_VAL(5, 5, 5), "Reaudit the native I2C driver");
-#if CONFIG_FREERTOS_SMP || !(CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32S3)
-#error "These wait counts require the audited S2/S3 IDF kernel"
+#if CONFIG_FREERTOS_SMP || !(CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32S3 || CONFIG_IDF_TARGET_ESP32P4)
+#error "These wait counts require a reviewed target and the non-SMP IDF kernel"
+#endif
+#if CONFIG_IDF_TARGET_ESP32P4
+#include <soc/soc_caps.h>
+static_assert(SOC_I2C_FIFO_LEN == 32 && SOC_I2C_CMD_REG_NUM == 8 && SOC_I2C_SUPPORT_HW_CLR_BUS,
+              "Reaudit HP master command, FIFO and clear paths");
+static_assert(CONFIG_XTAL_FREQ == 40 && CONFIG_ESP_MAIN_TASK_AFFINITY == 0,
+              "P4 HP I2C requires the reviewed XTAL and owner core");
 #endif
 static_assert(sizeof(TickType_t) == 4 && configTICK_RATE_HZ == 1000, "Reaudit tick conversion");
 static_assert(pdMS_TO_TICKS(4294967U) == 4294967U && pdMS_TO_TICKS(4294968U) == 0,
@@ -22,8 +29,10 @@ static_assert(pdMS_TO_TICKS(4294967U) == 4294967U && pdMS_TO_TICKS(4294968U) == 
 namespace tmp11x_idf {
 
 namespace timing {
-enum class Chip { s2, s3 };
+enum class Chip { s2, s3, p4 };
 constexpr bool clockSupported(Chip chip, std::uint32_t hz) {
+  // The P4 consumer configures every HP master handle at this one XTAL rate.
+  if (chip == Chip::p4) return hz == 100000U;
   // S2: floor(80 MHz / SCL / 2) must fit the unshifted 10-bit setup field.
   return hz >= (chip == Chip::s2 ? 39063U : 1000U) && hz <= 400000U;
 }
@@ -93,33 +102,58 @@ class Transport {
   Transport(const Transport&) = delete;
   Transport& operator=(const Transport&) = delete;
   Attempts snapshot() const { return counts_; }
+  // A selector using this same controller can also observe a terminal fault.
+  void retire() { retired_ = true; }
 
+  static bool tmp117Writable(std::uint8_t reg) {
+    const auto access = TMP11x::command::accessFor(TMP11x::Model::TMP117, reg);
+    using Access = TMP11x::command::Access;
+    return access == Access::STABLE_CONFIG || access == Access::GUARDED_LIMIT ||
+           access == Access::GUARDED_OFFSET;
+  }
+  static bool tmp117Readable(std::uint8_t reg) {
+    return TMP11x::command::accessFor(TMP11x::Model::TMP117, reg) != TMP11x::command::Access::INVALID;
+  }
   static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                       std::uint32_t budgetMs, void* user) {
     if (!user) return invalid();
     auto& bus = *static_cast<Transport*>(user);
-    const auto start = bus.backend_.nowUs();
-    if (!tx || txLen != 3 || !TMP11x::isValidAddress(address)) return invalid();
-    const auto access = TMP11x::command::accessFor(TMP11x::Model::TMP117, tx[0]);
-    using Access = TMP11x::command::Access;
-    if (access != Access::STABLE_CONFIG && access != Access::GUARDED_LIMIT &&
-        access != Access::GUARDED_OFFSET) return invalid();
-    return bus.transfer(address, tx, nullptr, budgetMs, start);
+    return bus.writeOn(address, tx, txLen, budgetMs, tmp117Writable, bus.direct(address));
   }
 
   static Status writeRead(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                           std::uint8_t* rx, std::size_t rxLen, std::uint32_t budgetMs, void* user) {
     if (!user) return invalid();
     auto& bus = *static_cast<Transport*>(user);
-    const auto start = bus.backend_.nowUs();
-    if (!tx || txLen != 1 || !rx || rxLen != 2 || !TMP11x::isValidAddress(address) ||
-        TMP11x::command::accessFor(TMP11x::Model::TMP117, tx[0]) == TMP11x::command::Access::INVALID)
+    return bus.readOn(address, tx, txLen, rx, rxLen, budgetMs, tmp117Readable, bus.direct(address));
+  }
+
+  // Both supported consumers use 0x48..0x4B and word frames. Each supplies its
+  // own register policy and a selector bound to its physical endpoint.
+  template<class Select>
+  Status writeOn(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
+                 std::uint32_t ms, bool (*allowed)(std::uint8_t), Select select) {
+    const auto start = backend_.nowUs();
+    if (!tx || len != 3 || !TMP11x::isValidAddress(address) || !allowed(tx[0])) return invalid();
+    return transfer(tx, nullptr, ms, start, select);
+  }
+  template<class Select>
+  Status readOn(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
+                std::uint8_t* rx, std::size_t rxLen, std::uint32_t ms,
+                bool (*allowed)(std::uint8_t), Select select) {
+    const auto start = backend_.nowUs();
+    if (!tx || len != 1 || !rx || rxLen != 2 || !TMP11x::isValidAddress(address) || !allowed(tx[0]))
       return invalid();
-    return bus.transfer(address, tx, rx, budgetMs, start);
+    return transfer(tx, rx, ms, start, select);
   }
 
  private:
-  static Status invalid() { return Status::Error(Err::INVALID_PARAM, "Invalid TMP117 IDF frame"); }
+  auto direct(std::uint8_t address) {
+    return [this, address](std::uint32_t ms, Attempts& counts, typename Backend::Handle& handle) {
+      return backend_.select(address, ms, counts, handle);
+    };
+  }
+  static Status invalid() { return Status::Error(Err::INVALID_PARAM, "Invalid IDF word frame"); }
   static Status exhausted(std::int32_t detail = 0) {
     return Status::Error(Err::I2C_TIMEOUT, "Insufficient IDF callback budget", detail);
   }
@@ -127,14 +161,15 @@ class Transport {
     const auto elapsedUs = backend_.nowUs() - start;
     return elapsedUs < budgetUs ? budgetUs - elapsedUs : 0;
   }
-  Status transfer(std::uint8_t address, const std::uint8_t* tx, std::uint8_t* rx,
-                  std::uint32_t budgetMs, std::uint64_t start) {
+  template<class Select>
+  Status transfer(const std::uint8_t* tx, std::uint8_t* rx, std::uint32_t budgetMs,
+                  std::uint64_t start, Select select) {
     const std::uint64_t budgetUs = std::uint64_t(budgetMs) * 1000;
     if (retired_) return Status::Error(Err::I2C_BUS, "IDF bus retired after transfer fault");
     const auto beforeRouteMs = static_cast<std::uint32_t>(remainingUs(start, budgetUs) / 1000);
     if (!timing::timeoutFor(beforeRouteMs, chip_, hz_, rx != nullptr)) return exhausted();
     typename Backend::Handle handle{};
-    const auto route = backend_.select(address, beforeRouteMs, counts_, handle);
+    const auto route = select(beforeRouteMs, counts_, handle);
     const auto afterRouteUs = remainingUs(start, budgetUs);
     if (!afterRouteUs) return exhausted(route.detail);
     if (!route.ok()) return route;

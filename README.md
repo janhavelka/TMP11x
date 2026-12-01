@@ -38,6 +38,11 @@ It reads the strapped TMP117 through an application-owned master bus and
 reports its firmware identity, boot session and transfer counts over USB.
 [Native IDF build and wiring](docs/board-integration.md#native-esp-idf-observation-example).
 
+The ESP32-P4 example runs managed initialization and a one-shot measurement
+on the application's selected route. It supports a second TMP117 or an
+optional TMP102 on the same controller. Supply the board settings before
+running it. [P4 build and wiring](docs/board-integration.md#esp32-p4-shared-bus-example).
+
 Supply the board's synchronous write and combined write/read callbacks and
 the address for the selected route. This example assumes a TMP117 at `0x48`.
 

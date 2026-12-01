@@ -39,8 +39,10 @@ namespace demo = tmp11x_idf;
 using TMP11x::Status;
 #if CONFIG_IDF_TARGET_ESP32S2
 constexpr auto chip = demo::timing::Chip::s2;
-#else
+#elif CONFIG_IDF_TARGET_ESP32S3
 constexpr auto chip = demo::timing::Chip::s3;
+#else
+#error "Use the board-supplied P4 consumer for ESP32-P4"
 #endif
 constexpr std::uint32_t sclHz = TMP11X_SCL_HZ;
 static_assert(demo::timing::clockSupported(chip, sclHz), "SCL outside target clock range");

@@ -1,0 +1,50 @@
+menu "TMP11x shared bus"
+
+config TMP11X_HP_PORT
+    int "High-power I2C controller (-1 leaves the bus unconfigured)"
+    range -1 1
+    default -1
+    help
+        This application owns the controller and performs managed volatile
+        initialization and a one-shot acquisition on each selected sensor.
+
+config TMP11X_SDA
+    int "SDA GPIO"
+    range -1 54
+    default -1
+
+config TMP11X_SCL
+    int "SCL GPIO"
+    range -1 54
+    default -1
+
+config TMP11X_FIRST_ADDRESS
+    hex "First TMP117 seven-bit address (0 means unconfigured)"
+    range 0x00 0x7f
+    default 0x00
+
+config TMP11X_SECOND_ADDRESS
+    hex "Second sensor seven-bit address (0 omits the second TMP117)"
+    range 0x00 0x7f
+    default 0x00
+
+    help
+        Set a populated address when building with TMP1x2. Without TMP1x2,
+        use address zero and root channel -1 for a single TMP117.
+
+config TMP11X_MUX_ADDRESS
+    hex "TCA9548A seven-bit address (0 means absent)"
+    range 0x00 0x77
+    default 0x00
+
+config TMP11X_FIRST_CHANNEL
+    int "First sensor channel (-1 for the root segment)"
+    range -1 7
+    default -1
+
+config TMP11X_SECOND_CHANNEL
+    int "Second sensor channel (-1 for the root segment)"
+    range -1 7
+    default -1
+
+endmenu

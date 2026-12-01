@@ -216,6 +216,10 @@ if(TMP11X_BUILD_TESTS)
   target_link_libraries(tmp11x_idf_adapter_test PRIVATE TMP11x)
   add_test(NAME idf_adapter_cpp COMMAND tmp11x_idf_adapter_test)
 
+  add_executable(tmp11x_shared_bus_test test/test_shared_bus.cpp test/support/FakeTmp11xDevice.cpp)
+  target_link_libraries(tmp11x_shared_bus_test PRIVATE TMP11x)
+  add_test(NAME shared_bus_cpp COMMAND tmp11x_shared_bus_test)
+
   foreach(target TMP11x tmp11x_header_checks tmp11x_version_test
                  tmp11x_value_types_test tmp11x_register_transport_test tmp11x_identity_test
                  tmp11x_binding_test tmp11x_health_test tmp11x_temperature_test tmp11x_latest_test
@@ -224,7 +228,7 @@ if(TMP11X_BUILD_TESTS)
                  tmp11x_limits_test tmp11x_alert_comparator_test tmp11x_eeprom_test tmp11x_reset_test
                  tmp11x_reset_outcomes_test tmp11x_diagnostics_test tmp11x_sync_api_test tmp11x_job_lifecycle_test
                  tmp11x_configuration_jobs_test tmp11x_measurement_jobs_test tmp11x_arduino_adapter_test
-                 tmp11x_idf_adapter_test)
+                 tmp11x_idf_adapter_test tmp11x_shared_bus_test)
     set_target_properties(${target} PROPERTIES
       CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     if(MSVC)

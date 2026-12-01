@@ -20,6 +20,12 @@ void timeoutBoundaries() {
   CHECK(!timing::clockSupported(s2, 39062) && timing::clockSupported(s2, 39063));
   CHECK(!timing::clockSupported(s3, 999) && timing::clockSupported(s3, 1000));
   CHECK(timing::clockSupported(s3, 400000) && !timing::clockSupported(s3, 400001));
+  constexpr auto p4 = timing::Chip::p4;
+  CHECK(!timing::clockSupported(p4, 99999) && timing::clockSupported(p4, 100000));
+  CHECK(!timing::clockSupported(p4, 100001));
+  CHECK(timing::timeoutFor(250, p4, 100000, false) == 22);
+  CHECK(timing::timeoutFor(135, p4, 100000, true) == 0);
+  CHECK(timing::timeoutFor(136, p4, 100000, true) == 2);
   CHECK(timing::clipSdkMs(4294967) == 4294967 && timing::clipSdkMs(4294968) == 4294967);
   CHECK(timing::clipSdkMs(UINT64_MAX) == 4294967 && timing::clipSdkMs(0) == 0);
   CHECK(timing::ticks(0) == 0 && timing::ticks(1) == 1 && timing::ticks(2) == 2);
