@@ -119,3 +119,20 @@ The six-model cases checked EEPROM pointers and TEMP/CONFIG acknowledgements bef
 - Python 3.12.10 passed `scripts/check_promptset.py`, `scripts/check_references.py` (14 PDFs), `tools/check_version_sync.py`, `tools/check_register_ledger.py` and `tools/test_check_register_ledger.py` (31 regressions). The incoming commit and reviewed working diff passed `git diff --check`.
 
 The phase-c edits require a new wrapper native checkpoint and clean-source phase-d acceptance on the resulting revision. Stage 38 owns firmware wiring, links, mutations and live job/watch routes. Physical qualification and stage 43 remote CI remain with their assigned stages.
+
+## Phase d acceptance
+
+**COMPLETE, 2026-12-01.** The accepted source is `4c70432e7abe8ba283a954a97bfac8cf4a801436`, the direct child of `206de2d08fee89441bfd41d349a435235317a718`. The subject and all ten changed paths match `commit_20261201-195714.json`. The wrapper recorded a native PASS on the edited parent tree at 20:19:36 Prague time (`local-checks/20261201-201921-native-90968/receipt.json`), committed at 20:19:37 and verified `main` equaled `origin/main` at 20:19:42.
+
+The wrapper's separate clean-source receipt, `local-checks/20261201-202714-acceptance-35360/receipt.json`, names the accepted SHA and sets `clean_source` to true. At 20:27:36 Prague time it recorded PASS for whitespace, MinGW Release configure and build, and all 35 distinct native tests. It used the configure, build and test commands in the verification plan above. The native suite includes version sync, the register ledger and its 31 regressions, `cli_parser_cpp` and `cli_golden`.
+
+Two independent read-only acceptance reviewers checked the phase-c diff. The diagnostics review traced discovery model attribution, read-only shadow maps, TEMP and CONFIG read-to-clear effects, and historical sample retention through the core. The protocol review checked model spellings, framing and request correlation, retained output and the maximum-width regression. The lead checked the implementation and test assertions. Neither review found a blocker requiring a source change.
+
+| Focused acceptance check | Result |
+| --- | --- |
+| `ctest --test-dir build/agent-loop/local-verification/host -C Release -R '^cli_(parser_cpp|golden)$' --output-on-failure --no-tests=error` | PASS, 2/2 with CTest 4.0.1. Parser cases cover framing and quiet bursts, six shadow maps, failure provenance and passive slot inspection at expiry. Golden tests matched both literal transcripts and exercised the open-stdin handshake. |
+| `python -B scripts/check_references.py` | PASS, 14 pinned PDFs with Python 3.12.10. |
+| `python -B scripts/check_promptset.py` | PASS, 55 stages and their dependency, ownership and link checks. |
+| `git diff HEAD^ HEAD --check` and `git diff --check` | PASS for the accepted source commit and the closure edits. |
+
+`cli-baseline` is the [shared processor](../../examples/common/Tmp11xCli.h) and [compiled host fixture](../../test/cli/fixture.cpp). `cli-protocol` is the [v1 grammar and record schema](../cli-protocol.md), the [observation field contract](../cli-observations.md) and the [literal transcripts](../../test/cli/). Stage 38 owns firmware wiring, fresh MCU links, mutating routes, live job controls and final help. Stage 39 consumes the protocol and fixture. MCU links and physical testing were NOT RUN in this acceptance. Deliberate remote CI remains with stage 43.
