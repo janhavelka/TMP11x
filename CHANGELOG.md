@@ -2,6 +2,10 @@
 
 ## 0.1.0 development
 
+- Added the shared observation CLI, versioned byte protocol and compiled host
+  fixture. Native tests exercise parser recovery, passive job inspection and
+  six-model read-only diagnostics.
+
 - Added a native ESP32-P4 shared-bus example with board-supplied wiring,
   optional TCA9548A routes and an optional pinned TMP102 driver. The portable
   consumer reports each device's one-shot result and observation time. Mux

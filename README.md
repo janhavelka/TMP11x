@@ -28,6 +28,11 @@ set. The corresponding steady settings encode as `0x0620`.
 
 ## Read the device ID
 
+The native host fixture exposes the shared diagnostic CLI over stdin/stdout.
+It binds a simulated sensor and supports passive queries and explicit register
+observations. The wire protocol includes framed request examples and the
+firmware integration boundary. [CLI protocol](docs/cli-protocol.md).
+
 The ESP32-S2/S3 Arduino example performs a fixed ID, CONFIG and stored
 temperature observation after binding. The board guide gives the build
 commands, wiring, read effects and callback timing limits.

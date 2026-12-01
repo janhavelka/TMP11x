@@ -1,0 +1,103 @@
+#pragma once
+
+#include <TMP11x/TMP11x.h>
+#include <cstddef>
+#include <cstdint>
+
+namespace tmp11x_cli {
+
+/// Adapter attempts since boot, including failures and health-neutral reads.
+struct Counters {
+  std::uint32_t pointerWrites{}, dataWrites{}, reads{}, muxWrites{};
+  bool saturated{};
+};
+
+/// Borrowed board metadata and passive hooks. The owner keeps these valid
+/// for the session. A discovery bit authorizes an ID read at 0x48 + bit index.
+struct Platform {
+  std::uint64_t session{};
+  const char* firmware{};
+  const char* build{};
+  const char* target{};
+  std::uint32_t busHz{};
+  const TMP11x::Config* discoveryBinding{};
+  std::uint8_t discoverMask{};
+  void* user{};
+  Counters (*counters)(void*){};
+};
+
+/// Space-separated machine fields. Invalid text or overflow poisons the reply.
+class Fields {
+ public:
+  void add(const char* key, const char* value);
+  void number(const char* key, std::int64_t value);
+  void flag(const char* key, bool value) { add(key, value ? "1" : "0"); }
+ private:
+  friend class Reply;
+  friend class Cli;
+  void reset(char* buffer, std::size_t capacity);
+  char* data_{};
+  std::size_t used_{}, capacity_{};
+  bool valid_{};
+};
+
+/// Capture one driver call's evidence before any console backpressure.
+class Reply {
+ public:
+  TMP11x::Status status{};
+  Fields terminal;
+  Fields& addRow();
+ private:
+  friend class Cli;
+  void reset();
+  bool valid() const;
+  static constexpr std::size_t maxRows = 10;
+  char terminalData_[600]{};
+  char rowData_[maxRows][320]{};
+  Fields rows_[maxRows]{};
+  std::size_t count_{};
+  bool overflow_{};
+};
+
+void observe(TMP11x::TMP11x& device, const Platform& platform, const char* command,
+             bool fresh, Reply& out);
+
+/// One owner, one bound device. Constructor emits a bus-silent session header.
+/// Keep longer-lived processors in application storage on small task stacks.
+class Cli {
+ public:
+  Cli(TMP11x::TMP11x& device, Platform platform);
+  Cli(const Cli&) = delete;
+  Cli& operator=(const Cli&) = delete;
+  /// Consume up to one 64-byte chunk. Caller retains every unconsumed byte.
+  std::size_t feed(const std::uint8_t* bytes, std::size_t size);
+  /// Mark a gap immediately before the next byte supplied to feed().
+  void inputLost();
+  /// Report an unterminated request at true stream EOF.
+  void endInput();
+  bool pending() const { return sent_ < size_; }
+  /// Send at most 64 bytes. Writer returns the exact length accepted, including zero.
+  std::size_t drain(void* user, std::size_t (*write)(void*, const std::uint8_t*, std::size_t));
+ private:
+  void completeLine();
+  void frameError(const char* reason);
+  void prepareRecord(const char* type, const Fields& fields);
+  void nextRecord();
+  void metadata();
+  TMP11x::TMP11x& device_;
+  Platform platform_;
+  TMP11x::IdentityInfo responseIdentity_{};
+  Reply reply_{};
+  char line_[257]{};
+  std::size_t length_{};
+  const char* discard_{};
+  const char* command_{"null"};
+  std::uint32_t request_{}, lastRequest_{};
+  std::uint64_t sequence_{};
+  std::size_t nextRow_{};
+  bool moreRecords_{};
+  char output_[1025]{};
+  std::size_t size_{}, sent_{};
+};
+
+}  // namespace tmp11x_cli

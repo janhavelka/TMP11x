@@ -67,3 +67,32 @@ git diff --check
 ```
 
 At intake, Python 3.12.10 verified all 14 pinned PDFs and version sync. The ledger validator and all 31 regressions passed. The 55-stage promptset and whitespace checks passed. The managed Windows PlatformIO launcher and its selected executable are present. The host CLI has no MCU build or fixture prerequisite. Stage 34/35 adapter timing and post-fault quiescence, stage 36 electrical evidence, and physical qualification retain their existing owners. No CLI tests, firmware links, uploads or remote CI ran in phase a.
+
+## Phase b implementation
+
+**PARTIAL, 2026-12-01.** The working base was `253c9bc90d981c1b661924da76c7ef90a5f48295`, direct child of the phase-a base. Its subject and the three documentation paths match `commit_20261201-185704.json`. The diff adds the intake report and updates progress and the report index. The wrapper logged commit at 19:12:19 and upstream equality at 19:12:23 Prague time. It logged no separate phase-a documentation-suite receipt. Phase-a check results are recorded above.
+
+| Output | Implementation and evidence |
+| --- | --- |
+| `cli-baseline` | [Processor and byte interface](../../examples/common/Tmp11xCli.h), [framing and grammar](../../examples/common/Tmp11xCli.cpp) and [observation dispatch](../../examples/common/CliObservations.cpp). One grammar validates complete requests before any observation and keeps reserved stage-38 operations out of help. The owner supplies a bound driver, boot metadata, discovery policy and adapter counters. |
+| `cli-protocol` | [Protocol v1](../cli-protocol.md) specifies the complete command grammar, bootstrapping, field and work bounds, error recovery and request/operation correlation. [Observation fields](../cli-observations.md) specify cache and register provenance, possible destructive effects and partial evidence. The two literal request/response pairs live alongside the [compiled fixture](../../test/cli/fixture.cpp). |
+| Host entrypoint | [Root CMake](../../CMakeLists.txt) registers `cli_parser_cpp` and `cli_golden` with the existing tests-on profile. [Testing guide](../testing.md#run-the-compiled-cli-fixture) covers interactive pipes, model selection, reproducible sessions and fault injection. |
+
+The request budget is 256 bytes and 24 tokens. A checked whole line carries the session and increasing request ID. Short writes retain the suffix. A stalled output blocks further input consumption. Failed scans return captured rows before their error terminal. A query of a free, active or result-pending slot reads only the driver's snapshot.
+
+An independent read-only review traced EEPROM access, flag consumption, cache precision, job retention and lost input. It found that formatting each queued row from the device's current identity could relabel an earlier dump after a rebind. The processor now captures response identity at dispatch. The `retainedReplyIdentity` regression unbinds before draining a ten-word dump one byte at a time, verifies the original target on all eleven records, then checks the unbound identity on the next request.
+
+### Focused checks on the edited tree
+
+MinGW GCC 15.1.0 built both examples-only executables against the existing wrapper-built core archive. The core sources and headers match the intake revision. Commands run from the project root:
+
+```powershell
+g++ -std=c++17 -O2 -DNDEBUG -Wall -Wextra -Wpedantic -Werror -Iinclude -Iexamples/common test/cli/parser.cpp examples/common/Tmp11xCli.cpp examples/common/CliObservations.cpp test/support/FakeTmp11xDevice.cpp build/agent-loop/local-verification/host/libTMP11x.a -o build/p37b/parser.exe
+g++ -std=c++17 -O2 -DNDEBUG -Wall -Wextra -Wpedantic -Werror -Iinclude -Iexamples/common test/cli/fixture.cpp examples/common/Tmp11xCli.cpp examples/common/CliObservations.cpp test/support/FakeTmp11xDevice.cpp build/agent-loop/local-verification/host/libTMP11x.a -o build/p37b/fixture.exe
+./build/p37b/parser.exe
+python -B test/cli/test_golden.py build/p37b/fixture.exe
+```
+
+Both compiles and both executing checks passed. `fragmentationAndBackpressure`, `framingFailures` and `exactCapacity` covered every split of an ID request, zero/short writes, a 128-request burst, deterministic overlength fuzzing, EOF, explicit RX loss and the 255/256/257-byte boundary. `localRefusalsAndCache` and `shadowMapsAndEffects` covered bind-only TEMP, true and unproven freshness, historical samples, six BOM maps, authorization, failed scans and zero data writes during register observations. `passiveJobsAtExpiry` observed ACTIVE twice, cancelled, observed the retained terminal and took it exactly once. `reservedGrammar` and `sessionBootstrap` exercised accepted reserved shapes, local refusal, watermark limits and reconnect. Both golden captures matched byte for byte and the pipe handshake succeeded while stdin remained open.
+
+The offline verifier passed all 14 pinned PDFs. The six-model register ledger and all 31 ledger regressions passed. Phase c will verify the wrapper's native checkpoint and review the committed diff in a fresh session. Phase d owns exact-source acceptance. Stage 38 owns MCU wiring and target links, stage 39 consumes this fixture, and stage 43 owns deliberate remote CI. Firmware links, physical actions and remote CI were NOT RUN here.

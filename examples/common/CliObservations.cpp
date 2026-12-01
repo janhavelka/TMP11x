@@ -1,0 +1,351 @@
+#include "Tmp11xCli.h"
+
+#include "TMP11x/CommandTable.h"
+
+#include <cstring>
+
+namespace tmp11x_cli {
+namespace {
+using namespace ::TMP11x;
+using Device = ::TMP11x::TMP11x;
+constexpr auto configFlags = command::highFlag | command::lowFlag | command::dataReady;
+
+template<class T>
+void optionalNumber(Fields& fields, const char* key, const std::optional<T>& value) {
+  if (value) fields.number(key, static_cast<std::int64_t>(*value));
+  else fields.add(key, "null");
+}
+
+const char* trustName(ConfigTrust trust) {
+  switch (trust) {
+    case ConfigTrust::UNKNOWN: return "UNKNOWN";
+    case ConfigTrust::DIRTY: return "DIRTY";
+    case ConfigTrust::VERIFIED: return "VERIFIED";
+  }
+  return "UNKNOWN";
+}
+
+const char* readName(ReadKind kind) {
+  switch (kind) {
+    case ReadKind::LATEST: return "LATEST";
+    case ReadKind::CONTINUOUS_FRESH: return "CONTINUOUS_FRESH";
+    case ReadKind::ONE_SHOT: return "ONE_SHOT";
+  }
+  return "UNKNOWN";
+}
+
+const char* jobName(OperationKind kind) {
+  switch (kind) {
+    case OperationKind::INITIALIZE: return "INITIALIZE";
+    case OperationKind::CONFIGURE: return "CONFIGURE";
+    case OperationKind::RECOVER: return "RECOVER";
+    case OperationKind::READ: return "READ";
+  }
+  return "UNKNOWN";
+}
+
+bool transportError(Status status) {
+  // The driver normalizes callback failures into these terminal transport codes.
+  switch (status.code) {
+    case Err::I2C_ERROR: case Err::I2C_NACK: case Err::I2C_NACK_ADDR:
+    case Err::I2C_NACK_DATA: case Err::I2C_SHORT_TRANSFER: case Err::I2C_TIMEOUT:
+    case Err::I2C_BUS: return true;
+    default: return false;
+  }
+}
+
+void jobs(Device& device, Fields& fields) {
+  const auto slot = device.getOperationSnapshot();
+  const char* state = "FREE";
+  if (slot.state == OperationState::ACTIVE) state = "ACTIVE";
+  if (slot.state == OperationState::RESULT_PENDING) state = "RESULT_PENDING";
+  fields.add("state", state);
+  if (slot.token.issuer) fields.number("token", slot.token.serial);
+  else fields.add("token", "null");
+  fields.add("kind", slot.kind ? jobName(*slot.kind) : "null");
+  fields.add("read_kind", slot.readKind ? readName(*slot.readKind) : "null");
+  fields.add("op_status", slot.terminalStatus ? errorName(slot.terminalStatus->code) : "null");
+}
+
+void settings(Device& device, Reply& out) {
+  if (!device.isBound()) {
+    out.status = Status::Error(Err::NOT_BOUND, "No desired sensor profile");
+    return;
+  }
+  const auto snapshot = device.getSettingsSnapshot();
+  const auto& desired = snapshot.desired;
+  auto& fields = out.terminal;
+  fields.add("trust", trustName(snapshot.trust));
+  fields.number("generation", snapshot.verifiedGeneration);
+  optionalNumber(fields, "verified_at", snapshot.verifiedAtMs);
+  fields.number("dirty_reason", static_cast<unsigned>(snapshot.dirtyReason));
+  fields.number("affected", snapshot.affectedFields);
+  fields.number("verified_fields", snapshot.verificationReads);
+  fields.number("mode", static_cast<unsigned>(desired.mode));
+  fields.number("cycle", static_cast<unsigned>(desired.cycle));
+  fields.number("avg_code", static_cast<unsigned>(desired.averaging));
+  fields.number("alert_mode", static_cast<unsigned>(desired.alertMode));
+  fields.number("polarity", static_cast<unsigned>(desired.polarity));
+  fields.number("pin", static_cast<unsigned>(desired.pinFunction));
+  fields.number("low_counts", desired.limits.lowCounts);
+  fields.number("high_counts", desired.limits.highCounts);
+  optionalNumber(fields, "managed_offset", desired.managedOffsetCounts);
+}
+
+void health(Device& device, Fields& fields) {
+  const auto snapshot = device.healthSnapshot();
+  fields.number("state", static_cast<unsigned>(snapshot.state));
+  fields.flag("initialized", snapshot.initialized);
+  fields.flag("online", device.isOnline());
+  fields.number("successes", snapshot.totalSuccess);
+  fields.number("failures", snapshot.totalFailures);
+  fields.number("streak", snapshot.consecutiveFailures);
+  if (snapshot.lastSuccessMsValid) fields.number("success_at", snapshot.lastSuccessMs);
+  else fields.add("success_at", "null");
+  if (snapshot.lastErrorMsValid) fields.number("error_at", snapshot.lastErrorMs);
+  else fields.add("error_at", "null");
+  fields.add("last_error", errorName(snapshot.lastError.code));
+  fields.number("last_detail", snapshot.lastError.detail);
+}
+
+void alertHistory(Device& device, Fields& fields) {
+  const auto alerts = device.getAlertStatus();
+  fields.flag("pending_high", alerts.pendingHigh);
+  fields.flag("pending_low", alerts.pendingLow);
+  fields.flag("alert_loss", alerts.possibleLoss);
+  fields.flag("mixed", alerts.mixedOrUnknown);
+  optionalNumber(fields, "therm_high", alerts.thermHigh);
+  optionalNumber(fields, "last_config_at", alerts.lastConfigAtMs);
+  optionalNumber(fields, "last_config_source", alerts.lastConfigSource);
+  if (alerts.firstEvent) {
+    fields.number("first_source", static_cast<unsigned>(alerts.firstEvent->source));
+    fields.number("first_mode", static_cast<unsigned>(alerts.firstEvent->mode));
+    fields.number("first_generation", alerts.firstEvent->profileGeneration);
+    optionalNumber(fields, "first_at", alerts.firstEvent->observedAtMs);
+  } else {
+    fields.add("first_source", "null");
+    fields.add("first_mode", "null");
+    fields.add("first_generation", "null");
+    fields.add("first_at", "null");
+  }
+}
+
+void registerWord(Fields& fields, const RegisterObservation& word) {
+  fields.number("ptr", word.pointer);
+  fields.add("reg", word.name());
+  fields.number("raw", word.raw);
+  optionalNumber(fields, "counts", word.signedCounts());
+  optionalNumber(fields, "at", word.observedAtMs);
+  fields.number("cleared", word.readClearMask);
+  fields.add("trust", trustName(word.trust));
+  fields.number("generation", word.profileGeneration);
+  fields.flag("startup_proven", word.startupReady);
+}
+
+void identityFields(Fields& fields, const IdentityInfo& id) {
+  const char* group = "UNKNOWN";
+  if (id.group == IdentityGroup::TMP116) group = "TMP116";
+  if (id.group == IdentityGroup::TMP117_LIKE) group = "TMP117_LIKE";
+  fields.add("group", group);
+  fields.flag("compatible", id.compatible);
+  if (id.revisionValid) fields.number("revision", id.revision);
+  else fields.add("revision", "null");
+}
+
+void scalar(Device& device, std::uint8_t pointer, Reply& out) {
+  auto& fields = out.terminal;
+  RegisterObservation word{};
+  out.status = device.readRegister(pointer, word);
+  if (out.status.ok() || (pointer == command::deviceId && word.identity.rawValid)) {
+    registerWord(fields, word);
+    if (pointer == command::deviceId) identityFields(fields, word.identity);
+    if (pointer == command::config) {
+      const auto config = decodeConfiguration(word.raw);
+      fields.flag("high", config.high);
+      fields.flag("low", config.low);
+      fields.flag("ready", config.dataReady);
+      fields.flag("busy", config.eepromBusy);
+      fields.flag("therm", config.alertMode == AlertMode::THERM);
+    }
+  } else {
+    fields.add("raw", "null");
+    fields.add("at", "null");
+    unsigned possible = 0;
+    if (transportError(out.status)) {
+      if (pointer == command::temperature) possible = command::dataReady;
+      if (pointer == command::config) possible = configFlags;
+    }
+    fields.number("possible_cleared", possible);
+  }
+  if (pointer == command::config) alertHistory(device, fields);
+}
+
+void temperature(Device& device, bool cached, bool fresh, Reply& out) {
+  auto& fields = out.terminal;
+  if (!cached && !fresh && !device.isInitialized()) {
+    scalar(device, command::temperature, out);
+    fields.add("source", "REGISTER");
+    fields.add("fresh", "null");
+    return;
+  }
+  Sample sample{};
+  if (cached) out.status = device.getLastSample(sample);
+  else if (fresh) out.status = device.tryReadFresh(sample);
+  else out.status = device.readLatest(sample);
+  fields.flag("valid", out.status.ok());
+  if (out.status.ok()) {
+    fields.number("raw", sample.raw);
+    fields.number("counts", sample.counts);
+    if (sample.timestampValid) fields.number("at", sample.observedAtMs);
+    else fields.add("at", "null");
+    fields.add("source", readName(sample.acquisitionKind));
+    fields.flag("fresh", sample.freshConversion);
+    fields.add("trust", trustName(sample.configTrust));
+    fields.number("generation", sample.profileGeneration);
+    fields.number("offset_state", static_cast<unsigned>(sample.offset.state));
+    if (sample.offset.countsValid) fields.number("offset_counts", sample.offset.counts);
+    else fields.add("offset_counts", "null");
+    fields.number("cleared", cached ? 0 : command::dataReady);
+    if (cached) {
+      std::uint32_t age{};
+      if (device.getLastSampleAgeMs(age).ok()) fields.number("age_ms", age);
+      else fields.add("age_ms", "null");
+    }
+  } else {
+    fields.add("raw", "null");
+    fields.add("at", "null");
+    if (!cached && !fresh) fields.number("possible_cleared", transportError(out.status) ? command::dataReady : 0);
+  }
+  if (fresh) {
+    // tryReadFresh can reuse earlier ready evidence. Its public contract does
+    // not attribute each intermediate CONFIG/guard read to this request.
+    fields.number("route_may_clear", configFlags);
+    alertHistory(device, fields);
+  }
+}
+
+void dump(Device& device, Reply& out) {
+  RegisterSnapshot scan{};
+  out.status = device.readRegisterSnapshot(scan);
+  for (std::size_t i = 0; i < scan.wordCount; ++i) registerWord(out.addRow(), scan.words[i]);
+  optionalNumber(out.terminal, "failed_ptr", scan.failedPointer);
+  out.terminal.number("possible_cleared", scan.possibleReadClearMask);
+  alertHistory(device, out.terminal);
+}
+
+void eeprom(Device& device, Reply& out) {
+  EepromSnapshot scan{};
+  out.status = device.readEepromSnapshot(scan);
+  if (scan.identity.rawValid) {
+    auto& row = out.addRow();
+    row.add("reg", "DEVICE_ID");
+    row.number("ptr", command::deviceId);
+    row.number("raw", scan.identity.raw);
+    optionalNumber(row, "at", scan.identityAtMs);
+    identityFields(row, scan.identity);
+  }
+  if (scan.lock) {
+    auto& row = out.addRow();
+    row.add("reg", "EEPROM_UL");
+    row.number("ptr", command::eepromUnlock);
+    row.number("raw", scan.lock->raw);
+    optionalNumber(row, "at", scan.lock->observedAtMs);
+    row.flag("unlocked", scan.lock->unlocked());
+    row.flag("busy", scan.lock->busy());
+  }
+  for (std::size_t i = 0; i < scan.wordCount; ++i) {
+    const auto& word = scan.words[i];
+    auto& row = out.addRow();
+    row.add("reg", "SHADOW");
+    row.number("shadow", i + 1);
+    row.number("ptr", word.pointer);
+    row.number("raw", word.raw);
+    optionalNumber(row, "at", word.observedAtMs);
+  }
+  out.terminal.number("shadows", scan.wordCount);
+  optionalNumber(out.terminal, "failed_ptr", scan.failedPointer);
+}
+
+void discovery(Device& device, const Platform& platform, Reply& out) {
+  if (device.getOperationSnapshot().state != OperationState::FREE) {
+    out.status = Status::Error(Err::BUSY, "Operation or result owns the device");
+    return;
+  }
+  if (!platform.discoverMask || !platform.discoveryBinding) {
+    out.status = Status::Error(Err::UNSUPPORTED, "No authorized discovery candidates");
+    return;
+  }
+  if (platform.discoverMask > 15) {
+    out.status = Status::Error(Err::INVALID_CONFIG, "Invalid discovery address mask");
+    return;
+  }
+  const auto owner = device.identityInfo();
+  Config binding = *platform.discoveryBinding;
+  for (unsigned index = 0; index < 4; ++index) {
+    if (!(platform.discoverMask & (1u << index))) continue;
+    binding.i2cAddress = static_cast<std::uint8_t>(0x48 + index);
+    Device candidate;
+    auto* reader = &candidate;
+    Status status{};
+    if (device.isBound() && binding.i2cAddress == owner.i2cAddress) reader = &device;
+    else status = candidate.bind(binding);
+    RegisterObservation word{};
+    if (status.ok()) status = reader->readRegister(command::deviceId, word);
+    auto& row = out.addRow();
+    row.number("candidate_addr", binding.i2cAddress);
+    row.add("candidate_status", errorName(status.code));
+    if (word.identity.rawValid) {
+      row.number("raw", word.raw);
+      optionalNumber(row, "at", word.observedAtMs);
+      identityFields(row, word.identity);
+    } else {
+      row.add("raw", "null");
+      row.add("at", "null");
+    }
+    if (!status.ok() && out.status.ok()) out.status = status;
+  }
+}
+}  // namespace
+
+void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* commandName, bool fresh, Reply& out) {
+  const auto is = [commandName](const char* name) { return std::strcmp(commandName, name) == 0; };
+  auto& fields = out.terminal;
+  if (is("model") || is("addr") || is("version")) {
+    // The common record envelope supplies the requested identity.
+    return;
+  }
+  if (is("caps")) {
+    ::TMP11x::Capabilities caps{};
+    out.status = ::TMP11x::getCapabilities(device.identityInfo().model, caps);
+    if (out.status.ok()) {
+      fields.flag("offset", caps.hasOffset);
+      fields.flag("addressed_reset", caps.hasAddressedReset);
+      fields.number("eeprom_words", caps.eepromWordCount);
+    }
+  } else if (is("health")) health(device, fields);
+  else if (is("settings")) settings(device, out);
+  else if (is("jobs")) jobs(device, fields);
+  else if (is("bus")) {
+    if (platform.busHz) fields.number("bus_hz", platform.busHz);
+    else fields.add("bus_hz", "null");
+    fields.number("authorized_mask", platform.discoverMask);
+  } else if (is("xfer")) {
+    if (!platform.counters) {
+      out.status = ::TMP11x::Status::Error(::TMP11x::Err::UNSUPPORTED, "Missing adapter counter snapshot");
+      return;
+    }
+    const auto counts = platform.counters(platform.user);
+    fields.number("pointer_writes", counts.pointerWrites);
+    fields.number("data_writes", counts.dataWrites);
+    fields.number("reads", counts.reads);
+    fields.number("mux_writes", counts.muxWrites);
+    fields.flag("saturated", counts.saturated);
+  } else if (is("read") || is("latest")) temperature(device, is("latest"), fresh, out);
+  else if (is("identity")) scalar(device, ::TMP11x::command::deviceId, out);
+  else if (is("status") || is("config")) scalar(device, ::TMP11x::command::config, out);
+  else if (is("dump")) dump(device, out);
+  else if (is("eeprom")) eeprom(device, out);
+  else if (is("discover")) discovery(device, platform, out);
+  else out.status = ::TMP11x::Status::Error(::TMP11x::Err::UNSUPPORTED, "Unavailable observation");
+}
+}  // namespace tmp11x_cli

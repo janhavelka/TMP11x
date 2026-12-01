@@ -1,0 +1,362 @@
+#include "Tmp11xCli.h"
+
+#include <TMP11x/Version.h>
+#include <algorithm>
+#include <charconv>
+#include <cstdio>
+#include <cstring>
+#include <iterator>
+#include <string_view>
+
+namespace tmp11x_cli {
+namespace {
+using Word = std::string_view;
+constexpr std::size_t chunk = 64;
+constexpr const char* models[] = {"null", "TMP116", "TMP116N", "TMP117", "TMP117M", "TMP117N", "TMP119"};
+
+std::uint32_t checksum(Word text) {
+  std::uint32_t value = 2166136261u;
+  for (unsigned char byte : text) value = (value ^ byte) * 16777619u;
+  return value;
+}
+
+bool safeValue(const char* value, std::size_t limit) {
+  if (!value || !*value) return false;
+  for (std::size_t i = 0; i <= limit; ++i) {
+    const unsigned char c = value[i];
+    if (!c) return true;
+    if (c <= ' ' || c > '~' || c == '=' || c == '*') return false;
+  }
+  return false;
+}
+
+template<class T>
+bool decimal(Word word, T& result) {
+  if (word.empty() || (word.size() > 1 && word.front() == '0') ||
+      word.substr(0, 2) == "-0") return false;
+  const auto end = word.data() + word.size();
+  const auto parsed = std::from_chars(word.data(), end, result);
+  return parsed.ec == std::errc{} && parsed.ptr == end;
+}
+
+bool inRange(Word word, std::int64_t low, std::int64_t high) {
+  std::int64_t value{};
+  return decimal(word, value) && value >= low && value <= high;
+}
+
+// Each command shape has a fixed arity. Uppercase terms are validated domains.
+bool argument(Word term, Word word) {
+  if (term == "MODEL") {
+    return std::find(models + 1, std::end(models), word) != std::end(models);
+  }
+  if (term == "ADDR") return inRange(word, 72, 75) || word == "0x48" || word == "0x49" ||
+                             word == "0x4A" || word == "0x4B";
+  if (term == "MODE") return word == "continuous" || word == "shutdown";
+  if (term == "CYCLE") return inRange(word, 0, 7);
+  if (term == "AVG") return word == "1" || word == "8" || word == "32" || word == "64";
+  if (term == "COUNT") return inRange(word, -32768, 32767);
+  if (term == "OFFSET") return word == "unmanaged" || inRange(word, -32768, 32767);
+  if (term == "ALERT") return word == "alert" || word == "therm";
+  if (term == "POL") return word == "low" || word == "high";
+  if (term == "PIN") return word == "threshold" || word == "ready";
+  if (term == "MS") return inRange(word, 1, INT32_MAX);
+  if (term == "N") return inRange(word, 1, 65535);
+  if (term == "TOKEN") return inRange(word, 1, UINT32_MAX);
+  if (term == "BIT") return word == "0" || word == "1";
+  if (term == "JOB") return word == "init" || word == "recover" || word == "read" ||
+                            word == "tryfresh" || word == "oneshot";
+  return term == word;
+}
+
+struct Route {
+  const char* name;
+  Word arguments;
+  bool available;
+};
+constexpr Route routes[] = {
+    {"help", "", true}, {"version", "", true}, {"model", "", true}, {"addr", "", true},
+    {"caps", "", true}, {"health", "", true}, {"settings", "", true}, {"jobs", "", true},
+    {"bus", "", true}, {"latest", "", true}, {"xfer", "", true}, {"read", "", true},
+    {"read", "--fresh", true}, {"identity", "", true}, {"config", "", true},
+    {"status", "", true}, {"dump", "", true}, {"eeprom", "", true}, {"discover", "", true},
+    {"bind", "MODEL ADDR", false}, {"unbind", "", false}, {"end", "", false},
+    {"begin", "", false}, {"invalidate", "", false}, {"mode", "MODE", false},
+    {"cycle", "CYCLE", false}, {"avg", "AVG", false}, {"limits", "COUNT COUNT", false},
+    {"alert", "ALERT POL PIN", false}, {"offset", "OFFSET", false},
+    {"shutdown", "", false}, {"oneshot", "MS", false}, {"recover", "", false},
+    {"reset", "", false}, {"job", "start JOB MS", false},
+    {"job", "start configure MS MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false},
+    {"job", "step", false}, {"job", "cancel", false}, {"job", "result TOKEN", false},
+    {"job", "auto", false}, {"job", "auto BIT", false},
+    {"watch", "N MS", false}, {"watch", "N MS --oneshot MS", false}, {"stop", "", false}
+};
+
+Word takeWord(Word& tail) {
+  const auto space = tail.find(' ');
+  const auto value = tail.substr(0, space);
+  if (space == Word::npos) tail = {};
+  else tail.remove_prefix(space + 1);
+  return value;
+}
+
+bool matches(Word syntax, const Word* words, std::size_t count) {
+  for (std::size_t i = 0; i < count; ++i) {
+    if (syntax.empty() || !argument(takeWord(syntax), words[i])) return false;
+  }
+  return syntax.empty();
+}
+
+void help(Fields& fields) {
+  char names[192]{};
+  std::size_t used = 0;
+  for (const auto& route : routes) {
+    if (!route.available) continue;
+    // The only implemented option is --fresh; render it without a field separator.
+    const int count = std::snprintf(names + used, sizeof(names) - used, "%s%s%s%s",
+        used ? "," : "", route.name, route.arguments.empty() ? "" : ":",
+        route.arguments.empty() ? "" : route.arguments.data());
+    if (count < 0 || static_cast<std::size_t>(count) >= sizeof(names) - used) {
+      fields.add("commands", nullptr);  // Format failure invalidates the response.
+      return;
+    }
+    used += static_cast<std::size_t>(count);
+  }
+  fields.add("commands", names);
+}
+
+}  // namespace
+
+void Fields::reset(char* buffer, std::size_t capacity) {
+  data_ = buffer;
+  capacity_ = capacity;
+  used_ = 0;
+  valid_ = true;
+  data_[0] = '\0';
+}
+
+void Fields::add(const char* key, const char* value) {
+  if (!valid_) return;
+  if (!safeValue(key, 40) || !safeValue(value, capacity_)) {
+    valid_ = false;
+    return;
+  }
+  const int count = std::snprintf(data_ + used_, capacity_ - used_, " %s=%s", key, value);
+  if (count < 0 || static_cast<std::size_t>(count) >= capacity_ - used_) valid_ = false;
+  else used_ += static_cast<std::size_t>(count);
+}
+
+void Fields::number(const char* key, std::int64_t value) {
+  char text[24];
+  std::snprintf(text, sizeof(text), "%lld", static_cast<long long>(value));
+  add(key, text);
+}
+
+void Reply::reset() {
+  count_ = 0;
+  overflow_ = false;
+  status = TMP11x::Status::Ok();
+  terminal.reset(terminalData_, sizeof(terminalData_));
+}
+
+Fields& Reply::addRow() {
+  if (count_ == maxRows) {
+    overflow_ = true;
+    return terminal;  // The processor rejects this reply in full before transmission.
+  }
+  auto& fields = rows_[count_];
+  fields.reset(rowData_[count_], sizeof(rowData_[count_]));
+  ++count_;
+  return fields;
+}
+
+bool Reply::valid() const {
+  if (overflow_ || !terminal.valid_) return false;
+  for (std::size_t i = 0; i < count_; ++i) {
+    if (!rows_[i].valid_) return false;
+  }
+  return true;
+}
+
+Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_(platform) {
+  reply_.reset();
+  metadata();
+  responseIdentity_ = device_.identityInfo();
+  prepareRecord("session", reply_.terminal);
+}
+
+void Cli::metadata() {
+  auto& fields = reply_.terminal;
+  fields.number("protocol", 1);
+  fields.add("library", TMP11x::version());
+  fields.add("firmware", safeValue(platform_.firmware, 96) ? platform_.firmware : "null");
+  fields.add("build", safeValue(platform_.build, 96) ? platform_.build : "null");
+  fields.add("target", safeValue(platform_.target, 64) ? platform_.target : "null");
+  fields.number("last_req", lastRequest_);
+}
+
+void Cli::inputLost() { discard_ = "rx_loss"; }
+
+std::size_t Cli::feed(const std::uint8_t* bytes, std::size_t size) {
+  if (!bytes || pending()) return 0;
+  const auto limit = std::min(size, chunk);
+  for (std::size_t i = 0; i < limit; ++i) {
+    const auto c = bytes[i];
+    if (c == '\r' || c == '\n') {
+      if (discard_) frameError(discard_);
+      else if (length_) completeLine();
+      discard_ = nullptr;
+      length_ = 0;
+      if (pending()) return i + 1;
+    } else if (!discard_) {
+      if (c < 32 || c > 126) discard_ = "invalid_byte";
+      else if (length_ == sizeof(line_) - 1) discard_ = "line_too_long";
+      else line_[length_++] = static_cast<char>(c);
+    }
+  }
+  return limit;
+}
+
+void Cli::endInput() {
+  if (!pending() && (discard_ || length_)) {
+    frameError(discard_ ? discard_ : "unterminated");
+    discard_ = nullptr;
+    length_ = 0;
+  }
+}
+
+void Cli::frameError(const char* reason) {
+  command_ = "null";
+  request_ = 0;
+  moreRecords_ = false;
+  nextRow_ = 0;
+  reply_.reset();
+  reply_.terminal.add("reason", reason);
+  responseIdentity_ = device_.identityInfo();
+  prepareRecord("error", reply_.terminal);
+}
+
+void Cli::completeLine() {
+  Word body{line_, length_};
+  if (body.size() < 11 || body.substr(body.size() - 10, 2) != " *") {
+    frameError("envelope");
+    return;
+  }
+  const auto digest = body.substr(body.size() - 8);
+  body.remove_suffix(10);
+  char expected[9];
+  std::snprintf(expected, sizeof(expected), "%08x", static_cast<unsigned>(checksum(body)));
+  if (digest != expected) {
+    frameError("checksum");
+    return;
+  }
+
+  Word words[24];
+  std::size_t count = 0;
+  if (body.empty() || body.back() == ' ') {
+    frameError("envelope");
+    return;
+  }
+  while (!body.empty()) {
+    if (count == std::size(words) || (words[count++] = takeWord(body)).empty()) {
+      frameError("envelope");
+      return;
+    }
+  }
+  std::uint64_t session{};
+  std::uint32_t id{};
+  if (count < 4 || words[0] != "Q1" || !decimal(words[1], session) ||
+      !decimal(words[2], id) || !id) {
+    frameError("envelope");
+    return;
+  }
+  const bool bootstrap = session == 0 && words[3] == "version" && count == 4;
+  if (!bootstrap && (!session || session != platform_.session)) {
+    frameError("session");
+    return;
+  }
+  if (!bootstrap && id <= lastRequest_) {
+    frameError("request_order");
+    return;
+  }
+  if (!bootstrap) lastRequest_ = id;
+  request_ = id;
+  nextRow_ = 0;
+  command_ = "null";
+  reply_.reset();
+  reply_.status = TMP11x::Status::Error(TMP11x::Err::INVALID_PARAM, "Unknown command or invalid arguments");
+  for (const auto& route : routes) {
+    if (words[3] != route.name) continue;
+    command_ = route.name;
+    if (!matches(route.arguments, words + 4, count - 4)) continue;
+    if (!route.available) {
+      reply_.status = TMP11x::Status::Error(TMP11x::Err::UNSUPPORTED, "Reserved command");
+      break;
+    }
+    reply_.status = TMP11x::Status::Ok();
+    if (words[3] == "version") metadata();
+    else if (words[3] == "help") help(reply_.terminal);
+    else observe(device_, platform_, command_, words[3] == "read" && count == 5, reply_);
+    break;
+  }
+  if (!reply_.valid()) {
+    // The command has executed. Preserve its correlation and fail closed.
+    reply_.reset();
+    reply_.status = TMP11x::Status::Error(TMP11x::Err::WORK_LIMIT, "Output fields exceed bound");
+    reply_.terminal.add("reason", "output_loss");
+  }
+  responseIdentity_ = device_.identityInfo();
+  nextRecord();
+}
+
+void Cli::nextRecord() {
+  moreRecords_ = nextRow_ < reply_.count_;
+  if (moreRecords_) {
+    prepareRecord("row", reply_.rows_[nextRow_]);
+    ++nextRow_;
+  } else {
+    prepareRecord("end", reply_.terminal);
+  }
+}
+
+void Cli::prepareRecord(const char* type, const Fields& fields) {
+  const auto& identity = responseIdentity_;
+  const auto model = static_cast<unsigned>(identity.model);
+  char addr[8] = "null", id[8] = "null";
+  if (identity.model != TMP11x::Model::UNSELECTED) std::snprintf(addr, sizeof(addr), "%u", unsigned(identity.i2cAddress));
+  if (identity.rawValid) std::snprintf(id, sizeof(id), "%u", unsigned(identity.raw));
+  char status[96]{};
+  if (std::strcmp(type, "end") == 0) {
+    std::snprintf(status, sizeof(status), " status=%s detail=%ld rows=%u",
+        TMP11x::errorName(reply_.status.code), static_cast<long>(reply_.status.detail),
+        static_cast<unsigned>(reply_.count_));
+  }
+  // The largest header, bounded fields and 11-byte trailer fit in one record.
+  static_assert(600 + 350 + 11 < sizeof(output_), "reply exceeds record budget");
+  const int n = std::snprintf(output_, sizeof(output_) - 11,
+      "R1 session=%llu seq=%llu req=%lu cmd=%s type=%s index=%u model=%s addr=%s id=%s%s%s",
+      static_cast<unsigned long long>(platform_.session), static_cast<unsigned long long>(++sequence_),
+      static_cast<unsigned long>(request_), command_, type, static_cast<unsigned>(nextRow_),
+      model < std::size(models) ? models[model] : "null", addr, id, status, fields.data_);
+  if (n < 0 || static_cast<std::size_t>(n) >= sizeof(output_) - 11) {
+    frameError("output_loss");
+    return;
+  }
+  std::snprintf(output_ + n, 12, " *%08x\n", static_cast<unsigned>(checksum({output_, static_cast<std::size_t>(n)})));
+  sent_ = 0;
+  size_ = static_cast<std::size_t>(n) + 11;
+}
+
+std::size_t Cli::drain(void* user, std::size_t (*write)(void*, const std::uint8_t*, std::size_t)) {
+  if (!pending() || !write) return 0;
+  const auto grant = std::min(chunk, size_ - sent_);
+  const auto count = write(user, reinterpret_cast<const std::uint8_t*>(output_ + sent_), grant);
+  if (count > grant) {
+    frameError("invalid_write_count");
+    return 0;
+  }
+  sent_ += count;
+  if (!pending() && moreRecords_) nextRecord();
+  return count;
+}
+
+}  // namespace tmp11x_cli

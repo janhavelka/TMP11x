@@ -1,0 +1,89 @@
+# CLI observation fields
+
+These are the command-specific fields in protocol v1. The session, request,
+record type, selected target, cached ID and request status come from the
+[common envelope](cli-protocol.md). Each command uses the application-owned
+driver and bus. All observations are synchronous. Each combined word read
+attempt selects one register pointer and requests two bytes. None of the
+commands below sends a sensor data write.
+
+Numbers are decimal. Flags use `0` or `1`. A `null` timestamp means the
+binding supplied no completion tick. A tick of zero is valid. Ticks are
+wrapping 32-bit milliseconds in that binding's clock epoch. Temperatures,
+limits and offsets use signed counts of 1/128 °C. Divide by 128 for °C.
+The sensor's startup word can also encode a valid measurement. A raw word by
+itself cannot establish conversion freshness.
+
+## Passive commands
+
+These commands issue zero I²C callbacks, including before initialization.
+
+| Command | Terminal fields and interpretation |
+| --- | --- |
+| `help`, `version`, `model`, `addr` | Help lists operational routes. Version uses application metadata and the linked library version. Model and address use the current binding in the envelope. A missing ID stays null until an explicit read supplies it. |
+| `caps` | `offset`, `addressed_reset`, `eeprom_words` come from the selected BOM model. An invalid selection returns the driver's failure. |
+| `bus` | `bus_hz` is the application's declared bus frequency, or null when unspecified. Bit *n* in `authorized_mask` corresponds to discovery candidate 0x48 + *n*. |
+| `xfer` | `pointer_writes`, `data_writes`, `reads` and `mux_writes` count adapter attempts since this boot, including failures. `saturated=1` indicates a counter has reached its limit. A missing counter provider returns UNSUPPORTED. Only explicitly authorized mux-route attempts belong in `mux_writes`. These software counters include health-neutral reads. Electrical traffic requires separate evidence. |
+| `health` | `state` codes 0–3 mean UNINIT, READY, DEGRADED and OFFLINE. `initialized` and `online` reflect managed driver state. `successes`, `failures`, `streak` count tracked physical callbacks. `success_at` and `error_at` are nullable completion ticks. `last_error` and `last_detail` preserve the latest tracked error across a later success. |
+| `settings` | Reports the bound desired profile. `mode` is continuous/shutdown (0/1), `cycle` is CONV code 0–7, and `avg_code` is 0–3 for 1, 8, 32 or 64 samples. `alert_mode` is alert/therm (0/1), `polarity` is active-low/high (0/1), and `pin` is threshold/data-ready (0/1). `low_counts`, `high_counts` and nullable `managed_offset` are signed words. An unmanaged offset leaves calibration with its existing owner. |
+| `jobs` | `state` is FREE, ACTIVE or RESULT_PENDING. `token` is the driver's nonzero serial within this boot and device instance. `kind` is INITIALIZE, CONFIGURE, RECOVER or READ. `read_kind` is LATEST, CONTINUOUS_FRESH or ONE_SHOT for READ. Unoccupied or inapplicable fields are null. `op_status` is null until a result is pending. Repeated queries neither service an elapsed deadline nor take a result. The request's own status describes inspection. |
+| `latest` | Reads the driver's last published sample. `valid=0 raw=null at=null` accompanies MEASUREMENT_NOT_READY for an empty cache. A valid sample includes the sample fields below and `age_ms`, the elapsed time since capture, or null without clock evidence. Age is meaningful within one 32-bit wrap and clock epoch. |
+
+`settings` also reports whole-profile `trust` (UNKNOWN, DIRTY or VERIFIED),
+last verified `generation` and nullable `verified_at`. An unbound request
+returns NOT_BOUND. `dirty_reason` codes 0–3 mean NONE, READBACK_MISMATCH,
+AMBIGUOUS_WRITE and INCOMPLETE_APPLY. The `affected` and `verified_fields`
+bitmasks assign 1 to CONFIG, 2 to TLOW, 4 to THIGH and 8 to OFFSET.
+Verification describes the indicated profile generation.
+
+## Live observations
+
+| Command | Work and response |
+| --- | --- |
+| `read` | Bound-only sessions read TEMP once. The result uses register fields with `source=REGISTER fresh=null`. This path leaves the sample cache untouched. Initialized sessions acquire the stored TEMP through `readLatest()` and return sample fields with `source=LATEST fresh=0`. |
+| `read --fresh` | Uses the driver's continuous-mode `tryReadFresh()`. At most three callbacks check EEPROM_UL, available readiness evidence, and TEMP. The route can acknowledge CONFIG flags as well as DATA_READY. `route_may_clear=57344` gives the maximum mask for the route. An admission refusal performs no sensor access. A successful sample carries owned conversion evidence. |
+| `identity` | One ID read. The register fields and identity fields describe this request, including a complete incompatible word. A transport failure leaves `raw=null at=null` for this request, even when the envelope retains an earlier ID. |
+| `config`, `status` | One CONFIG read. Both return the register fields and the observed `high`, `low`, `ready`, `busy` and `therm` flags. These flags describe the word before acknowledgement. Retained alert history follows. |
+| `dump` | Up to ten sequential reads. The first is ID. One row per complete word includes its own timestamp, name, counts and clear mask. A mismatch emits the actual ID row and stops. A later fault retains all preceding rows. `failed_ptr` is the failed register or null. `possible_cleared` concerns the failing read. The terminal includes retained alert history. |
+| `eeprom` | ID, EEPROM_UL, then the selected model's data shadows in order (at most six reads). The ID row includes identity fields. The lock row includes `unlocked` and `busy`. Each data row has `reg=SHADOW` and a one-based `shadow`. All rows carry `ptr raw at`. Terminal fields give the count of complete `shadows` and nullable `failed_ptr`. A mismatch or error stops the scan. The result describes sequential observations of volatile shadows. |
+| `discover` | One ID read per explicitly authorized candidate, in address order, up to four. The owner's template must describe the same bus and route as the selected binding. The selected address uses the live device so a changed ID updates its evidence. Other addresses use a temporary bus-silent binding with the template's BOM model. Rows carry `candidate_addr candidate_status raw at` and identity fields when a word arrived. The terminal carries the first candidate failure, if any. An occupied device returns BUSY. Missing authorization returns UNSUPPORTED. |
+
+### Register and sample evidence
+
+Successful scalar reads and dump rows report `ptr reg raw counts at cleared
+trust generation startup_proven`. The register name reflects the bound
+model. TEMP, limits and OFFSET have signed `counts`. Other registers have
+null counts. `cleared` records the flag positions acknowledged regardless
+of their previous values. TEMP acknowledges DATA_READY (8192). CONFIG
+acknowledges DATA_READY in both modes and HIGH/LOW in alert mode (57344
+combined). In therm mode HIGH remains a level. Failed destructive scalar
+transfers report `raw=null at=null` and the conservative `possible_cleared`
+mask. `startup_proven=0` means the driver lacks positive startup evidence.
+
+Identity fields are `group` (TMP116, TMP117_LIKE or UNKNOWN), `compatible`
+with the selected model, and nullable `revision`. Several BOM selections
+share the same ID. TMP116/N pointer 0x07 is EEPROM3. On TMP117 variants and
+TMP119 it is OFFSET, and their third EEPROM shadow is 0x08.
+
+Sample fields on success are `valid raw counts at source fresh trust
+generation offset_state offset_counts cleared`. Offset state codes 0–3
+mean UNKNOWN, UNAVAILABLE, OBSERVED_UNMANAGED and VERIFIED_MANAGED.
+`offset_counts` is null without attributable offset evidence. `source`
+names the acquisition that produced the sample. Cached `fresh`, `trust`
+and `generation` refer to that original acquisition. For a live sample,
+`cleared` gives the TEMP acknowledgement. Cached queries set it to zero.
+An unsuccessful managed acquisition emits `valid=0 raw=null at=null` and
+preserves the previous cached sample.
+
+### Retained alert history
+
+CONFIG, status, dump and continuous-fresh responses include
+`pending_high pending_low alert_loss mixed therm_high last_config_at
+last_config_source first_source first_mode first_generation first_at`.
+`alert_loss` allows for a gap in history. `mixed` marks mixed or unverified
+captures. The therm level and ticks may be null. The `first_` fields are
+null until a pending alert has an origin. Source codes 0–5 are APPLY,
+OBSERVATION, VERIFICATION, ACQUISITION, RESET and DIAGNOSTIC, respectively.
+Mode codes 0–2 are CONTINUOUS, SHUTDOWN and ONE_SHOT. Inspecting this
+history preserves it for its owner. On a failure these fields still describe
+the driver's retained history.

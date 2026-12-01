@@ -1,0 +1,13 @@
+R1 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=1 library=0.1.0 firmware=host-fixture build=scripted target=native last_req=0 *ff0f0dcc
+R1 session=37 seq=2 req=1 cmd=version type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 protocol=1 library=0.1.0 firmware=host-fixture build=scripted target=native last_req=1 *304a32ee
+R1 session=37 seq=3 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 mux_writes=0 saturated=0 *ef7fdb66
+R1 session=37 seq=4 req=3 cmd=read type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 ptr=0 reg=TEMP raw=65408 counts=-128 at=100 cleared=8192 trust=UNKNOWN generation=0 startup_proven=0 source=REGISTER fresh=null *51c325f5
+R1 session=37 seq=5 req=4 cmd=latest type=end index=0 model=TMP117 addr=72 id=null status=MEASUREMENT_NOT_READY detail=0 rows=0 valid=0 raw=null at=null *b1155105
+R1 session=37 seq=6 req=5 cmd=identity type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 ptr=15 reg=DEVICE_ID raw=279 counts=null at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 group=TMP117_LIKE compatible=1 revision=0 *87bd696f
+R1 session=37 seq=7 req=6 cmd=eeprom type=row index=0 model=TMP117 addr=72 id=279 reg=DEVICE_ID ptr=15 raw=279 at=100 group=TMP117_LIKE compatible=1 revision=0 *7d9940f7
+R1 session=37 seq=8 req=6 cmd=eeprom type=row index=1 model=TMP117 addr=72 id=279 reg=EEPROM_UL ptr=4 raw=0 at=100 unlocked=0 busy=0 *d1bdbb7d
+R1 session=37 seq=9 req=6 cmd=eeprom type=row index=2 model=TMP117 addr=72 id=279 reg=SHADOW shadow=1 ptr=5 raw=4369 at=100 *db233ce2
+R1 session=37 seq=10 req=6 cmd=eeprom type=row index=3 model=TMP117 addr=72 id=279 reg=SHADOW shadow=2 ptr=6 raw=8738 at=100 *4b0f3a83
+R1 session=37 seq=11 req=6 cmd=eeprom type=row index=4 model=TMP117 addr=72 id=279 reg=SHADOW shadow=3 ptr=8 raw=17476 at=100 *d433bf27
+R1 session=37 seq=12 req=6 cmd=eeprom type=end index=5 model=TMP117 addr=72 id=279 status=OK detail=0 rows=5 shadows=3 failed_ptr=null *822bc5fa
+R1 session=37 seq=13 req=7 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=7 data_writes=0 reads=7 mux_writes=0 saturated=0 *da4ff637

@@ -42,6 +42,8 @@ below before running them.
 | `arduino_adapter_cpp` | Exercise both deadline checks, tick limits, slow-SCL START/STOP timing, short TX cancellation, partial RX, errors, late returns and counter saturation. Verify reuse after a staging rejection and refusal at both addresses after a dispatched fault. Check USB byte limits and short writes after the port advertises space. Trace the fixed observation at two addresses, on identity mismatch and on a failed TEMP read. |
 | `idf_adapter_cpp` | Check the pinned tick conversion cap, per-target clock limits and cumulative SDK wait budget. Inject a route error one microsecond before and exactly at expiry. Verify native error detail and mux counts with no sensor dispatch. Inject late returns and delayed access to private staging, then attempt the next transfer. Trace bounded USB byte operations and register-write-free observation at two addresses. |
 | `shared_bus_cpp` | Run the managed consumer against routed TMP117 fixtures. Check route collisions, the selector grant after handle lookup, interleaved jobs, cancellation effects and bus-wide retirement. |
+| `cli_parser_cpp` | Exercise the shared processor with split, corrupt, lost and overlong input, short writes and quiet bursts. Inspect the fake bus across six model selections, read-to-clear effects, failed scans, cache provenance and passive job inspection after expiry. |
+| `cli_golden` | Send checked-in byte streams to the compiled fixture, check each reply against the literal transcripts, and verify that a pipe client can receive a response while keeping stdin open. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
@@ -70,6 +72,22 @@ its build directory. The optional `shared_bus_peer_cpp` suite cancels the
 TMP102 before its first write and after its trigger while the TMP117 finishes
 its own shot. It also checks the peer's address and pointer policy and fault
 propagation across both bindings.
+
+### Run the compiled CLI fixture
+
+The tests-on build produces `tmp11x_cli_fixture`. Start it with stdin/stdout pipes.
+The fixture emits its boot header before reading its first request and flushes
+each response while stdin remains open. Its default target is a bound TMP117
+at 0x48 with a synthetic −1 °C word and no startup transfers. Only that address
+is authorized for discovery. A default launch chooses a boot nonce. Supply
+`--session 37` for repeatable captures, `--model TMP116N` to change the BOM model,
+or `--short-at 3` to inject a one-byte result at the third combined read.
+The fixed `host-fixture/scripted/native` metadata identifies the synthetic
+application in the golden files. [Framing and commands](cli-protocol.md)
+
+```sh
+ctest --test-dir build/host -C Release -R "^cli_(parser_cpp|golden)$" --output-on-failure --no-tests=error
+```
 
 ### Limits of the register fixture
 

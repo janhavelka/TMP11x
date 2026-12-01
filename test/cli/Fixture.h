@@ -1,0 +1,87 @@
+#pragma once
+
+#include "Tmp11xCli.h"
+#include "../support/FakeTmp11xDevice.h"
+
+#include <cstdint>
+#include <cstdlib>
+
+namespace cli_test {
+
+// The host application owns the emulated bus and clock just as the firmware
+// owns its adapter. Counters survive trace clearing and include failed calls.
+struct Fixture {
+  explicit Fixture(TMP11x::Model model = TMP11x::Model::TMP117) : chip(model) {
+    chip.words[0] = 0xff80;  // A synthetic -1 C sample.
+    chip.words[1] = 0xe000;  // HIGH, LOW and READY in alert mode.
+    chip.words[5] = 0x1111;
+    chip.words[6] = 0x2222;
+    chip.words[7] = 0x3333;
+    chip.words[8] = 0x4444;
+    chip.words[15] = model == TMP11x::Model::TMP116 || model == TMP11x::Model::TMP116N
+        ? 0x1116 : 0x0117;
+    config.model = model;
+    config.i2cAddress = 0x48;
+    config.i2cUser = this;
+    config.i2cWrite = write;
+    config.i2cWriteRead = read;
+    config.timeUser = this;
+    config.nowMs = [](void* user) {
+      auto& f = *static_cast<Fixture*>(user);
+      if (f.advanceClock) ++f.tick;
+      return f.tick;
+    };
+    if (!bus.attach(0x48, chip) || !device.bind(config).ok()) std::abort();
+  }
+
+  tmp11x_cli::Platform platform(std::uint64_t session) {
+    tmp11x_cli::Platform p{};
+    p.session = session;
+    p.firmware = "host-fixture";
+    p.build = "scripted";
+    p.target = "native";
+    p.busHz = 100000;
+    p.discoveryBinding = &config;
+    p.discoverMask = 1;  // Only 0x48 is authorized in this simulated setup.
+    p.user = this;
+    p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
+    return p;
+  }
+
+  void increment(std::uint32_t& value) {
+    if (value < UINT32_MAX) ++value;
+    if (value == UINT32_MAX) counts.saturated = true;
+  }
+
+  static TMP11x::Status write(std::uint8_t addr, const std::uint8_t* tx, std::size_t length,
+                              std::uint32_t timeout, void* user) {
+    auto& f = *static_cast<Fixture*>(user);
+    f.increment(f.counts.dataWrites);
+    return TMP11x::test::FakeTmp11xBus::write(addr, tx, length, timeout, &f.bus);
+  }
+
+  static TMP11x::Status read(std::uint8_t addr, const std::uint8_t* tx, std::size_t length,
+                             std::uint8_t* rx, std::size_t capacity, std::uint32_t timeout, void* user) {
+    auto& f = *static_cast<Fixture*>(user);
+    f.increment(f.counts.pointerWrites);
+    f.increment(f.counts.reads);
+    if (f.shortAt && f.counts.reads == f.shortAt) {
+      TMP11x::test::TransferOutcome fault{};
+      fault.receivedBytes = 1;
+      fault.consumeOnFailure = true;
+      f.bus.script.push_front(fault);
+    }
+    return TMP11x::test::FakeTmp11xBus::writeRead(addr, tx, length, rx, capacity, timeout, &f.bus);
+  }
+
+  TMP11x::TMP11x device;
+  TMP11x::test::FakeTmp11xDevice chip;
+  TMP11x::test::FakeTmp11xBus bus;
+  TMP11x::Config config{};
+  tmp11x_cli::Counters counts{};
+  std::uint32_t tick = 100;
+  bool advanceClock = false;
+  std::uint32_t shortAt = 0;
+};
+
+}  // namespace cli_test
