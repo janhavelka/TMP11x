@@ -133,3 +133,32 @@ The incoming revision passed the four-test CTest filter in the phase-a plan. For
 Verified the three phase-b image pairs against their recorded hashes and source stamp before building into separate `build/p34c/{default,edges}/build/<env>/` directories. Each new BIN contains the reviewed base SHA with `-dirty`, the target chip ID (2 or 9), application descriptor magic, and the actual ELF digest at offset 0xB0. Target `nm -C` confirms the secondary instance only in the two-sensor image. Phase d owns wrapper acceptance and final-revision links. Stage 38 owns CLI integration and stage 52 owns the independent firmware audit. Deliberate remote CI remains at stage 43.
 
 Offline checks passed with Python 3.12.10: the 55-stage promptset, all 14 pinned PDF hashes, six register maps, 31 ledger regressions, version sync and 194 relative link paths in the four edited documents. `git diff --check` passed. The wrapper owns the full native run for these eight paths.
+
+## Phase d acceptance
+
+**PARTIAL, 2026-12-01.** Native and target build acceptance passed for source revision `7952d5c1d595e3f97922847dd26e5101b9761438`. Hard callback wall-time qualification is **BLOCKED**.
+
+The eight-path phase-c request `commit_20261201-125704.json` matches the paths, subject and parent `29d5cb973db969d5cc4cec2def961f1e312c6320` of the resulting commit. The wrapper's `runs.log` records the commit at 13:16:42 and `main` matching `origin/main` at 13:16:47 Prague time. Both refs still matched at acceptance. The clean-source wrapper receipt `local-checks/20261201-132704-acceptance-88140/receipt.json` names the same SHA and records PASS for whitespace, native configure/build and all 31 native tests. Acceptance left the firmware sources unchanged.
+
+Managed PlatformIO Core 6.2.0 used the phase-b cache and the installed Xtensa package at `C:/pio/packages/toolchain-xtensa-esp-elf`. Logs confirm pioarduino 55.03.311, Arduino 3.3.11, core libs 5.5.5+`b774170ff46`, Xtensa GCC 14.2.0 (20260121) and esptool 5.3.0. The phase-c INIs were copied with fresh workspace paths. Both commands exited zero.
+
+```powershell
+scripts/pio.cmd run -c build/p34d/default.ini -e esp32s2dev -e esp32s3dev
+scripts/pio.cmd run -c build/p34d/edges.ini -e esp32s2dev -e esp32s3dev
+python build/p34d/verify_images.py
+```
+
+Logs are in `build/p34d/{default,edges}.log` and artifacts in `build/p34d/<profile>/build/<environment>/firmware.{elf,bin}`. All four BINs contain the exact source SHA without a dirty suffix, the application descriptor magic, the correct chip ID and a descriptor digest at `0xB0` that matches the actual ELF SHA-256. Target `nm -C` found `(anonymous namespace)::secondary` only in the S3 boundary ELF. The artifact verifier and its output are retained under `build/p34d/`.
+
+| Profile and environment | Chip ID | BIN bytes | ELF SHA-256 | BIN SHA-256 |
+| --- | ---: | ---: | --- | --- |
+| Default S2 at 100 kHz | 2 | 343216 | `c45352f3425cb480ee111d4830c6c684edc6605649ad3c5db1868a61647371de` | `e398c32028a50c7e2d9fdda72c9ee388ef521dd1f208c98c2eff1f428dcf9f64` |
+| Default S3 at 100 kHz | 9 | 350880 | `fc9e180ef683a889ddf418f46badcd7222b3e2d6c841daa8c083703a22dd6947` | `5b91cb8a78abf463e858ed3b86070d3f67974bb548e9699fffb0e3da82f39095` |
+| Boundary S2 at 39,063 Hz | 2 | 343216 | `fdbbb72f55a26726e4e48536a39c94cc558595f4eee73c92fda52a0a6144f7e7` | `c1f2f54ea89965644126b005adaf739bf688a77336f1a19365c96ca0c0613402` |
+| Boundary S3 at 1,000 Hz, two sensors | 9 | 351504 | `b53189311da4906d7f6715da5934528f97c5a5972e2c46d32f63200efb63697f` | `dc20856ec0937a0adffcdb61e555e6adecef9ced2474c872717ff1d438d60019` |
+
+Python 3.12.10 passed `scripts/check_promptset.py` (55 stages), `scripts/check_references.py` (14 pinned PDFs) and `scripts/generate_version.py check`. `git diff --check` passed for the evidence update.
+
+Both pinned profiles still allocate twice on first use of each address, use indefinite Wire/HAL ownership locks, log errors through the shared `vprintf` path and run the Arduino loop at priority 1. Exclusive bus ownership and elapsed-time detection leave setup, cumulative preemption, logger and cleanup/return bounds unestablished. Closing the gate requires a supported environment with finite bounds for those paths. The `arduino-adapter-source` and `arduino-build-record` artifacts support the available source and link layers.
+
+Prompt 35 can proceed independently. Stage 38 owns CLI integration and relinking, stage 52 owns the mandatory parallel firmware audit, and stage 43 owns the first deliberate remote CI checkpoint. Upload and physical observation were not run.
