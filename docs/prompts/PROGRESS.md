@@ -11,8 +11,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
-**Last completed stage:** 33 (native qualification).
-**Last update:** 2026-12-01. Both [audit 51 reviews](../reports/prompt_51.md#phase-c--independent-review) verified the phase-b corrections. Final acceptance is pending.
+**Last completed stage:** 51 (cooperative operations and native qualification audit).
+**Last update:** 2026-12-01. [Audit 51 acceptance](../reports/prompt_51.md#phase-d-acceptance) verified the TEMP deadline and foreign-pointer corrections on `411a99ca`. Stage 34 is next in sequence.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -63,7 +63,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [31](31_failure-recovery.md) | Cancellation, ambiguous effects, timeout and health | COMPLETE — [acceptance report](../reports/prompt_31.md#phase-d-acceptance). All 30 Release and UBSan trap suites passed, including 14 focused suites. The fault matrices, public wrap deadline and power-loss recovery were independently reviewed. |
 | [32](32_variant-model-fixtures.md) | Independent variant fixtures | COMPLETE — [phase-d acceptance](../reports/prompt_32.md#phase-d-acceptance). The six BOM selections passed literal startup, readback, identity and interference fixtures. All 30 registered Release suites passed. |
 | [33](33_native-suite.md) | Native qualification | COMPLETE — [phase-d acceptance](../reports/prompt_33.md#phase-d-acceptance). All 30 Release and UBSan trap tests passed. Nine independent headers compiled. The 45-file manifest export passed the tests-off consumer and six-model fixture. |
-| [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | PARTIAL — [independent review](../reports/prompt_51.md#phase-c--independent-review). Both reviews finished. Ten focused UBSan suites and the source consumer passed. Phase d owns clean-revision acceptance. |
+| [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | COMPLETE — [acceptance report](../reports/prompt_51.md#phase-d-acceptance). Release and UBSan trap each passed 30/30. The 45-file source export passed the consumer and six-model fixture. |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |
 | [52](52_audit-34-36.md) | Audit prompts 34–36 with P4 evidence where available | NOT_STARTED |
 | 37–39 | Shared CLI and Python HIL runner | NOT_STARTED |
