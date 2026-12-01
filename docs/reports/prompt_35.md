@@ -165,3 +165,70 @@ Four focused Release tests passed. The verifier checked the five image descripto
 | Minimal / S3 | 161360 | `6e0994ebc9344d375a1441473f9bb37ea55fa201fc1db8568d0fe34a9a07cb41` |
 
 Full ELF hashes and build settings are in `build/p35c/images.json`. These pre-CLI builds carry the edited-tree stamp. No firmware upload or hardware test ran. Stage 38 owns CLI integration and stage 43 owns deliberate remote CI.
+
+## Phase d acceptance
+
+**PARTIAL, 2026-12-01.** Native acceptance and all five ESP-IDF links passed at
+`f0b5cc8b656cb1e0509e8f6fa16987fdaddf51b6`. Hard callback wall time and complete
+controller quiescence after a fault remain **BLOCKED**.
+
+The subject and eight paths in `commit_20261201-142703.json` match the diff
+from `c84292c531bfffa8806befca4d739a6a56ec5cad`. The wrapper recorded the commit
+at 14:51:45 and `main` matching `origin/main` at 14:51:50 Prague time. Both refs
+still matched at acceptance. The clean-source wrapper receipt
+`local-checks/20261201-145705-acceptance-80844/receipt.json` names the same SHA
+and records PASS for Git whitespace, MinGW Release configure/build and all
+32 CTest entries, including `idf_adapter_cpp`. No source corrections were needed.
+
+The phase-c helper and verifier were copied into `build/p35d/` with fresh build,
+log and cache paths. Native ESP-IDF v5.5.5 at
+`b774170ff46c393eeb5e495ea37936038d3f4f4f` used the normal component manager
+and Xtensa GCC 14.2.0. Both sibling revisions still matched phase a. Each helper
+invocation and the image verifier exited zero.
+
+```powershell
+foreach ($app in 'basic','minimal') {
+    foreach ($chip in 'esp32s2','esp32s3') {
+        & ./build/p35d/link.ps1 $app $chip
+        if ($LASTEXITCODE) { throw "Link failed for $app on $chip" }
+    }
+}
+& ./build/p35d/link.ps1 basic esp32s3 -second
+if ($LASTEXITCODE) { throw 'Two-device S3 link failed' }
+python build/p35d/verify_images.py f0b5cc8b656cb1e0509e8f6fa16987fdaddf51b6
+```
+
+All five BINs embed the full source SHA without a dirty suffix. The verifier
+checked the chip IDs, application descriptors, ELF digests, real core and app
+symbols, and native-only compile inventories. It confirmed the basic apps' USB
+startup symbols, I2C log filter, pinned CPU affinity, 1000 Hz tick, and growth
+from 704 to 1,408 bytes of sensor storage in the S3 two-device image. The minimal
+consumers link the component under the SDK's default 100 Hz tick.
+
+| Profile | BIN bytes | ELF SHA-256 | BIN SHA-256 |
+| --- | ---: | --- | --- |
+| Basic / S2 | 195328 | `c244c3777ee716ee0ecbdd017d8d9d71904295f7dfffe08ad0bb476400fc134e` | `4a3ba3a008176f94104b81a636cacc01a228d9c1fc3605914c7569a6227de6b7` |
+| Basic / S3 | 232608 | `48fe6a344b72c5a7f28e67006531100341723449ce54e6631da2f9538eba94d9` | `33eb1670d6322949978159afa4acf5e2de0bbeb923477829189c2a0845c99e74` |
+| Basic / S3, two devices | 233344 | `fe05e8e61f37798f6c78f61e20988dac28d9b3e14f263df0c4071f53fb964b58` | `99b1a294a1b944dbf56548b60a4b764c97dd1af3b2a203b68cad8322b782b4bc` |
+| Minimal / S2 | 131824 | `d85dc03c04dc1b4126614e4a5ede43bac12c3b6a54d97bd19b89f37e1033c7b5` | `6eef89295bab6e0bb6b9877ed3c3c7082550090056b56fb2c6d6f2da0ddf04bf` |
+| Minimal / S3 | 161360 | `fc6a72498f72e0d0f1655d787367c4d37226cd6cad56c82bee99c7cd74568020` | `a002488e47eb4a1fd88afcf403a5a2e37b431ce907b7d45c971e441f83ed8622` |
+
+The `idf-adapter-source` artifact is under [examples/esp_idf](../../examples/esp_idf).
+The `idf-build-record` includes `build/p35d/images.json`, `verify_images.log`,
+the five target logs and their build directories with maps, generated configs,
+project descriptions, dependency locks and ELF/BIN pairs. Phase-b and phase-c
+build records remain in `build/p35/` and `build/p35c/`. Python 3.12.10 passed
+`scripts/check_promptset.py`, `scripts/check_references.py` (14 pinned PDFs)
+and `scripts/generate_version.py check`. `git diff --check` passed for this
+evidence update.
+
+For coverage rows F16/F20 and X03/X05, the board guide documents electrical
+constraints, source and host evidence cover app-owned routing and the absence
+of ARA traffic, and the five links establish the S2/S3 build layer. Source and
+host evidence show caller-buffer isolation and retirement before either address
+can dispatch another transfer. Closing the timing and controller gates requires
+finite platform bounds for scheduling, controller/IRQ service and cleanup, plus
+proof of terminal controller state after faults. Physical observation and
+firmware upload were NOT RUN. Stage 36 may consume the verified native source.
+Stage 52 owns the independent firmware audit, stage 38 attaches the shared CLI
+and relinks, and stage 43 owns the first deliberate remote CI checkpoint.
