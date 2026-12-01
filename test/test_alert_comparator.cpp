@@ -273,8 +273,11 @@ void reportedOutsideInterference(Model model) {
     CHECK(f.device.invalidateDeviceState().ok() && f.bus.trace.empty());
     CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::UNKNOWN);
     CHECK(!f.device.getSettingsSnapshot().config && !f.device.getSettingsSnapshot().high);
+    Sample cached;
+    CHECK(f.device.getLastSample(cached).ok() && f.bus.trace.empty());
+    CHECK(cached.raw == sample.raw && cached.timestampValid && cached.observedAtMs == sample.observedAtMs);
+    CHECK(cached.profileGeneration == sample.profileGeneration && cached.configTrust == ConfigTrust::VERIFIED);
     CHECK(f.device.tryReadFresh(sample).is(Err::NOT_INITIALIZED) && f.bus.trace.empty());
-    CHECK(f.device.getLastSample(sample).ok() && sample.raw == 0xFCC1);
     const auto lost = f.device.getAlertStatus();
     CHECK(lost.pendingHigh && !lost.pendingLow && lost.possibleLoss && lost.firstEvent);
     CHECK(lost.firstEvent->observedAtMs == history.firstEvent->observedAtMs);
