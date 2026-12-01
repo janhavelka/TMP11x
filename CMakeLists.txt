@@ -235,6 +235,8 @@ if(TMP11X_BUILD_TESTS)
   add_test(NAME cli_operations_cpp COMMAND tmp11x_cli_operations_test)
   add_test(NAME cli_golden COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/cli/test_golden.py" "$<TARGET_FILE:tmp11x_cli_fixture>")
+  add_test(NAME hil_runner_unit COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_runner.py")
 
   foreach(target TMP11x tmp11x_header_checks tmp11x_version_test
                  tmp11x_value_types_test tmp11x_register_transport_test tmp11x_identity_test
