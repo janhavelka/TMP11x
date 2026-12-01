@@ -11,8 +11,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
-**Last completed stage:** 32 (independent variant fixtures).
-**Last update:** 2026-12-01. [Stage 33 review](../reports/prompt_33.md#phase-c-review) verified the native test coverage and corrected the source archive selection. Clean-source acceptance is pending.
+**Last completed stage:** 33 (native qualification).
+**Last update:** 2026-12-01. [Stage 33 acceptance](../reports/prompt_33.md#phase-d-acceptance) passed all 30 Release and UBSan trap tests, nine independent headers and the isolated source consumer.
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -62,7 +62,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [30](30_cooperative-measurement.md) | Cooperative measurement jobs | COMPLETE — [acceptance report](../reports/prompt_30.md#phase-d-acceptance). All 30 Release suites and the tests-off consumer passed. The measurement suites cover bus interleaving, guarded one-shot, READY consumption and retention of read evidence at expiry. |
 | [31](31_failure-recovery.md) | Cancellation, ambiguous effects, timeout and health | COMPLETE — [acceptance report](../reports/prompt_31.md#phase-d-acceptance). All 30 Release and UBSan trap suites passed, including 14 focused suites. The fault matrices, public wrap deadline and power-loss recovery were independently reviewed. |
 | [32](32_variant-model-fixtures.md) | Independent variant fixtures | COMPLETE — [phase-d acceptance](../reports/prompt_32.md#phase-d-acceptance). The six BOM selections passed literal startup, readback, identity and interference fixtures. All 30 registered Release suites passed. |
-| [33](33_native-suite.md) | Native qualification | PARTIAL — [phase-c review](../reports/prompt_33.md#phase-c-review). All 16 focused UBSan-trap suites passed. Five negative controls detected weakened fixture guards. The 45-file source archive passed the consumer checks. Phase d requires acceptance on the reviewed changes. |
+| [33](33_native-suite.md) | Native qualification | COMPLETE — [phase-d acceptance](../reports/prompt_33.md#phase-d-acceptance). All 30 Release and UBSan trap tests passed. Nine independent headers compiled. The 45-file manifest export passed the tests-off consumer and six-model fixture. |
 | [51](51_audit-28-33.md) | Audit prompts 28–33 before firmware and CLI integration | NOT_STARTED |
 | 34–36 | Arduino, ESP-IDF and P4 integration | NOT_STARTED |
 | [52](52_audit-34-36.md) | Audit prompts 34–36 with P4 evidence where available | NOT_STARTED |
