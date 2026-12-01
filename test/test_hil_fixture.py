@@ -34,7 +34,44 @@ async def main(executable):
     for model in sorted(MODELS):
         await asyncio.wait_for(exchange(executable, model, library), 15)
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True), 15)
-    print("Six host EEPROM maps and one short-read transaction verified.")
+    await asyncio.wait_for(job_trials(executable, library), 30)
+    print("Six host EEPROM maps, a short-read dump and fixture job trials verified.")
+
+
+async def job_trials(executable, library):
+    async with compiled_fixture(executable, "TMP117", library, live_clock=True) as session:
+        await session.connect()
+        refused = await session.run_job("read", 1000)
+        assert refused.admission["status"] == "NOT_INITIALIZED" and refused.operation is None
+        cancelled = await session.run_job("init", 1000, cancel_after_steps=1)
+        assert not cancelled.ok and cancelled.operation["callbacks"] == "1"
+        assert cancelled.operation["op_status"] == "CANCELLED" and cancelled.retrieval["status"] == "OK"
+        assert cancelled.operation["last_ptr"] == "15" and cancelled.operation["write_possible"] == "0"
+
+        assert (await session.run_job("init", 3000)).ok
+        latest = await session.run_job("read", 3000)
+        assert latest.ok and latest.operation["counts"] == "-128" and latest.operation["fresh"] == "0"
+        fresh = await session.run_job("tryfresh", 100)
+        assert not fresh.ok and fresh.operation["op_status"] == "OPERATION_TIMEOUT"
+        assert fresh.operation["valid"] == "0" and fresh.retrieval["status"] == "OK"
+        profile = ("shutdown", "0", "1", "-128", "256", "alert", "low", "threshold", "unmanaged")
+        before = (await session.observe("xfer")).terminal
+        partial = await session.run_job("configure", 3000, *profile, cancel_after_steps=9)
+        after = (await session.observe("xfer")).terminal
+        assert partial.operation["op_status"] == "CANCELLED" and partial.retrieval["status"] == "OK"
+        assert partial.control["write_possible"] == partial.operation["write_possible"] == "1"
+        assert int(after["data_writes"]) > int(before["data_writes"])
+        assert (await session.run_job("recover", 3000)).ok
+        assert (await session.run_job("configure", 3000, *profile)).ok
+        shot = await session.run_job("oneshot", 3000)
+        assert shot.ok and shot.operation["fresh"] == "1" and shot.operation["write_possible"] == "1"
+        assert (await session.run_job("recover", 3000)).ok
+
+    async with compiled_fixture(executable, "TMP117", library, short_at=1) as session:
+        await session.connect()
+        failed = await session.run_job("init", 1000)
+        assert not failed.ok and failed.retrieval["status"] == "OK"
+        assert failed.operation["op_status"] == failed.operation["last_physical_status"] == "I2C_SHORT_TRANSFER"
 
 
 if __name__ == "__main__":

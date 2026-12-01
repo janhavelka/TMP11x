@@ -8,7 +8,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 from hil_tmp11x_protocol import ProtocolError, checksum, encode_request, iter_replies
-from hil_tmp11x_runner import ExpectedTarget, ObservationSession
+from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession
 
 
 def golden(name):
@@ -204,6 +204,79 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         await session.connect()
         with self.assertRaises(ProtocolError):
             await session.observe("xfer")
+
+
+class JobTests(unittest.IsolatedAsyncioTestCase):
+    def cancelled_exchange(self, edits=(), drop=()):
+        # Skip the golden's deliberate wrong-token take. Renumber the subsequent
+        # retrieval request and both reply sequences for a single correct take.
+        original = golden("operations.golden").splitlines()
+        bodies = [original[i].split(b" *")[0] for i in (0, 1, 2, 3, 5, 6)]
+        for i in (4, 5):
+            bodies[i] = bodies[i].replace(b"req=5 ", b"req=4 ").replace(
+                f"seq={i+2} ".encode(), f"seq={i+1} ".encode())
+        for i, old, new in edits:
+            self.assertIn(old, bodies[i])
+            bodies[i] = bodies[i].replace(old, new)
+        reader = asyncio.StreamReader(limit=1023)
+        reader.feed_data(b"".join(frame(body) for i, body in enumerate(bodies) if i not in drop))
+        reader.feed_eof()
+        return FixtureSession(reader, RecordingWriter(), CorrelationTests.target)
+
+    async def test_cancelled_operation_and_successful_take(self):
+        session = self.cancelled_exchange()
+        await session.connect()
+        reply = await session.run_job("init", 100, cancel_after_steps=0)
+        self.assertFalse(reply.ok)
+        self.assertEqual(reply.operation["op_status"], "CANCELLED")
+        self.assertEqual(reply.retrieval["status"], "OK")
+        self.assertEqual(reply.admission["token"], reply.operation["token"])
+        self.assertEqual(session.writer.sent[-1], encode_request(37, 4, "job", "result", "1"))
+
+    async def test_incomplete_or_foreign_job_evidence(self):
+        for edits, drop in [
+            ([(2, b"kind=INITIALIZE", b"kind=RECOVER")], ()),
+            ([(2, b"token=1", b"token=0")], ()),
+            ([(3, b"token=1", b"token=7")], ()),
+            ([(3, b"write_possible=0", b"write_possible=1")], ()),
+            ([(4, b"token=1", b"token=7")], ()),
+            ([(4, b"read_kind=null", b"read_kind=LATEST")], ()),
+            ([(4, b"op_status=CANCELLED", b"op_status=OK")], ()),
+            ([(4, b"callbacks=0", b"callbacks=1")], ()),
+            ([(5, b"status=OK", b"status=RESULT_NOT_AVAILABLE")], ()),
+            ([(5, b"seq=6", b"seq=5"), (5, b"index=1", b"index=0"), (5, b"rows=1", b"rows=0")], (4,)),
+            ([], (5,)),
+        ]:
+            with self.subTest(edits=edits, drop=drop):
+                session = self.cancelled_exchange(edits, drop)
+                await session.connect()
+                with self.assertRaises(ProtocolError):
+                    await session.run_job("init", 100, cancel_after_steps=0)
+                with self.assertRaises(ProtocolError):
+                    await session.observe("xfer")
+
+    async def test_successful_read_requires_callback_and_sample_evidence(self):
+        sample = (b"last_raw=65408 last_ptr=0 last_at=100 last_trust=VERIFIED last_generation=1 "
+                  b"last_startup_proven=1 last_cleared=8192 valid=1 raw=65408 counts=-128 "
+                  b"source=LATEST fresh=0 at=100 trust=VERIFIED generation=1 offset_state=0 offset_counts=null")
+        read_kind = (b"kind=INITIALIZE read_kind=null", b"kind=READ read_kind=LATEST")
+        edits = [(2, *read_kind), (4, *read_kind), (3, b"status=CANCELLED", b"status=OK"),
+                 (4, b"op_status=CANCELLED", b"op_status=OK"),
+                 (4, b"callbacks=0 last_physical_status=null", b"callbacks=1 last_physical_status=OK last_detail=0"),
+                 (4, b"last_raw=null valid=0", sample)]
+        session = self.cancelled_exchange(edits)
+        await session.connect()
+        self.assertTrue((await session.run_job("read", 100)).ok)
+        for old, new in ((b"last_physical_status=OK", b"last_physical_status=PASS"),
+                         (b" last_detail=0", b""), (b" last_raw=65408", b""),
+                         (b" cleared=0", b" cleared=1"), (b" fresh=0", b""),
+                         (b" at=100", b""), (b" offset_state=0", b""),
+                         (b" offset_counts=null", b""), (b"counts=-128", b"counts=128")):
+            with self.subTest(old=old):
+                session = self.cancelled_exchange([*edits, (4, old, new)])
+                await session.connect()
+                with self.assertRaises(ProtocolError):
+                    await session.run_job("read", 100)
 
 
 if __name__ == "__main__":

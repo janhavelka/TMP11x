@@ -4,6 +4,8 @@
 
 To inspect one synthetic reply, run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library 0.1.0 --model TMP117 eeprom` with the expected linked library version. The runner prints the ordered rows and terminal as JSON, labels the source as a compiled fixture and reports physical testing as NOT RUN. A failed command or interrupted exchange exits nonzero.
 
+Use `job init` in place of `eeprom` to exercise admission, manual polling and result retrieval on the disposable fixture's live clock. For cancellation, use `--cancel-after-steps 1 job init`. The JSON retains the admission, final step or cancellation, operation record and retrieval terminal. The exit code is zero only for a successfully retrieved OK operation. A rejected admission leaves the operation and retrieval fields null.
+
 From a development checkout, use CMake 3.16 or newer, a C++17 compiler,
 the selected CMake generator's build tool and Python 3.10 or newer.
 The Python checks use the standard library.
@@ -47,8 +49,8 @@ below before running them.
 | `cli_parser_cpp` | Exercise the shared processor with split, corrupt, lost and overlong input, short writes and quiet bursts. Inspect the fake bus across six model selections, read-to-clear effects, failed scans, cache provenance and passive job inspection after expiry. |
 | `cli_operations_cpp` | Exercise typed setters, lifecycle, all job kinds and finite watches through framed commands. Inspect complete callback traces for forbidden addresses and writes, zero-I/O refusals, bounded polls, offset preservation, one-shot evidence, deadlines and retained cancellation outcomes. |
 | `cli_golden` | Compare observation, failure and job-result transcripts with literal records. Receive the session header, a request terminal and two correlated watch samples over open stdin/stdout pipes. Fill stdout, hold the admission reply past the deadline and verify the owner completed initialization during the stall. |
-| `hil_runner_unit` | Check framing, boot identity and watermark, correlated rows and terminals, missing completion at EOF, timeout and traffic budget. Run directly with `python -B test/test_hil_runner.py`. |
-| `hil_runner_fixture` | Run the Python session over the compiled fixture's stdin/stdout pipes. Check all six model-specific EEPROM maps, a short CONFIG read during dump, retained rows and read/write counters. Run directly with `python -B test/test_hil_fixture.py <fixture-executable>`. |
+| `hil_runner_unit` | Check framing, boot identity and watermark, correlated rows and terminals, timeout, traffic budget, job token/kind, callback and sample evidence, and cancellation followed by successful retrieval. Run directly with `python -B test/test_hil_runner.py`. |
+| `hil_runner_fixture` | Check six EEPROM maps, a short CONFIG read, and job admission, steps, cancellation and retrieval over the compiled fixture's pipes. The volatile configuration trial checks cancellation after a data write against the fixture counters. Run directly with `python -B test/test_hil_fixture.py <fixture-executable>`. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
