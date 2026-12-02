@@ -71,6 +71,8 @@ class TrialTests(unittest.IsolatedAsyncioTestCase):
                         fault_row["raw"] = str(int(fault_row["raw"]) & ~0x0380)
                     if command == "cycle" and fault == "restore" and cycle_requests == 2:
                         reply.terminal["status"] = "CONFIG_DIRTY"
+                    if command == "cycle" and fault == ("trial_write" if cycle_requests == 1 else "restore_write"):
+                        reply.terminal["write_possible"] = "0"
                     if command == "dump" and fault == "no_restore_verify" and cycle_requests == 2:
                         reply.rows.pop()
                     return reply
@@ -106,7 +108,8 @@ class TrialTests(unittest.IsolatedAsyncioTestCase):
 
     async def test_primary_and_restore_are_independent(self):
         for fault, expected in (("readback", ("FAIL", "PASS")), ("restore", ("PASS", "FAIL")),
-                                ("no_restore_verify", ("PASS", "FAIL"))):
+                                ("no_restore_verify", ("PASS", "FAIL")), ("trial_write", ("FAIL", "PASS")),
+                                ("restore_write", ("PASS", "FAIL"))):
             result, _ = await self.trial(fault)
             self.assertEqual((result["primary"], result["restoration"]), expected, result)
 

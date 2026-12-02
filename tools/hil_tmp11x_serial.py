@@ -114,11 +114,12 @@ def accepted_image(args):
         cells = [part.strip().strip("`") for part in line.split("|")]
         if len(cells) != 7 or cells[0] or cells[-1] or cells[4] != args.build:
             continue
-        if cells[2].split(",")[0] != args.target or not int(cells[3]) & (1 << (args.address - 72)):
+        mask = int(cells[3])
+        if cells[2].split(",")[0] != args.target or not mask & (1 << (args.address - 72)):
             raise Blocked("target or selected address differs from the accepted image profile")
         if digest(args.image) != cells[5]:
             raise Blocked("selected application BIN SHA-256 differs from the accepted image")
-        return {"source": args.firmware, "backend": cells[1], "profile": cells[2],
+        return {"source": args.firmware, "backend": cells[1], "profile": cells[2], "address_mask": mask,
                 "elf_sha256": args.build, "bin_sha256": cells[5], "path": str(args.image.resolve())}
     raise Blocked("ELF digest is outside the accepted firmware handoff")
 
@@ -218,7 +219,8 @@ async def run_session(args, wire, summary, run, verify_scope):
     summary["bus"] = bus
     if bus["status"] != "OK" or bus.get("bus_hz") != str(args.bus_hz):
         raise ProtocolError("firmware did not confirm declared bus speed")
-    integer(bus, "authorized_mask", 0, 15)
+    if integer(bus, "authorized_mask", 0, 15) != summary["image"]["address_mask"]:
+        raise ProtocolError("firmware address mask differs from the accepted image profile")
     result = await session.run_observation_campaign()
     summary["observation"] = asdict(result)
     if result.ok:
@@ -319,6 +321,7 @@ def execute(args):
             "if bound-only: begin and verify the unchanged baseline by readback",
             f"cycle {args.trial_cycle} and read back hardware and desired profile",
             "if changed: cycle <original>, then end if initialized by trial",
+            "check data-write attempt counters after each successful mutation",
             "read back original hardware, desired ownership and initialization state",
         ]
         plan["before_each_mutation"] = ["verify original grant", "version", "bus", "xfer", "identity",

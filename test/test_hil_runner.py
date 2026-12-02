@@ -384,6 +384,7 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
         second = first.replace(b"seq=3", b"seq=5").replace(b"index=0", b"index=1").replace(
             b"remaining=1 done=0", b"remaining=0 done=1")
         counters = xfer.split(b" *")[0].replace(b"seq=3", b"seq=4").replace(b"reads=0", b"reads=1")
+        counters = counters.replace(b"pointer_writes=0", b"pointer_writes=1")
         bodies = [admitted, first, counters, second]
         for i, old, new in edits:
             self.assertIn(old, bodies[i])
@@ -418,6 +419,7 @@ class WatchTests(unittest.IsolatedAsyncioTestCase):
             (1, b"counts=-128", b"counts=128"), (1, b"cleared=8192", b"cleared=0"),
             (1, b"fresh=null", b"fresh=1"), (1, b"ptr=0", b"ptr=7"),
             (2, b" reads=1", b""), (2, b"id=null", b"id=279"),
+            (2, b"saturated=0", b"saturated=1"), (2, b"pointer_writes=1", b"pointer_writes=0"),
             (3, b"index=1", b"index=0"), (3, b"done=1", b"done=0"),
         ]:
             with self.subTest(edit=edit):
@@ -594,13 +596,14 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
         edits = [(2, *read_kind), (4, *read_kind), (3, b"status=CANCELLED", b"status=OK"),
                  (4, b"op_status=CANCELLED", b"op_status=OK"),
                  (4, b"callbacks=0 last_physical_status=null", b"callbacks=1 last_physical_status=OK last_detail=0"),
+                 (4, b" cleared=0", b" cleared=8192"),
                  (4, b"last_raw=null valid=0", sample)]
         session = self.cancelled_exchange(edits)
         await session.connect()
         self.assertTrue((await session.run_job("read", 100)).ok)
         for old, new in ((b"last_physical_status=OK", b"last_physical_status=PASS"),
                          (b" last_detail=0", b""), (b" last_raw=65408", b""),
-                         (b" cleared=0", b" cleared=1"), (b" fresh=0", b""),
+                         (b" cleared=8192", b" cleared=1"), (b" fresh=0", b""),
                          (b" at=100", b""), (b" offset_state=0", b""),
                          (b" offset_counts=null", b""), (b"counts=-128", b"counts=128")):
             with self.subTest(old=old):
@@ -608,6 +611,24 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
                 await session.connect()
                 with self.assertRaises(ProtocolError):
                     await session.run_job("read", 100)
+
+    async def test_one_shot_job_requires_the_guarded_conversion(self):
+        kind = (b"kind=INITIALIZE read_kind=null", b"kind=READ read_kind=ONE_SHOT")
+        original = golden("operations.golden").splitlines()[5].split(b" token=", 1)[1].split(b" *")[0]
+        shot = OneShotWatchTests.shot.replace("token=8", "token=1").encode("ascii")
+        edits = [(2, *kind), (3, b"status=CANCELLED", b"status=OK"),
+                 (3, b" token=1 write_possible=0 reason=Operation_cancelled", b""),
+                 (4, b"token=" + original, shot)]
+        session = self.cancelled_exchange(edits)
+        await session.connect()
+        self.assertTrue((await session.run_job("oneshot", 100)).ok)
+        for old, new in ((b"callbacks=7", b"callbacks=1"), (b"observed_flags=8192", b"observed_flags=0"),
+                         (b"write_possible=1", b"write_possible=0")):
+            with self.subTest(field=old):
+                session = self.cancelled_exchange([*edits, (4, old, new)])
+                await session.connect()
+                with self.assertRaisesRegex(ProtocolError, "guarded conversion"):
+                    await session.run_job("oneshot", 100)
 
 
 if __name__ == "__main__":

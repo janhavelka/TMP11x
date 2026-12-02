@@ -115,7 +115,8 @@ class SerialTests(unittest.TestCase):
 
     def test_image_selection_and_hash(self):
         with patch.object(hil, "HANDOFF", self.handoff):
-            self.assertEqual(hil.accepted_image(self.args)["source"], self.firmware)
+            image = hil.accepted_image(self.args)
+            self.assertEqual((image["source"], image["address_mask"]), (self.firmware, 1))
             for name, value in (("firmware", "unknown"), ("target", "native"), ("build", "scripted"), ("address", 73)):
                 with patch.object(self.args, name, value), self.assertRaises(hil.Blocked):
                     hil.accepted_image(self.args)
@@ -178,16 +179,21 @@ class SerialTests(unittest.TestCase):
         def frame(tokens):
             body = " ".join(tokens).encode("ascii")
             return body + b" *" + checksum(body) + b"\n"
-        data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
                                model="TMP117", address=72, timeout=3, bus_hz=100000, trial_cycle=None)
-        for suffix in (b"", b"noise"):
+        for mask, suffix in ((1, b""), (1, b"noise"), (0, b""), (2, b""), (3, b"")):
+            bus[-1] = f"authorized_mask={mask}"
+            data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
             port = FakePort([bytes([b]) for b in data + suffix])
             wire = hil.SerialWire(port, io.StringIO())
-            summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN"}
+            summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN", "image": {"address_mask": 1}}
             with patch.object(hil.secrets, "randbelow", return_value=54):
                 run = hil.run_session(args, wire, summary, self.root, lambda: None)
-                if suffix:
+                if mask != 1:
+                    with self.assertRaisesRegex(hil.ProtocolError, "address mask"):
+                        asyncio.run(run)
+                    self.assertEqual([row.split()[3] for row in port.frames.splitlines()], [b"version", b"bus"])
+                elif suffix:
                     with self.assertRaisesRegex(hil.ProtocolError, "trailing"):
                         asyncio.run(run)
                     self.assertEqual(summary["suites"]["observe"], "FAIL")

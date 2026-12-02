@@ -167,16 +167,6 @@ class WatchReply:
         if operation.get("op_status") not in TERMINAL_STATUSES:
             raise ProtocolError("unknown or nonterminal one-shot operation status")
         _check_operation_evidence(operation, "ONE_SHOT")
-        if operation["op_status"] == "OK":
-            # Guard, preflight, shutdown, baseline, trigger, ready poll and TEMP.
-            if (int(operation["callbacks"]) < 7 or not write or operation["possible_cleared"] != "0"
-                    or operation["last_cleared"] != "8192" or not int(operation["cleared"]) & 8192
-                    or not int(operation["observed_flags"]) & 8192):
-                raise ProtocolError("successful one-shot lacks guarded conversion evidence")
-            if (operation["at"] != operation["last_at"] or operation["trust"] != "VERIFIED"
-                    or operation["last_trust"] != "VERIFIED" or operation["last_startup_proven"] != "1"
-                    or operation["generation"] != operation["last_generation"]):
-                raise ProtocolError("one-shot sample differs from final TEMP observation")
         return bool(write)
 
     def accept_sample(self, record):
@@ -268,6 +258,17 @@ def _check_operation_evidence(op, read_kind):
         _check_temperature(op)
         if op.get("last_ptr") != "0" or int(op["raw"]) != last_raw:
             raise ProtocolError("sample differs from the final TEMP word")
+        if (op["at"] != op["last_at"] or op["trust"] != op["last_trust"]
+                or op["generation"] != op["last_generation"] or op["last_cleared"] != "8192"
+                or not int(op["cleared"]) & 8192 or op["possible_cleared"] != "0"):
+            raise ProtocolError("sample differs from final TEMP observation or read effects")
+        if read_kind == "ONE_SHOT":
+            # Guard, preflight, shutdown, baseline, trigger, ready poll and TEMP.
+            if (callbacks < 7 or op["write_possible"] != "1" or not int(op["observed_flags"]) & 8192
+                    or op["trust"] != "VERIFIED" or op["last_startup_proven"] != "1"):
+                raise ProtocolError("successful one-shot lacks guarded conversion evidence")
+        elif op["write_possible"] != "0":
+            raise ProtocolError("passive acquisition reported a possible write")
         if op.get("source") != read_kind or op.get("fresh") != ("0" if read_kind == "LATEST" else "1"):
             raise ProtocolError("sample provenance differs from the admitted read kind")
         integer(op, "offset_state", 0, 3)
@@ -500,8 +501,8 @@ class ObservationSession:
             result.counters = (await self._request("xfer", watch=result)).terminal
             if result.counters["id"] != admission["id"]:
                 raise ProtocolError("reported device ID changed during watch counter query")
-            if result.counters["status"] == "OK":
-                _transfer_counts(result.counters)
+            if result.counters["status"] == "OK" and self._counter_error is not None:
+                raise ProtocolError(self._counter_error)
             while not result.done and (stop_after is None or len(result.samples) < stop_after):
                 result.accept_sample(await self._receive())
             if stop_after is not None:

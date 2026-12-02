@@ -75,13 +75,17 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
         except Exception as error:
             raise ContinuityLost(f"fixture scope unavailable: {error}") from error
 
+    async def direct_counters():
+        counters = _successful(await session._request("xfer"))
+        if session._counter_error or integer(counters, "mux_writes", 0, U32_MAX):
+            raise ContinuityLost("lost direct-route counter evidence")
+        return counters
+
     async def guard():
         scope()
         version = _successful(await session._request("version"))
         route = _successful(await session._request("bus"))
-        counters = _successful(await session._request("xfer"))
-        if session._counter_error or integer(counters, "mux_writes", 0, U32_MAX):
-            raise ContinuityLost("lost direct-route counter evidence")
+        counters = await direct_counters()
         actual_bus = (integer(route, "bus_hz", 1, U32_MAX), integer(route, "authorized_mask", 0, 15))
         if actual_bus != bus:
             raise ContinuityLost("bus declaration changed")
@@ -94,6 +98,7 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
         if observed["raw"] != identity:
             raise ContinuityLost("target ID changed")
         scope()
+        return int(counters["data_writes"])
 
     async def snapshot():
         scope()
@@ -114,17 +119,24 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
         return {"hardware": profile, "desired": desired, "initialized": initialized,
                 "trust": settings.get("trust"), "dump": dump.rows}
 
-    async def mutate(command, *args):
+    async def mutate(command, *args, needs_write=False):
         nonlocal mutation_attempted
-        await guard()
+        before = await guard()
         mutation_attempted = True
         response = _successful(await session._request(command, *args))
-        if command == "end":
-            return
-        if response["id"] != identity:
+        after = await direct_counters()
+        cleared_id = command == "end" and response["id"] == "null"
+        if after["id"] != response["id"] or (response["id"] != identity and not cleared_id):
             raise ContinuityLost("mutation reply target changed")
-        if response.get("profile_trust") != "VERIFIED" or response.get("write_possible") not in {"0", "1"}:
+        wrote = int(after["data_writes"]) > before
+        if command == "end":
+            if wrote:
+                raise TrialFailure("end reported a sensor data write")
+            return
+        if response.get("profile_trust") != "VERIFIED":
             raise TrialFailure(f"{command} lacks verified completion")
+        if response.get("write_possible") != str(int(wrote)) or (needs_write and not wrote):
+            raise TrialFailure(f"{command} lacks consistent data-write evidence")
 
     def compare(observed, expected, cycle, initialized):
         if (observed["hardware"] != dict(expected["hardware"], cycle=cycle)
@@ -159,7 +171,7 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
             if not baseline["initialized"]:
                 await mutate("begin")
                 compare(await snapshot(), baseline, hardware["cycle"], 1)
-            await mutate("cycle", str(code))
+            await mutate("cycle", str(code), needs_write=True)
             result["trial_readback"] = await snapshot()
             compare(result["trial_readback"], baseline, code, 1)
             result["primary"] = "PASS"
@@ -175,7 +187,7 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
             if any(current[part][k] != v for k, v in baseline[part].items() if k != "cycle"):
                 raise TrialFailure("unrelated field changed; cannot restore with cycle-only scope")
         if (current["hardware"]["cycle"], current["desired"]["cycle"]) != (hardware["cycle"], desired["cycle"]):
-            await mutate("cycle", str(hardware["cycle"]))
+            await mutate("cycle", str(hardware["cycle"]), needs_write=current["hardware"]["cycle"] != hardware["cycle"])
         if not baseline["initialized"] and current["initialized"]:
             await mutate("end")
         # end may clear the software ID cache. Re-establish the compatible ID

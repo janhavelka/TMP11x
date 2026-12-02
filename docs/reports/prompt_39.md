@@ -141,3 +141,32 @@ Two independent read-only reviews examined the observation and physical/volatile
 - `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x48 --trial-cycle 3` printed the finite plan and physical NOT RUN. The promptset, 14 pinned PDFs, six-model register ledger, 31 ledger regressions, version sync and whitespace checks passed. The managed PlatformIO launcher reported Core 6.2.0.
 
 **Next phase.** The wrapper owns native configure, build and the complete 40-test run for this request. Phase c reviews the checked revision, evidence and software contracts afresh. Phase d requires its own acceptance receipt. Physical execution is NOT RUN because this invocation supplies no fixture grant. Stage 40 requires audit 53 and a qualified image and grant. Stage 41 also requires stage 40 physical evidence. Deliberate remote CI remains with stage 43.
+
+## Phase c independent review
+
+**PARTIAL, 2026-12-02.** Reviewed the stage implementation from `1e50914` through `e83e1f87312bb0a4e20a06b21bb664b80d59b731` against prompt 39, COMMON and HANDOFFS. The final phase-b commit is the direct child of `5f35edd0faac4776cb0c3bbaaf3115dddb2a7bbd`. Its subject and all 17 paths match `commit_20261202-055704.json`. The wrapper recorded 40/40 on the edited parent tree, including all four registered HIL suites, in `local-checks/20261202-065122-native-91324/{receipt.json,04.log}`. It verified equality with `origin/main` at 06:51:44 Prague time.
+
+Two independent read-only reviewers examined the wire evidence and the physical/volatile path respectively. The lead checked their findings against the stage diff, both firmware entry points, the CLI formatters, the acquisition engine and the tests.
+
+| False pass on the reviewed revision | Correction and regression |
+| --- | --- |
+| A successful one-shot job could report one callback, no trigger write or no observed DATA_READY. | Jobs and watches now share the guarded one-shot check. Successful read samples also match the final TEMP timestamp, trust, generation and clear mask. `JobTests.test_one_shot_job_requires_the_guarded_conversion` corrupts each required piece of conversion evidence. |
+| A watch could pass after its counter snapshot reported saturation or unequal pointer and read attempts. | The watch now propagates the session's counter error. `WatchTests.test_incomplete_or_contradictory_watch` exercises both cases independently. |
+| The live bus mask could exclude the selected address, or enable an address outside the accepted image profile. | Both firmware entry points assign the same board mask to binding and discovery. Serial acquisition requires the live mask to match the accepted image. With expected mask 1, replayed masks 0, 2 and 3 stop after bootstrap and the passive bus query. |
+| Cycle readback could confirm a changed register while the command reported zero write attempts. | Each successful mutation is followed by a passive counter check. A hardware cycle change requires a data-write attempt. The compiled trial suite falsifies the primary and restoration write indicators separately and verifies FAIL/PASS and PASS/FAIL respectively. |
+
+### Acceptance evidence reviewed
+
+- **Requests, jobs and watches.** The decoder and bounded exchange match boot, sequence, request, model, address, row order and terminal. The tests cover split records, duplicate/missing replies, incompatible firmware, noise, silence, byte exhaustion, cancelled results and interleaved or interrupted watches. Job retrieval preserves the underlying operation status.
+- **Observation and silicon effects.** The compiled fixture exercises all six BOM models and every short-read position in the 18-read TMP117 campaign. The tests check raw ID, revision and compatibility, capabilities, flag consumption, signed TEMP, the model-specific EEPROM/offset map, ordered partial rows and terminal counters. Both firmware backends start with a bus-silent binding. The passive setup and per-command counters support the software no-data-write claim.
+- **Fixture gate and restoration.** Dry-run, replay and subprocess modes use the standard library. The serial entry point validates the original grant and accepted BIN before opening the selected port and records requested DTR/RTS. The trial persists observed settings and ownership before initialization, rechecks scope, firmware, boot, bus and identity before each mutation, and verifies restoration by independent readback. Scope loss or an interrupted connection blocks further mutation. The recipe and R/F mappings in the [test guide](../testing.md#interpreting-bench-observations) retain the electrical and silicon questions.
+- **Archive.** Published a compiled TMP117 run to `build/p39c/archive-z_tm41e5/review/` and reopened the archive through its manifest. Both copies matched SHA-256 `66bd0f4e316eb423b40dd28dcf9337fe99a0bdb680ae6d0a5a90255806dcda98` for the directional transcript and `1f1428fe7c6e83579428ca1818890ce3f1dbbf7f1a0e0cabcb67e976e3b220e5` for the summary. Fourteen requests and 30 replies yielded 18 word reads, zero data writes and physical NOT RUN. The serial suite separately checks the acquisition publisher, partial RX, short TX and trailing noise. There is no physical archive for this checkpoint.
+- **Source inputs.** All seven retained application BIN hashes, embedded ELF digests and firmware revision stamps matched the [stage 38 handoff](../firmware-cli-handoff.md#accepted-firmware-builds). The sibling references were clean. DP8382x moved to `0c26687008edb2c6751aec8c75cfd71909db50ee`; its three cited runner/protocol/test files match intake. The three other sibling references remain at their intake revisions.
+
+**Checks on the edited source.** Python 3.12.10 and CTest 4.0.1 passed the following seven-suite selection. The fixture executable came from the wrapper's MinGW Release build.
+
+```powershell
+ctest --test-dir build/agent-loop/local-verification/host -C Release -R '^(hil_runner_(unit|fixture|serial|trial)|cli_(parser_cpp|operations_cpp|golden))$' --output-on-failure --no-tests=error
+```
+
+The no-port TMP117 dry-run with `--trial-cycle 3`, promptset check, 14 pinned PDF hashes, six-model ledger, 31 ledger regressions, version sync and Git whitespace checks passed. The managed PlatformIO launcher reported Core 6.2.0. Phase d requires the wrapper's acceptance receipt for the resulting revision. Physical testing is NOT RUN without an original fixture grant. Audit 53 precedes stage 40, stage 41 requires stage 40 physical qualification, and stage 43 owns deliberate remote CI.
