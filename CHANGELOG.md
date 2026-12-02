@@ -2,6 +2,10 @@
 
 ## 0.1.0 development
 
+- Added the Python HIL runner for the shared CLI. It verifies six-model
+  observations, checks finite watches and jobs on the compiled fixture, and
+  records serial campaigns and optional guarded cycle restoration.
+
 - Attached protocol v1 to the Arduino and native ESP-IDF S2/S3 consoles.
   Added typed volatile settings, lifecycle, owner-driven jobs and finite watch.
   Job results retain physical outcomes through timeout or cancellation.

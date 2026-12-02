@@ -71,6 +71,8 @@ previous output. Use `probe()` for the same family check when only the status
 is needed. `end()` clears observations and retains the binding for another
 read. `unbind()` also releases the binding. Both use zero bus callbacks.
 
+For the diagnostic campaign plan, run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x48`. The same runner supports the compiled host fixture and an explicitly authorized serial fixture. [Observation and trial instructions](docs/testing.md#serial-acquisition-and-dry-run)
+
 ## Inspect registers after binding
 
 Use `readRegister(pointer, observation)` for one mapped word or

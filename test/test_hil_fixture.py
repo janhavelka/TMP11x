@@ -34,28 +34,51 @@ async def main(executable):
     for model in sorted(MODELS):
         await asyncio.wait_for(exchange(executable, model, library), 15)
         await asyncio.wait_for(observation_trial(executable, model, library), 15)
-    await asyncio.wait_for(observation_trial(executable, "TMP117", library, short_at=1), 15)
+    for read_number in range(1, 19):
+        await asyncio.wait_for(observation_trial(executable, "TMP117", library, short_at=read_number), 15)
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True), 15)
     await asyncio.wait_for(job_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
-    print("Six host EEPROM maps, TEMP campaign counters, short reads, jobs and finite watches verified.")
+    print("Six model campaigns, short reads at every TMP117 campaign step, jobs and finite watches verified.")
 
 
 async def observation_trial(executable, model, library, short_at=None):
     async with compiled_fixture(executable, model, library, short_at=short_at) as session:
         await session.connect()
         campaign = await session.run_observation_campaign()
-        assert campaign.ok == (short_at is None)
+        assert campaign.ok == (short_at is None), campaign.failure
         assert campaign.version["model"] == model and campaign.version["addr"] == "72"
         assert campaign.initial["reads"] == campaign.initial["pointer_writes"] == "0"
-        assert campaign.final["reads"] == campaign.final["pointer_writes"] == "1"
+        tmp116 = model in {"TMP116", "TMP116N"}
+        reads = short_at or (19 if tmp116 else 18)
+        assert campaign.final["reads"] == campaign.final["pointer_writes"] == str(reads)
         for snapshot in (campaign.initial, campaign.final):
             assert snapshot["data_writes"] == snapshot["mux_writes"] == snapshot["saturated"] == "0"
         if short_at:
-            assert campaign.temperature["status"] == "I2C_SHORT_TRANSFER"
-            assert campaign.temperature["possible_cleared"] == "8192"
+            assert "I2C_SHORT_TRANSFER" in campaign.failure, campaign.failure
+            if short_at == 1:
+                assert campaign.identity["raw"] == campaign.final["id"] == "null"
+                assert campaign.capabilities is None
+            elif short_at == 2:
+                assert campaign.configuration["possible_cleared"] == "57344"
+                assert campaign.configuration["alert_loss"] == "1"
+            elif short_at == 3:
+                assert campaign.temperature["possible_cleared"] == "8192"
+            elif short_at <= 8:
+                assert len(campaign.eeprom.rows) == short_at - 4
+            else:
+                assert len(campaign.registers.rows) == short_at - 9
         else:
+            id_word = "4374" if tmp116 else "279"
+            assert campaign.initial["id"] == "null"
+            assert campaign.identity["raw"] == campaign.final["id"] == id_word
+            assert campaign.identity["revision"] == ("null" if tmp116 else "0")
+            caps = campaign.capabilities
+            assert caps["offset"] == caps["addressed_reset"] == str(int(not tmp116))
+            assert caps["eeprom_words"] == ("4" if tmp116 else "3")
+            assert campaign.configuration["high"] == campaign.configuration["ready"] == "1"
             assert campaign.temperature["counts"] == "-128" and campaign.temperature["fresh"] == "null"
+            assert campaign.registers.rows[8]["reg"] == ("EEPROM3" if tmp116 else "OFFSET")
 
 
 async def watch_trials(executable, library):

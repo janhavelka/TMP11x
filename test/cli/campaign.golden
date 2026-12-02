@@ -1,0 +1,30 @@
+R1 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=1 library=0.1.0 firmware=host-fixture build=scripted target=native last_req=0 *ff0f0dcc
+R1 session=37 seq=2 req=1 cmd=version type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 protocol=1 library=0.1.0 firmware=host-fixture build=scripted target=native last_req=1 *304a32ee
+R1 session=37 seq=3 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 mux_writes=0 saturated=0 *ef7fdb66
+R1 session=37 seq=4 req=3 cmd=identity type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 ptr=15 reg=DEVICE_ID raw=279 counts=null at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 group=TMP117_LIKE compatible=1 revision=0 *ac6465d3
+R1 session=37 seq=5 req=4 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=1 data_writes=0 reads=1 mux_writes=0 saturated=0 *6cbfb69b
+R1 session=37 seq=6 req=5 cmd=caps type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 offset=1 addressed_reset=1 eeprom_words=3 *02588fa4
+R1 session=37 seq=7 req=6 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=1 data_writes=0 reads=1 mux_writes=0 saturated=0 *9114adc3
+R1 session=37 seq=8 req=7 cmd=config type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 ptr=1 reg=CONFIG raw=57344 counts=null at=100 cleared=57344 trust=UNKNOWN generation=0 startup_proven=0 high=1 low=1 ready=1 busy=0 therm=0 pending_high=1 pending_low=1 alert_loss=0 mixed=1 therm_high=null last_config_at=100 last_config_source=5 first_source=5 first_mode=0 first_generation=0 first_at=100 *69b15d30
+R1 session=37 seq=9 req=8 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=2 data_writes=0 reads=2 mux_writes=0 saturated=0 *c4c399af
+R1 session=37 seq=10 req=9 cmd=read type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 ptr=0 reg=TEMP raw=65408 counts=-128 at=100 cleared=8192 trust=UNKNOWN generation=0 startup_proven=0 source=REGISTER fresh=null *8b35493b
+R1 session=37 seq=11 req=10 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=3 data_writes=0 reads=3 mux_writes=0 saturated=0 *ad6b78d9
+R1 session=37 seq=12 req=11 cmd=eeprom type=row index=0 model=TMP117 addr=72 id=279 reg=DEVICE_ID ptr=15 raw=279 at=100 group=TMP117_LIKE compatible=1 revision=0 *a9d89569
+R1 session=37 seq=13 req=11 cmd=eeprom type=row index=1 model=TMP117 addr=72 id=279 reg=EEPROM_UL ptr=4 raw=0 at=100 unlocked=0 busy=0 *b7687e63
+R1 session=37 seq=14 req=11 cmd=eeprom type=row index=2 model=TMP117 addr=72 id=279 reg=SHADOW shadow=1 ptr=5 raw=4369 at=100 *60f7718c
+R1 session=37 seq=15 req=11 cmd=eeprom type=row index=3 model=TMP117 addr=72 id=279 reg=SHADOW shadow=2 ptr=6 raw=8738 at=100 *8eb6638c
+R1 session=37 seq=16 req=11 cmd=eeprom type=row index=4 model=TMP117 addr=72 id=279 reg=SHADOW shadow=3 ptr=8 raw=17476 at=100 *705f728e
+R1 session=37 seq=17 req=11 cmd=eeprom type=end index=5 model=TMP117 addr=72 id=279 status=OK detail=0 rows=5 shadows=3 failed_ptr=null *a51cdb59
+R1 session=37 seq=18 req=12 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=8 data_writes=0 reads=8 mux_writes=0 saturated=0 *43f4ca3a
+R1 session=37 seq=19 req=13 cmd=dump type=row index=0 model=TMP117 addr=72 id=279 ptr=15 reg=DEVICE_ID raw=279 counts=null at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *7363829c
+R1 session=37 seq=20 req=13 cmd=dump type=row index=1 model=TMP117 addr=72 id=279 ptr=0 reg=TEMP raw=65408 counts=-128 at=100 cleared=8192 trust=UNKNOWN generation=0 startup_proven=0 *8a310997
+R1 session=37 seq=21 req=13 cmd=dump type=row index=2 model=TMP117 addr=72 id=279 ptr=1 reg=CONFIG raw=0 counts=null at=100 cleared=57344 trust=UNKNOWN generation=0 startup_proven=0 *fda8862b
+R1 session=37 seq=22 req=13 cmd=dump type=row index=3 model=TMP117 addr=72 id=279 ptr=2 reg=THIGH raw=0 counts=0 at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *dba3b546
+R1 session=37 seq=23 req=13 cmd=dump type=row index=4 model=TMP117 addr=72 id=279 ptr=3 reg=TLOW raw=0 counts=0 at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *265e2103
+R1 session=37 seq=24 req=13 cmd=dump type=row index=5 model=TMP117 addr=72 id=279 ptr=4 reg=EEPROM_UL raw=0 counts=null at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *4283dc7d
+R1 session=37 seq=25 req=13 cmd=dump type=row index=6 model=TMP117 addr=72 id=279 ptr=5 reg=EEPROM1 raw=4369 counts=null at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *373f51ad
+R1 session=37 seq=26 req=13 cmd=dump type=row index=7 model=TMP117 addr=72 id=279 ptr=6 reg=EEPROM2 raw=8738 counts=null at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *daa3045f
+R1 session=37 seq=27 req=13 cmd=dump type=row index=8 model=TMP117 addr=72 id=279 ptr=7 reg=OFFSET raw=13107 counts=13107 at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *e38edf36
+R1 session=37 seq=28 req=13 cmd=dump type=row index=9 model=TMP117 addr=72 id=279 ptr=8 reg=EEPROM3 raw=17476 counts=null at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *47aea29d
+R1 session=37 seq=29 req=13 cmd=dump type=end index=10 model=TMP117 addr=72 id=279 status=OK detail=0 rows=10 failed_ptr=null possible_cleared=0 pending_high=1 pending_low=1 alert_loss=0 mixed=1 therm_high=null last_config_at=100 last_config_source=5 first_source=5 first_mode=0 first_generation=0 first_at=100 *d6609c18
+R1 session=37 seq=30 req=14 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=18 data_writes=0 reads=18 mux_writes=0 saturated=0 *084f7e78

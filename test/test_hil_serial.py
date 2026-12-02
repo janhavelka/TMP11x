@@ -1,0 +1,202 @@
+"""Host-only tests of the serial gate, byte journal and acquisition evidence."""
+
+import asyncio
+import contextlib
+from hashlib import sha256
+import io
+import json
+from pathlib import Path
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+from types import SimpleNamespace
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "tools"))
+import hil_tmp11x_serial as hil
+from hil_tmp11x_protocol import checksum
+
+
+FIELDS = {"fixture": "s2 fixture", "port": "COM17", "model": "TMP117", "address": "0x48",
+          "route": "direct", "peers": "none", "campaigns": "observe"}
+
+
+def grant(fields):
+    return "\n".join(f"{key}={value}" for key, value in fields.items()).encode()
+
+
+class FakePort:
+    def __init__(self, chunks):
+        self.chunks = list(chunks)
+        self.frames = bytearray()
+        self.closed = False
+
+    def write(self, data):
+        count = min(3, len(data))
+        self.frames.extend(data[:count])
+        return count
+
+    def read(self, size):
+        return self.chunks.pop(0) if self.chunks else b""
+
+    def __enter__(self):
+        return self
+
+    def __exit__(self, *_):
+        self.closed = True
+
+
+class SerialTests(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.root = Path(temporary.name)
+        self.original = self.root / "scope"
+        self.original.write_bytes(grant(FIELDS))
+        image = self.root / "app.bin"
+        image.write_bytes(b"synthetic test image")
+        self.handoff = self.root / "docs" / "firmware-cli-handoff.md"
+        self.handoff.parent.mkdir()
+        (self.handoff.parent / "cli-protocol.md").write_text("test protocol")
+        self.firmware = "a" * 40
+        self.elf = "b" * 64
+        self.handoff.write_text(f"protocol-v1 profiles linked from clean source at `{self.firmware}`.\n"
+                                f"| Arduino | esp32s2, 100 kHz | 1 | `{self.elf}` | `{hil.digest(image)}` |\n")
+        self.argv = ["serial", "--grant", str(self.original), "--fixture", FIELDS["fixture"], "--port", "COM17",
+                     "--baud", "115200", "--model", "TMP117", "--address", "0x48", "--route", "direct",
+                     "--peers", "none", "--package", "WSON", "--supply", "3.3 V", "--add0", "GND",
+                     "--alert", "open", "--bus-hz", "100000", "--library", "0.1.0", "--firmware", self.firmware,
+                     "--build", self.elf, "--target", "esp32s2", "--image", str(image), "--timeout", "2",
+                     "--output", str(self.root / "raw")]
+        self.args = hil.parser().parse_args(self.argv)
+
+    def test_exact_grant_or_visible_message(self):
+        for raw in (grant(FIELDS), json.dumps({**FIELDS, "address": 72, "campaigns": ["observe"]}).encode()):
+            hil.check_grant(hil.grant_bytes("-", io.BytesIO(raw)), self.args)
+        for key in FIELDS:
+            with self.subTest(key=key):
+                with self.assertRaises(hil.Blocked):
+                    hil.check_grant(grant({**FIELDS, key: "different"}), self.args)
+        for raw in (grant(FIELDS) + b"\nport=COM17", grant(FIELDS) + b"\nDo not use this bench.",
+                    grant({**FIELDS, "exclude": "TMP117"}), b"the prior agent approved it"):
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(raw, self.args)
+        with self.assertRaises(hil.Blocked):
+            hil.grant_bytes("-", io.BytesIO(b"x" * 65537))
+
+    def test_explicit_volatile_scope(self):
+        self.args.trial_cycle = 0
+        with self.assertRaises(hil.Blocked):
+            hil.check_grant(grant(FIELDS), self.args)
+        fields = {**FIELDS, "campaigns": "observe,volatile-cycle"}
+        with self.assertRaises(hil.Blocked):
+            hil.check_grant(grant(fields), self.args)
+        hil.check_grant(grant({**fields, "exclusive": "yes"}), self.args)
+
+    def test_dry_run_and_denied_grants_never_open(self):
+        with patch.object(hil, "open_port", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hil.main(["dry-run"]), 0)
+            plan = json.loads(out.getvalue())
+            self.assertEqual(plan["physical"], "NOT RUN")
+            self.assertIn("identity", plan["commands"])
+            self.assertNotIn("discover", plan["commands"])
+            with contextlib.redirect_stdout(io.StringIO()) as trial_out:
+                self.assertEqual(hil.main(["dry-run", "--trial-cycle", "3"]), 0)
+            steps = " ".join(json.loads(trial_out.getvalue())["volatile_steps"])
+            for term in ("baseline.json", "begin", "cycle 3", "cycle <original>", "end", "read back"):
+                self.assertIn(term, steps)
+            self.assertEqual(hil.main(["serial"]), 2)
+            self.original.unlink()
+            self.assertEqual(hil.main(self.argv), 2)
+            self.original.write_bytes(grant({**FIELDS, "port": "COM18"}))
+            self.assertEqual(hil.main(self.argv), 2)
+            self.original.write_bytes(grant(FIELDS))
+            self.assertEqual(hil.main(self.argv + ["--trial-cycle", "0"]), 2)
+
+    def test_image_selection_and_hash(self):
+        with patch.object(hil, "HANDOFF", self.handoff):
+            self.assertEqual(hil.accepted_image(self.args)["source"], self.firmware)
+            for name, value in (("firmware", "unknown"), ("target", "native"), ("build", "scripted"), ("address", 73)):
+                with patch.object(self.args, name, value), self.assertRaises(hil.Blocked):
+                    hil.accepted_image(self.args)
+            self.args.image.write_bytes(b"different firmware")
+            with self.assertRaises(hil.Blocked):
+                hil.accepted_image(self.args)
+
+    def test_missing_dependency(self):
+        with patch.dict(sys.modules, {"serial": None}), self.assertRaisesRegex(hil.Blocked, "optional pyserial"):
+            hil.open_port(self.args)
+
+    def test_noise_and_short_writes_are_retrievable(self):
+        port = FakePort([b"noise", b" PASS\n"])
+        revision = type("Revision", (), {"stdout": "a" * 40})()
+        with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
+                patch.object(hil.subprocess, "run", return_value=revision), patch.object(hil, "open_port", return_value=port), \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hil.main(self.argv), 1)
+        self.assertTrue(port.closed)
+        path = Path(json.loads(out.getvalue())["summary"])
+        summary = json.loads(path.read_text())
+        self.assertEqual(summary["physical"], "FAIL")
+        self.assertEqual(summary["counts"]["requests_sent"], 1)
+        self.assertEqual(summary["grant_sha256"], sha256(self.original.read_bytes()).hexdigest())
+        manifest_path, = self.root.glob("docs/hil/*/*/manifest.json")
+        manifest = json.loads(manifest_path.read_text())
+        self.assertEqual(manifest["sha256"]["summary.json"], hil.digest(path))
+        raw = manifest_path.parent / "transcript.jsonl"
+        self.assertEqual(manifest["sha256"]["transcript.jsonl"], hil.digest(raw))
+        records = [json.loads(line) for line in raw.read_text().splitlines()]
+        def contents(direction):
+            return b"".join(bytes.fromhex(r["hex"]) for r in records if r["dir"] == direction)
+        self.assertEqual(contents("tx"), port.frames)
+        self.assertEqual(contents("tx"), contents("tx_intent"))
+        self.assertEqual(contents("rx"), b"noise PASS\n")
+        self.assertRegex(contents("tx"), rb"^Q1 0 [1-9][0-9]* version \*[0-9a-f]{8}\n$")
+
+    def test_partial_read_retained_on_timeout(self):
+        transcript = io.StringIO()
+        wire = hil.SerialWire(FakePort([b"half a line"]), transcript)
+        async def run():
+            with self.assertRaises(asyncio.TimeoutError):
+                await asyncio.wait_for(wire.readline(), .03)
+        asyncio.run(run())
+        self.assertEqual(wire.lines, 0)
+        self.assertEqual(bytes.fromhex(json.loads(transcript.getvalue())["hex"]), b"half a line")
+
+    def test_complete_replay_keeps_host_evidence_separate(self):
+        stored = Path(__file__).with_name("cli") / "campaign.golden"
+        records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
+        bootstrap = records[1].copy()
+        bootstrap[3] = "req=55"
+        bootstrap[-1] = "last_req=0"
+        bus = records[2][:13] + ["bus_hz=100000", "authorized_mask=1"]
+        bus[2:5] = ["seq=3", "req=1", "cmd=bus"]
+        for tokens in records[1:]:
+            tokens[2] = "seq=" + str(int(tokens[2][4:]) + 2)
+            tokens[3] = "req=" + str(int(tokens[3][4:]) + 1)
+        records[1][-1] = "last_req=2"
+        def frame(tokens):
+            body = " ".join(tokens).encode("ascii")
+            return body + b" *" + checksum(body) + b"\n"
+        data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
+        args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
+                               model="TMP117", address=72, timeout=3, bus_hz=100000, trial_cycle=None)
+        for suffix in (b"", b"noise"):
+            port = FakePort([bytes([b]) for b in data + suffix])
+            wire = hil.SerialWire(port, io.StringIO())
+            summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN"}
+            with patch.object(hil.secrets, "randbelow", return_value=54):
+                run = hil.run_session(args, wire, summary, self.root, lambda: None)
+                if suffix:
+                    with self.assertRaisesRegex(hil.ProtocolError, "trailing"):
+                        asyncio.run(run)
+                    self.assertEqual(summary["suites"]["observe"], "FAIL")
+                else:
+                    self.assertTrue(asyncio.run(run))
+                    self.assertEqual(summary["observed_profile"]["config_ready_indications"], 1)
+                    self.assertEqual(summary["observed_profile"]["offset_counts"], 0x3333)
+            self.assertEqual(summary["physical"], "NOT RUN")
+
+
+if __name__ == "__main__":
+    unittest.main()

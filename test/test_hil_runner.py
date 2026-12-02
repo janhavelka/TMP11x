@@ -34,7 +34,7 @@ class WireTests(unittest.TestCase):
         invalid = [
             (0, 1, "read"), (0, 1, "version", "extra"), (1, 0, "x"), (-1, 1, "x"),
             (2**64, 1, "x"), (1, 2**32, "x"), (True, 1, "x"), (1, 1, ""),
-            (1, 1, "x", "a b"), (1, 1, "x\ny"), (1, 1, "x\t"), (1, 1, "°"),
+            (1, 1, "x", "a b"), (1, 1, "x\ny"), (1, 1, "x\t"), (1, 1, "Â°"),
             (1, 1, "a" * 240), (1, 1, "x", *(["a"] * 21)),
         ]
         for args in invalid:
@@ -133,30 +133,29 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
             reader.feed_eof()
         return ObservationSession(reader, RecordingWriter(), self.target, **kwargs)
 
-    def campaign_stream(self, edits=(), *, records=5):
-        boot, version, initial, read = [line.split(b" *")[0] for line in
-                                        golden("observation.golden").splitlines()[:4]]
-        initial = initial.replace(b"pointer_writes=0", b"pointer_writes=8").replace(b"reads=0", b"reads=8")
-        final = initial.replace(b"seq=3 req=2", b"seq=5 req=4")
-        final = final.replace(b"pointer_writes=8", b"pointer_writes=9").replace(b"reads=8", b"reads=9")
-        bodies = [boot, version, initial, read, final]
+    def campaign_stream(self, edits=(), *, records=None):
+        bodies = [line.split(b" *")[0] for line in golden("campaign.golden").splitlines()]
         for index, old, new in edits:
             self.assertIn(old, bodies[index])
             bodies[index] = bodies[index].replace(old, new)
         return self.stream(b"".join(frame(body) for body in bodies[:records]))
 
-    async def test_observation_counter_boundaries(self):
-        session = self.campaign_stream()
+    async def campaign(self, edits=(), **kwargs):
+        session = self.campaign_stream(edits, **kwargs)
         await session.connect()
-        result = await session.run_observation_campaign()
-        self.assertTrue(result.ok)
-        self.assertEqual((result.initial["reads"], result.final["reads"]), ("8", "9"))
-        self.assertEqual(result.temperature["cleared"], "8192")
-        self.assertEqual(session.writer.sent, [encode_request(37, request, command) for request, command
-                                              in enumerate(("version", "xfer", "read", "xfer"), 1)])
+        return session, await session.run_observation_campaign()
 
-        for index in (2, 4):
-            reads = b"8" if index == 2 else b"9"
+    async def test_observation_counter_boundaries(self):
+        session, result = await self.campaign()
+        self.assertTrue(result.ok, result.failure)
+        self.assertEqual((result.initial["reads"], result.final["reads"]), ("0", "18"))
+        self.assertEqual(result.temperature["cleared"], "8192")
+        commands = ["version", "xfer", "identity", "xfer", "caps", "xfer", "config", "xfer",
+                    "read", "xfer", "eeprom", "xfer", "dump", "xfer"]
+        self.assertEqual(session.writer.sent, [encode_request(37, n, cmd) for n, cmd in enumerate(commands, 1)])
+
+        for index in (2, 29):
+            reads = b"0" if index == 2 else b"18"
             for old, new in (
                 (b"data_writes=0", b"data_writes=1"), (b"saturated=0", b"saturated=1"),
                 (b"saturated=0", b"saturated=2"), (b" reads=" + reads, b""),
@@ -164,46 +163,122 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
                 (b"reads=" + reads, b"reads=4294967295"), (b"status=OK", b"status=UNSUPPORTED"),
             ):
                 with self.subTest(index=index, new=new):
-                    session = self.campaign_stream([(index, old, new)])
-                    await session.connect()
-                    result = await session.run_observation_campaign()
+                    session, result = await self.campaign([(index, old, new)])
                     self.assertFalse(result.ok)
                     self.assertTrue(result.failure)
-                    self.assertEqual(result.temperature is None, index == 2)
-                    self.assertEqual(len(session.writer.sent), index)
+                    self.assertEqual(result.identity is None, index == 2)
+                    self.assertEqual(len(session.writer.sent), 2 if index == 2 else 14)
 
-    async def test_counter_change_must_account_for_temp(self):
-        for value in (b"7", b"8", b"10"):
-            session = self.campaign_stream([(4, b"pointer_writes=9", b"pointer_writes=" + value),
-                                            (4, b"reads=9", b"reads=" + value)])
+    async def test_attributed_transfer_counts(self):
+        edits = [(index, f"{key}={value} ".encode(), f"{key}={value + 8} ".encode())
+                 for index, value in ((2, 0), (4, 1), (6, 1), (8, 2), (10, 3), (17, 8), (29, 18))
+                 for key in ("pointer_writes", "reads")]
+        _, earlier_reads = await self.campaign(edits)
+        self.assertTrue(earlier_reads.ok, earlier_reads.failure)
+        self.assertEqual((earlier_reads.initial["reads"], earlier_reads.final["reads"]), ("8", "26"))
+        for index, observed, invented in ((4, 1, 0), (6, 1, 2), (8, 2, 1), (10, 3, 4), (17, 8, 9), (29, 18, 19)):
+            with self.subTest(index=index):
+                edits = [(index, f"{key}={observed}".encode(), f"{key}={invented}".encode())
+                         for key in ("pointer_writes", "reads")]
+                _, result = await self.campaign(edits)
+                self.assertIn("counter", result.failure)
+
+    async def test_campaign_payload_verification(self):
+        for index, old, new in (
+            (3, b"reg=DEVICE_ID", b"reg=TEMP"), (3, b" raw=279", b" raw=0"),
+            (3, b"group=TMP117_LIKE", b"group=TMP116"), (3, b" revision=0", b" revision=null"),
+            (3, b"compatible=1", b"compatible=0"), (5, b" offset=1", b" offset=0"),
+            (5, b" addressed_reset=1", b""), (5, b"eeprom_words=3", b"eeprom_words=4"),
+            (7, b"ready=1", b"ready=0"), (7, b"pending_low=1", b"pending_low=0"),
+            (7, b"mixed=1", b"mixed=0"),
+            (7, b"cleared=57344", b"cleared=8192"), (9, b"source=REGISTER", b"source=LATEST"),
+            (9, b"cleared=8192", b"cleared=8192 possible_cleared=57344"),
+            (11, b"raw=279", b"raw=4375"), (12, b"unlocked=0", b"unlocked=1"),
+            (15, b"ptr=8", b"ptr=7"), (16, b"shadows=3", b"shadows=2"),
+            (26, b"reg=OFFSET", b"reg=EEPROM3"), (28, b"failed_ptr=null", b"failed_ptr=8"),
+            (28, b"pending_high=1", b"pending_high=0"), (28, b"last_config_source=5", b"last_config_source=0"),
+        ):
+            with self.subTest(index=index, new=new):
+                _, result = await self.campaign([(index, old, new)])
+                self.assertFalse(result.ok)
+                self.assertTrue(result.failure)
+                self.assertIsNotNone(result.final)
+
+    async def test_scan_rechecks_target_and_retains_mismatch(self):
+        lines = [line.split(b" *")[0] for line in golden("campaign.golden").splitlines()]
+        for start, finish, snap, reads in ((11, 16, 17, 4), (18, 28, 29, 9)):
+            row = lines[start].replace(b"id=279", b"id=4374").replace(b"raw=279", b"raw=4374")
+            row = row.replace(b"group=TMP117_LIKE compatible=1 revision=0", b"group=TMP116 compatible=0 revision=null")
+            end = lines[finish].replace(b"id=279", b"id=4374").replace(b"status=OK detail=0", b"status=IDENTITY_MISMATCH detail=4374")
+            end = end.replace(b"shadows=3", b"shadows=0").replace(b"failed_ptr=null", b"failed_ptr=15")
+            n = finish - start
+            for key in ("index", "rows"):
+                end = end.replace(f"{key}={n} ".encode(), f"{key}=1 ".encode())
+            end = end.replace(f"seq={finish + 1} ".encode(), f"seq={start + 2} ".encode())
+            last = lines[snap].replace(f"seq={snap + 1} ".encode(), f"seq={start + 3} ".encode())
+            for key in ("pointer_writes", "reads"):
+                last = last.replace(f"{key}={8 if start == 11 else 18} ".encode(), f"{key}={reads} ".encode())
+            last = last.replace(b"id=279", b"id=4374")
+            session = self.stream(b"".join(frame(body) for body in [*lines[:start], row, end, last]))
             await session.connect()
             result = await session.run_observation_campaign()
-            self.assertFalse(result.ok)
-            self.assertIn("counter", result.failure)
-        for index, old, new in ((4, b"reads=9", b"reads=8"), (3, b"cleared=8192", b"cleared=0"),
-                                (3, b"source=REGISTER", b"source=LATEST"),
-                                (3, b"cleared=8192", b"cleared=8192 possible_cleared=57344")):
-            session = self.campaign_stream([(index, old, new)])
-            await session.connect()
-            self.assertFalse((await session.run_observation_campaign()).ok)
+            self.assertIn("IDENTITY_MISMATCH with a changed target ID", result.failure)
+            self.assertEqual(result.final["reads"], str(reads))
+            scan = result.eeprom if start == 11 else result.registers
+            self.assertEqual(scan.rows[0]["raw"], result.final["id"])
+            with self.assertRaises(ProtocolError):
+                await session.observe("identity")
+
+    async def test_initial_id_can_replace_cached_word(self):
+        edits = [(i, b"id=null", b"id=99") for i in range(3)]
+        _, result = await self.campaign(edits)
+        self.assertTrue(result.ok, result.failure)
+        self.assertEqual(result.initial["id"], "99")
+        edits = [(i, b"id=279", b"id=61719") for i in range(3, 30)]
+        for index in (3, 11, 18):
+            edits.append((index, b"raw=279", b"raw=61719"))
+        for index in (3, 11):
+            edits.append((index, b"revision=0", b"revision=15"))
+        _, result = await self.campaign(edits)
+        self.assertTrue(result.ok, result.failure)
+
+    async def test_incompatible_and_partial_identity(self):
+        for raw, group in ((0x1116, "TMP116"), (0x0116, "UNKNOWN"), (0, "UNKNOWN")):
+            word = str(raw).encode()
+            edits = [(3, b"status=OK detail=0", b"status=IDENTITY_MISMATCH detail=" + word),
+                     (3, b"raw=279", b"raw=" + word), (3, b"group=TMP117_LIKE", b"group=" + group.encode()),
+                     (3, b"compatible=1 revision=0", b"compatible=0 revision=null")]
+            edits += [(i, b"id=279", b"id=" + word) for i in (3, 4)]
+            _, result = await self.campaign(edits, records=5)
+            self.assertIn("IDENTITY_MISMATCH", result.failure)
+            self.assertEqual(result.identity["raw"], result.final["id"])
+            self.assertIsNone(result.capabilities)
+        body = golden("campaign.golden").splitlines()[3].split(b" *")[0]
+        payload = body.split(b" status=", 1)[1]
+        failed = b"I2C_SHORT_TRANSFER detail=1 rows=0 raw=null at=null possible_cleared=0"
+        edits = [(3, payload, failed)] + [(i, b"id=279", b"id=null") for i in (3, 4)]
+        _, result = await self.campaign(edits, records=5)
+        self.assertEqual(result.identity["raw"], "null")
+        self.assertEqual(result.final["reads"], "1")
+        self.assertIn("I2C_SHORT_TRANSFER", result.failure)
+        edits.extend((i, b"id=null", b"id=279") for i in range(5))
+        _, result = await self.campaign(edits, records=5)
+        self.assertEqual((result.identity["raw"], result.final["id"]), ("null", "279"))
 
     async def test_failed_temp_before_bus_dispatch_keeps_final_snapshot(self):
-        body = golden("observation.golden").splitlines()[3].split(b" *")[0]
+        body = golden("campaign.golden").splitlines()[9].split(b" *")[0]
         payload = body.split(b" status=", 1)[1]
         refused = b"I2C_TIMEOUT detail=0 rows=0 raw=null at=null possible_cleared=8192 source=REGISTER fresh=null"
-        session = self.campaign_stream([(3, payload, refused), (4, b"pointer_writes=9", b"pointer_writes=8"),
-                                        (4, b"reads=9", b"reads=8")])
-        await session.connect()
-        result = await session.run_observation_campaign()
-        self.assertFalse(result.ok)
-        self.assertEqual(result.failure, "TEMP returned I2C_TIMEOUT")
+        _, result = await self.campaign([(9, payload, refused), (10, b"pointer_writes=3", b"pointer_writes=2"),
+                                         (10, b"reads=3", b"reads=2")], records=11)
+        self.assertEqual(result.failure, "read returned I2C_TIMEOUT")
         self.assertEqual(result.temperature["possible_cleared"], "8192")
-        self.assertEqual(result.initial["reads"], result.final["reads"])
+        self.assertEqual(result.final["reads"], "2")
 
     async def test_campaign_requires_continuity_through_final_snapshot(self):
-        for edits, count in (([], 4), ([(4, b"session=37", b"session=38")], 5),
-                             ([(3, b"addr=72", b"addr=73")], 5), ([(4, b"id=null", b"id=279")], 5),
-                             ([(1, b"build=scripted", b"build=foreign")], 5)):
+        for edits, count in (([], 29), ([(29, b"session=37", b"session=38")], 30),
+                             ([(3, b"addr=72", b"addr=73")], 5), ([(29, b"id=279", b"id=0")], 30),
+                             ([(1, b"build=scripted", b"build=foreign")], 2)):
             session = self.campaign_stream(edits, records=count)
             await session.connect()
             with self.assertRaises(ProtocolError):

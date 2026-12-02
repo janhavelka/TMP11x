@@ -6,17 +6,19 @@ import json
 import math
 import sys
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass
+from dataclasses import asdict, dataclass, field
 
 from hil_tmp11x_protocol import MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
+from hil_tmp11x_observations import (
+    OBSERVATION_STEPS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
+    check_scan, expect, nullable_integer as _nullable_integer,
+)
 
 OBSERVATIONS = ("version", "model", "addr", "caps", "health", "settings", "jobs", "bus",
                 "latest", "xfer", "read", "identity", "config", "status", "dump", "eeprom")
 JOB_KINDS = {"init": ("INITIALIZE", "null"), "recover": ("RECOVER", "null"),
              "configure": ("CONFIGURE", "null"), "read": ("READ", "LATEST"),
              "tryfresh": ("READ", "CONTINUOUS_FRESH"), "oneshot": ("READ", "ONE_SHOT")}
-TRANSPORT_ERRORS = {"I2C_ERROR", "I2C_NACK", "I2C_NACK_ADDR", "I2C_NACK_DATA",
-                    "I2C_SHORT_TRANSFER", "I2C_TIMEOUT", "I2C_BUS"}
 TERMINAL_STATUSES = TRANSPORT_ERRORS | {
     "OK", "INVALID_PARAM", "INVALID_CONFIG", "NOT_BOUND", "NOT_INITIALIZED", "UNSUPPORTED",
     "CLOCK_REQUIRED", "BUSY", "IDENTITY_MISMATCH", "EEPROM_UNSAFE", "CONFIG_DIRTY", "CONFIG_MISMATCH",
@@ -54,14 +56,20 @@ class Reply:
 class ObservationCampaign:
     version: dict[str, str]
     initial: dict[str, str] | None = None
+    identity: dict[str, str] | None = None
+    capabilities: dict[str, str] | None = None
+    configuration: dict[str, str] | None = None
     temperature: dict[str, str] | None = None
+    eeprom: Reply | None = None
+    registers: Reply | None = None
+    checkpoints: dict[str, dict[str, str]] = field(default_factory=dict)
     final: dict[str, str] | None = None
     failure: str | None = None
 
     @property
     def ok(self):
-        return (self.failure is None and self.final is not None
-                and self.temperature is not None and self.temperature["status"] == "OK")
+        return (self.failure is None and self.final is not None and self.registers is not None
+                and self.registers.terminal["status"] == "OK")
 
 
 def _transfer_counts(record):
@@ -82,12 +90,6 @@ class JobReply:
     def ok(self):
         return (self.operation is not None and self.operation["op_status"] == "OK"
                 and self.retrieval is not None and self.retrieval["status"] == "OK")
-
-
-def _nullable_integer(fields, key, low, high):
-    if fields.get(key) != "null":
-        return integer(fields, key, low, high)
-    return None
 
 
 def _check_flags(op, key):
@@ -371,7 +373,7 @@ class ObservationSession:
         return await self._bounded(self._request, command)
 
     async def run_observation_campaign(self) -> ObservationCampaign:
-        """Check bound-only TEMP and since-boot counters on the declared direct route."""
+        """Check each observation and its transfer attempts on the selected direct route."""
         if not self.session:
             raise ProtocolError("connect before starting an observation campaign")
         return await self._bounded(self._run_observation_campaign)
@@ -403,6 +405,30 @@ class ObservationSession:
             raise ProtocolError("unexpected mux attempts on direct route")
         return self._last_counts
 
+    def _check_observation(self, command, reply, cached_id, prior_config):
+        end = reply.terminal
+        status = end["status"]
+        model = self.expected.model
+        if status not in TERMINAL_STATUSES:
+            raise ProtocolError("unknown observation status")
+        if command == "identity":
+            _check_identity(end, cached_id, model)
+            if status == "IDENTITY_MISMATCH":
+                return 1, 1
+        elif command == "caps":
+            if status == "OK":
+                supported = int(model not in TMP116_MODELS)
+                expect(end, offset=supported, addressed_reset=supported, eeprom_words=4 - supported)
+            return 0, 0
+        elif command == "config":
+            check_config(end)
+        elif command == "read":
+            expect(end, source="REGISTER")
+            _check_ordinary_read(end)
+        else:
+            return check_scan(reply, cached_id, model, prior_config)
+        return int(status == "OK"), int(status == "OK" or status in TRANSPORT_ERRORS)
+
     async def _run_observation_campaign(self):
         version = (await self._request("version")).terminal
         result = ObservationCampaign(version)
@@ -410,36 +436,43 @@ class ObservationSession:
             result.failure = "campaign version query failed"
             return result
         result.initial = (await self._request("xfer")).terminal
-        if result.initial["id"] != version["id"]:
-            raise ProtocolError("reported device ID changed before TEMP observation")
+        cached_id = version["id"]
+        expect(result.initial, id=cached_id)
         try:
-            initial = self._direct_observation_counts(result.initial)
+            previous = self._direct_observation_counts(result.initial)
         except ProtocolError as error:
             result.failure = f"initial counters: {error}"
             return result
 
-        result.temperature = (await self._request("read")).terminal
-        if result.temperature["id"] != version["id"]:
-            raise ProtocolError("reported device ID changed during TEMP observation")
-        result.final = (await self._request("xfer")).terminal
-        if result.final["id"] != version["id"]:
-            raise ProtocolError("reported device ID changed after TEMP observation")
-        try:
-            final = self._direct_observation_counts(result.final)
-            attempts = final["reads"] - initial["reads"]
-            success = result.temperature["status"] == "OK"
-            # Adapter rejection before bus dispatch can fail with zero attempts.
-            if attempts not in (0, 1) or (success and attempts != 1):
-                self._counter_error = "counter change disagrees with one TEMP request"
-                raise ProtocolError(self._counter_error)
-            if (result.temperature.get("source") != "REGISTER"
-                    or result.temperature["status"] not in TERMINAL_STATUSES):
-                raise ProtocolError("expected a bound-only TEMP result")
-            _check_ordinary_read(result.temperature)
-            if not success:
-                result.failure = f"TEMP returned {result.temperature['status']}"
-        except ProtocolError as error:
-            result.failure = str(error)
+        for command, attribute in OBSERVATION_STEPS:
+            reply = await self._request(command)
+            end = reply.terminal
+            setattr(result, attribute, reply if command in ("eeprom", "dump") else end)
+            # Keep the counter reply even when the device returned a correlated failure.
+            result.final = (await self._request("xfer")).terminal
+            result.checkpoints[command] = result.final
+            expect(result.final, id=end["id"])
+            scan = command in ("eeprom", "dump")
+            if command != "identity" and not scan:
+                expect(end, id=cached_id)
+            changed_target = scan and end["id"] != cached_id
+            if changed_target:
+                # Identity-first scans can discover a replacement, including an incompatible ID.
+                self._failed = True
+            try:
+                counters = self._direct_observation_counts(result.final)
+                minimum, maximum = self._check_observation(command, reply, cached_id, result.configuration)
+                if not minimum <= counters["reads"] - previous["reads"] <= maximum:
+                    self._counter_error = f"counter change disagrees with {command} request"
+                    raise ProtocolError(self._counter_error)
+                if changed_target:
+                    raise ProtocolError(f"{command} returned {end['status']} with a changed target ID")
+                if end["status"] != "OK":
+                    raise ProtocolError(f"{command} returned {end['status']}")
+            except ProtocolError as error:
+                result.failure = str(error)
+                break
+            cached_id, previous = end["id"], counters
         return result
 
     async def run_watch(self, count, interval_ms, *, stop_after_samples=None) -> WatchReply:
@@ -630,7 +663,11 @@ async def _fixture_command(args):
 
 
 def main():
-    parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation, watch or job.")
+    if sys.argv[1:2] in (["dry-run"], ["serial"]):
+        from hil_tmp11x_serial import main as serial_main
+        return serial_main(sys.argv[1:])
+    parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation, watch or job.",
+                                     epilog="Use 'dry-run --help' or 'serial --help' for campaign options.")
     parser.add_argument("--fixture", required=True, help="path to the tmp11x_cli_fixture executable")
     parser.add_argument("--library", required=True, help="expected linked library version")
     parser.add_argument("--model", choices=sorted(MODELS), default="TMP117")
