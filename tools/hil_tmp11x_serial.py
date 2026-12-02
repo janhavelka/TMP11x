@@ -176,8 +176,11 @@ class SerialWire:
         self.output = data
         self.record("tx_intent", data)
 
-    async def drain(self):
+    async def drain_until(self, deadline):
+        loop = asyncio.get_running_loop()
         while self.output:
+            if loop.time() >= deadline:
+                raise asyncio.TimeoutError("serial write deadline expired")
             count = self.port.write(self.output)
             if type(count) is not int or not 0 <= count <= len(self.output):
                 raise ProtocolError("invalid serial write count")
@@ -246,6 +249,8 @@ async def run_session(args, wire, summary, run, verify_scope):
         summary["primary"] = trial["primary"]
         summary["restoration"] = trial["restoration"]
         summary["suites"]["volatile-cycle"] = trial["primary"]
+        if trial["primary"] == "PASS" and trial["restoration"] != "PASS":
+            summary["suites"]["volatile-cycle"] = "FAIL"
     # Capture any unsolicited bytes already queued at the final terminal boundary.
     pending = wire.port.read(1024)
     if pending:
@@ -321,10 +326,10 @@ def execute(args):
             "if bound-only: begin and verify the unchanged baseline by readback",
             f"cycle {args.trial_cycle} and read back hardware and desired profile",
             "if changed: cycle <original>, then end if initialized by trial",
-            "check data-write attempt counters after each successful mutation",
-            "read back original hardware, desired ownership and initialization state",
+            "account for data-write attempts at each mutation and reject changes between mutations",
+            "read back original hardware, desired ownership and initialization state, then verify final counters",
         ]
-        plan["before_each_mutation"] = ["verify original grant", "version", "bus", "xfer", "identity",
+        plan["before_each_mutation"] = ["verify original grant", "version", "bus", "xfer", "identity", "xfer",
                                         "confirm exclusive scope"]
     if args.mode == "dry-run":
         print(json.dumps({"mode": "dry-run", "physical": "NOT RUN", "model": args.model,
@@ -379,7 +384,7 @@ def execute(args):
                 wire = SerialWire(port, transcript)
                 ok = asyncio.run(run_session(args, wire, summary, run, verify_scope))
                 summary["physical"] = "PASS" if ok else "FAIL"
-    except (OSError, ValueError, TimeoutError) as error:
+    except (OSError, ValueError, asyncio.TimeoutError, KeyboardInterrupt) as error:
         summary["error"] = str(error) or type(error).__name__
         if wire is not None:
             summary["physical"] = "FAIL"
@@ -387,6 +392,11 @@ def execute(args):
             if summary["suites"]["observe"] == "NOT RUN":
                 summary["suites"]["observe"] = "FAIL"
                 summary["primary"] = "FAIL"
+            elif args.trial_cycle is not None and summary["suites"]["volatile-cycle"] == "NOT RUN":
+                summary["suites"]["volatile-cycle"] = summary["primary"] = "FAIL"
+                if (run / "baseline.json").exists():
+                    # The first mutation may already have reached this target.
+                    summary["restoration"] = "BLOCKED"
     verdicts = summary["suites"].values()
     summary["counts"] = {"requests_sent": wire.requests if wire else 0, "lines_read": wire.lines if wire else 0,
                          "suites_passed": sum(v == "PASS" for v in verdicts),

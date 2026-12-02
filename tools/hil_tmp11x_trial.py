@@ -67,6 +67,7 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
         return result
     mutation_attempted = False
     restoring = False
+    expected_writes = session._last_counts["data_writes"] if session._last_counts is not None else None
 
     def scope():
         try:
@@ -75,10 +76,15 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
         except Exception as error:
             raise ContinuityLost(f"fixture scope unavailable: {error}") from error
 
-    async def direct_counters():
+    async def direct_counters(*, after_write=False):
+        nonlocal expected_writes
         counters = _successful(await session._request("xfer"))
         if session._counter_error or integer(counters, "mux_writes", 0, U32_MAX):
             raise ContinuityLost("lost direct-route counter evidence")
+        writes = integer(counters, "data_writes", 0, U32_MAX)
+        if not after_write and expected_writes is not None and writes != expected_writes:
+            raise ContinuityLost("unattributed sensor data write during exclusive trial")
+        expected_writes = writes
         return counters
 
     async def guard():
@@ -97,6 +103,9 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
         check_identity(observed, version["id"], session.expected.model)
         if observed["raw"] != identity:
             raise ContinuityLost("target ID changed")
+        after = await direct_counters()
+        if after["id"] != identity or int(after["reads"]) != int(counters["reads"]) + 1:
+            raise ContinuityLost("counter evidence does not confirm the identity read")
         scope()
         return int(counters["data_writes"])
 
@@ -107,7 +116,8 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
         profile = _profile(dump, session.expected.model, identity)
         settings = _successful(await session._request("settings"))
         health = _successful(await session._request("health"))
-        if settings["id"] != identity or health["id"] != identity:
+        counters = await direct_counters()
+        if any(record["id"] != identity for record in (settings, health, counters)):
             raise ContinuityLost("snapshot target changed")
         initialized = integer(health, "initialized", 0, 1)
         desired = {}
@@ -122,16 +132,26 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
     async def mutate(command, *args, needs_write=False):
         nonlocal mutation_attempted
         before = await guard()
+        session._check_deadline()
         mutation_attempted = True
-        response = _successful(await session._request(command, *args))
-        after = await direct_counters()
-        cleared_id = command == "end" and response["id"] == "null"
-        if after["id"] != response["id"] or (response["id"] != identity and not cleared_id):
+        reply = await session._request(command, *args)
+        response = reply.terminal
+        cleared_id = command == "end" and response["status"] == "OK" and response["id"] == "null"
+        if response["id"] != identity and not cleared_id:
             raise ContinuityLost("mutation reply target changed")
+        refusal = None
+        try:
+            _successful(reply)
+        except TrialFailure as error:
+            # A correlated failure can follow a dispatched write.
+            refusal = error
+        after = await direct_counters(after_write=command != "end")
+        if after["id"] != response["id"]:
+            raise ContinuityLost("mutation counter snapshot target changed")
+        if refusal is not None:
+            raise refusal
         wrote = int(after["data_writes"]) > before
         if command == "end":
-            if wrote:
-                raise TrialFailure("end reported a sensor data write")
             return
         if response.get("profile_trust") != "VERIFIED":
             raise TrialFailure(f"{command} lacks verified completion")

@@ -294,6 +294,7 @@ class ObservationSession:
         self.last_request = 0
         self._busy = False
         self._failed = False
+        self._deadline = math.inf
         self._last_counts = None
         self._counter_error = None
 
@@ -302,10 +303,9 @@ class ObservationSession:
             raise ProtocolError("connection failed or request already in progress")
         self._busy = True
         try:
-            deadline = asyncio.get_running_loop().time() + self.timeout
+            self._deadline = asyncio.get_running_loop().time() + self.timeout
             result = await asyncio.wait_for(action(*args), self.timeout)
-            if asyncio.get_running_loop().time() >= deadline:
-                raise asyncio.TimeoutError("late reply")
+            self._check_deadline()
             return result
         except BaseException:
             # Cancellation, timeout and transport loss invalidate this connection.
@@ -313,6 +313,11 @@ class ObservationSession:
             raise
         finally:
             self._busy = False
+            self._deadline = math.inf
+
+    def _check_deadline(self):
+        if asyncio.get_running_loop().time() >= self._deadline:
+            raise asyncio.TimeoutError("session deadline expired")
 
     def _count(self, size):
         if size > self.remaining:
@@ -320,9 +325,14 @@ class ObservationSession:
         self.remaining -= size
 
     async def _send(self, frame):
+        self._check_deadline()
         self._count(len(frame))
         self.writer.write(frame)
-        await self.writer.drain()
+        # A serial frame can require several port writes after its intent is journaled.
+        if hasattr(self.writer, "drain_until"):
+            await self.writer.drain_until(self._deadline)
+        else:
+            await self.writer.drain()
 
     async def _receive(self):
         # The transport constructs its StreamReader with a finite line limit.

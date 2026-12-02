@@ -2,6 +2,7 @@
 
 import asyncio
 import sys
+import time
 import unittest
 from pathlib import Path
 
@@ -364,6 +365,20 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
             await session.connect()
             with self.assertRaisesRegex(ProtocolError, "byte limit"):
                 await session.observe("version")
+
+    async def test_synchronous_delay_cannot_dispatch_an_overdue_request(self):
+        session = self.stream(self.header + self.version)
+        await session.connect()
+        session.timeout = .01
+
+        async def late_request():
+            # Synchronous grant or disk work can keep the event loop off CPU.
+            time.sleep(.025)
+            await session._request("version")
+
+        with self.assertRaises(asyncio.TimeoutError):
+            await session._bounded(late_request)
+        self.assertEqual(session.writer.sent, [])
 
     async def test_unexpected_row_for_scalar_observation(self):
         body = self.version.split(b" *")[0].replace(b"cmd=version type=end", b"cmd=xfer type=row")

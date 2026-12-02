@@ -164,13 +164,74 @@ class SerialTests(unittest.TestCase):
         self.assertEqual(wire.lines, 0)
         self.assertEqual(bytes.fromhex(json.loads(transcript.getvalue())["hex"]), b"half a line")
 
-    def test_complete_replay_keeps_host_evidence_separate(self):
+    def test_deadline_between_serial_writes_preserves_incomplete_frame(self):
+        port = FakePort([])
+        transcript = io.StringIO()
+        wire = hil.SerialWire(port, transcript)
+
+        async def run():
+            loop = asyncio.get_running_loop()
+            clock = loop.time
+            elapsed = 0
+
+            def slow_write(data):
+                nonlocal elapsed
+                count = len(data) if port.frames else len(data) - 1
+                port.frames.extend(data[:count])
+                elapsed += self.args.timeout
+                return count
+
+            with patch.object(port, "write", slow_write), patch.object(loop, "time", lambda: clock() + elapsed):
+                with self.assertRaises(asyncio.TimeoutError):
+                    await hil.run_session(self.args, wire, {}, self.root, lambda: None)
+
+        asyncio.run(run())
+        intent, accepted = (json.loads(line) for line in transcript.getvalue().splitlines())
+        frame = bytes.fromhex(intent["hex"])
+        self.assertEqual((intent["dir"], accepted["dir"]), ("tx_intent", "tx"))
+        self.assertTrue(frame.endswith(b"\n"))
+        self.assertEqual(bytes.fromhex(accepted["hex"]), frame[:-1])
+        self.assertEqual(port.frames, frame[:-1])
+        self.assertEqual(wire.requests, 0)
+
+    def test_operator_interrupt_archives_partial_acquisition(self):
+        self.original.write_bytes(grant({**FIELDS, "campaigns": "observe,volatile-cycle", "exclusive": "yes"}))
+        for during_trial in (False, True):
+            port = FakePort([])
+
+            def interrupted(args, wire, summary, run, verify_scope):
+                wire.record("rx", b"partial")
+                if during_trial:
+                    summary["suites"]["observe"] = summary["primary"] = "PASS"
+                    hil.write_json(run / "baseline.json", {"cycle": 2})
+                raise KeyboardInterrupt
+
+            with self.subTest(during_trial=during_trial), patch.object(hil, "ROOT", self.root), \
+                    patch.object(hil, "HANDOFF", self.handoff), patch.object(hil, "run_session", interrupted), \
+                    patch.object(hil, "open_port", return_value=port), \
+                    patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout="a" * 40)), \
+                    contextlib.redirect_stdout(io.StringIO()) as output:
+                self.assertEqual(hil.main(self.argv + ["--trial-cycle", "3"]), 1)
+                self.assertTrue(port.closed)
+                path = Path(json.loads(output.getvalue())["summary"])
+                summary = json.loads(path.read_text())
+                self.assertEqual((summary["physical"], summary["primary"]), ("FAIL", "FAIL"))
+                self.assertEqual(summary["restoration"], "BLOCKED" if during_trial else "NOT RUN")
+                self.assertEqual(summary["suites"]["observe"], "PASS" if during_trial else "FAIL")
+                self.assertEqual(summary["suites"]["volatile-cycle"], "FAIL" if during_trial else "NOT RUN")
+                archive = self.root / "docs/hil" / path.parent.parent.name / path.parent.name
+                hashes = json.loads((archive / "manifest.json").read_text())["sha256"]
+                self.assertEqual(hashes["summary.json"], hil.digest(path))
+                self.assertEqual(hashes["transcript.jsonl"], hil.digest(path.with_name("transcript.jsonl")))
+                self.assertEqual("baseline.json" in hashes, during_trial)
+
+    def observation_replay(self, mask=1, suffix=b"", trial_cycle=None):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
         bootstrap[3] = "req=55"
         bootstrap[-1] = "last_req=0"
-        bus = records[2][:13] + ["bus_hz=100000", "authorized_mask=1"]
+        bus = records[2][:13] + ["bus_hz=100000", f"authorized_mask={mask}"]
         bus[2:5] = ["seq=3", "req=1", "cmd=bus"]
         for tokens in records[1:]:
             tokens[2] = "seq=" + str(int(tokens[2][4:]) + 2)
@@ -180,15 +241,17 @@ class SerialTests(unittest.TestCase):
             body = " ".join(tokens).encode("ascii")
             return body + b" *" + checksum(body) + b"\n"
         args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
-                               model="TMP117", address=72, timeout=3, bus_hz=100000, trial_cycle=None)
+                               model="TMP117", address=72, timeout=3, bus_hz=100000, trial_cycle=trial_cycle)
+        data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
+        port = FakePort([bytes([b]) for b in data + suffix])
+        wire = hil.SerialWire(port, io.StringIO())
+        summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN", "image": {"address_mask": 1}}
+        return port, summary, hil.run_session(args, wire, summary, self.root, lambda: None)
+
+    def test_complete_replay_keeps_host_evidence_separate(self):
         for mask, suffix in ((1, b""), (1, b"noise"), (0, b""), (2, b""), (3, b"")):
-            bus[-1] = f"authorized_mask={mask}"
-            data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
-            port = FakePort([bytes([b]) for b in data + suffix])
-            wire = hil.SerialWire(port, io.StringIO())
-            summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN", "image": {"address_mask": 1}}
+            port, summary, run = self.observation_replay(mask, suffix)
             with patch.object(hil.secrets, "randbelow", return_value=54):
-                run = hil.run_session(args, wire, summary, self.root, lambda: None)
                 if mask != 1:
                     with self.assertRaisesRegex(hil.ProtocolError, "address mask"):
                         asyncio.run(run)
@@ -202,6 +265,17 @@ class SerialTests(unittest.TestCase):
                     self.assertEqual(summary["observed_profile"]["config_ready_indications"], 1)
                     self.assertEqual(summary["observed_profile"]["offset_counts"], 0x3333)
             self.assertEqual(summary["physical"], "NOT RUN")
+
+    def test_volatile_suite_requires_verified_restoration(self):
+        for restoration in ("FAIL", "BLOCKED", "PASS"):
+            trial = {"primary": "PASS", "restoration": restoration}
+            with self.subTest(restoration=restoration), patch.object(hil.secrets, "randbelow", return_value=54), \
+                    patch("hil_tmp11x_trial.run_cycle_trial", return_value=trial):
+                _, summary, run = self.observation_replay(trial_cycle=3)
+                self.assertEqual(asyncio.run(run), restoration == "PASS")
+                self.assertEqual((summary["primary"], summary["restoration"]), ("PASS", restoration))
+                verdict = "PASS" if restoration == "PASS" else "FAIL"
+                self.assertEqual(summary["suites"], {"observe": "PASS", "volatile-cycle": verdict})
 
 
 if __name__ == "__main__":
