@@ -170,3 +170,27 @@ ctest --test-dir build/agent-loop/local-verification/host -C Release -R '^(hil_r
 ```
 
 The no-port TMP117 dry-run with `--trial-cycle 3`, promptset check, 14 pinned PDF hashes, six-model ledger, 31 ledger regressions, version sync and Git whitespace checks passed. The managed PlatformIO launcher reported Core 6.2.0. Phase d requires the wrapper's acceptance receipt for the resulting revision. Physical testing is NOT RUN without an original fixture grant. Audit 53 precedes stage 40, stage 41 requires stage 40 physical qualification, and stage 43 owns deliberate remote CI.
+
+## Phase d acceptance
+
+**COMPLETE, 2026-12-02.** Accepted software source `7bab3399467c4a0d133f6dc9ac8744e44ca0ec03` is the direct child of `e83e1f87312bb0a4e20a06b21bb664b80d59b731`. Its subject and all 11 paths match `commit_20261202-065704.json`. The wrapper verified equality with `origin/main` at 07:34:48 Prague time. The two independent reviews and four resulting fixes are recorded in [phase c](#phase-c-independent-review).
+
+The clean wrapper receipt for this SHA is `local-checks/20261202-074204-acceptance-82312/receipt.json` in the external run log directory. Its four logs record exit 0 for each command below. CMake and CTest 4.0.1 used MinGW GNU C++ 15.1.0. All 40 tests passed, including `hil_runner_unit`, `hil_runner_fixture`, `hil_runner_serial` and `hil_runner_trial`.
+
+```powershell
+git diff --check HEAD
+cmake -S . -B build/agent-loop/local-verification/host -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_BUILD_TESTS=ON
+cmake --build build/agent-loop/local-verification/host --config Release --parallel 4
+ctest --test-dir build/agent-loop/local-verification/host -C Release -j 4 --output-on-failure --no-tests=error
+```
+
+The seven-suite CTest selection from phase c also passed on this revision. On Python 3.12.10, `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x48 --trial-cycle 3` returned a finite plan, `port: null` and physical NOT RUN. The following checks passed.
+
+- `python -B scripts/check_promptset.py` verified 55 stages. `python -B scripts/check_references.py` verified all 14 pinned PDFs.
+- `python -B tools/check_register_ledger.py` verified all six BOM models. `python -B tools/test_check_register_ledger.py` passed 31 regressions. `python -B tools/check_version_sync.py` and `git diff --check` passed.
+- `scripts/pio.cmd --version` selected managed Core 6.2.0. The seven retained stage 38 application BINs matched their handoff hashes, embedded ELF digests and firmware source stamps. Firmware link evidence comes from stage 38.
+- Reopened `local-checks/20261202-065704-phase-c-host-archive/` in the external run log directory and matched its summary and directional transcript to the manifest hashes. The summary identifies a compiled fixture and physical NOT RUN.
+
+The `hil-runner` artifact comprises `tools/hil_tmp11x_{runner,protocol,observations,serial,trial}.py`, the four registered host suites and the [runner guide](../testing.md#serial-acquisition-and-dry-run). It consumes the stage 37 protocol, the stage 38 CLI and firmware handoff, and the standard host entrypoint. Audit 53 consumes this acceptance evidence before stage 40.
+
+**Physical NOT RUN.** No original fixture grant was available. Stage 40 requires audit 53, matching firmware and direct observation scope. Stage 41 requires the stage 40 physical evidence and separate volatile scope. Deliberate remote CI is scheduled for stage 43.
