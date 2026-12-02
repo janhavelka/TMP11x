@@ -12,7 +12,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Physical TMP11x board and test wiring NOT CONFIRMED.
 **Last completed stage:** 39 (Python HIL runner).
-**Last update:** 2026-12-02. Stage 39 passed acceptance on clean source `7bab339`. Audit 53 is next. [Stage 39 acceptance](../reports/prompt_39.md#phase-d-acceptance)
+**Last update:** 2026-12-02. Audit 53 verified the stage 37–39 inputs at `53918f5`, including all seven firmware image pairs and a compiled TMP117 observation campaign. [Audit intake](../reports/prompt_53.md#phase-a-intake)
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -71,7 +71,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [37](37_cli-baseline.md) | Shared observation CLI and wire protocol | COMPLETE — [Acceptance](../reports/prompt_37.md#phase-d-acceptance). All 35 native tests passed on clean source `4c70432`, including the compiled parser and golden transcripts. Stage 38 owns firmware wiring and links. |
 | [38](38_cli-device-operations.md) | Device operations and firmware CLI | COMPLETE — All 36 native tests and seven protocol-v1 firmware links passed on clean source `13cc373`. Stage 39 consumes the protocol, fixture and verified image identities. [Acceptance](../reports/prompt_38.md#phase-d-acceptance) |
 | [39](39_python-hil-runner.md) | Python HIL runner | COMPLETE — All 40 native tests and seven focused suites passed on clean source `7bab339`. Physical testing is NOT RUN. [Acceptance](../reports/prompt_39.md#phase-d-acceptance) |
-| [53](53_audit-37-39.md) | Audit prompts 37–39 before physical qualification and packaging | NOT_STARTED |
+| [53](53_audit-37-39.md) | Audit prompts 37–39 before physical qualification and packaging | PARTIAL — Intake verified. Requirements tracing, independent reviews and acceptance remain open. [Audit brief](../reports/prompt_53.md#phase-a-intake) |
 | 40–41 | Physical HIL qualification (fixture-dependent) | NOT_STARTED; physical evidence NOT RUN |
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
 | 42 | Package and documentation | NOT_STARTED |
