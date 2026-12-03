@@ -45,10 +45,11 @@ late completion and buffer isolation. Board waveforms, absolute callback
 time and physical accuracy still require separate evidence.
 [Native IDF tests](../test/test_idf_adapter.cpp), [board setup](board-integration.md#native-esp-idf-observation-example).
 
-At `c7fdcae`, all four Arduino and eight native firmware profiles linked
+At `e336b2b`, all four Arduino and eight native firmware profiles linked
 with verified source stamps and image digests. The standalone routed
 TMP117/TMP102 consumer and its cancellation and fault tests passed.
-[Firmware audit acceptance](reports/prompt_52.md#phase-d-acceptance).
+[Firmware and package acceptance](reports/prompt_42.md#phase-d-acceptance),
+[shared-bus test evidence](reports/prompt_42.md#package-and-consumer-qualification).
 
 The tables under [Registers](#registers), [Behavior and integration](#behavior-and-integration)
 and [Exclusions](#exclusions-and-application-responsibilities) account for
@@ -56,18 +57,17 @@ all 46 R/F/X requirements. Each row has six evidence columns and the actual
 CLI route or exclusion.
 
 - **Host-tested.** The stage 33 Release and UBSan trap runs exercised the
-  six-model driver fixtures. The subsequent clean Release run at
-  `cab6b38` passed all 40 registered tests, including the shared CLI and
-  runner. The stage 42 precommit suite passed all 42 tests on the package
-  changes committed as `3e99947`. [Native qualification](reports/prompt_33.md#phase-d-acceptance),
-  [CLI and runner acceptance](reports/prompt_53.md#phase-d-acceptance), [package evidence](reports/prompt_42.md#package-and-consumer-qualification).
+  six-model driver fixtures. The clean stage 42 Release run at `e336b2b`
+  passed all 44 registered tests, including the shared CLI, runner, package
+  consumers and public documentation. [Native qualification](reports/prompt_33.md#phase-d-acceptance),
+  [stage 42 acceptance](reports/prompt_42.md#phase-d-acceptance).
 - **MCU-linked.** “S2/S3 CLI” identifies the four Arduino and three native
-  ESP-IDF links at `cab6b38`, using the common command processor with
+  ESP-IDF links at `e336b2b`, using the common command processor with
   model-gated driver code. The default example configuration selects TMP117. Named
   CLI paths identify the code in those images. Physical testing has its own
   column for each model and requirement. “P4” refers to the three application profiles
-  at `c7fdcae` (unconfigured, direct and paired). [CLI image identities](firmware-cli-handoff.md#accepted-firmware-builds),
-  [P4 and adapter acceptance](reports/prompt_52.md#phase-d-acceptance).
+  at the same revision (unconfigured, direct and paired). [CLI image identities](firmware-cli-handoff.md#accepted-firmware-builds),
+  [minimal and P4 image identities](firmware-cli-handoff.md#shared-core-compatibility-links).
 - **Remote-CI and physically-qualified.** The first deliberate workflow
   checkpoint belongs to stage 43. All six physical model rows are untested.
   No authorized board, package/grade, route or measurement transcript was

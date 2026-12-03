@@ -1,0 +1,22 @@
+# Stage 55 — Audit of stage 42 package and documentation
+
+**PARTIAL, phase b, 2026-12-03.** Two fresh parallel reviews covered the stage 42 changes from `96634524c8e8fdbf5d974b3d6e52410600a3f426` through `b2617102670d47387c6b7043dca00fb277fc97f2`. The latter commit landed directly on `e336b2b55118eea870c90e899425467c8a2d0514` with the requested subject “Record stage 42 package and firmware acceptance” and exactly the four requested documentation paths. The wrapper verified upstream equality at 13:26:55 Prague time. Its earlier clean acceptance receipt on `e336b2b` records 44/44 native tests. [Stage 42 acceptance](prompt_42.md#phase-d-acceptance).
+
+## Findings and corrections
+
+- **Installed consumer.** The package reviewer found that the checker imported the library during CMake's `project()` call, before the shipped sample reached its own `find_package`. The sample now configures independently against the moved prefix. A separate CMake project checks exact-version discovery and exported dependencies. Removing the lookup from a scratch copy of the sample now produces a missing-target error for `TMP11x::TMP11x`. [Package checker](../../tools/check_package.py), [shipped sample](../../examples/native_consumer/CMakeLists.txt).
+- **Evidence revisions.** The documentation reviewer found that the current coverage definitions cited earlier package, CLI and P4 revisions. The ledger now identifies the 44-test acceptance run and all 12 firmware profiles at `e336b2b`. [Coverage definitions](../feature-coverage.md#current-evidence), [published image hashes](../firmware-cli-handoff.md#accepted-firmware-builds).
+- **Console instructions.** The troubleshooting guide described bare command names. The parser requires a framed request. The revised first step supplies a complete passive bootstrap and explains how to frame subsequent requests. The compiled host fixture accepted the line printed in the guide with `--session 42 --clock fixed`, returning `cmd=version`, `status=OK` and `last_req=0`. [Troubleshooting](../troubleshooting.md#identify-the-selected-device), [request framing](../cli-protocol.md#request-framing).
+
+## Focused verification
+
+| Check on the phase-b working tree | Result |
+| --- | --- |
+| `python -B tools/check_package.py --archive build/p42-review/TMP11x.tar.gz` and `python -B tools/test_check_package.py` | PASS. The managed PlatformIO archive (SHA-256 `a30c7ae6250c4f26ca27833980c2b1f33a23360c06e4230dd769260d422b1b81`) matched all 45 files, including LICENSE. Source, extracted and relocated consumers ran version 0.1.0. All nine regressions passed. |
+| `python -B build/p55/missing_lookup.py` | Expected exit 1. Removing only the copied installed sample's package lookup caused CMake generation to fail on its target link. |
+| `ctest --test-dir build/p42-peer/installed -R "^shared_bus_peer_cpp$" --output-on-failure --no-tests=error` | PASS, 1/1. The retained Ninja link rule names the moved TMP11x archive and independent TMP1x2 archive. The peer source pin is `0791429f8fce1170e2082f1b011456fc461318b8`. |
+| `python -B tools/check_doxygen.py` and `python -B tools/test_check_doxygen.py` | PASS with Doxygen 1.13.2, ten inputs, 101 HTML pages, synchronized version and four regression cases. TMP1x2 at the peer pin supplies the attributed link-checking precedent. TMP11x exercises its own relocated export. |
+| `python -B build/p42-coverage/ledger.py` and `python -B scripts/check_references.py` | PASS. Checked 46 R/F/X rows, 78 native case references, 55 symbols, 31 command names and all 14 pinned PDF hashes. The documentation reviewer checked the averaging and package conditions in TMP116 p. 5, TMP117 p. 6 and TMP119 p. 7. |
+| `python -B build/p55/verify_images.py` | PASS on the retained stage 42 binaries. Recomputed all 12 ELF/BIN digest pairs and checked both inventories, published hash pairs, maps, chip IDs, embedded ELF digests and clean `e336b2b` stamps. |
+
+This report consumes stage 42's `package-qualification` and `package-doc-tools`. Phase c independently reviews the corrections. Phase d owns final verification for `audit-42`, including an acceptance receipt on the checked revision and repeated available firmware links. Managed PlatformIO Core 6.2.0 is available through `scripts/pio.cmd`. Pinned GitHub acquisition remains blocked by the recorded WinError 10013. Hardware timing, post-fault quiescence and physical qualification remain open. Stage 43 owns the first remote CI checkpoint.

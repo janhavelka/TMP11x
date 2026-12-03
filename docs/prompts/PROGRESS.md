@@ -76,7 +76,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [41](41_hil-volatile-soak.md) | Volatile hardware qualification and soak | NOT_STARTED — Physical trials require a qualified stage 40 fixture and separate volatile scope. |
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
 | [42](42_package-docs.md) | Package and documentation | COMPLETE — CMake source, extracted and relocated consumers, installed TMP117/TMP102 coexistence, Doxygen, 44/44 native tests and 12 firmware links passed. Pinned GitHub acquisition is blocked. [Acceptance](../reports/prompt_42.md#phase-d-acceptance) |
-| [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | NOT_STARTED |
+| [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | PARTIAL — Parallel reviews corrected installed package discovery, coverage revisions and CLI bootstrap instructions. [Focused checks](../reports/prompt_55.md#focused-verification) passed. |
 | 43 | First remote CI checkpoint | NOT_STARTED |
 | 44 | Final independent audit | NOT_STARTED |
 

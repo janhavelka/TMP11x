@@ -2,7 +2,15 @@
 
 ## Identify the selected device
 
-At observation firmware startup the application binds the BOM-selected model and address. Send `version` and `bus` to check the running image and bus settings. The [observation field guide](cli-observations.md) describes the wire replies. Then send `identity` for one read of the bound device. For an address NACK, check supply, ground, ADD0, the seven-bit address and the selected mux route. A responding address can belong to another device. On `IDENTITY_MISMATCH`, inspect the observed ID word and verify the BOM and routing before issuing a settings command. The device ID only narrows the family. [Model and package selection](https://github.com/janhavelka/TMP11x/blob/main/docs/variants.md).
+At observation firmware startup the application binds the BOM-selected model and address. Send the following line to identify the running image without a bus transfer.
+
+```text
+Q1 0 1 version *2eb86a90
+```
+
+Use the reply's `session` and an ID greater than `last_req` to frame a `bus` request. Then frame `identity` with the next ID for one read of the bound device. Each line needs its own checksum. [Request framing](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#request-framing) and [observation fields](cli-observations.md).
+
+For an address NACK, check supply, ground, ADD0, the seven-bit address and the selected mux route. A responding address can belong to another device. On `IDENTITY_MISMATCH`, inspect the observed ID word and verify the BOM and routing before issuing a settings command. The device ID only narrows the family. [Model and package selection](https://github.com/janhavelka/TMP11x/blob/main/docs/variants.md).
 
 ## A temperature repeats or readiness disappears
 

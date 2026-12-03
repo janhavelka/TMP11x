@@ -227,18 +227,23 @@ def qualify(work, archive_path, generator):
         content = config.read_text(encoding="utf-8").replace("\\", "/").casefold()
         if any(path.as_posix().casefold() in content for path in (ROOT, work)):
             raise ValueError(f"{config.name} embeds a source/build path")
-    # Ask CMake to resolve the exact version and inspect the imported target
-    # inside the relocated application's configure, before it links the sample.
-    probe = work / "import.cmake"
-    probe.write_text(
+    search = [f"-DCMAKE_FIND_ROOT_PATH={moved}", "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY",
+              "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF", "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
+              f"-DCMAKE_PREFIX_PATH={moved}"]
+    build_consumer(work, cmake, generator, env, app, work / "installed-build", moved / "include", None,
+                   ["-DTMP11X_USE_INSTALLED=ON", *search], version)
+
+    # Inspect the exact-version import in its own project so the sample must
+    # discover the installed target using its shipped CMakeLists.txt.
+    probe = work / "import"
+    probe.mkdir()
+    (probe / "CMakeLists.txt").write_text(
+        "cmake_minimum_required(VERSION 3.16)\nproject(import_probe LANGUAGES CXX)\n"
         f"find_package(TMP11x {version} EXACT CONFIG REQUIRED)\n"
         "get_target_property(deps TMP11x::TMP11x INTERFACE_LINK_LIBRARIES)\n"
         "if(deps)\n  message(FATAL_ERROR \"Unexpected exported dependencies: ${deps}\")\nendif()\n",
         encoding="utf-8")
-    build_consumer(work, cmake, generator, env, app, work / "installed-build", moved / "include", None,
-                   [f"-DCMAKE_PROJECT_tmp11x_native_consumer_INCLUDE={probe}", "-DTMP11X_USE_INSTALLED=ON", f"-DCMAKE_FIND_ROOT_PATH={moved}",
-                    "-DCMAKE_FIND_ROOT_PATH_MODE_PACKAGE=ONLY", "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF",
-                    "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF", f"-DCMAKE_PREFIX_PATH={moved}"], version)
+    run(cmake, "-S", probe, "-B", work / "import-build", *generator, *search, cwd=work, env=env)
     if (work / "tool.log").exists():
         raise ValueError(f"consumer invoked Git/Python: {(work / 'tool.log').read_text()}")
     print(f"PASS: {len(expected)} byte-matched files; source, extracted and relocated consumers ran {version}")
