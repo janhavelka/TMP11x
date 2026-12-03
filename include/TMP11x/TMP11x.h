@@ -278,6 +278,7 @@ struct OperationResult {
   std::uint16_t observedFlags = 0;                ///< HIGH, LOW and DATA_READY bits seen in complete CONFIG reads.
   std::optional<RegisterObservation> lastRead;    ///< Complete word only when the last callback was a successful read.
   std::optional<Sample> sample;                   ///< Measurement from a timely successful READ.
+  bool readyAtAdmission = false;                 ///< A continuous-fresh job began with same-generation DATA_READY evidence.
 };
 
 /// One application-owned sensor and its evidence. Serialize all access, including

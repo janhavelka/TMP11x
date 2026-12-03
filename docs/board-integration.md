@@ -226,7 +226,11 @@ under the expected bus load and thermal conditions.
 The [CLI firmware](../examples/arduino/main.cpp) uses one Arduino task and the
 first Wire controller on either an ESP32-S2-Saola-1 or an ESP32-S3-DevKitC-1.
 The [build profiles](../platformio.ini) select TinyUSB CDC on S2 and USB
-Serial/JTAG on S3. The Saola-1 v1.2 Micro-USB port goes to its UART bridge.
+Serial/JTAG on S3. On S2 the owner reads the TinyUSB CDC FIFO directly.
+When the CLI stalls, the FIFO applies USB backpressure. This application
+leaves Arduino's CDC line-state reboot handler inactive. For bootloader
+entry use the board controls or UART bridge. The Saola-1 v1.2 Micro-USB port
+goes to its UART bridge.
 For the S2 console, connect a native USB data breakout to GPIO19 (D−),
 GPIO20 (D+) and common GND, using a single board power source. On the S3
 DevKitC-1 use the connector labeled USB.

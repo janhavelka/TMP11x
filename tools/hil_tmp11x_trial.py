@@ -148,9 +148,12 @@ async def run_cycle_trial(session, code, persist_baseline, verify_scope, *, qual
         after = await direct_counters(after_write=command != "end")
         if after["id"] != response["id"]:
             raise ContinuityLost("mutation counter snapshot target changed")
+        delta = int(after["data_writes"]) - before
+        if command != "end" and integer(response, "write_attempts", 0, U32_MAX) != delta:
+            raise ContinuityLost("unattributed sensor data write across mutation")
         if refusal is not None:
             raise refusal
-        wrote = int(after["data_writes"]) > before
+        wrote = delta > 0
         if command == "end":
             return
         if response.get("profile_trust") != "VERIFIED":

@@ -53,7 +53,10 @@ Status detail::Operations::admit(OperationKind kind, ReadKind readKind, const Co
   job.staged = settings;
   job.step = step;
   job.result.kind = kind;
-  if (reading) job.result.readKind = readKind;
+  if (reading) {
+    job.result.readKind = readKind;
+    job.result.readyAtAdmission = readKind == ReadKind::CONTINUOUS_FRESH && device._live.readyPending;
+  }
   job.result.token = {&device, ++device._lastSerial};
   job.state = OperationState::ACTIVE;
   token = job.result.token;

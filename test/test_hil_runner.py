@@ -645,6 +645,29 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaisesRegex(ProtocolError, "guarded conversion"):
                     await session.run_job("oneshot", 100)
 
+    async def test_continuous_job_requires_current_or_retained_ready(self):
+        kind = (b"kind=INITIALIZE read_kind=null", b"kind=READ read_kind=CONTINUOUS_FRESH")
+        original = golden("operations.golden").splitlines()[5].split(b" token=", 1)[1].split(b" *")[0]
+        for callbacks, flags, retained, valid in (
+                (3, 8192, 0, True), (2, 0, 1, True), (1, 0, 0, False),
+                (2, 0, 0, False), (2, 8192, 0, False), (3, 0, 1, False)):
+            with self.subTest(callbacks=callbacks, flags=flags, retained=retained):
+                op = (OneShotWatchTests.shot.replace("ONE_SHOT", "CONTINUOUS_FRESH").replace("token=8", "token=1")
+                      .replace("write_possible=1", "write_possible=0").replace("callbacks=7", f"callbacks={callbacks}")
+                      .replace("observed_flags=8192", f"observed_flags={flags} ready_at_admission={retained}"))
+                if not flags:
+                    op = op.replace("cleared=57344", "cleared=8192")
+                edits = [(2, *kind), (3, b"status=CANCELLED", b"status=OK"),
+                         (3, b" token=1 write_possible=0 reason=Operation_cancelled", b""),
+                         (4, b"token=" + original, op.encode("ascii"))]
+                session = self.cancelled_exchange(edits)
+                await session.connect()
+                if valid:
+                    self.assertTrue((await session.run_job("tryfresh", 100)).ok)
+                else:
+                    with self.assertRaisesRegex(ProtocolError, "guarded readiness"):
+                        await session.run_job("tryfresh", 100)
+
 
 if __name__ == "__main__":
     unittest.main()

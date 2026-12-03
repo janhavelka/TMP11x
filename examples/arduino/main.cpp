@@ -3,6 +3,12 @@
 #include <driver/gpio.h>
 #include <esp_app_desc.h>
 #include <esp_random.h>
+#if !ARDUINO_USB_MODE
+#include <USB.h>
+#include <USBCDC.h>
+#include <esp32-hal-tinyusb.h>
+static_assert(!ARDUINO_USB_CDC_ON_BOOT, "The CLI owns the S2 CDC receive FIFO");
+#endif
 
 #include "../common/CliConsole.h"
 #include "Console.h"
@@ -54,22 +60,41 @@ char imageId[65];
 
 struct SerialPort {
   std::size_t readBytes(std::uint8_t* bytes, std::size_t count) {
+#if ARDUINO_USB_MODE
     return demo::readBytes(Serial, bytes, count);
+#else
+    // TinyUSB leaves OUT data in its FIFO until there is room for another packet.
+    return tud_ready() ? tud_cdc_n_read(0, bytes, count) : 0;
+#endif
   }
   std::size_t writeBytes(const char* bytes, std::size_t count) {
 #if ARDUINO_USB_MODE
     // S3 HWCDC accepts disconnected writes by evicting old data.
     if (!Serial) return 0;
-#endif
     return demo::writeBytes(Serial, reinterpret_cast<const std::uint8_t*>(bytes), count);
+#else
+    if (!tud_ready()) return 0;
+    // With DTR low TinyUSB permits overwriting a full TX FIFO. Respect its space.
+    const auto room = tud_cdc_n_write_available(0);
+    const auto accepted = tud_cdc_n_write(0, bytes, std::min<std::size_t>(room, count));
+    tud_cdc_n_write_flush(0);
+    return accepted;
+#endif
   }
 } port;
 
 }  // namespace
 
 void setup() {
+#if ARDUINO_USB_MODE
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
+#else
+  // The descriptor constructor registers CDC interface zero. USBCDC::begin()
+  // would install a second RX queue that can drop the suffix of a USB packet.
+  static USBCDC cdcDescriptor(0);
+  USB.begin();
+#endif
   std::uint64_t session{};
   do { esp_fill_random(&session, sizeof(session)); } while (!session);
   tmp11x_cli::formatImageDigest(esp_app_get_description()->app_elf_sha256, imageId);

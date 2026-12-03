@@ -68,6 +68,10 @@ class TrialTests(unittest.TestCase):
                         self.assertTrue(path.is_file())
                     if command == "cycle":
                         cycle_requests += 1
+                        if ((cycle_requests == 1 and fault in ("extra_at_trial", "extra_at_refusal"))
+                                or (cycle_requests == 2 and fault == "extra_at_restore")):
+                            other = await original_request("cycle", "5")
+                            self.assertEqual(other.terminal["status"], "OK")
                     if command == "dump" and fault == "disconnect" and cycle_requests:
                         raise ProtocolError("foreign boot/session")
                     reply = await original_request(command, *args)
@@ -82,7 +86,7 @@ class TrialTests(unittest.TestCase):
                         fault_row["raw"] = str(int(fault_row["raw"]) & ~0x0380)
                     if command == "cycle" and fault == "restore" and cycle_requests == 2:
                         reply.terminal["status"] = "CONFIG_DIRTY"
-                    if command == "cycle" and fault == "primary_status" and cycle_requests == 1:
+                    if command == "cycle" and fault in ("primary_status", "extra_at_refusal") and cycle_requests == 1:
                         reply.terminal["status"] = "CONFIG_MISMATCH"
                     if command == "cycle" and fault == "failed_new_id" and cycle_requests == 1:
                         reply.terminal.update(status="CONFIG_MISMATCH", id="4375")
@@ -143,8 +147,11 @@ class TrialTests(unittest.TestCase):
     def test_unattributed_write_ends_exclusive_trial(self):
         for fault, writes, primary, restoration in (
                 ("outside_before_trial", 0, "BLOCKED", "NOT RUN"),
+                ("extra_at_trial", 1, "FAIL", "BLOCKED"),
+                ("extra_at_refusal", 1, "FAIL", "BLOCKED"),
                 ("outside_trial_readback", 1, "FAIL", "BLOCKED"),
                 ("outside_before_restore", 1, "PASS", "BLOCKED"),
+                ("extra_at_restore", 2, "PASS", "BLOCKED"),
                 ("outside_after_restore", 2, "PASS", "BLOCKED")):
             with self.subTest(fault=fault):
                 result, commands = asyncio.run(self.trial(fault))

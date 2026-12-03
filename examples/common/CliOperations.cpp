@@ -59,6 +59,7 @@ void operationFields(Fields& fields, const OperationResult& result) {
   fields.number("cleared", result.readClearMask);
   fields.number("possible_cleared", result.possibleReadClearMask);
   fields.number("observed_flags", result.observedFlags);
+  if (result.readKind == ReadKind::CONTINUOUS_FRESH) fields.flag("ready_at_admission", result.readyAtAdmission);
   if (result.lastRead) {
     const auto& word = *result.lastRead;
     fields.number("last_ptr", word.pointer);
@@ -151,7 +152,13 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
     if (before.dataWrites != after.dataWrites) reply_.terminal.flag("write_possible", true);
     else if (!before.saturated && !after.saturated) reply_.terminal.flag("write_possible", false);
     else reply_.terminal.add("write_possible", "null");
-  } else reply_.terminal.add("write_possible", "null");
+    if (!before.saturated && !after.saturated && after.dataWrites >= before.dataWrites) {
+      reply_.terminal.number("write_attempts", after.dataWrites - before.dataWrites);
+    } else reply_.terminal.add("write_attempts", "null");
+  } else {
+    reply_.terminal.add("write_possible", "null");
+    reply_.terminal.add("write_attempts", "null");
+  }
   reply_.terminal.add("profile_trust", trustName(device_.configTrust()));
   return status;
 }

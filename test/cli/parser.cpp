@@ -1,4 +1,5 @@
 #include "Harness.h"
+#include "CliConsole.h"
 
 namespace {
 using namespace cli_test;
@@ -59,6 +60,48 @@ void framingFailures() {
   CHECK(h.send(partial).empty());
   h.cli.endInput();
   CHECK(field(h.drain(), "type", "error") && h.f.counts.reads == 1);
+}
+
+void stalledConsoleKeepsMalformedSuffix() {
+  Harness h;
+  const auto help = request(1, "help");
+  CHECK(h.cli.feed(reinterpret_cast<const std::uint8_t*>(help.data()), help.size()) == help.size());
+  auto prefix = request(2, "begin");
+  prefix.pop_back();
+  // Place its valid checksum exactly at the old 256-byte CDC queue boundary.
+  const std::string stream = std::string(256 - prefix.size(), '\n') + prefix + "!\n" + request(3, "xfer");
+  struct Port {
+    std::string fifo, output;
+    std::size_t txRoom{};
+    std::size_t readBytes(std::uint8_t* bytes, std::size_t count) {
+      count = fifo.copy(reinterpret_cast<char*>(bytes), count);
+      fifo.erase(0, count);
+      return count;
+    }
+    std::size_t writeBytes(const char* bytes, std::size_t count) {
+      count = std::min(txRoom, count);
+      output.append(bytes, count);
+      return count;
+    }
+  } port;
+  tmp11x_cli::CliConsole console;
+  std::size_t offered = 0;
+  for (unsigned turn = 0; turn < 500; ++turn) {
+    // The OUT endpoint accepts another packet only when its FIFO has room.
+    const auto packet = std::min<std::size_t>(64, stream.size() - offered);
+    if (port.fifo.size() + packet <= 256) {
+      port.fifo.append(stream, offered, packet);
+      offered += packet;
+    }
+    if (turn == 8) {
+      CHECK(offered == 256 && port.fifo.size() == 256 && port.output.empty());
+      port.txRoom = 17;
+    }
+    console.turn(h.cli, port);
+  }
+  CHECK(offered == stream.size() && port.fifo.empty() && !h.cli.pending());
+  CHECK(field(port.output, "type", "error") && field(port.output, "cmd", "xfer"));
+  CHECK(field(port.output, "data_writes", "0") && h.f.bus.trace.empty());
 }
 
 void exactCapacity() {
@@ -285,6 +328,7 @@ void sessionBootstrap() {
 int main() {
   fragmentationAndBackpressure();
   framingFailures();
+  stalledConsoleKeepsMalformedSuffix();
   exactCapacity();
   maximumWidthOutput();
   localRefusalsAndCache();

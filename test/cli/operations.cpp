@@ -215,7 +215,20 @@ void manualAndAutomatic() {
     if (!field(result, "op_status", "OK")) std::fprintf(stderr, "%s -> %s", cmd, result.c_str());
     CHECK(field(result, "type", "operation") && field(result, "op_status", "OK"));
     CHECK(field(result, "last_physical_status", "OK"));
+    if (std::string_view(cmd) == "tryfresh") {
+      CHECK(field(result, "ready_at_admission", "0") && field(result, "observed_flags", "8192"));
+    }
   }
+  // An earlier diagnostic can acknowledge READY and leave it with this generation.
+  h.f.chip.words[1] |= 0x2000;
+  status(h, "config");
+  status(h, "job start tryfresh 1000");
+  const auto retained = h.f.device.getOperationSnapshot().token.serial;
+  serviceOnce(h);  // EEPROM guard
+  serviceOnce(h);  // TEMP
+  const auto fresh = h.run("job result " + std::to_string(retained));
+  CHECK(field(fresh, "op_status", "OK") && field(fresh, "callbacks", "2"));
+  CHECK(field(fresh, "ready_at_admission", "1") && field(fresh, "observed_flags", "0"));
   CHECK(field(h.run("settings"), "low_counts", "-12"));
   status(h, "shutdown");
   h.f.shotCounts = 37;

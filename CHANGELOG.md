@@ -6,6 +6,9 @@
   observations, checks finite watches and jobs on the compiled fixture, and
   records serial campaigns and optional guarded cycle restoration.
 
+- Corrected Arduino S2 USB receive backpressure and added command-local write
+  counts and continuous-fresh job readiness evidence for the HIL runner.
+
 - Attached protocol v1 to the Arduino and native ESP-IDF S2/S3 consoles.
   Added typed volatile settings, lifecycle, owner-driven jobs and finite watch.
   Job results retain physical outcomes through timeout or cancellation.

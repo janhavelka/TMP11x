@@ -269,6 +269,16 @@ def _check_operation_evidence(op, read_kind):
                 raise ProtocolError("successful one-shot lacks guarded conversion evidence")
         elif op["write_possible"] != "0":
             raise ProtocolError("passive acquisition reported a possible write")
+        elif read_kind == "CONTINUOUS_FRESH":
+            retained = integer(op, "ready_at_admission", 0, 1)
+            # A retained READY needs only the new EEPROM guard and TEMP read.
+            # Otherwise this job must also have observed READY in CONFIG.
+            if int(op["observed_flags"]) & 8192:
+                ready = callbacks >= 3
+            else:
+                ready = retained and callbacks == 2 and op["observed_flags"] == "0" and op["cleared"] == "8192"
+            if not ready or op["trust"] != "VERIFIED" or op["last_startup_proven"] != "1":
+                raise ProtocolError("continuous-fresh job lacks guarded readiness evidence")
         if op.get("source") != read_kind or op.get("fresh") != ("0" if read_kind == "LATEST" else "1"):
             raise ProtocolError("sample provenance differs from the admitted read kind")
         integer(op, "offset_state", 0, 3)

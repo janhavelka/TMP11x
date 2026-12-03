@@ -10,7 +10,9 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Accepted firmware builds
 
-All seven protocol-v1 profiles linked from clean source at `13cc373406bae709e18f16f945184f205ccf53ef`. Each application BIN embeds that exact revision followed by NUL. The four Arduino links use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The three native links use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). The commands and package-cache settings are in the [stage report](reports/prompt_38.md#phase-d-acceptance).
+**Pending audit 53 acceptance.** The current CLI and runner verify continuous-fresh job evidence and command-local write counts. The Arduino S2 receive path also changed. Phase d must replace the seven stage 38 image identities below with clean links before serial qualification. The stage 38 images are retained for audit.
+
+All seven stage 38 profiles linked from clean source at `13cc373406bae709e18f16f945184f205ccf53ef`. Each application BIN embeds that exact revision followed by NUL. The four Arduino links use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The three native links use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). The commands and package-cache settings are in the [stage report](reports/prompt_38.md#phase-d-acceptance).
 
 | Backend | Target and profile | Address mask | Application ELF SHA-256 | Application BIN SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -30,6 +32,6 @@ Stage 40 requires a matching runner and a directly verified fixture grant. Stage
 
 ## Shared-core compatibility links
 
-The updated cancellation evidence is part of the public driver. ESP-IDF 5.5.5 linked the two standalone minimal consumers (S2 and S3) and the separate P4 default, single-device and optional-peer profiles on the phase-b core with source stamp `0af7a355d534d032cff39b1e81d65cac68682b87-dirty`. Phase c rechecked their stored hashes and embedded ELF digests. Its edits affect the example CLI and host fixture only. The seven CLI images above are the runner candidates. These five compatibility links exercise separate applications. Their compile inventories contain the updated core and exclude the shared CLI.
+The updated cancellation evidence is part of the public driver. ESP-IDF 5.5.5 linked the two standalone minimal consumers (S2 and S3) and the separate P4 default, single-device and optional-peer profiles on the phase-b core with source stamp `0af7a355d534d032cff39b1e81d65cac68682b87-dirty`. Phase c rechecked their stored hashes and embedded ELF digests. Its edits affect the example CLI and host fixture only. Stage 53 phase d owns the current runner candidates. These minimal and P4 records identify their earlier core revision. These five compatibility links exercise separate applications. Their compile inventories contain the updated core and exclude the shared CLI.
 
 The checks ran `build/p38/minimal.ps1 minimal esp32s2` and `esp32s3`, and `build/p38/p4.ps1 default`, `OFF` and `ON`, using the stage 52 cache and profile settings with output redirected to `build/p38/`. The ON input contained the 14 pinned TMP1x2 blobs from `0791429f8fce1170e2082f1b011456fc461318b8`. The P4 verification inspected the linked board settings and boot refusal branch before bus open, peer symbols and UART console. Target headers, embedded source stamps and all five ELF/BIN digest pairs passed. Local results are in `build/p38/compatibility-images.json`. Physical transfer and waveform gates stay with stages 34 through 36.
