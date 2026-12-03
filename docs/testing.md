@@ -20,7 +20,7 @@ cmake -E chdir build/host ctest -C Release --output-on-failure --no-tests=error
 On Windows with MinGW, add `-G "MinGW Makefiles"` to the configure command.
 The tests-on build compiles each header under `include/TMP11x/` in a
 separate C++17 translation unit using the library's public include directory.
-CTest gives each registered case a 120-second timeout. With CTest 3.16,
+CTest gives the package consumer builds 600 seconds and other registered cases 120 seconds. With CTest 3.16,
 omit `--no-tests=error` and check that discovery (`ctest -N`) lists the suites
 below before running them.
 
@@ -61,6 +61,8 @@ below before running them.
 | `averaging_blocks_cpp` | Feed synthetic counts on six models in continuous and one-shot modes. Check TEMP and READY at block completion, acknowledgement, shutdown abort and the first full block after resuming. |
 | `limits_cpp` | Trace signed limit and routing changes through guarded shutdown, ordered writes and final readback. Exercise both partial pair reads and replay after drift or an ambiguous write. |
 | `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
+| `package_consumers` | Build and run the native example from a source snapshot, an extracted archive and a moved installation. Check the installed headers, static library, license, CMake files and dependency-free imported target. |
+| `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths and extra reference, CLI or test files. |
 | `version_generator_check` | Compare `Version.h` and the ESP-IDF manifest's version with `library.json` using the generator's check command. |
 | `version_sync` | Run the delegated version check through the checker script. |
 | `version_generator_regressions` | Exercise IDF version drift and an unwritable mirror. |
@@ -104,10 +106,21 @@ result. Use the filters `^identity_cpp$` for the private identity cases and
 Adapter timing, repeated START and ACK/NACK on the wires require separate
 adapter and fixture evidence. [Bus framing](board-integration.md#register-transfers).
 
+The [Arduino package example](../examples/arduino_package/platformio.ini)
+declares the TMP11x GitHub archive by full commit in `lib_deps`. Copy the
+`examples/arduino_package` directory to a standalone application directory
+and run `scripts/pio.cmd run -d <application-directory> -e esp32s3dev` from
+this checkout. The build downloads that library revision and links the S3
+sketch using the pinned platform. The sketch prints the linked version and
+the typed TMP117 capabilities without starting a bus.
+
 The [portable shared-bus consumer](../examples/shared_bus) also builds with
 the pinned TMP102 driver. Configure that project with
 `-DTMP11X_WITH_TMP1X2=ON -DBUILD_TESTING=ON`, build it, then run CTest in
-its build directory. The optional `shared_bus_peer_cpp` suite cancels the
+its build directory. For an installed TMP11x dependency, also pass
+`-DTMP11X_USE_INSTALLED=ON -DCMAKE_PREFIX_PATH=<moved-prefix>`. The
+application's `Peer.cmake` resolves the separately pinned TMP1x2 source.
+The optional `shared_bus_peer_cpp` suite cancels the
 TMP102 before its first write and after its trigger while the TMP117 finishes
 its own shot. It also checks the peer's address and pointer policy and fault
 propagation across both bindings.
@@ -190,8 +203,7 @@ initializes the requested profile and returns the stored TEMP sample.
 returned word, Celsius value, acquisition kind and callback trace.
 The [stage 33 verification plan](reports/prompt_33.md#verification-plan)
 includes the isolated source build, the expected stdout and a separate link
-of that six-model fixture to the exported library. Stage 42 owns installed
-package relocation.
+of that six-model fixture to the exported library.
 
 ## Version and package checks
 
@@ -207,17 +219,34 @@ python scripts/generate_version.py check
 python tools/check_version_sync.py
 ```
 
-On Windows, use the managed PlatformIO launcher and inspect the archive
-locally. Create the ignored output directory before packing.
+Run the native qualification with Python 3.10+, CMake and a C++17 toolchain.
+
+```sh
+python tools/check_package.py
+python tools/test_check_package.py
+```
+
+The first command prepares a tar.gz from the manifest inclusion list and
+checks its exact regular files and bytes against the core, native sample and
+MIT notice in this checkout. It runs the six-model native application against
+a copied source package and the extracted archive. It then installs the
+static library, headers, license and CMake configuration, removes both
+package sources and builds, moves the prefix and builds a new application
+with `find_package`. CMake's code model identifies the actual compiled sources
+and include directories. Git and Python executable sentinels detect calls
+during the three consumer builds. The harness and tests-on development build
+use Python. Use `--generator "MinGW Makefiles"` to select an explicit generator.
+
+To check the archive produced by the managed PlatformIO installation,
+pack and validate it from the same revision.
 
 ```powershell
 New-Item -ItemType Directory -Force build/package | Out-Null
-scripts/pio.cmd package pack --output build/package/TMP11x.tar.gz
-tar -tf build/package/TMP11x.tar.gz
+scripts/pio.cmd pkg pack . --output build/package/TMP11x.tar.gz
+python tools/check_package.py --archive build/package/TMP11x.tar.gz
 ```
 
 The archive contains the portable source and headers, build and package
 metadata, MIT license, changelog, README and native consumer. The host suite
-uses the development checkout. Firmware links, installed CMake package
-qualification, remote CI and physical fixtures have their own
+uses the development checkout. Firmware links, remote CI and physical fixtures have their own
 [verification requirements](prompts/VERIFICATION.md).

@@ -2,6 +2,9 @@
 
 ## 0.1.0 development
 
+- Added the relocatable native CMake package and `TMP11x::TMP11x` target.
+  Package checks compile and run source, extracted and installed consumers.
+
 - Added the Python HIL runner for the shared CLI. It verifies six-model
   observations, checks finite watches and jobs on the compiled fixture, and
   records serial campaigns and optional guarded cycle restoration.

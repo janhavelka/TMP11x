@@ -28,6 +28,16 @@ A separate console test drove three framed requests through the actual shared fi
 
 Stage 40 requires a matching runner and a directly verified fixture grant. Stages 42 and 43 repeat affected links after source or toolchain changes. Physical USB delivery, sensor operation, hard transfer time and post-fault quiescence await bench evidence.
 
+## Stage 42 package consumer
+
+The standalone S3 Arduino sketch reads the linked version and TMP117
+capabilities. Its local-archive link covers the package consumer at
+`96634524`; the pinned GitHub acquisition is blocked. The seven CLI image
+identities above still refer to `cab6b38`. The stage 42 changes affect native
+CMake packaging and a separate Arduino application. The CLI, adapters and
+IDF component sources used by those seven images are unchanged in this
+checkpoint. [Package commands and evidence](reports/prompt_42.md#package-and-consumer-qualification).
+
 ## Shared-core compatibility links
 
 Stage 38 also linked two minimal ESP-IDF consumers (S2 and S3) and three P4 profiles (default, single-device and optional-peer) on source stamped `0af7a355d534d032cff39b1e81d65cac68682b87-dirty`. Stage 38 phase c verified their stored hashes and embedded ELF digests. Those five records cover the earlier core and its cancellation evidence. Stage 53 added job readiness evidence and rebuilt the seven CLI applications listed above.

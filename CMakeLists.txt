@@ -25,11 +25,30 @@ if(COMMAND idf_component_register)
   return()
 endif()
 
-project(TMP11x LANGUAGES CXX)
+# The committed header is generated from library.json before publication.
+set(version_header "${CMAKE_CURRENT_SOURCE_DIR}/include/TMP11x/Version.h")
+set_property(DIRECTORY APPEND PROPERTY CMAKE_CONFIGURE_DEPENDS "${version_header}")
+file(STRINGS "${version_header}" version_line REGEX "^constexpr char VERSION\\[\\]")
+string(REGEX MATCH "[0-9]+\\.[0-9]+\\.[0-9]+" package_version "${version_line}")
+project(TMP11x VERSION "${package_version}" LANGUAGES CXX)
+include(GNUInstallDirs)
+include(CMakePackageConfigHelpers)
 
 add_library(TMP11x STATIC ${TMP11X_SOURCES})
-target_include_directories(TMP11x PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/include")
+add_library(TMP11x::TMP11x ALIAS TMP11x)
+target_include_directories(TMP11x PUBLIC
+  "$<BUILD_INTERFACE:${CMAKE_CURRENT_SOURCE_DIR}/include>"
+  "$<INSTALL_INTERFACE:${CMAKE_INSTALL_INCLUDEDIR}>")
 target_compile_features(TMP11x PUBLIC cxx_std_17)
+
+set(package_dir "${CMAKE_INSTALL_LIBDIR}/cmake/TMP11x")
+write_basic_package_version_file("${CMAKE_CURRENT_BINARY_DIR}/TMP11xConfigVersion.cmake"
+  VERSION "${PROJECT_VERSION}" COMPATIBILITY ExactVersion)
+install(TARGETS TMP11x EXPORT TMP11xTargets ARCHIVE DESTINATION "${CMAKE_INSTALL_LIBDIR}")
+install(DIRECTORY include/TMP11x DESTINATION "${CMAKE_INSTALL_INCLUDEDIR}" FILES_MATCHING PATTERN "*.h")
+install(FILES LICENSE DESTINATION "${CMAKE_INSTALL_DATADIR}/licenses/TMP11x")
+install(EXPORT TMP11xTargets FILE TMP11xConfig.cmake NAMESPACE TMP11x:: DESTINATION "${package_dir}")
+install(FILES "${CMAKE_CURRENT_BINARY_DIR}/TMP11xConfigVersion.cmake" DESTINATION "${package_dir}")
 
 option(TMP11X_BUILD_TESTS "Build and register TMP11x host tests" OFF)
 if(TMP11X_BUILD_TESTS)
@@ -273,7 +292,13 @@ if(TMP11X_BUILD_TESTS)
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_register_ledger.py")
   add_test(NAME register_ledger_regressions
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_register_ledger.py")
+  add_test(NAME package_regressions
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_package.py")
+  add_test(NAME package_consumers
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_package.py"
+            --generator "${CMAKE_GENERATOR}")
 
   get_property(host_tests DIRECTORY PROPERTY TESTS)
   set_tests_properties(${host_tests} PROPERTIES TIMEOUT 120)
+  set_tests_properties(package_consumers PROPERTIES TIMEOUT 600)
 endif()

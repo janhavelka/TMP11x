@@ -26,6 +26,28 @@ word, or interpret one already read. For example, `decodeConfiguration(0xB620)`
 in namespace `TMP11x` reports shutdown with HIGH, DATA_READY and EEPROM_BUSY
 set. The corresponding steady settings encode as `0x0620`.
 
+## Use the native library
+
+Build and install the C++17 core with CMake. The default configuration builds
+the static library with its committed headers.
+
+```sh
+cmake -S . -B build/core -DCMAKE_BUILD_TYPE=Release
+cmake --build build/core --config Release
+cmake --install build/core --config Release --prefix build/package/prefix
+```
+
+Set `CMAKE_PREFIX_PATH` to the installed prefix when configuring your application.
+
+```cmake
+find_package(TMP11x CONFIG REQUIRED)
+target_link_libraries(my_application PRIVATE TMP11x::TMP11x)
+```
+
+For a source dependency, call `add_subdirectory(path/to/TMP11x)` and link
+the same target. In either case include `<TMP11x/TMP11x.h>`. The application
+supplies its I2C callbacks and clock. [Native consumer and qualification commands](docs/testing.md#source-consumer).
+
 ## Read the device ID
 
 The host fixture, ESP32-S2/S3 Arduino example and native ESP-IDF basic app

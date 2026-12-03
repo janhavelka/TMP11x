@@ -1,7 +1,7 @@
 {
   "name": "TMP11x",
   "version": "0.1.0",
-  "description": "Portable C++17 library foundation for TI TMP116, TMP117 and TMP119 temperature sensors.",
+  "description": "Portable C++17 driver for TI TMP116, TMP117 and TMP119 temperature sensors.",
   "keywords": ["tmp116", "tmp117", "tmp119", "temperature", "sensor", "i2c"],
   "authors": [
     {
