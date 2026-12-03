@@ -1,0 +1,85 @@
+# 40 — Read-only hardware qualification
+
+**BLOCKED · physical NOT RUN · 2026-12-03.** The current user instructions supply neither a fixture grant nor a path to the user's authorization record. The assembled board, BOM and installed image are unknown. No serial port was enumerated or opened and no upload, power cycle or sensor transaction occurred. The phase-b deliverable is the checked observation recipe below. Stage 41 still needs an actual qualified session on its fixture and separate volatile scope. Audit 54 needs physical evidence from both stages.
+
+## Before opening the specified port
+
+Read the original visible user instruction or the record at the path the user named. Match the board/revision, USB port, exact BOM model and seven-bit address, route, mux and all bus participants, including other masters. Verify that observation and its CONFIG/TEMP read effects are within scope. Record upload and power-cycle permissions separately. This recipe assumes an already installed observation image. The runner requests DTR and RTS deasserted, but the USB adapter may reset the board on open. Establish that any such boot returns to bus-silent binding. Requalify the session after a reconnect, reboot, rebind or target mismatch. [Fixture grant contract](../prompts/COMMON.md#blocked-tasks-and-the-final-verdict)
+
+Record the following alongside the transcript. All physical entries are currently **unknown**.
+
+| Fixture record | Evidence to collect |
+| --- | --- |
+| Part and ownership | Board serial/revision, ordering code, package and grade from the BOM, actual marking, lot if legible, granted route and participants. On a TMP117EVM document the separated sensor section or verified MSP430 isolation/reset. Record prior GUI programming or unknown EEPROM provenance. The EVM GUI can program nonvolatile settings. [TI SNOU161 pp. 3, 22](../reference/source/TMP117-Evaluation-Module-User-Guide-SNOU161.pdf) |
+| Electrical setup (F02–F04, F16) | Record package orientation/pinout, ADD0 connection and derived address, common ground, SDA/SCL GPIOs, pullup resistances and rail, local bypass, measured VDD at the sensor, ALERT route/pullup or unconnected state, bus loading and configured clock. Compare VDD and temperature against the exact grade. Record measured SCL and ACK/NACK, repeated START, two-byte read and STOP only if captured on an analyzer. [Board integration](../board-integration.md) |
+| Measurement conditions (F16–F17) | UTC date/time, mounting and thermal contact, heat sources, settling interval, ambient/reference temperature, probe placement, instrument identity and calibration if available. Compare signed TEMP to that reference for plausibility. Full-range accuracy, thermal settling, TEMP byte coherence and traceability remain unqualified. [Exact-grade measurement conditions](../board-integration.md#guaranteed-accuracy) |
+
+## Run one bounded observation
+
+From the repository root, preview the exact observation plan offline.
+
+```powershell
+python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x48
+```
+
+The following PowerShell command is for **one specific profile**. Use it only when the verified fixture matches the default Arduino ESP32-S3 image, TMP117 already bound at 0x48, ADD0 at GND, direct bus on GPIO8/GPIO9 and 100 kHz. Set the seven variables in the first array from the original grant and actual setup. `$grantPath` is the user-named record. A message-only grant instead uses the original visible message verbatim on stdin with `--grant -` as described in the runner guide. An alternate profile needs its own accepted BIN, ELF digest, target, binding and matching wiring. The address mask alone does not establish the active binding. [Accepted images](../firmware-cli-handoff.md#accepted-firmware-builds) · [Serial runner](../testing.md#serial-acquisition-and-dry-run)
+
+```powershell
+$required = @($grantPath, $fixtureName, $portName, $busPeers, $package, $measuredVdd, $alertWiring)
+foreach ($value in $required) {
+    if ([string]::IsNullOrWhiteSpace($value)) { throw 'Missing grant or fixture measurement' }
+}
+$observeArgs = @(
+    'serial', '--grant', $grantPath, '--fixture', $fixtureName, '--port', $portName,
+    '--peers', $busPeers, '--route', 'direct', '--baud', '115200',
+    '--model', 'TMP117', '--address', '0x48', '--package', $package,
+    '--supply', $measuredVdd, '--add0', 'GND', '--alert', $alertWiring, '--bus-hz', '100000',
+    '--library', '0.1.0', '--target', 'esp32s3',
+    '--firmware', 'cab6b38db9a05fada412c651a8921442f0e2c1c0',
+    '--build', '678662ea2a6684178845e1ae6ae258e5367b814196415dc1607132c35330dcd2',
+    '--image', 'build/p53/default/build/esp32s3dev/firmware.bin',
+    '--timeout', '10', '--output', 'build/p40/acquisitions'
+)
+python -B tools/hil_tmp11x_runner.py @observeArgs
+if ($LASTEXITCODE -ne 0) { throw "Observation stopped with runner exit $LASTEXITCODE" }
+```
+
+The runner checks the original grant and BIN before port open. The example BIN SHA-256 is `9309a27267b8961c3619401554238f17cb5aae8eeaf8267c457732ddd630c19f`. The passive bootstrap checks protocol, boot session, library, firmware source, ELF identity, target, model and address. The subsequent bus check compares the reported clock and mask. The bounded campaign has a 10-second host deadline for the observation sequence. Discovery, initialization, configuration, one-shot, reset, EEPROM unlock/program and volatile trials are outside this recipe.
+
+## Read the evidence in acquisition order
+
+| Runner step | What to retain and how to interpret it |
+| --- | --- |
+| Initial `version` and `xfer` | Preserve boot/session, request and sequence IDs, model/address, source and build. Require continuous unsaturated counters, zero sensor data-write attempts since boot and zero mux attempts on this direct route, including every later checkpoint. Each combined read selects a register pointer and reads one word. Independent wire traffic and other masters require separate evidence. |
+| `identity`, `caps` | Record the complete raw ID, compatible group and reported revision, then compare the capabilities to the independently identified BOM. Stop on mismatch. The grade and lot come from the physical record. |
+| `config`, `read` | Keep raw CONFIG before acknowledgement, mode bits, cycle, averaging, HIGH/LOW, READY, BUSY, therm mode and retained flags. Record the first TEMP word, signed counts divided by 128 for °C, tick, source, freshness, trust and startup proof. A bound-only register read has `fresh=null`. Report shutdown or absent readiness as unknown freshness. Record `0x8000` with its startup context. Equal successive words cannot determine whether a conversion intervened. |
+| `eeprom`, `dump` | Keep the ordered ID, lock/busy and volatile shadow rows with arbitrary original values. On TMP116/N the shadow pointers are 5, 6, 7, 8. On TMP117/M/N and TMP119 they are 5, 6, 8 and pointer 7 is the signed offset. Preserve both TEMP observations, limits, offset where applicable and both CONFIG observations. The dump reads TEMP before CONFIG. These sequential words have individual timestamps. |
+| Read-to-clear cases | Compare scalar CONFIG with the later dump CONFIG and its retained history. TEMP and CONFIG acknowledge DATA_READY. In alert mode CONFIG also acknowledges latched HIGH/LOW. In therm mode HIGH represents a level. Record a pre-existing asserted bit, subsequent state, intervening destructive reads and possible reassertion. If the initial flag was clear or intervening activity prevents attribution, leave that clear event NOT RUN or inconclusive. An acknowledgement mask alone cannot prove a flag was set. Consumed events cannot be restored. Controlled threshold trials belong to stage 41. |
+| Final `xfer` | Compare the six intermediate checkpoints (after each command, ending with the dump) to the initial snapshot. A successful TMP117 observation adds 18 pointer/read attempts each. Preserve partial rows, failed pointer, possible clear mask and counter/session discontinuities on failure. A nonzero data-write count fails the instrumented check. Missing or saturated counts leave the no-write claim unverified. Retain mismatched IDs or unstable values and investigate before further access. |
+
+Retain the exact expanded command, UTC time, `summary.json` and unmodified directional `transcript.jsonl`. A run that opened the port also produces a review copy and SHA-256 `manifest.json` under `docs/hil/<date>-<fixture>/<run>/`. Verify the hashes of both files and attach setup notes and any independent instrument traces to that run. Report a pass only for the identified unit, package and conditions after reviewing raw framing, both counter snapshots and all suite verdicts. Runner exit 2 denotes a blocked run and exit 1 denotes failure. [Field definitions and failed-read evidence](../cli-observations.md)
+
+| BOM model | Physical identity / TEMP / flags / shadows | Physical transcript |
+| --- | --- | --- |
+| TMP116 | NOT RUN | None |
+| TMP116N | NOT RUN | None |
+| TMP117 | NOT RUN | None |
+| TMP117M | NOT RUN | None |
+| TMP117N | NOT RUN | None |
+| TMP119 | NOT RUN | None |
+
+## Phase b verification
+
+Input `main` was `76c011c3753e99122cc2b6dfad5e439343771809`. The stage 53 closure has the requested subject and five documentation paths directly on `cab6b38`. The wrapper recorded equality with `origin/main` at 10:06:24 Prague time on December 3. Its clean acceptance receipt covers all 40 native tests on `cab6b38`. Stage 40 consumes the stage 39 [runner](../../tools/hil_tmp11x_runner.py), the [firmware handoff](../firmware-cli-handoff.md) and [audit 53](prompt_53.md#phase-d-acceptance). The TMP1x2 runner at clean sibling revision `0791429f8fce1170e2082f1b011456fc461318b8` provides precedent for dry-run and transcript capture. This recipe uses the audited TMP11x protocol and model map.
+
+On Python 3.12.10 the offline command above returned 16 planned requests, a null port, null trial cycle and physical NOT RUN. The command below drove the wrapper-built native fixture through stdin/stdout. Both commands finished within a 30-second subprocess limit.
+
+```powershell
+python -B tools/hil_tmp11x_runner.py --fixture build/agent-loop/local-verification/host/tmp11x_cli_fixture.exe --library 0.1.0 --model TMP117
+```
+
+The compiled fixture's initial counters were zero. Cumulative reads after identity, caps, CONFIG, TEMP, EEPROM and dump were 1, 1, 2, 3, 8 and 18. The final snapshot on the same session had 18 pointer selections, zero sensor data or mux writes and no saturation. TEMP reported `source=REGISTER fresh=null`. Both JSON outputs are retained under `build/p40/` as host evidence. The runner's `accepted_image` check passed on the actual S3 BIN, and the digest of the ELF matched the embedded 32 bytes at BIN offset 0xB0.
+
+The documented PowerShell serial block stopped on missing inputs. With the Python invocation intercepted, its argument array passed the runner's serial parser and image check, including the 10-second timeout and absent volatile trial. The report links, six host checkpoints and shadow pointers passed direct checks. `python -B scripts/check_promptset.py` verified all 55 stages and `git diff --check` passed.
+
+`python -B scripts/check_references.py` verified all 14 pinned PDFs. The source review covered address, temperature, CONFIG and accuracy in SBOS740A pp. 5, 20, 25–26, SNOSD82D pp. 6, 21, 26–27 and SNIS236 pp. 7, 23, 33–34, plus the EVM guide above. Managed `scripts/pio.cmd --version` reported PlatformIO Core 6.2.0. Stage 43 owns deliberate remote CI. [Pinned references](../reference/manifest.json)

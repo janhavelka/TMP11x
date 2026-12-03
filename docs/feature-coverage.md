@@ -23,6 +23,11 @@ reset boundaries and forbidden transaction cases used by the affected rows.
 
 ## Current evidence
 
+Stage 40 recorded a read-only recipe for the accepted S3 image and checked
+the transfer sequence on the compiled TMP117 fixture. Physical identity,
+flag acknowledgement, board timing and temperature remain untested on all
+six BOM models. [Per-part status and fixture requirements](reports/prompt_40.md)
+
 For F02–F04 and F16, the Arduino example binds the strapped TMP117 address,
 issues one repeated-START transaction per diagnostic word and checks
 admission against its configured clock and callback budget. Its board profile
