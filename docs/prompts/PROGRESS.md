@@ -11,8 +11,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Stage 40 is BLOCKED. No original fixture grant or user-named record was supplied. Physical observations are NOT RUN.
-**Last completed stage:** 42 (package and documentation).
-**Last update:** 2026-12-03. Stage 42 passed clean-source native acceptance and 12 firmware links on `e336b2b`. Stage 55 is next. Stage 41 physical work and audit 54 await fixture evidence. [Stage 42 acceptance](../reports/prompt_42.md#phase-d-acceptance)
+**Last completed stage:** 55 (audit of stage 42).
+**Last update:** 2026-12-04. Stage 55 passed 44 native tests, both archive checks, the installed peer and 12 firmware links at `64115f5`. Stage 43 is next. Stages 40, 41 and 54 await fixture evidence. [Audit acceptance](../reports/prompt_55.md#phase-d-acceptance)
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -76,7 +76,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [41](41_hil-volatile-soak.md) | Volatile hardware qualification and soak | NOT_STARTED — Physical trials require a qualified stage 40 fixture and separate volatile scope. |
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
 | [42](42_package-docs.md) | Package and documentation | COMPLETE — CMake source, extracted and relocated consumers, installed TMP117/TMP102 coexistence, Doxygen, 44/44 native tests and 12 firmware links passed. Pinned GitHub acquisition is blocked. [Acceptance](../reports/prompt_42.md#phase-d-acceptance) |
-| [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | PARTIAL — [Phase c reviews](../reports/prompt_55.md#phase-c-independent-review) verified package discovery, coverage revisions and the console procedure at `5874d97`. Phase d acceptance is pending. |
+| [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | COMPLETE — Two independent reviews, 44/44 native tests, both 45-file archives, the relocated TMP117/TMP102 consumer and 12 firmware links passed at `64115f5`. Pinned GitHub acquisition remains blocked. [Acceptance](../reports/prompt_55.md#phase-d-acceptance) |
 | 43 | First remote CI checkpoint | NOT_STARTED |
 | 44 | Final independent audit | NOT_STARTED |
 

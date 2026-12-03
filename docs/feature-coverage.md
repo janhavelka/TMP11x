@@ -45,10 +45,10 @@ late completion and buffer isolation. Board waveforms, absolute callback
 time and physical accuracy still require separate evidence.
 [Native IDF tests](../test/test_idf_adapter.cpp), [board setup](board-integration.md#native-esp-idf-observation-example).
 
-At `e336b2b`, all four Arduino and eight native firmware profiles linked
+At `64115f5`, all four Arduino and eight native firmware profiles linked
 with verified source stamps and image digests. The standalone routed
 TMP117/TMP102 consumer and its cancellation and fault tests passed.
-[Firmware and package acceptance](reports/prompt_42.md#phase-d-acceptance),
+[Firmware and package acceptance](reports/prompt_55.md#phase-d-acceptance),
 [shared-bus test evidence](reports/prompt_42.md#package-and-consumer-qualification).
 
 The tables under [Registers](#registers), [Behavior and integration](#behavior-and-integration)
@@ -57,12 +57,12 @@ all 46 R/F/X requirements. Each row has six evidence columns and the actual
 CLI route or exclusion.
 
 - **Host-tested.** The stage 33 Release and UBSan trap runs exercised the
-  six-model driver fixtures. The clean stage 42 Release run at `e336b2b`
+  six-model driver fixtures. The clean stage 55 Release run at `64115f5`
   passed all 44 registered tests, including the shared CLI, runner, package
   consumers and public documentation. [Native qualification](reports/prompt_33.md#phase-d-acceptance),
-  [stage 42 acceptance](reports/prompt_42.md#phase-d-acceptance).
+  [stage 55 acceptance](reports/prompt_55.md#phase-d-acceptance).
 - **MCU-linked.** “S2/S3 CLI” identifies the four Arduino and three native
-  ESP-IDF links at `e336b2b`, using the common command processor with
+  ESP-IDF links at `64115f5`, using the common command processor with
   model-gated driver code. The default example configuration selects TMP117. Named
   CLI paths identify the code in those images. Physical testing has its own
   column for each model and requirement. “P4” refers to the three application profiles
@@ -219,7 +219,7 @@ start from different events. [116 read diagram, p.22](reference/source/TMP116-Di
 | F17 | Resolve accuracy by exact grade, supply, temperature, cadence, averaging and assembly. The 1/128 °C code step and signed range describe arithmetic. 116 recommended TA exceeds its specified accuracy range. For 119 use detailed limits with conditions despite portfolio discrepancies.<br>TI pages 4–5,10–11,43 / 5–6,13,46 / 4,6–8,15,45 and board guide. | `Sample` reports raw word, counts and Celsius. `getConversionTiming` reports estimates. Unit conversions are pure. Measurement jobs retain sample evidence. See the [grade and accuracy tables](board-integration.md#guaranteed-accuracy). | [`signedRegisterVectors`](../test/test_temperature.cpp) checks raw endpoints. [`bomGradeAcrossRoutes`](../test/test_binding.cpp) checks conditional grade metadata at +37 °C. | S2/S3 CLI signed TEMP conversion. | NOT RUN | NOT RUN — Independent reference and uncertainty. | `read` reports measured code. No accuracy certification command |
 | F18 | One application authority excludes other sensor access throughout dependent transfers. A per-transfer lock leaves a gap between guard and write if a second master can access the sensor. Transport health counts physical attempts. OFFLINE is passive. Callback completion time counts against the deadline. Job cancellation preserves earlier hardware effects and an owned result is consumed once.<br>Engineering contract and handoff inventory. | `healthSnapshot` and `isOnline` inspect passive state. Tracked physical callbacks update it. `cancel` retains the terminal job and `takeResult` releases it once on a token match. Configuration and measurement jobs retain physical evidence across cancellation and deadline expiry. | [`pollDeadlineAndPublication`](../test/test_configuration_jobs.cpp), [`disappearanceAndClockWrap`](../test/test_health.cpp), [`publicLatestAtExpiry`](../test/test_job_lifecycle.cpp), [`expiryBeforeTempCallback` and `interruptEveryReadPhase`](../test/test_measurement_jobs.cpp), [`resultTakenExactlyOnce`](../test/test_job_lifecycle.cpp). [`allocationFreePublicOperations`](../test/test_job_lifecycle.cpp) measures ordinary allocations, transfers and clock calls on all six models | S2/S3 CLI job and health routes and P4 routed jobs. | NOT RUN | NOT RUN | `health`, `xfer`, `job cancel`, `job result` |
 | F19 | Select the model by BOM and stop on incompatible identity or transfer failure. An ACK at a shared seven-bit address supplies no evidence of grade. Use TMP114/TMP118 negative fixtures under their own framing assumptions.<br>TI pages 20,31 / 21,32 / 23,39 and variant contract. | `readIdentity` checks the bound target. `readRegisterSnapshot` stops on mismatch. Configuration jobs use the same compatibility rule. Explicit neighbor diagnosis stays synchronous. | [`sharedBusNeighbors`](../test/test_diagnostics.cpp), [`bomGradeAcrossRoutes`](../test/test_binding.cpp) cover BOM selection and foreign-device traces. | S2/S3 CLI selection and compatible-ID check. | NOT RUN | NOT RUN | `bind`, `identity`, authorized `discover` |
-| F20 | SDK-free C++17 core, applications sharing one bus owner, full target links, installed-package consumer, exact-revision CI and per-fixture physical results have separate acceptance evidence.<br>Handoff inventory and verification layers. | The [native consumer](../examples/native_consumer/CMakeLists.txt) builds with a source dependency or a relocated installation. The [shared-bus sample](../examples/shared_bus/CMakeLists.txt) can link a separately pinned TMP1x2. | [Native source consumer](../examples/native_consumer/main.cpp), [`cacheAgeAndLifetime`](../test/test_sync_api.cpp). Stage 33 built all nine headers independently and ran the tests-off source export. [Phase b results](reports/prompt_33.md#phase-b-implementation). [Stage 42](reports/prompt_42.md#package-and-consumer-qualification) exercised the relocated installation and the TMP117/TMP102 application. | S2/S3 CLI, P4 with optional peer and S3 local-archive sketch at `96634524`. Pinned GitHub acquisition blocked. | NOT RUN | NOT RUN | `version`, `bus`, `xfer` identify runtime context. Build/CI evidence comes from their respective tools |
+| F20 | SDK-free C++17 core, applications sharing one bus owner, full target links, installed-package consumer, exact-revision CI and per-fixture physical results have separate acceptance evidence.<br>Handoff inventory and verification layers. | The [native consumer](../examples/native_consumer/CMakeLists.txt) builds with a source dependency or a relocated installation. The [shared-bus sample](../examples/shared_bus/CMakeLists.txt) can link a separately pinned TMP1x2. | [Native source consumer](../examples/native_consumer/main.cpp), [`cacheAgeAndLifetime`](../test/test_sync_api.cpp). Stage 33 built all nine headers independently and ran the tests-off source export. [Phase b results](reports/prompt_33.md#phase-b-implementation). [Stage 55](reports/prompt_55.md#phase-d-acceptance) repeated the checks for the relocated installation and the TMP117/TMP102 application. | S2/S3 CLI, P4 with optional peer and S3 local-archive sketch at `64115f5`. Pinned GitHub acquisition blocked. | NOT RUN | NOT RUN | `version`, `bus`, `xfer` identify runtime context. Build/CI evidence comes from their respective tools |
 
 ## Exclusions and application responsibilities
 
