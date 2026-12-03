@@ -11,8 +11,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Stage 40 is BLOCKED. No original fixture grant or user-named record was supplied. Physical observations are NOT RUN.
-**Last completed stage:** 53 (audit of stages 37–39).
-**Last update:** 2026-12-03. Stage 40 host acceptance passed on `ab748986`. Stage 41 physical work and audit 54 await fixture evidence. Stage 42 is next. [Stage 40 disposition](../reports/prompt_40.md#phase-d-acceptance)
+**Last completed stage:** 42 (package and documentation).
+**Last update:** 2026-12-03. Stage 42 passed clean-source native acceptance and 12 firmware links on `e336b2b`. Stage 55 is next. Stage 41 physical work and audit 54 await fixture evidence. [Stage 42 acceptance](../reports/prompt_42.md#phase-d-acceptance)
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -75,7 +75,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [40](40_hil-readonly.md) | Read-only hardware qualification | BLOCKED — No directly verified fixture grant. All six physical model rows are NOT RUN. The S3 image, observation recipe and 40/40 native tests passed their offline checks. [Acceptance](../reports/prompt_40.md#phase-d-acceptance) |
 | [41](41_hil-volatile-soak.md) | Volatile hardware qualification and soak | NOT_STARTED — Physical trials require a qualified stage 40 fixture and separate volatile scope. |
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
-| [42](42_package-docs.md) | Package and documentation | PARTIAL — Source, extracted and relocated CMake consumers passed. Installed TMP117/TMP102 coexistence passed. Doxygen checked the public API and both user guides. All 46 feature rows separate the six evidence layers. Independent review corrected the latest-read and job clock documentation. Final acceptance and firmware links are pending. The pinned Arduino download is blocked. [Report](../reports/prompt_42.md) |
+| [42](42_package-docs.md) | Package and documentation | COMPLETE — CMake source, extracted and relocated consumers, installed TMP117/TMP102 coexistence, Doxygen, 44/44 native tests and 12 firmware links passed. Pinned GitHub acquisition is blocked. [Acceptance](../reports/prompt_42.md#phase-d-acceptance) |
 | [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | NOT_STARTED |
 | 43 | First remote CI checkpoint | NOT_STARTED |
 | 44 | Final independent audit | NOT_STARTED |

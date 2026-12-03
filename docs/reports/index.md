@@ -63,7 +63,7 @@ containing commit without a self-referential hash inside that commit.
 | [39 — Python HIL runner](prompt_39.md#phase-d-acceptance) | COMPLETE | All 40 native tests and seven focused suites passed on clean source `7bab339`, covering six-model observation, serial evidence and guarded cycle restoration. | Audit 53 consumes the runner and CLI evidence. Physical qualification belongs to stages 40–41. |
 | [53 — CLI and HIL runner audit](prompt_53.md#phase-d-acceptance) | COMPLETE | Two independent reviews and fixes, 40/40 native tests and seven verified firmware links on `cab6b38`. | Stage 40 consumes the accepted images and runner. Physical qualification requires a directly verified fixture grant. |
 | [40 — Read-only hardware qualification](prompt_40.md#phase-d-acceptance) | BLOCKED | 40/40 native tests passed on `ab748986`. The offline plan, accepted S3 image and compiled TMP117 observation were verified. | No directly verified fixture grant. All six physical model rows are NOT RUN. |
-| [42 — package and documentation](prompt_42.md) | PARTIAL | The source, extracted and relocated consumers passed. Doxygen checked the public API and both user guides. All 46 requirements have separate evidence columns. | Pinned GitHub acquisition, independent review and final stage acceptance. |
+| [42 — package and documentation](prompt_42.md#phase-d-acceptance) | COMPLETE | Source, extracted and relocated consumers, installed TMP117/TMP102 coexistence, Doxygen, 44/44 native tests and 12 verified firmware links on `e336b2b`. | Pinned GitHub acquisition remains blocked. Stage 55 audits the deliverables. |
 
 See [PROGRESS.md](../prompts/PROGRESS.md) for scheduled audit stages 45–55 and
 current execution status. Hardware qualification remains NOT RUN and the

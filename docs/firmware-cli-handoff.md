@@ -10,38 +10,40 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Accepted firmware builds
 
-All seven protocol-v1 profiles linked from clean source at `cab6b38db9a05fada412c651a8921442f0e2c1c0`. Each application BIN embeds that source revision and its ELF digest. The four Arduino profiles use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The three native profiles use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). [Stage 53 acceptance](reports/prompt_53.md#phase-d-acceptance)
+All seven protocol-v1 profiles linked from clean source at `e336b2b55118eea870c90e899425467c8a2d0514`. Each application BIN embeds that source revision and its ELF digest. The four Arduino profiles use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The three native profiles use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). [Stage 42 acceptance](reports/prompt_42.md#phase-d-acceptance)
 
 | Backend | Target and profile | Address mask | Application ELF SHA-256 | Application BIN SHA-256 |
 | --- | --- | --- | --- | --- |
-| Arduino | esp32s2, 100 kHz | 1 | `546bf201355db6157b2f9467274956cbf26a2c52d5035d5c710d7d6b229033c0` | `1ca0940ba47b3ac22328510b5e6d0f79c775990f1d1202ebd36feb00cd948eb3` |
-| Arduino | esp32s3, 100 kHz | 1 | `678662ea2a6684178845e1ae6ae258e5367b814196415dc1607132c35330dcd2` | `9309a27267b8961c3619401554238f17cb5aae8eeaf8267c457732ddd630c19f` |
-| Arduino | esp32s2, 39,063 Hz | 1 | `7e0581aa3a8e9aa05b4c9cbbd264b4a6bc4c1291af83e2b60e2ca1a8df648ec9` | `9a90383d203fb65aae1dd436a0fe7b30419c2bc763e5ee6a40602d9982a70aa3` |
-| Arduino | esp32s3, 1 kHz | 3 | `2e2a35235e07fc3df1bc8593b6fb556f727ead5665eee7f659710680b479a2dd` | `a82c719af8d5c2729d402f372bb65a8250f939fd3b957d9c7c6fb3c20ab73877` |
-| IDF | esp32s2, 100 kHz | 1 | `7dc07d294b6fb4114e1c2260ac27f1a86bdcf3f8e1e0c8bcf4a54320bcbbf2bd` | `8e8d7cc97e04c145b14cebf2434f817fab4fbd10abe67b0cc245480d342786fb` |
-| IDF | esp32s3, 100 kHz | 1 | `998b475e18be67667857a06b980f21ad725c539e5b8563b0572edd4e0d14ecc0` | `d6916ceaf2ae445f5bbffe6d6f56dea8fb16be1ee299e24f662cb286bae3526c` |
-| IDF | esp32s3, 100 kHz | 3 | `e5754f860abb4f698153ea7726d5c97b336eec64ed777e3afebc1b64cf8dc419` | `f3c6f5390ff175966dac6d5bfbb98cd8e9acdff181943afe0e019ac25716c00f` |
+| Arduino | esp32s2, 100 kHz | 1 | `839954070c8947746f139c30c092b9c4ee058aa7983d1bdf5c3c0d1621deb407` | `a5b06ed4a65c7f497956259a0ce9e824a4491c471c7a073d6b1368957744aa69` |
+| Arduino | esp32s3, 100 kHz | 1 | `d4b8c2ed87ed7f14b5b197314c1e1c5e2ef1c7201c881c6854a71db8becd42dd` | `72594fe466355a583f2b55a0791628ded5806b87b28021433acec7f9b0c58bee` |
+| Arduino | esp32s2, 39,063 Hz | 1 | `c9756bb29174c92fe943c689eab140dd863f05ab1b8de9e23cf06cfe938dd14c` | `ef98456ef7ed160be68104cd946bb28c1dd2ca1e8782741b1051d0db95d9a28d` |
+| Arduino | esp32s3, 1 kHz | 3 | `dc111229404912d25a887c66231fcc02e123002794d689306fb49b90dab74938` | `c18fca59449e1fb5f99b09c511c2511fa864ccb6493df645ace72f289e614b7f` |
+| IDF | esp32s2, 100 kHz | 1 | `d5dce14a80f3da617eedb94e7181c434a3a5c9472c530f5f1765b2295fc537f9` | `e397c97f5761cdeaebfb61798aee0d72ab3ccf6bdbf5acfcd51cf9691d2c1c0c` |
+| IDF | esp32s3, 100 kHz | 1 | `847fd8a7b4abd754e7752cf4a940f8446ce47dd276a7c67f1ba22ad087d9e202` | `d46f0702f2ff360785423d9b7a7e88b794b4b46a38aa333c1f8c76d73361b3ad` |
+| IDF | esp32s3, 100 kHz | 3 | `4788808a648cf332f2af74116e8ee096e7daab051982ff5a8df76db66358e6cd` | `40d7c72ed02f69109f0c519e84a4be0dc19e7ec6934196366d7a77ba517885fc` |
 
-Arduino application artifacts are `build/p53/{default,edges}/build/{esp32s2dev,esp32s3dev}/firmware.{elf,bin}`. Native artifacts are `build/p53/basic-<target>-<second>/tmp11x_observation.{elf,bin}`, where `second` is 0 or 1. The inventory is `build/p53/images.json`. All seven BINs passed chip ID, source stamp and embedded ELF digest checks. Each ELF contains the shared parser, job service, result retrieval and its backend entry points. Both S2 Arduino entry objects call the TinyUSB CDC FIFO directly. Stage 38 images and their inventory remain in `build/p38d/`. [Historical build record](reports/prompt_38.md#phase-d-acceptance)
+Arduino application artifacts are `build/p42-e336b2b/{default,edges}/build/{esp32s2dev,esp32s3dev}/firmware.{elf,bin}`. Native artifacts are `build/p42-e336b2b/basic-<target>-<second>/tmp11x_observation.{elf,bin}`, where `second` is 0 or 1. The inventory is `build/p42-e336b2b/images.json`. All seven BINs passed chip ID, source stamp and embedded ELF digest checks. Each ELF contains the shared parser, job service, result retrieval and its backend entry points. Both S2 Arduino entry objects call the TinyUSB CDC FIFO directly. Earlier image inventories remain at `build/p53/images.json` for `cab6b38` and in `build/p38d/` for stage 38. [Stage 53 acceptance](reports/prompt_53.md#phase-d-acceptance) and [stage 38 acceptance](reports/prompt_38.md#phase-d-acceptance).
 
 A separate console test drove three framed requests through the actual shared firmware pump using the host device fixture. With TX stalled, the boot header remained queued and the sensor saw zero transfers. After job admission the owner serviced the deadline under a second output stall. Three-byte writes then delivered the requests and terminals in order, preserving an input suffix across frames.
 
-Stage 40 requires a matching runner and a directly verified fixture grant. Stages 42 and 43 repeat affected links after source or toolchain changes. Physical USB delivery, sensor operation, hard transfer time and post-fault quiescence await bench evidence.
+Stage 40 requires a matching runner and a directly verified fixture grant. Stage 43 owns the first remote integration checkpoint. Physical USB delivery, sensor operation, hard transfer time and post-fault quiescence await bench evidence.
 
 ## Stage 42 package consumer
 
-The standalone S3 Arduino sketch reads the linked version and TMP117
-capabilities. Its local-archive link covers the package consumer at
-`96634524`; the pinned GitHub acquisition is blocked. The seven CLI image
-identities above still refer to `cab6b38`. The stage 42 changes affect native
-CMake packaging and a separate Arduino application. The CLI, adapters and
-IDF component sources used by those seven images are unchanged in this
-package checkpoint. The subsequent documentation edits annotate public headers.
-Refresh firmware source stamps and link evidence on the final stage 42
-revision before recording new image identities. [Package commands and evidence](reports/prompt_42.md#package-and-consumer-qualification).
+The standalone S3 Arduino sketch reads the linked version and TMP117 capabilities.
+The local-archive package consumer linked at `96634524`. The pinned GitHub acquisition remains blocked with WinError 10013. [Package commands and evidence](reports/prompt_42.md#package-and-consumer-qualification).
 
 ## Shared-core compatibility links
 
-Stage 38 also linked two minimal ESP-IDF consumers (S2 and S3) and three P4 profiles (default, single-device and optional-peer) on source stamped `0af7a355d534d032cff39b1e81d65cac68682b87-dirty`. Stage 38 phase c verified their stored hashes and embedded ELF digests. Those five records cover the earlier core and its cancellation evidence. Stage 53 added job readiness evidence and rebuilt the seven CLI applications listed above.
+Five ESP-IDF 5.5.5 compatibility profiles linked from the same clean source `e336b2b55118eea870c90e899425467c8a2d0514`.
+The P4 ON profile uses the 14 verified TMP1x2 blobs from `0791429f8fce1170e2082f1b011456fc461318b8`. Link checks verified the board topology, boot refusal before I²C open, UART console and peer symbols. The minimal S2/S3 examples link the portable core with the native adapter.
 
-The checks ran `build/p38/minimal.ps1 minimal esp32s2` and `esp32s3`, and `build/p38/p4.ps1 default`, `OFF` and `ON`, using the stage 52 cache and profile settings with output redirected to `build/p38/`. The ON input contained the 14 pinned TMP1x2 blobs from `0791429f8fce1170e2082f1b011456fc461318b8`. The P4 verification inspected the linked board settings and boot refusal branch before bus open, peer symbols and UART console. Target headers, embedded source stamps and all five ELF/BIN digest pairs passed. Local results are in `build/p38/compatibility-images.json`. Physical transfer and waveform gates stay with stages 34 through 36.
+| Profile | Target | TMP1x2 linked | Application ELF SHA-256 | Application BIN SHA-256 |
+| --- | --- | --- | --- | --- |
+| Minimal ESP-IDF | esp32s2 | No | `caef07ce97ca95351adbf418267da8bb22567df62076fc588ae1e33979a1dd71` | `2ab3cf49e64610bed70bb74d06737a4bc8e4adc3ae21890ad312f5e14ee98e31` |
+| Minimal ESP-IDF | esp32s3 | No | `d753d7619c0bccc6e6fe52860c8561709a43508505e31407de0fa6382039e8fb` | `b521f263296e03d9b7053417ea0390c8864f91a1686e4bc732151e82aa0ff904` |
+| Default, unconfigured pins | esp32p4 | No | `f59e8f289d6c65db0cac114715d0ef99235e3d5d637beafaedae85bcb905b3a4` | `e421e129ed6534dd33fd3a29c8245671a3f48ae308e175f9cfbee403e48706af` |
+| Direct TMP117 | esp32p4 | No | `04f3249c2af43377bddbd3bf0319f68dc69c6fff141323122568efab809e6ce7` | `96e6b5644294e45c36c38527d7bcddb6f0acbb386e1c4a51c4d05e9e3effa558` |
+| Routed TMP117 and TMP102 | esp32p4 | Yes | `3109f3b662736bfaaa46448c758623b66ce2ed7acd2ac05d17ab69b29340e2ab` | `f79781aa331f6048b185dcd67f955692125980adb1760faa1720689b040f3f9b` |
+
+Artifacts and build logs are under `build/p42-e336b2b/`. Minimal application artifacts are `minimal-<target>/tmp11x_minimal.{elf,bin}`. P4 application artifacts are `p4-<profile>/tmp11x_p4_shared_bus.{elf,bin}`, where `<profile>` is `default`, `OFF` or `ON`. The inventory is `build/p42-e336b2b/compatibility-images.json`. Earlier records remain under `build/p38/`. [Stage 42 verification](reports/prompt_42.md#phase-d-acceptance).
