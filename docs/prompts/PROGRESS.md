@@ -12,7 +12,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Stage 40 is BLOCKED. No original fixture grant or user-named record was supplied. Physical observations are NOT RUN.
 **Last completed stage:** 53 (audit of stages 37–39).
-**Last update:** 2026-12-03. The stage 40 observation plan, accepted S3 image and compiled TMP117 fixture were checked offline. [Read-only qualification record](../reports/prompt_40.md)
+**Last update:** 2026-12-03. Stage 40 host acceptance passed on `ab748986`. Stage 41 physical work and audit 54 await fixture evidence. Stage 42 is next. [Stage 40 disposition](../reports/prompt_40.md#phase-d-acceptance)
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -72,7 +72,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [38](38_cli-device-operations.md) | Device operations and firmware CLI | COMPLETE — All 36 native tests and seven protocol-v1 firmware links passed on clean source `13cc373`. Stage 39 consumes the protocol, fixture and verified image identities. [Acceptance](../reports/prompt_38.md#phase-d-acceptance) |
 | [39](39_python-hil-runner.md) | Python HIL runner | COMPLETE — All 40 native tests and seven focused suites passed on clean source `7bab339`. Physical testing is NOT RUN. [Acceptance](../reports/prompt_39.md#phase-d-acceptance) |
 | [53](53_audit-37-39.md) | Audit prompts 37–39 before physical qualification and packaging | COMPLETE — All 40 native tests and seven CLI firmware links passed on clean source `cab6b38`. The runner verified the seven application BINs. Physical qualification remains open. [Acceptance](../reports/prompt_53.md#phase-d-acceptance) |
-| [40](40_hil-readonly.md) | Read-only hardware qualification | BLOCKED — No directly verified fixture grant. The [recipe and host checks](../reports/prompt_40.md) are ready. All six physical model rows are NOT RUN. |
+| [40](40_hil-readonly.md) | Read-only hardware qualification | BLOCKED — No directly verified fixture grant. All six physical model rows are NOT RUN. The S3 image, observation recipe and 40/40 native tests passed their offline checks. [Acceptance](../reports/prompt_40.md#phase-d-acceptance) |
 | [41](41_hil-volatile-soak.md) | Volatile hardware qualification and soak | NOT_STARTED — Physical trials require a qualified stage 40 fixture and separate volatile scope. |
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
 | 42 | Package and documentation | NOT_STARTED |

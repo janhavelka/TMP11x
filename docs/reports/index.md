@@ -62,7 +62,7 @@ containing commit without a self-referential hash inside that commit.
 | [38 — Device operations and firmware CLI](prompt_38.md#phase-d-acceptance) | COMPLETE | All 36 native tests and seven protocol-v1 firmware links passed on clean source `13cc373`. The host fixture and both consoles share the typed routes. | Stage 39 consumes the protocol, compiled fixture and image identities. Stage 40 owns authorized physical verification. |
 | [39 — Python HIL runner](prompt_39.md#phase-d-acceptance) | COMPLETE | All 40 native tests and seven focused suites passed on clean source `7bab339`, covering six-model observation, serial evidence and guarded cycle restoration. | Audit 53 consumes the runner and CLI evidence. Physical qualification belongs to stages 40–41. |
 | [53 — CLI and HIL runner audit](prompt_53.md#phase-d-acceptance) | COMPLETE | Two independent reviews and fixes, 40/40 native tests and seven verified firmware links on `cab6b38`. | Stage 40 consumes the accepted images and runner. Physical qualification requires a directly verified fixture grant. |
-| [40 — Read-only hardware qualification](prompt_40.md) | BLOCKED | No-port plan, S3 firmware identity and compiled TMP117 observation checked. | No directly verified fixture grant. All six physical model rows are NOT RUN. |
+| [40 — Read-only hardware qualification](prompt_40.md#phase-d-acceptance) | BLOCKED | 40/40 native tests passed on `ab748986`. The offline plan, accepted S3 image and compiled TMP117 observation were verified. | No directly verified fixture grant. All six physical model rows are NOT RUN. |
 
 See [PROGRESS.md](../prompts/PROGRESS.md) for scheduled audit stages 45–55 and
 current execution status. Hardware qualification remains NOT RUN and the
