@@ -1,6 +1,6 @@
 # Stage 42 — Package consumers and public documentation
 
-**PARTIAL, phase b, 2026-12-03.** The source, extracted and relocated native consumers passed on the working tree based on `96634524c8e8fdbf5d974b3d6e52410600a3f426`. The stage 40 closure commit has parent `ab7489864c670afd970d7173a8c37e51fcba2f60` and matches the previous request's subject and three documentation paths. The wrapper verified main/origin equality at 11:15:15 Prague time. The existing untracked `.claude/` belongs to the owner.
+**PARTIAL, phase c reviewed, 2026-12-03.** The source, extracted and relocated native consumers passed on the working tree based on `96634524c8e8fdbf5d974b3d6e52410600a3f426`. The stage 40 closure commit has parent `ab7489864c670afd970d7173a8c37e51fcba2f60` and matches the previous request's subject and three documentation paths. The wrapper verified main/origin equality at 11:15:15 Prague time. The existing untracked `.claude/` belongs to the owner.
 
 ## Package and consumer qualification
 
@@ -39,4 +39,19 @@ The [documentation index](../README.md) connects architecture, configuration, fr
 | `python -B build/p42-coverage/ledger.py` and `python -B build/p42-docs/links.py` | PASS. All 46 IDs appeared once with six distinct evidence columns. Checked 78 named test references, 55 public symbols and 31 CLI command names. Repository-relative documentation links and Markdown fragments resolved in the checkout, including repository URLs from exported documents. |
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | PASS, including 14 pinned PDF hashes and the published model gates and conflict citations. |
 
-**Documentation checkpoint commit.** The wrapper owns this separate commit and its tests-on receipt. Phase c must verify the resulting revision, paths and upstream equality. Final acceptance must run the full target links on its exact source revision and record the clean native receipt with the newly registered `doxygen_public` and `doxygen_regressions` suites. Stage 34/35 hard timing and post-fault quiescence, network acquisition and physical qualification retain their separate gates. No remote CI or hardware work ran in this phase.
+**Documentation checkpoint commit.** `dacc23fb823f349089337e8f6e6d197207d506ad` landed directly on `3e9994765bf1d4b8708d32f9caeb9d51ffd074fe` with all 29 requested paths and the subject "Qualify public API documentation and reconcile feature evidence". The wrapper's `local-checks/20261203-122615-native-35872/receipt.json` covers the precommit edits on that parent. Whitespace, configure and build passed. The test log recorded 44/44 passes, including `doxygen_public` and `doxygen_regressions`. The wrapper recorded the commit at 12:26:54 and verified main/origin equality at 12:26:58 Prague time.
+
+## Phase c independent review and fixes
+
+Two fresh read-only reviewers examined the cumulative changes from `96634524` through `dacc23fb`. The package reviewer compared all 45 archived files to the checkout, including the MIT notice. The relocated CMake export resolves the static library through its installed prefix. The peer link inputs include that archive and the separately pinned TMP1x2 archive. The scripted TMP117/TMP102 application produced 25 °C and −1 °C and the peer test passed 1/1. The standalone Arduino sketch pins `96634524`. Its cached S3 binary and the socket error on genuine GitHub acquisition remain separate evidence.
+
+The precision reviewer checked the six grade and package rows against the pinned TI sources cited above, including the thermal-pad conditions, TMP116/N EEPROM map and reset waits. Two findings were confirmed in the implementation and corrected in this checkpoint.
+
+- F15 now gives both admission paths for CLI `read`. Before initialization it reads TEMP through the bound diagnostic route. After initialization it calls `readLatest()`, which permits dirty settings. Both return stored TEMP. [CLI dispatch](../../examples/common/CliObservations.cpp), [acquisition admission](../../src/Acquisition.cpp).
+- The public job reference and owner traces now distinguish I2C callbacks from clock reads. Admission samples the bound clock to start the deadline. An active poll with a zero transfer budget still reads the clock to check expiry. [Admission and poll](../../src/Operations.cpp), [budget start](../../src/OperationBudget.cpp), [public reference](../../include/TMP11x/TMP11x.h), [owner traces](../owner-operations.md#acceptance-traces).
+
+On these edits, `python -B tools/check_doxygen.py` and `doxygen Doxyfile` passed with Doxygen 1.13.2, ten inputs, 101 HTML pages and zero warnings. The coverage check (`python -B build/p42-coverage/ledger.py`) verified all 46 rows, 78 native case references, 55 symbols and 31 command names. The cumulative guide link check resolved 611 links and 167 Markdown fragments before the corrections. The offline reference and register-ledger checks passed.
+
+The managed packer, with the phase-b offline SPDX response, produced `build/p42-review/TMP11x.tar.gz` (SHA-256 `a30c7ae6250c4f26ca27833980c2b1f33a23360c06e4230dd769260d422b1b81`). Commands were `scripts/pio.cmd pkg pack . --output build/p42-review/TMP11x.tar.gz` and `python -B tools/check_package.py --archive build/p42-review/TMP11x.tar.gz`. All 45 regular files matched and each source, extracted and relocated consumer ran version 0.1.0.
+
+Phase d still needs the clean acceptance receipt and final-source S2/S3/P4 links. The genuine pinned GitHub download remains blocked. The adapter timing, physical fixture and stage 43 remote CI gates remain open.

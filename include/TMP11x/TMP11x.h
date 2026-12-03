@@ -305,7 +305,7 @@ class TMP11x {
 
   /// Request initialization of the bound target. Starts use zero I2C and set @p token
   /// only on admission (IN_PROGRESS). Poll checks identity, startup and EEPROM
-  /// safety before replaying the owned profile. The clock hook supplies all timing.
+  /// safety before replaying the owned profile. Admission reads the bound clock to start the deadline.
   /// @p nowMs is ignored.
   Status startInitialize(std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Request full-profile replay after failure or invalidation using the current binding.
@@ -325,8 +325,9 @@ class TMP11x {
   /// carries the TEMP observation time. At expiry the cache retains its prior
   /// sample. A successful last read remains available in the result.
   Status startRead(ReadKind kind, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
-  /// Service at most 32 phase dispatches and @p maxTransfers callbacks. A zero
-  /// budget checks expiry only. The hook supplies time even when @p nowMs differs.
+  /// Service at most 32 phase dispatches and @p maxTransfers I2C callbacks.
+  /// With a zero budget, an active job reads the bound clock to check expiry.
+  /// The bound clock supplies time on every active poll. @p nowMs is ignored.
   /// A terminal status remains available on later polls until takeResult().
   Status poll(std::uint32_t nowMs, std::uint8_t maxTransfers);
   /// Retain CANCELLED for an active job without clock or I2C. A pending result
