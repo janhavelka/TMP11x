@@ -145,6 +145,12 @@ them. [Stage handoffs](prompts/HANDOFFS.md).
 
 ## Two packages on one bus
 
+The [qualified application](../examples/shared_bus) runs a TMP117 and TMP102
+on separate mux routes through one owner. It links the installed TMP11x
+target and an independently pinned TMP1x2 source package. Its host channels
+provide scripted conversion evidence. The board owner supplies controller
+timing, power and physical routing. [Build and relocation evidence](reports/prompt_42.md#package-and-consumer-qualification).
+
 These adjacent consumer functions use application-provided adapter functions
 over the **same** `BoardBus` object. The example BOM places a TMP112 at
 `0x48` and a TMP117 at `0x49`. Both adapters borrow the bus through
@@ -203,7 +209,7 @@ Each row names the semantic owner and its public route. The job column gives
 the stage 29/30 path. “Sync” denotes a bounded observation or explicit
 command with a synchronous API. “Local” denotes memory-only work that needs
 no transfer budget or job slot. A job reads the same hardware through the
-same owners. CLI commands are the planned shared routes for stages 37/38.
+same owners. The shared CLI exposes the commands in the last column.
 For all rows, unsupported capability, address, pointer or index is rejected
 before the callback. [Source pages and test owners](feature-coverage.md),
 [CLI grammar and observation rules](prompts/CLI_CONTRACT.md).
@@ -252,7 +258,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | F17 | Public value gives raw word, signed counts and °C. Accuracy depends on exact grade, supply, temperature range, averaging, timing and assembly. | READ. `read` reports observation. Physical accuracy needs an independent reference. |
 | F18 | Each sensor callback has a finite transport timeout. Timed operations also clip it to the remaining whole-operation budget and recheck the clock on return. The exclusive owner retains physical health, uncertain effects and terminal job identity across cancellation. | `health`, `xfer`, `job cancel`, `job result`. Health/counter queries and result handling are local. |
 | F19 | Check all six BOM selections and TMP114/TMP118 negative responders in stages 13/32–33. Mismatch ends the attempt with no alternate-family scan. | Identity in apply jobs, sync observation. `bind`, `identity`, authorized `discover`. |
-| F20 | Stage 33 tests native consumers, 34–36 link S2/S3/P4 targets, 42 exercises the installed package, 43 verifies exact-SHA CI, and 40–41 qualify the actual fixture. | Application/build evidence, no sensor job. `version`, `bus`, `xfer` identify the run. |
+| F20 | Stage 33 tests native consumers, 34–36 link S2/S3/P4 targets, 42 exercises the installed package, 43 verifies exact-SHA CI, and 40–41 own physical fixture qualification. | Application/build evidence, no sensor job. `version`, `bus`, `xfer` identify the run. |
 
 ## Deliberate release limits
 
@@ -268,6 +274,6 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | X08 | No CRC/PEC, fault queue, extended mode or conversion sample counter. `caps` reports supported capabilities only. |
 
 The [register ledger](registers/tmp11x.json) and [literal behavior vectors](registers/behavior-vectors.json)
-supply independent inputs to the later implementation tests. This mapping
-assigns delivery and test ownership. Evidence for an installed consumer,
-a firmware link, CI and a physical fixture belongs to its respective stage.
+supply independent inputs to the implementation tests. The
+[feature ledger](feature-coverage.md) records the source, host test, linked
+image and any remaining CI or physical gate for each requirement.

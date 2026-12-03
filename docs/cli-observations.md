@@ -2,7 +2,7 @@
 
 These are the command-specific fields in protocol v1. The session, request,
 record type, selected target, cached ID and request status come from the
-[common envelope](cli-protocol.md). Each command uses the application-owned
+[common envelope](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md). Each command uses the application-owned
 driver and bus. All observations are synchronous. Each combined word read
 attempt selects one register pointer and requests two bytes. None of the
 commands below sends a sensor data write.

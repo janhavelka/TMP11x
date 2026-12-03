@@ -1,7 +1,15 @@
 # TMP11x engineering documentation
 
-The C++17 library foundation provides package version information and a native
-build and test entrypoint. Sensor implementation is pending.
+The C++17 driver supports the six BOM selections in the [model guide](variants.md).
+Use the [board and precision guide](board-integration.md) to check grade,
+supply, address, bus and mounting requirements for the populated part.
+
+- [Device API and binding contracts](api-contracts.md), [architecture](architecture.md) and [owner-driven jobs](owner-operations.md)
+- [Freshness, timing and alerts](device-behavior.md) and [EEPROM and reset policy](eeprom-and-reset-policy.md)
+- [CLI commands](cli-protocol.md), [image identification](firmware-cli-handoff.md) and [troubleshooting](troubleshooting.md)
+- [Public API reference build](testing.md#public-api-reference) and [feature qualification](feature-coverage.md)
+
+## Development and evidence
 
 - [Native builds, version tools and tests](testing.md)
 - [Execution guide](prompts/START_HERE.md), [55-stage index](prompts/README.md),

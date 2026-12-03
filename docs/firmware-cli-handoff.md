@@ -36,7 +36,9 @@ capabilities. Its local-archive link covers the package consumer at
 identities above still refer to `cab6b38`. The stage 42 changes affect native
 CMake packaging and a separate Arduino application. The CLI, adapters and
 IDF component sources used by those seven images are unchanged in this
-checkpoint. [Package commands and evidence](reports/prompt_42.md#package-and-consumer-qualification).
+package checkpoint. The subsequent documentation edits annotate public headers.
+Refresh firmware source stamps and link evidence on the final stage 42
+revision before recording new image identities. [Package commands and evidence](reports/prompt_42.md#package-and-consumer-qualification).
 
 ## Shared-core compatibility links
 

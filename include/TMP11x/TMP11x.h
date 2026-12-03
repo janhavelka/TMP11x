@@ -236,10 +236,19 @@ struct Sample {
 };
 
 /// Owner request. READ also carries a ReadKind selector.
-enum class OperationKind : std::uint8_t { INITIALIZE, CONFIGURE, RECOVER, READ };
+enum class OperationKind : std::uint8_t {
+  INITIALIZE,         ///< Initialize the bound sensor with its desired profile.
+  CONFIGURE,          ///< Apply and verify the admitted candidate settings.
+  RECOVER,            ///< Replay the owned profile after loss of trust.
+  READ,               ///< Acquire a sample using the admitted ReadKind.
+};
 
 /// An active request and its unconsumed terminal result both own the device.
-enum class OperationState : std::uint8_t { FREE, ACTIVE, RESULT_PENDING };
+enum class OperationState : std::uint8_t {
+  FREE,               ///< The slot can admit a new request.
+  ACTIVE,             ///< The owner advances this request by polling.
+  RESULT_PENDING,     ///< A matching token can consume the retained terminal result.
+};
 
 /// Value identifying one admission during the issuing device's lifetime.
 struct OperationToken {
@@ -289,10 +298,10 @@ struct OperationResult {
 class TMP11x {
  public:
   TMP11x() = default;  ///< Construct an unbound device without invoking any hooks.
-  TMP11x(const TMP11x&) = delete;
-  TMP11x& operator=(const TMP11x&) = delete;
-  TMP11x(TMP11x&&) = delete;
-  TMP11x& operator=(TMP11x&&) = delete;
+  TMP11x(const TMP11x&) = delete;             ///< The binding and operation slot have a single owner.
+  TMP11x& operator=(const TMP11x&) = delete;  ///< Device state cannot be replaced by copying another owner.
+  TMP11x(TMP11x&&) = delete;                  ///< Tokens identify their issuer by its stable address.
+  TMP11x& operator=(TMP11x&&) = delete;       ///< Outstanding tokens remain associated with their original instance.
 
   /// Request initialization of the bound target. Starts use zero I2C and set @p token
   /// only on admission (IN_PROGRESS). Poll checks identity, startup and EEPROM

@@ -4,12 +4,15 @@
 import argparse
 import json
 import os
+import posixpath
+import re
 from pathlib import Path
 import shutil
 import subprocess
 import sys
 import tarfile
 import tempfile
+from urllib.parse import unquote, urlsplit
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -31,6 +34,22 @@ def inventory(root):
         if clause not in notice:
             raise ValueError(f"LICENSE missing {clause!r}")
     return {name: (root / name).read_bytes() for name in sorted(names)}
+
+
+def check_packaged_links(contents):
+    """Resolve relative Markdown links against files actually present in the archive."""
+    for name, data in contents.items():
+        if not name.endswith(".md"):
+            continue
+        prose = re.sub(r"^ *```.*?^ *```[ \t]*$", "", data.decode("utf-8"),
+                      flags=re.MULTILINE | re.DOTALL)
+        for href in re.findall(r"\[[^\]]*\]\(([^ )]+)\)", prose):
+            url = urlsplit(href)
+            if url.scheme or url.netloc or not url.path:
+                continue
+            target = posixpath.normpath(posixpath.join(posixpath.dirname(name), unquote(url.path)))
+            if target not in contents and not any(member.startswith(target + "/") for member in contents):
+                raise ValueError(f"{name}: link outside the packaged files: {href}")
 
 
 def pack(root, output, manifest, expected):
@@ -67,6 +86,7 @@ def extract_checked(archive_path, destination, expected):
                 raise ValueError(f"package bytes differ: {name}")
     if missing := expected.keys() - contents.keys():
         raise ValueError(f"missing archive members: {sorted(missing)}")
+    check_packaged_links(contents)
     for name, data in contents.items():
         path = destination / name
         path.parent.mkdir(parents=True, exist_ok=True)

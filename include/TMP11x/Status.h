@@ -4,6 +4,7 @@
 
 #include <cstdint>
 
+/// Portable driver API for one explicitly selected TMP116, TMP117 or TMP119 family member.
 namespace TMP11x {
 
 /// Result codes. Transport failures describe one adapter callback.

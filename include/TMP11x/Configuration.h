@@ -7,7 +7,11 @@
 namespace TMP11x {
 
 /// Interpretation of the observed MOD field. Both continuous encodings map to CONTINUOUS.
-enum class ObservedMode : std::uint8_t { CONTINUOUS, SHUTDOWN, ONE_SHOT };
+enum class ObservedMode : std::uint8_t {
+  CONTINUOUS,         ///< MOD reads 00 or 10.
+  SHUTDOWN,           ///< MOD reads 01.
+  ONE_SHOT,           ///< MOD reads 11. Completion requires separate conversion evidence.
+};
 
 /// Evidence supplied by the operation that issued a one-shot command.
 enum class OwnedTrigger : std::uint8_t {

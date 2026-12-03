@@ -6,6 +6,7 @@
 
 #include "TMP11x/Status.h"
 
+/// Bus-independent conversions for signed temperature and limit words.
 namespace TMP11x::temperature {
 
 /// Decode the signed 16-bit register representation into counts of 1/128 degree Celsius.

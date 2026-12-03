@@ -4,6 +4,7 @@
 
 #include "TMP11x/Config.h"
 
+/// Register pointers, masks and access gates for the BOM-selected model.
 namespace TMP11x::command {
 
 inline constexpr std::uint8_t temperature = 0x00;  ///< TEMP read consumes DATA_READY.

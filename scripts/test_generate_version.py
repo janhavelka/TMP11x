@@ -23,6 +23,8 @@ class VersionMirrorTests(unittest.TestCase):
         self.manifest.write_bytes(b'{"version": "0.1.0"}\n')
         self.idf = root / "idf_component.yml"
         self.idf.write_bytes(b'version: "0.1.0"\n')
+        self.doxyfile = root / "Doxyfile"
+        self.doxyfile.write_bytes(b'PROJECT_NUMBER = "0.1.0"\n')
         self.header = root / "include/TMP11x/Version.h"
         with redirect_stdout(io.StringIO()):
             generate_version.sync_outputs(check_only=False)
@@ -51,6 +53,30 @@ end'
                 self.idf.write_bytes(canonical + b'version: "9.8.7"\r\n')
                 with self.assertRaisesRegex(ValueError, "exactly one top-level version field"):
                     generate_version.sync_outputs(check_only=True)
+
+    def test_doxygen_version_round_trip(self) -> None:
+        before = b'# PROJECT_NUMBER = "unused"\r\n  PROJECT_NUMBER  = "1.2.3"\r\nQUIET = YES\r\n'
+        self.doxyfile.write_bytes(before)
+        with redirect_stderr(io.StringIO()):
+            self.assertFalse(generate_version.sync_outputs(check_only=True))
+        self.assertEqual(self.doxyfile.read_bytes(), before)
+        with redirect_stdout(io.StringIO()):
+            self.assertTrue(generate_version.sync_outputs(check_only=False))
+        self.assertEqual(self.doxyfile.read_bytes(), before.replace(b"1.2.3", b"0.1.0"))
+        self.assertTrue(generate_version.sync_outputs(check_only=True))
+
+    def test_malformed_doxyfile_preserves_other_mirrors(self) -> None:
+        header = self.header.read_bytes()
+        idf = self.idf.read_bytes()
+        self.manifest.write_bytes(b'{"version":"1.0.0"}\n')
+        for bad in (b'# no assignment\n', b'PROJECT_NUMBER += "1.0"\n',
+                    b'INPUT = a.h \\\n PROJECT_NUMBER = "0.1.0"\n',
+                    b'PROJECT_NUMBER = "1"\n  PROJECT_NUMBER = "2"\n'):
+            with self.subTest(bad=bad):
+                self.doxyfile.write_bytes(bad)
+                with self.assertRaisesRegex(ValueError, "PROJECT_NUMBER"):
+                    generate_version.sync_outputs(check_only=False)
+                self.assertEqual((self.header.read_bytes(), self.idf.read_bytes()), (header, idf))
 
     def test_unwritable_idf_leaves_header_unchanged(self) -> None:
         old_header = self.header.read_bytes()

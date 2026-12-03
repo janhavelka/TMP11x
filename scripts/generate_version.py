@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Synchronize the public header and ESP-IDF manifest from library.json."""
+"""Synchronize the public header, ESP-IDF manifest and Doxyfile from library.json."""
 
 import argparse
 import json
@@ -83,6 +83,22 @@ def sync_outputs(check_only: bool) -> bool:
         + current_idf[field.end(1):]
     )
 
+    doxyfile = ROOT / "Doxyfile"
+    current_doxyfile = doxyfile.read_bytes()
+    numbers = list(re.finditer(rb"(?m)^[ \t]*PROJECT_NUMBER\b[^\r\n]*", current_doxyfile))
+    if len(numbers) != 1:
+        raise ValueError(f"{doxyfile}: expected exactly one PROJECT_NUMBER assignment")
+    number = numbers[0]
+    previous_lines = current_doxyfile[:number.start()].splitlines()
+    if previous_lines and previous_lines[-1].rstrip().endswith(b"\\") and not previous_lines[-1].lstrip().startswith(b"#"):
+        raise ValueError(f"{doxyfile}: PROJECT_NUMBER continues another assignment")
+    value = re.fullmatch(rb'[ \t]*PROJECT_NUMBER[ \t]*=[ \t]*"([^"\r\n]*)"[ \t]*', number[0])
+    if value is None:
+        raise ValueError(f"{doxyfile}: expected a double-quoted PROJECT_NUMBER on one line")
+    start = number.start() + value.start(1)
+    end = number.start() + value.end(1)
+    expected_doxyfile = current_doxyfile[:start] + version.encode("ascii") + current_doxyfile[end:]
+
     header = ROOT / "include/TMP11x/Version.h"
     try:
         current_header = header.read_bytes()
@@ -92,6 +108,7 @@ def sync_outputs(check_only: bool) -> bool:
     candidates = (
         (header, current_header, render_version_header(version, components)),
         (idf, current_idf, expected_idf),
+        (doxyfile, current_doxyfile, expected_doxyfile),
     )
     updates = [(path, current, expected) for path, current, expected in candidates if current != expected]
     if check_only:
@@ -99,7 +116,7 @@ def sync_outputs(check_only: bool) -> bool:
             print(f"Out of date: {path}", file=sys.stderr)
         return not updates
 
-    # Check existing mirrors for writability before changing either one.
+    # Check existing mirrors for writability before changing any mirror.
     for path, current, _ in updates:
         if current is not None:
             with path.open("r+b"):

@@ -106,9 +106,11 @@ the application's routing and ownership guarantees.
    when the masked value is zero. Bits 13:0 are unused. CONFIG
    reads consume flags and cannot supply this guard. The guard applies to
    initialize/apply/recover, settings (including shutdown), limits, managed
-   offset, one-shot, addressed reset and every managed fresh attempt. Latest
-   and diagnostic observations may run with unknown startup/lock/profile
-   evidence and make no freshness claim.
+   offset, one-shot, addressed reset and every managed fresh attempt.
+   `readLatest()` requires initialization, accepts dirty settings and reads
+   stored TEMP without a new lock guard. A bound caller can inspect TEMP
+   before initialization with `readRegister()`. Both routes can acknowledge
+   DATA_READY and report unknown conversion freshness.
 3. EUN set refuses immediately, even with BUSY set or when asked to shut down.
    Report `EEPROM_UNSAFE` or the equivalent. A complete diagnostic `0x04`
    read showing EUN set establishes the same unsafe condition. Remain fail-closed
@@ -159,12 +161,12 @@ prior generation and reset/unknown provenance. An ambiguous callback retains
 the invalidation and uncertain command effect. It never triggers a resend.
 
 After a successful transfer, honor at least 2 ms from its completion, rounded
-for the clock, before post-reset observation. Require compatible identity,
-an observed safe `0x04` and full profile readback for successful verification.
-Observe outcomes and report uncertainty or mismatch where warranted. Time,
-ACK and command-bit zero cannot establish a particular reset image. The first
-successful compatible postwait read supplies a new FIRST_ACK. Any later
-write requires the separate startup wait and a new locked/idle guard.
+for the clock, before the next identity read. Its compatible completion
+supplies a new FIRST_ACK. Within the reset operation the driver then waits
+its separate clock-rounded 3 ms startup interval before observing lock/BUSY
+at `0x04` and reading back the profile. A later write needs its own locked/idle
+guard. Use the observed words to assess the outcome. Time, ACK and command-bit
+zero cannot establish a particular reset image.
 Reapply only when the caller explicitly requests recovery with replay. The
 reset path never assumes factory settings or a relock.
 [Reset implementation and test requirements](prompts/25_per-device-reset.md).

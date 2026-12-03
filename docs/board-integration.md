@@ -412,7 +412,16 @@ need a board trace. [Portable consumer](../examples/shared_bus/Consumer.h),
 
 ## Fixture evidence
 
-The board revision, installed part, controller pins, route, wiring, supply and
-measurement setup are unconfirmed. The application owns these choices and
-bus initialization. Record the exact fixture and waveform or instrument
-evidence during adapter and physical qualification.
+Identify the board revision, installed part, controller pins, route, wiring
+and supply in the fixture record. The application initializes the bus.
+Stage 40 verified the
+read-only observation sequence on a compiled fixture. All six physical
+model rows remain untested. [Read-only qualification](reports/prompt_40.md#phase-d-acceptance).
+
+For a board accuracy claim, identify the exact ordering code and package,
+pad attachment, supply, averaging and cadence from the tables above. Record
+the reference instrument and its uncertainty, the sensor and reference
+locations, equilibrium time, airflow and nearby power dissipation. Retain
+the simultaneous reference readings and raw sensor words with the fixture
+identity. A chip-grade error limit or traceability word alone cannot
+establish the assembled board's measurement uncertainty.

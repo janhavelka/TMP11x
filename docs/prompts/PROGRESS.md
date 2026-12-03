@@ -75,7 +75,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [40](40_hil-readonly.md) | Read-only hardware qualification | BLOCKED — No directly verified fixture grant. All six physical model rows are NOT RUN. The S3 image, observation recipe and 40/40 native tests passed their offline checks. [Acceptance](../reports/prompt_40.md#phase-d-acceptance) |
 | [41](41_hil-volatile-soak.md) | Volatile hardware qualification and soak | NOT_STARTED — Physical trials require a qualified stage 40 fixture and separate volatile scope. |
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
-| [42](42_package-docs.md) | Package and documentation | PARTIAL — Source, extracted and relocated CMake consumers passed. Installed TMP117/TMP102 coexistence passed. The pinned Arduino download is blocked. Documentation and Doxygen remain in phase b. [Report](../reports/prompt_42.md) |
+| [42](42_package-docs.md) | Package and documentation | PARTIAL — Source, extracted and relocated CMake consumers passed. Installed TMP117/TMP102 coexistence passed. Doxygen checked the public API and both user guides. All 46 feature rows separate the six evidence layers. The pinned Arduino download is blocked. Review and final acceptance remain open. [Report](../reports/prompt_42.md) |
 | [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | NOT_STARTED |
 | 43 | First remote CI checkpoint | NOT_STARTED |
 | 44 | Final independent audit | NOT_STARTED |

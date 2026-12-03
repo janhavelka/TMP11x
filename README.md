@@ -1,6 +1,6 @@
 # TMP11x
 
-A new, framework-neutral C++17 driver project for TI TMP116 / TMP116N,
+A framework-neutral C++17 driver for TI TMP116 / TMP116N,
 TMP117 / TMP117M / TMP117N, and TMP119. TMP117 is the primary intended sensor.
 
 Development version `0.1.0` provides portable C++17 status, binding, settings,
@@ -13,7 +13,7 @@ class supports bus-silent binding, explicit family checks, verified volatile
 initialization and recovery, latest and fresh temperature reads, read-only
 register dumps and passive transport health. Physical qualification is pending.
 `<TMP11x/Version.h>` exposes `TMP11x::version()` for the linked library.
-[Value and binding contracts](docs/api-contracts.md).
+[Value and binding contracts](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md).
 
 Use `<TMP11x/Temperature.h>` to convert a TEMP or limit word without a
 device. For example, `temperature::decodeCounts(0xFFFF)` in namespace
@@ -46,7 +46,7 @@ target_link_libraries(my_application PRIVATE TMP11x::TMP11x)
 
 For a source dependency, call `add_subdirectory(path/to/TMP11x)` and link
 the same target. In either case include `<TMP11x/TMP11x.h>`. The application
-supplies its I2C callbacks and clock. [Native consumer and qualification commands](docs/testing.md#source-consumer).
+supplies its I2C callbacks and clock. [Native consumer and qualification commands](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#source-consumer).
 
 ## Read the device ID
 
@@ -55,14 +55,14 @@ share protocol v1. The firmware binds the configured sensor at boot. Send
 `identity` for the first ID observation or `read` for stored TEMP. Initialization,
 volatile settings, one-shot triggers and addressed reset require explicit commands.
 The same console supports retained jobs, finite watch and passive transfer counters.
-[Wire protocol and framing examples](docs/cli-protocol.md),
-[Board wiring and transport limits](docs/board-integration.md) and
-[Firmware image identities](docs/firmware-cli-handoff.md).
+[Wire protocol and framing examples](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md),
+[Board wiring and transport limits](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md) and
+[Firmware image identities](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md).
 
 The ESP32-P4 example runs managed initialization and a one-shot measurement
 on the application's selected route. It supports a second TMP117 or an
 optional TMP102 on the same controller. Supply the board settings before
-running it. [P4 build and wiring](docs/board-integration.md#esp32-p4-shared-bus-example).
+running it. [P4 build and wiring](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#esp32-p4-shared-bus-example).
 
 Supply the board's synchronous write and combined write/read callbacks and
 the address for the selected route. This example assumes a TMP117 at `0x48`.
@@ -93,7 +93,7 @@ previous output. Use `probe()` for the same family check when only the status
 is needed. `end()` clears observations and retains the binding for another
 read. `unbind()` also releases the binding. Both use zero bus callbacks.
 
-For the diagnostic campaign plan, run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x48`. The same runner supports the compiled host fixture and an explicitly authorized serial fixture. [Observation and trial instructions](docs/testing.md#serial-acquisition-and-dry-run)
+For the diagnostic campaign plan, run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x48`. The same runner supports the compiled host fixture and an explicitly authorized serial fixture. [Observation and trial instructions](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#serial-acquisition-and-dry-run)
 
 ## Inspect registers after binding
 
@@ -135,7 +135,7 @@ On an admitted failure, display the returned status and only the first
 would leave DEVICE_ID and TEMP available. Report `failedPointer=0x01`,
 `status=I2C_SHORT_TRANSFER`, CONFIG and later words unavailable, and
 possible loss of HIGH, LOW and DATA_READY. A complete incompatible ID is
-itself a valid raw row. [Diagnostic output contract](docs/api-contracts.md#register-diagnostics).
+itself a valid raw row. [Diagnostic output contract](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#register-diagnostics).
 
 ## Read EEPROM traceability metadata
 
@@ -166,7 +166,7 @@ All failures preserve `out`. Keep the shipment-label lot code with
 the model, address, route and ordered readings. Every shadow value, including
 zero, is valid. An external writer can change a shadow even with EEPROM
 locked, so the non-atomic snapshot alone cannot authenticate a factory ID
-or establish nonvolatile cell contents. [TI sources and traceability policy](docs/eeprom-and-reset-policy.md#protected-data-and-traceability).
+or establish nonvolatile cell contents. [TI sources and traceability policy](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#protected-data-and-traceability).
 
 ## Initialize and read a temperature
 
@@ -192,7 +192,7 @@ Initialization and recovery verify CONFIG and both limits. On TMP117/M/N and
 TMP119 they also read the live calibration in shutdown and preserve it by default. The final CONFIG
 read consumes DATA_READY. A subsequent `readLatest` reports the stored word
 with `freshConversion == false`, including immediately after initialization.
-[Startup, read effects and recovery](docs/api-contracts.md#startup-apply-and-reset).
+[Startup, read effects and recovery](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#startup-apply-and-reset).
 
 After initialization, `readTemperatureOffset(counts)` reads the hardware
 calibration on TMP117/M/N and TMP119 in units of 1/128 °C. A complete read
@@ -269,7 +269,7 @@ TMP117 averaging eight conversions, allow 150 ms for the conversion window,
 plus time for setup, clock quantization and bus transfers. Both blocking calls
 use one whole-operation deadline. Each successful fresh read records the
 verified settings generation. Failed reads preserve the previous sample.
-[Polling, deadlines and precision](docs/device-behavior.md#polling-and-deadlines).
+[Polling, deadlines and precision](https://github.com/janhavelka/TMP11x/blob/main/docs/device-behavior.md#polling-and-deadlines).
 
 ## Set conversion timing
 
@@ -284,7 +284,7 @@ Use `<TMP11x/Timing.h>` to estimate timing before accessing a sensor. On
 TMP117, cycle code 4 with eight conversions gives one result per second
 nominally, 875 ms nominal standby and 124 ms estimated typical active time.
 The helper reports durations in microseconds and continuous update rate in Hz.
-[Timing conditions and examples](docs/device-behavior.md#conversion-modes-and-intervals).
+[Timing conditions and examples](https://github.com/janhavelka/TMP11x/blob/main/docs/device-behavior.md#conversion-modes-and-intervals).
 
 ## Set limits and observe ALERT
 
@@ -311,7 +311,7 @@ DATA_READY. TEMP leaves the comparator flags intact.
 context. Under threshold routing the pin signals the comparator. Under
 DATA_READY routing it signals a completed conversion. Active-low assertion
 sinks the open-drain line and active-high assertion releases it to the pullup.
-[Comparator and pin behavior](docs/device-behavior.md#comparator-and-pin-evidence).
+[Comparator and pin behavior](https://github.com/janhavelka/TMP11x/blob/main/docs/device-behavior.md#comparator-and-pin-evidence).
 
 ## Inspect configuration trust
 
@@ -343,7 +343,7 @@ EEPROM guard and reads CONFIG, both limits and OFFSET. TMP116/N returns
 `UNSUPPORTED` before I²C. After a command attempt, inspect the returned
 status and `getSettingsSnapshot()`. Even a matching readback leaves the
 device uninitialized. Call `recover()` when you want the desired settings
-applied and verified again. [Reset and recovery](docs/api-contracts.md#startup-apply-and-reset).
+applied and verified again. [Reset and recovery](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#startup-apply-and-reset).
 
 ## Inspect transport health
 
@@ -401,30 +401,30 @@ verified shutdown. Other sensors can use the bus between polling turns.
 After a matching `takeResult`, inspect `result.status` before using
 `result.sample`. A TEMP read that reaches the deadline is still visible in
 `result.lastRead` and leaves the previous cached sample intact.
-[Owner operations](docs/owner-operations.md).
+[Owner operations](https://github.com/janhavelka/TMP11x/blob/main/docs/owner-operations.md).
 
 ## Build and test
 
 Use the `TMP11x` CMake target via `add_subdirectory`. The standalone
 [native consumer](examples/native_consumer/CMakeLists.txt) checks the public
 interface and linked version. Its initialization and read path also runs in
-the host suite with injected I²C and clock callbacks. See the [testing guide](docs/testing.md)
-for host builds, CTest and version synchronization.
+the host suite with injected I²C and clock callbacks. See the [testing guide](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md)
+for host builds, CTest and version synchronization. For symptoms such as a repeated reading, a busy job or a dirty profile, see [troubleshooting](https://github.com/janhavelka/TMP11x/blob/main/docs/troubleshooting.md).
 
-## Start here
+## Development guides
 
-- [Agent and execution guide](docs/prompts/START_HERE.md)
-- [Current progress](docs/prompts/PROGRESS.md) and [preparation report](docs/reports/preparation.md)
-- [Audit of the original 44 prompts](docs/reports/promptset-audit.md)
-- [Review and responses to the 68-finding audit](docs/prompts/audit.md#response--2026-11-17)
-- [Datasheet/functionality gap audit](docs/reports/feature-gap-audit.md) and [complete feature requirements](docs/prompts/FULL_COVERAGE.md)
-- [Prompt handoff audit](docs/reports/handoff-audit.md) and [producer/consumer inventory](docs/prompts/HANDOFFS.md)
-- [Library comparison](docs/library-comparison.md) and [source adoption](docs/source-adoption.md)
-- [Toolchain and package plan](docs/toolchain-and-package-plan.md)
-- [TI reference archive and provenance](docs/reference/README.md)
-- [Ordered stages](docs/prompts/README.md) and [dependency manifest](docs/prompts/SEQUENCE.json)
+- [Agent and execution guide](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/START_HERE.md)
+- [Current progress](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/PROGRESS.md) and [preparation report](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/preparation.md)
+- [Audit of the original 44 prompts](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/promptset-audit.md)
+- [Review and responses to the 68-finding audit](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/audit.md#response--2026-11-17)
+- [Datasheet/functionality gap audit](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/feature-gap-audit.md) and [complete feature requirements](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/FULL_COVERAGE.md)
+- [Prompt handoff audit](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/handoff-audit.md) and [producer/consumer inventory](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/HANDOFFS.md)
+- [Library comparison](https://github.com/janhavelka/TMP11x/blob/main/docs/library-comparison.md) and [source adoption](https://github.com/janhavelka/TMP11x/blob/main/docs/source-adoption.md)
+- [Toolchain and package plan](https://github.com/janhavelka/TMP11x/blob/main/docs/toolchain-and-package-plan.md)
+- [TI reference archive and provenance](https://github.com/janhavelka/TMP11x/blob/main/docs/reference/README.md)
+- [Ordered stages](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/README.md) and [dependency manifest](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/SEQUENCE.json)
 
-## Planned product boundaries
+## Supported parts and operations
 
 - Repository/package: `TMP11x`; namespace/class: `TMP11x::TMP11x`;
   main header: `<TMP11x/TMP11x.h>`.
@@ -454,10 +454,10 @@ PlatformIO installation.
 ## Sources and licenses
 
 Original TI PDFs are pinned by revision, URL and SHA-256 in
-[the reference manifest](docs/reference/manifest.json). Use the original PDF
+[the reference manifest](https://github.com/janhavelka/TMP11x/blob/main/docs/reference/manifest.json). Use the original PDF
 and its page references when interpreting registers; the promptset's seed
-notes are not a replacement. See [SOURCE_MAP](docs/prompts/SOURCE_MAP.md) for
-sibling repositories and [EVIDENCE](docs/prompts/EVIDENCE.md) for source rules.
+notes are not a replacement. See [SOURCE_MAP](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/SOURCE_MAP.md) for
+sibling repositories and [EVIDENCE](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/EVIDENCE.md) for source rules.
 
 Repository-authored code and adapted MIT support files use [LICENSE](LICENSE).
 Vendor documents and external reference code retain their own copyrights

@@ -292,6 +292,10 @@ if(TMP11X_BUILD_TESTS)
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_register_ledger.py")
   add_test(NAME register_ledger_regressions
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_register_ledger.py")
+  add_test(NAME doxygen_public
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_doxygen.py")
+  add_test(NAME doxygen_regressions
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_doxygen.py")
   add_test(NAME package_regressions
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_package.py")
   add_test(NAME package_consumers

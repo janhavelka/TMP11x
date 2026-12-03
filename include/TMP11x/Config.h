@@ -11,7 +11,15 @@
 namespace TMP11x {
 
 /// Exact BOM models. UNSELECTED requires an explicit choice before binding.
-enum class Model : std::uint8_t { UNSELECTED = 0, TMP116, TMP116N, TMP117, TMP117M, TMP117N, TMP119 };
+enum class Model : std::uint8_t {
+  UNSELECTED = 0,     ///< Select the populated part before binding.
+  TMP116,             ///< TMP116 grade with four EEPROM shadows.
+  TMP116N,            ///< TMP116N accuracy grade, sharing the TMP116 ID.
+  TMP117,             ///< TMP117 grade with optional hardware offset.
+  TMP117M,            ///< TMP117M accuracy grade selected from the BOM.
+  TMP117N,            ///< TMP117N accuracy grade selected from the BOM.
+  TMP119,             ///< TMP119 grade, sharing the TMP117-family base ID.
+};
 
 /// Groups recognizable from the documented device ID fields.
 enum class IdentityGroup : std::uint8_t {
@@ -40,20 +48,46 @@ constexpr bool isValidAddress(std::uint8_t address) noexcept {
 }
 
 /// Stable desired operating mode. One-shot is a separate operation.
-enum class Mode : std::uint8_t { CONTINUOUS = 0, SHUTDOWN = 1 };
+enum class Mode : std::uint8_t {
+  CONTINUOUS = 0,     ///< Convert repeatedly at the configured cadence.
+  SHUTDOWN = 1,       ///< Stop continuous conversions and retain TEMP.
+};
 
 /// CONV selector in TI table order. The effective period also depends on averaging.
-enum class Cycle : std::uint8_t { CODE_0 = 0, CODE_1, CODE_2, CODE_3, CODE_4, CODE_5, CODE_6, CODE_7 };
+enum class Cycle : std::uint8_t {
+  CODE_0 = 0,         ///< 15.5 ms nominal cycle with one conversion per result.
+  CODE_1,             ///< 125 ms nominal cycle with one conversion per result.
+  CODE_2,             ///< 250 ms nominal cycle with one conversion per result.
+  CODE_3,             ///< 500 ms nominal cycle with one conversion per result.
+  CODE_4,             ///< 1 s nominal cycle with one conversion per result.
+  CODE_5,             ///< 4 s nominal cycle with one conversion per result.
+  CODE_6,             ///< 8 s nominal cycle with one conversion per result.
+  CODE_7,             ///< 16 s nominal cycle with one conversion per result.
+};
 
 /// Number of conversions averaged per result. The enumerators encode the AVG field.
-enum class Averaging : std::uint8_t { SAMPLES_1 = 0, SAMPLES_8, SAMPLES_32, SAMPLES_64 };
+enum class Averaging : std::uint8_t {
+  SAMPLES_1 = 0,      ///< Publish each conversion directly.
+  SAMPLES_8,          ///< Average eight conversions per published result.
+  SAMPLES_32,         ///< Average 32 conversions per published result.
+  SAMPLES_64,         ///< Average 64 conversions per published result.
+};
 
 /// Threshold alert behavior or therm hysteresis behavior.
-enum class AlertMode : std::uint8_t { ALERT = 0, THERM = 1 };
+enum class AlertMode : std::uint8_t {
+  ALERT = 0,          ///< Latch high and low threshold events until acknowledged.
+  THERM = 1,          ///< Use the high and low limits as a hysteresis pair.
+};
 /// Polarity of the physical ALERT pin assertion.
-enum class Polarity : std::uint8_t { ACTIVE_LOW = 0, ACTIVE_HIGH = 1 };
+enum class Polarity : std::uint8_t {
+  ACTIVE_LOW = 0,     ///< Assert ALERT by pulling the line low.
+  ACTIVE_HIGH = 1,    ///< Assert ALERT by releasing the line to its pull-up.
+};
 /// Source routed to the physical ALERT pin.
-enum class PinFunction : std::uint8_t { THRESHOLD = 0, DATA_READY = 1 };
+enum class PinFunction : std::uint8_t {
+  THRESHOLD = 0,      ///< Route the comparator indication to ALERT.
+  DATA_READY = 1,     ///< Route conversion readiness to ALERT.
+};
 
 /// True for stable settings. Raw continuous alias and one-shot encodings are excluded.
 constexpr bool isValidMode(Mode mode) noexcept { return mode <= Mode::SHUTDOWN; }

@@ -100,6 +100,14 @@ TMP11x files already exist.
 | MB85RC retained-result and ambiguous-write tests | Adapt concept | Preserve observable possible hardware effect and result consumption. Do not import memory chunks, caller-buffer lifetime model or writable storage API. |
 | CLI/HIL tooling | Select in the firmware and runner stages | Inspect current files, license and real registrations. Preserve independent executable checks and use TMP11x-specific behavior. |
 
+Stage 42 adapted the HTML parser and local link/anchor checks in
+[tools/check_doxygen.py](../tools/check_doxygen.py) from TMP1x2
+[`tools/check_doxygen.py` at 0791429f](https://github.com/janhavelka/TMP1x2/blob/0791429f8fce1170e2082f1b011456fc461318b8/tools/check_doxygen.py).
+The MIT copyright and permission notice are in [LICENSE](../LICENSE).
+The TMP11x checker also validates public descriptions, enum anchors, effective
+warning settings and the two selected guides. Its negative cases run through
+[the documentation regression suite](../tools/test_check_doxygen.py).
+
 ## Explicitly rejected imports
 
 - TMP1x2 register map, 12/13-bit temperature format, extended-mode settling,

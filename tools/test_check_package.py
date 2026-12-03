@@ -71,6 +71,13 @@ class ArchiveTests(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "unexpected installed files.*libTMP1x2"):
             check_package.check_install(self.root, self.files)
 
+    def test_readme_links_resolve_in_the_archive(self):
+        files = {"README.md": b"[license](LICENSE) [board](docs/board.md#pins)", "LICENSE": b"notice"}
+        with self.assertRaisesRegex(ValueError, "README.md: link outside.*docs/board.md"):
+            check_package.check_packaged_links(files)
+        files["README.md"] = b"[license](LICENSE) [online guide](https://example.org/board#pins)"
+        check_package.check_packaged_links(files)
+
     def test_notice_required_in_source(self):
         (self.root / "LICENSE").write_text("MIT License\n", encoding="utf-8")
         with self.assertRaisesRegex(ValueError, "LICENSE missing"):

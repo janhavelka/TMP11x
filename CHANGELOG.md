@@ -2,6 +2,9 @@
 
 ## 0.1.0 development
 
+- Added the checked public Doxygen reference, model-specific configuration
+  documentation and a troubleshooting guide for readings, recovery and jobs.
+
 - Added the relocatable native CMake package and `TMP11x::TMP11x` target.
   Package checks compile and run source, extracted and installed consumers.
 

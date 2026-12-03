@@ -7,7 +7,7 @@ To inspect one synthetic reply, run `python -B tools/hil_tmp11x_runner.py --fixt
 Use `job init` in place of `eeprom` to exercise admission, manual polling and result retrieval on the disposable fixture's live clock. For cancellation, use `--cancel-after-steps 1 job init`. The JSON retains the admission, final step or cancellation, operation record and retrieval terminal. The exit code is zero only for a successfully retrieved OK operation. A rejected admission leaves the operation and retrieval fields null.
 
 From a development checkout, use CMake 3.16 or newer, a C++17 compiler,
-the selected CMake generator's build tool and Python 3.10 or newer.
+the selected CMake generator's build tool, Python 3.10 or newer and Doxygen for the public documentation tests.
 The Python checks use the standard library.
 Keep generated output under the ignored `build/` directory.
 
@@ -62,10 +62,12 @@ below before running them.
 | `limits_cpp` | Trace signed limit and routing changes through guarded shutdown, ordered writes and final readback. Exercise both partial pair reads and replay after drift or an ambiguous write. |
 | `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
 | `package_consumers` | Build and run the native example from a source snapshot, an extracted archive and a moved installation. Check the installed headers, static library, license, CMake files and dependency-free imported target. |
-| `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths and extra reference, CLI or test files. |
-| `version_generator_check` | Compare `Version.h` and the ESP-IDF manifest's version with `library.json` using the generator's check command. |
+| `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths, extra reference, CLI or test files, and README links to files absent from the archive. |
+| `doxygen_public` | Generate a fresh public reference with fatal documentation warnings. Verify every published member description and anchor, all local links and the input inventory. |
+| `doxygen_regressions` | Reject an undocumented member in a real Doxygen build, missing HTML targets or anchors, empty API descriptions and out-of-scope inputs. |
+| `version_generator_check` | Compare `Version.h`, the ESP-IDF version and the Doxygen project number with `library.json` using the generator's check command. |
 | `version_sync` | Run the delegated version check through the checker script. |
-| `version_generator_regressions` | Exercise IDF version drift and an unwritable mirror. |
+| `version_generator_regressions` | Exercise manifest and Doxyfile drift, ambiguous assignments and an unwritable mirror. |
 | `register_ledger` | Validate the six-model register ledger and its references. |
 | `register_ledger_regressions` | Exercise the ledger validator against valid and deliberately inconsistent inputs. |
 
@@ -205,11 +207,31 @@ The [stage 33 verification plan](reports/prompt_33.md#verification-plan)
 includes the isolated source build, the expected stdout and a separate link
 of that six-model fixture to the exported library.
 
+## Public API reference
+
+From a development checkout, run these checks with Doxygen on PATH.
+
+```sh
+python tools/check_doxygen.py
+python tools/test_check_doxygen.py
+```
+
+The checker runs the version check and generates fresh HTML and XML in an
+isolated directory under `build/`. It verifies the eight public headers and
+the [observation](cli-observations.md) and [troubleshooting](troubleshooting.md)
+guides. It checks the generated links, assets, public member anchors and
+descriptions, including enum values. Local verification used Doxygen 1.13.2.
+Stage 43 records the version used by remote CI.
+
+To keep a browsable copy, run `doxygen Doxyfile` at the repository root
+with the `build/` directory present, then open `build/doxygen/html/index.html`.
+The SDK-free source and installed consumers build with tests off.
+
 ## Version and package checks
 
 From the checkout root, edit the `version` in `library.json` and run `sync`
-to update the generated header and the top-level version in
-`idf_component.yml`. Keep the double-quoted IDF version on the first content
+to update the generated header, the top-level version in
+`idf_component.yml` and the quoted `PROJECT_NUMBER` in `Doxyfile`. Keep the double-quoted IDF version on the first content
 line. Use three decimal components in `X.Y.Z` form, each in the range 0
 through 65535. Both check commands are read-only and exit nonzero on drift.
 
