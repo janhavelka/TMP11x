@@ -1,5 +1,7 @@
 # Stage 53 — CLI and HIL runner audit
 
+**COMPLETE.** Clean source `cab6b38` passed 40 native tests and seven firmware links. The runner verified every accepted application BIN. Physical qualification remains with stages 40 and 41. [Final acceptance](#phase-d-acceptance)
+
 ## Phase a intake
 
 **PARTIAL, 2026-12-02.** The audit covers the changes from the start of stage 37 at `1ec79267ef49d170a73abe3afceff2317adcba67` through the clean intake baseline `53918f5707b4f161699358dc3539e89be71c60ab`. The latter is the direct child of `7bab3399467c4a0d133f6dc9ac8744e44ca0ec03`. Its subject, `Record stage 39 HIL runner acceptance`, and its diff match all four paths in `commit_20261202-074204.json`: the stage 39 report, report index, feature coverage and progress. The wrapper logged documentation checks passing at 07:51:41 and equality of `main` and `origin/main` at 07:51:56 Prague time.
@@ -90,3 +92,29 @@ scripts/pio.cmd run -j 4 -c build/p53c/default.ini -e esp32s2dev
 The first focused run identified one changed golden shutdown refusal. The literal now includes zero command-local writes and its updated checksum. All eight suites passed on rerun in 8.98 seconds. The observation campaign ended at request 14, sequence 30, with 18 pointer/read attempts each and zero sensor data or mux writes. The dry-run had a null port. The archived stage 39 transcript and summary both matched their manifest. Reference verification passed for 14 PDFs, register verification passed for six models and 31 ledger regressions, and version sync passed.
 
 The edited default Arduino S2 profile linked with managed PlatformIO 6.2.0 and the stage 38 cache under `build/p34-cache`. The BIN contained the edited-tree source stamp and the matching ELF digest at 0xB0. The build log is `build/p53c/arduino-s2-final.log`. The stage 38 binaries are archived and the physical runner rejects their source revision. Phase d owns the clean acceptance receipt, all seven final CLI links under `build/p53/`, and publication of their identities in the firmware handoff. Generate both Arduino configs from the current `platformio.ini` so they preserve the S2 and S3 CDC selections. The separate minimal/P4 compatibility links still describe the earlier core. Physical activity is NOT RUN without a fixture grant. Stage 43 owns deliberate remote CI.
+
+## Phase d acceptance
+
+**COMPLETE, 2026-12-03.** The accepted source is `cab6b38db9a05fada412c651a8921442f0e2c1c0`, the direct child of `4ba0137db5da532431f78dbfe82ce0805e490af1`. Its subject and 21 paths match `commit_20261203-082704.json`. The wrapper committed the phase-c fixes at 09:43:10 Prague time and recorded equality with `origin/main` at 09:43:14. Both independent reviews and the disposition of their findings are recorded above. Phase d updated evidence and the accepted image table.
+
+| Layer | Result on the accepted source |
+| --- | --- |
+| Native Release | **PASS, 40/40.** Clean wrapper receipt `local-checks/20261203-094316-acceptance-49420/receipt.json` covers whitespace, configure, build and the complete CTest inventory. Its `04.log` records all seven CLI/HIL suites and `measurement_jobs_cpp` passing. The separate pre-commit receipt `20261203-094234-native-52240` covers the edited parent tree. |
+| Compiled observation and dry-run | **PASS.** The two Python commands in the verification plan ran against the wrapper-built fixture and current runner. The TMP117 campaign ended at request 14, sequence 30, with 18 pointer attempts, 18 reads, zero data or mux writes and unsaturated counters. The cycle-3 dry-run reported a null port. The archived stage 39 transcript and summary both matched their manifest. |
+| Arduino and native IDF | **PASS, seven full links.** The two managed PlatformIO profiles each built S2 and S3. ESP-IDF 5.5.5 built S2/0, S3/0 and S3/1. All seven maps, shared CLI sources and linked entry points were checked. Each BIN contains the expected chip ID, the clean source SHA, the matching ELF digest at 0xB0 and both phase-c evidence fields. Both S2 Arduino entry objects import the TinyUSB RX and bounded TX FIFO calls. |
+| Runner image selection | **PASS.** Called `hil_tmp11x_serial.accepted_image` on all seven real application BINs. The runner accepted nine allowed address/image combinations and rejected the 19 out-of-mask combinations. It also rejected the archived source, archived ELF digest, another profile's BIN and wrong target for every candidate (28 further rejections). [Firmware identities and artifact paths](../firmware-cli-handoff.md#accepted-firmware-builds) |
+| Repository evidence | **PASS.** The offline reference check verified 14 PDFs. The register ledger covered all six models and its 31 regressions passed. Version sync, the 55-stage promptset check and the documentation diff whitespace check passed. |
+
+The firmware scripts below use the stage 38 package, component and compiler caches. The two new Arduino configs derive from the accepted `platformio.ini` and preserve S2 CDC-on-boot 0 and S3 CDC-on-boot 1. The edge profiles use 39,063 Hz on S2 and 1 kHz with the second address on S3.
+
+```powershell
+build/p53/arduino.ps1
+build/p53/idf.ps1 esp32s2 0
+build/p53/idf.ps1 esp32s3 0
+build/p53/idf.ps1 esp32s3 1
+python -B build/p53/verify.py
+```
+
+`build/p53/images.json` records all 14 SHA-256 values. A reopened copy of each ELF and BIN matched the inventory in `local-checks/20261203-094316-stage53-firmware/cab6b38-firmware.zip` in the external run directory. Archive SHA-256 is `06cfe5cd5875d27540fdd76d9390df3a8fc2576f1c93c82fd80c63b261a3854a`.
+
+This report delivers `audit-37-39` to stages 40 and 42. Stage 40 requires a directly verified observation grant before opening a port. Stage 41 also requires actual stage 40 evidence and separate volatile scope. Physical work was **NOT RUN**. Adapter timing, post-fault quiescence and electrical claims retain their original fixture gates. Stage 43 owns deliberate remote CI.
