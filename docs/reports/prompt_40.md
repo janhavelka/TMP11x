@@ -1,6 +1,6 @@
 # 40 — Read-only hardware qualification
 
-**PARTIAL · read-only physical PASS on one TMP117 · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The owner confirmed the fitted part is a TMP117, ordered as TMP117AIDRVR; the KiCad sheet's TMP112AIDRLR label is wrong. [Model confirmation](#model-confirmation) The TMP116/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted.
+**PARTIAL · read-only physical PASS on one TMP117 · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The owner confirmed the fitted part is a TMP117, ordered as TMP117AIDRVR. [Model confirmation](#model-confirmation) The TMP116/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted.
 
 ## Physical session 2026-12-05
 
@@ -21,7 +21,7 @@ The grant is a message-only grant in the user's visible message of this session.
 | Item | Record |
 | --- | --- |
 | Controller | ESP32-S3 (QFN56) revision v0.2, 4 MB embedded flash, 2 MB PSRAM, MAC `1c:db:d4:80:dc:2c` as reported by esptool. COM3 is USB VID `303A` PID `1001`. |
-| Sensor head | Likal_coils Rod-QC curved flex sensor head. KiCad project `C:\Users\Honza\Documents\Projects\KiCAD\Likal_coils`, sheet `hardware/Temperature_Memory.kicad_sch`, U2. The schematic part is TMP112AIDRLR. The KiCad MCP servers did not connect, so the sheet was not opened in this session. Strap, bypass and ALERT details come from the grant. |
+| Sensor head | Likal_coils Rod-QC curved flex sensor head, U2. Strap, bypass and ALERT details come from the grant. |
 | Part identity | TMP117, orderable TMP117AIDRVR (WSON-6 DRV, marking T117 per [SNOSD82D p.46](../reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=46)), confirmed by the owner. DEVICE_ID `0x0117`: TMP117 family, REV 0. The ID alone cannot separate TMP117, TMP117M and TMP117N. Package marking and lot were not read. |
 | Address | `0x4B`, ADD0 tied directly to SCL |
 | Supply and bypass | `+3V3_HEAD_SW` at 3.3 V, operator-confirmed and not measured. A single 1 µF C6. |
@@ -74,8 +74,7 @@ All files are in [`docs/hil/2026-12-05-likal-coils-u2-com3/`](../hil/2026-12-05-
 On 2026-12-05, after the session, the owner stated in this conversation that
 the board carries a TMP117. FieldCore-node's head documentation at `a23d833a`
 lists U2 as TMP117AIDRVR with ADD0 to SCL at `0x4B`
-(`docs/guidelines/rodtester.md` line 116). The read ID `0x0117` agrees. The
-Likal_coils KiCad sheet's TMP112AIDRLR label is therefore wrong. The ID
+(`docs/guidelines/rodtester.md` line 116). The read ID `0x0117` agrees. The ID
 cannot distinguish TMP117M or TMP117N, so the grade rests on the owner's
 statement and the BOM, not on the device. The retained `bench/fixture.json`
 and run summaries keep the wording they had when captured.
@@ -93,7 +92,7 @@ and run summaries keep the wording they had when captured.
 
 ### Not run and open gates
 
-- **Marking and schematic.** Read the U2 marking (T117 expected) and lot. Correct the Likal_coils KiCad label from TMP112AIDRLR to TMP117AIDRVR.
+- **Marking.** The U2 marking (T117 expected) and lot were not read.
 - **Alert latches.** Acknowledgement of HIGH/LOW needs a controlled limit change in stage 41.
 - **Writes and managed acquisition.** `begin`, settings, `read --fresh`, managed `latest`, one-shot and reset all need writes. Stage 41 owns the volatile part. Nonvolatile writes remain excluded.
 - **Startup.** TEMP `0x8000` and POR BUSY need a power cycle, which was outside this grant.

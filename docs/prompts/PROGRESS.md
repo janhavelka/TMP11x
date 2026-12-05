@@ -10,7 +10,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Target:** 66 stages in manifest order, including 14 audit checkpoints. Stages 56–66 (added 2026-12-05) generalize the HIL runner and extend the library to every documented chip feature before the final audit. TMP117 is primary, with all six selected BOM-model capability gates covered by every relevant stage.
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
-**Hardware:** Stage 40 is PARTIAL. On 2026-12-05 one Likal_coils head on COM3 answered at 0x4B with DEVICE_ID 0x0117 and passed the read-only campaign with zero sensor data writes. The owner confirmed a TMP117 (TMP117AIDRVR); the KiCad label TMP112AIDRLR is wrong. Stage 41 awaits a separate volatile grant.
+**Hardware:** Stage 40 is PARTIAL. On 2026-12-05 one Likal_coils head on COM3 answered at 0x4B with DEVICE_ID 0x0117 and passed the read-only campaign with zero sensor data writes. The owner confirmed a TMP117 (TMP117AIDRVR). Stage 41 awaits a separate volatile grant.
 **Last completed stage:** 43 (software CI checkpoint).
 **Last update:** 2026-12-05. Stage 40 recorded read-only physical evidence on one owner-confirmed TMP117. All eight hosted jobs passed on `208715c`. Stage 66 is next, then 56; stages 56–66 were added on 2026-12-05 and run before stage 44. Stage 41 and audit 54 await further physical evidence. [Stage 40 record](../reports/prompt_40.md#physical-session-2026-12-05)
 
