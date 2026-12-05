@@ -2,7 +2,8 @@
 
 Stage 40 read-only evidence for one Likal_coils sensor head wired directly
 to an ESP32-S3 test board on COM3. U2 answers at `0x4B` with DEVICE_ID
-`0x0117`. The schematic lists a TMP112AIDRLR at that position. The
+`0x0117`. The owner confirmed the part is a TMP117 (TMP117AIDRVR); the
+KiCad sheet's TMP112AIDRLR label at that position is wrong. The
 [stage 40 report](../../reports/prompt_40.md#physical-session-2026-12-05)
 interprets these files.
 

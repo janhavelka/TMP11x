@@ -1,6 +1,6 @@
 # 40 — Read-only hardware qualification
 
-**PARTIAL · read-only physical PASS on one TMP117-ID unit · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The head's schematic lists a TMP112AIDRLR, so the exact BOM model, package and grade remain unresolved. The TMP116/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted.
+**PARTIAL · read-only physical PASS on one TMP117 · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The owner confirmed the fitted part is a TMP117, ordered as TMP117AIDRVR; the KiCad sheet's TMP112AIDRLR label is wrong. [Model confirmation](#model-confirmation) The TMP116/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted.
 
 ## Physical session 2026-12-05
 
@@ -22,7 +22,7 @@ The grant is a message-only grant in the user's visible message of this session.
 | --- | --- |
 | Controller | ESP32-S3 (QFN56) revision v0.2, 4 MB embedded flash, 2 MB PSRAM, MAC `1c:db:d4:80:dc:2c` as reported by esptool. COM3 is USB VID `303A` PID `1001`. |
 | Sensor head | Likal_coils Rod-QC curved flex sensor head. KiCad project `C:\Users\Honza\Documents\Projects\KiCAD\Likal_coils`, sheet `hardware/Temperature_Memory.kicad_sch`, U2. The schematic part is TMP112AIDRLR. The KiCad MCP servers did not connect, so the sheet was not opened in this session. Strap, bypass and ALERT details come from the grant. |
-| Part identity | DEVICE_ID `0x0117`: TMP117 family, REV 0. TMP117, TMP117M and TMP117N share this ID. Package marking, grade and lot unknown. |
+| Part identity | TMP117, orderable TMP117AIDRVR (WSON-6 DRV, marking T117 per [SNOSD82D p.46](../reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=46)), confirmed by the owner. DEVICE_ID `0x0117`: TMP117 family, REV 0. The ID alone cannot separate TMP117, TMP117M and TMP117N. Package marking and lot were not read. |
 | Address | `0x4B`, ADD0 tied directly to SCL |
 | Supply and bypass | `+3V3_HEAD_SW` at 3.3 V, operator-confirmed and not measured. A single 1 µF C6. |
 | I²C | SDA GPIO8, SCL GPIO9, direct wiring, configured at 100 kHz. Pull-ups not inspected. No logic analyzer. The product uses a TCA9548A over about 150 mm harnesses at 400 kHz. That route was not tested. |
@@ -69,20 +69,31 @@ All files are in [`docs/hil/2026-12-05-likal-coils-u2-com3/`](../hil/2026-12-05-
 
 **Health and transfers.** Passive `health` reported state 0, `initialized=0`, `online=0` and zero successes and failures before and after the campaign. This is expected: public diagnostics are health-neutral and nothing was initialized. [API contract](../api-contracts.md) Both complete runs used boot session `381186403198255901`, so opening the port did not reset the board. Counters started at zero on that boot. The earlier run's last snapshot was 98 pointer selections and 98 reads, and the final snapshot was 195 each. Data writes, mux writes and saturation were zero at every snapshot. The standard campaign added 1, 0, 1, 1, 5 and 10 reads for identity, caps, config, read, eeprom and dump. No I²C error, NACK, checksum error or lost line occurred. The boot announcement, sequence 1, was emitted before the first port open and not received. The bootstrap joined at sequence 2 as the protocol allows.
 
+### Model confirmation
+
+On 2026-12-05, after the session, the owner stated in this conversation that
+the board carries a TMP117. FieldCore-node's head documentation at `a23d833a`
+lists U2 as TMP117AIDRVR with ADD0 to SCL at `0x4B`
+(`docs/guidelines/rodtester.md` line 116). The read ID `0x0117` agrees. The
+Likal_coils KiCad sheet's TMP112AIDRLR label is therefore wrong. The ID
+cannot distinguish TMP117M or TMP117N, so the grade rests on the owner's
+statement and the BOM, not on the device. The retained `bench/fixture.json`
+and run summaries keep the wording they had when captured.
+
 ### Per-model rows
 
 | BOM model | Physical identity / TEMP / flags / shadows | Physical transcript |
 | --- | --- | --- |
 | TMP116 | NOT RUN — no hardware | None |
 | TMP116N | NOT RUN — no hardware | None |
-| TMP117 | PARTIAL — one unit with ID `0x0117` passed the read-only campaign. Exact part, package and grade unknown. The schematic lists TMP112AIDRLR. | [`154646-202106fd601b`](../hil/2026-12-05-likal-coils-u2-com3/154646-202106fd601b/manifest.json) |
-| TMP117M | Not distinguishable by ID from TMP117. See the TMP117 row. | Same |
-| TMP117N | Not distinguishable by ID from TMP117. See the TMP117 row. | Same |
+| TMP117 | PASS (read-only, room temperature) — one owner-confirmed TMP117AIDRVR with ID `0x0117` passed the campaign. Marking and lot not read; no accuracy claim. | [`154646-202106fd601b`](../hil/2026-12-05-likal-coils-u2-com3/154646-202106fd601b/manifest.json) |
+| TMP117M | NOT RUN — no hardware. The fitted part is a plain TMP117. | None |
+| TMP117N | NOT RUN — no hardware. The fitted part is a plain TMP117. | None |
 | TMP119 | NOT RUN — no hardware | None |
 
 ### Not run and open gates
 
-- **Exact model.** Read the U2 marking and correct the schematic or BOM. The ID cannot separate TMP117, TMP117M and TMP117N or give the grade.
+- **Marking and schematic.** Read the U2 marking (T117 expected) and lot. Correct the Likal_coils KiCad label from TMP112AIDRLR to TMP117AIDRVR.
 - **Alert latches.** Acknowledgement of HIGH/LOW needs a controlled limit change in stage 41.
 - **Writes and managed acquisition.** `begin`, settings, `read --fresh`, managed `latest`, one-shot and reset all need writes. Stage 41 owns the volatile part. Nonvolatile writes remain excluded.
 - **Startup.** TEMP `0x8000` and POR BUSY need a power cycle, which was outside this grant.

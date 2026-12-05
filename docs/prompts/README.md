@@ -103,7 +103,7 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 42 | [Finish packaged consumers, public Doxygen and user documentation](42_package-docs.md) | 33, 34, 35, 38, 39, 52, 53 | software |
 | 55 | [Audit package and documentation (prompt 42)](55_audit-42.md) | 42 | audit |
 | 43 | [Run one dedicated remote CI integration checkpoint](43_ci-checkpoint.md) | 33, 35, 42, 55 | ci |
-| 66 | [Generalize the HIL runner image gate and add a read-only polling campaign](66_hil-runner-images.md) | 39, 40, 43 | software |
+| 66 | [Generalize the HIL runner image gate and add a read-only polling campaign](66_hil-runner-images.md) | 39, 43 | software |
 | 41 | [Qualify volatile settings, recovery and finite hardware soak](41_hil-volatile-soak.md) | 31, 39, 40, 66 | physical |
 | 54 | [Audit physical qualification evidence (prompts 40–41)](54_audit-40-41.md) | 40, 41 | audit |
 | 56 | [Extend the silicon policy and API contract to every chip feature](56_full-feature-contract.md) | 5, 7, 8, 9, 43 | software |

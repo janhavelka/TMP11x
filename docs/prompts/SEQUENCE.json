@@ -1341,7 +1341,6 @@
       "kind": "software",
       "depends_on": [
         39,
-        40,
         43
       ],
       "produces": [
@@ -1350,7 +1349,6 @@
       "consumes": [
         "hil-runner",
         "firmware-cli-handoff",
-        "readonly-hil-record",
         "ci-record"
       ]
     },

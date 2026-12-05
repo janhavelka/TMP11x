@@ -108,6 +108,6 @@ that allows owner-cached verified routes; convenience getters; and a tagged
 release. Stage 57 owns adoption and stage 58 the rest. FieldCore glue (module
 code, configuration v2, 64-bit stamping, source lists) stays in FieldCore.
 
-FieldCore's EasyEDA BOM lists the head's U2 as TMP117AIDRVR at `0x4B`, while
-the Likal_coils KiCad sheet lists TMP112AIDRLR. The stage 40 unit returned
-`0x0117`. The owner should settle the BOM; the library does not depend on it.
+FieldCore-node lists the head's U2 as TMP117AIDRVR at `0x4B`, and the owner
+confirmed a TMP117 on 2026-12-05; the Likal_coils KiCad label TMP112AIDRLR
+is wrong. The library does not depend on this board.

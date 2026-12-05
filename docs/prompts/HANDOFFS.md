@@ -37,7 +37,7 @@ At execution, inspect actual artifacts and their required evidence.
 
 Exact consumers are in SEQUENCE; descriptions below explain boundaries rather
 than duplicating every transitive consumer list. There are 84 produced IDs and
-396 declared input links after the 2026-12-05 extension.
+395 declared input links after the 2026-12-05 extension.
 
 | Stage | Produced IDs | Usable output and boundary |
 |---:|---|---|

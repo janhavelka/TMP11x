@@ -1,9 +1,9 @@
 # 66 — Generalize the HIL runner image gate and add a read-only polling campaign
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Firmware, CLI and runner integrations**. Type: **software**.
-Prerequisites: [39](39_python-hil-runner.md), [40](40_hil-readonly.md), [43](43_ci-checkpoint.md).
+Prerequisites: [39](39_python-hil-runner.md), [43](43_ci-checkpoint.md).
 Produces: `hil-runner-images`.
-Consumes: `hil-runner`, `firmware-cli-handoff`, `readonly-hil-record`, `ci-record`.
+Consumes: `hil-runner`, `firmware-cli-handoff`, `ci-record`.
 
 ## Objective and boundaries
 
@@ -16,8 +16,8 @@ runner and handoff only; it adds no device operation.
 
 ## Source audit
 
-Read the stage 40 [physical record](../reports/prompt_40.md#physical-session-2026-12-05),
-its bench driver and evidence under `docs/hil/2026-12-05-likal-coils-u2-com3/`,
+Read the stage 40 [physical record](../reports/prompt_40.md#physical-session-2026-12-05)
+as a source (stage 40 stays PARTIAL), its bench driver and evidence under `docs/hil/2026-12-05-likal-coils-u2-com3/`,
 `tools/hil_tmp11x_serial.py` (`accepted_image`, `check_grant`),
 `tools/hil_tmp11x_runner.py`, [testing](../testing.md) and the
 [firmware handoff](../firmware-cli-handoff.md).
