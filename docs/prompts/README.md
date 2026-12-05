@@ -20,6 +20,9 @@ See the [handoff consistency audit](../reports/handoff-audit.md) for corrected
 missing producers, future-stage requirements and integration/evidence gaps.
 The [2026-11-17 finding responses](audit.md#response--2026-11-17) assess every
 claim in the later 68-finding audit and record applied/qualified/rejected fixes.
+For the eleven prompts added in `a15b665` and their stage 41 and 44 handoffs,
+use the [Claude review prompt for the full-feature extension](audit-full-feature-extension.md)
+to verify the findings and correct the plans before implementation.
 
 Each prompt is a bounded work unit with evidence inputs, verification and a
 report/commit checkpoint. Audit prompts name the original range, require
