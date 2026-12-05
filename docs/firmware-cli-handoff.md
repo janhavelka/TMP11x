@@ -47,3 +47,14 @@ The P4 ON profile uses the 14 verified TMP1x2 blobs from `0791429f8fce1170e2082f
 | Routed TMP117 and TMP102 | esp32p4 | Yes | `4611508f521671d2cc4eceef548f0ce94c9aae7c9456aeadbf5a30e0928cc0c7` | `80a198771bfd4b9bca2441abc49c6eeef135e1ca1e056642c23f7f20b78dc0cd` |
 
 Artifacts and build logs are under `build/p55-64115f5/`. Minimal application artifacts are `minimal-<target>/tmp11x_minimal.{elf,bin}`. P4 application artifacts are `p4-<profile>/tmp11x_p4_shared_bus.{elf,bin}`, where `<profile>` is `default`, `OFF` or `ON`. The inventory is `build/p55-64115f5/compatibility-images.json`. Earlier records remain under `build/p38/`. [Stage 55 verification](reports/prompt_55.md#phase-d-acceptance).
+
+## Stage 43 integration
+
+The hosted workflow builds the seven CLI and five compatibility profiles.
+For each application it checks the chip ID, embedded source revision and ELF
+digest against the linked files, and logs both ELF and BIN hashes. The CLI
+images also carry the observation, job-admission and write-attempt fields.
+During workflow preparation the local checker matched all 12 published
+pairs above. Fresh local S2 minimal, S2 CLI and Arduino S3 boundary links
+carry source revision `00a1e7a7468f61dbb251d586a1df04cc2f50c74b`.
+Remote run and job evidence is pending the workflow commit. [Stage 43 checks](reports/prompt_43.md#focused-verification)

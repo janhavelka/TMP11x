@@ -65,6 +65,7 @@ containing commit without a self-referential hash inside that commit.
 | [40 — Read-only hardware qualification](prompt_40.md#phase-d-acceptance) | BLOCKED | 40/40 native tests passed on `ab748986`. The offline plan, accepted S3 image and compiled TMP117 observation were verified. | No directly verified fixture grant. All six physical model rows are NOT RUN. |
 | [42 — package and documentation](prompt_42.md#phase-d-acceptance) | COMPLETE | Source, extracted and relocated consumers, installed TMP117/TMP102 coexistence, Doxygen, 44/44 native tests and 12 verified firmware links on `e336b2b`. | Pinned GitHub acquisition remains blocked. Stage 55 audits the deliverables. |
 | [55 — package and documentation audit](prompt_55.md#phase-d-acceptance) | COMPLETE | Two independent reviews, 44/44 native tests, archive and installed-peer qualification, and 12 verified firmware links on `64115f5`. | Stage 43 owns remote CI. Pinned GitHub acquisition and physical qualification remain open. |
+| [43 — software CI checkpoint](prompt_43.md) | PARTIAL | Hosted workflow covers the 44-test registration, package acquisition and 12 firmware profiles. Three local links checked on `00a1e7a`. | Exact-SHA hosted jobs and clean acceptance pending. |
 
 See [PROGRESS.md](../prompts/PROGRESS.md) for scheduled audit stages 45–55 and
 current execution status. Hardware qualification remains NOT RUN and the

@@ -207,6 +207,38 @@ The [stage 33 verification plan](reports/prompt_33.md#verification-plan)
 includes the isolated source build, the expected stdout and a separate link
 of that six-model fixture to the exported library.
 
+## Hosted software checkpoint
+
+The CI workflow runs on pushes, pull requests and manual dispatches. GCC 13
+with fatal UBSan and Clang 18 each run the Release CTest suite. Seven named
+CLI and runner tests run individually, followed by every other registered
+test. The package job checks a PlatformIO archive with the same local consumer
+checker, then builds the standalone S3 application from its pinned GitHub
+dependency. Each step reports its own outcome. [CI workflow](../.github/workflows/ci.yml)
+
+The Arduino and ESP-IDF jobs log the source SHA and both ELF and BIN hashes
+for every verified application. Each target's job retains its ELF, BIN and
+map files for seven days. To repeat the native firmware job from the repository
+root, activate ESP-IDF 5.5.5 and run `python scripts/ci_idf.py <target> <full-source-sha>`
+with that environment's Python. Valid targets are `esp32s2`, `esp32s3` and
+`esp32p4`. The P4 paired profile fetches the pinned TMP1x2 source.
+Physical serial acquisition requires the separate fixture procedure above.
+
+After pushing checkpoint inputs, use the following commands with the resulting
+SHA and run ID. Confirm the run belongs to this workflow and its `headSha`
+matches the pushed SHA. Inspect the terminal conclusion of every required job
+and its steps, including the package acquisition and firmware image checks.
+
+```sh
+gh run list --workflow ci.yml --commit <full-source-sha>
+gh run view <run-id> --json headSha,url,status,conclusion,jobs
+```
+
+If GitHub accepted the push without creating a run, dispatch `ci.yml` once
+on the branch while it still points at the checkpoint SHA. A repair that
+changes workflow inputs needs verification at its new SHA. Record the run
+and job URLs before publishing the evidence commit.
+
 ## Public API reference
 
 From a development checkout, run these checks with Doxygen on PATH.

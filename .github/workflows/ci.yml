@@ -1,0 +1,181 @@
+name: CI
+
+on: [push, pull_request, workflow_dispatch]
+
+permissions:
+  contents: read
+
+defaults:
+  run:
+    shell: bash
+
+env:
+  PYTHON_VERSION: '3.12.10'
+  HOST_CMAKE_VERSION: '4.0.1'
+  PLATFORMIO_VERSION: '6.2.0'
+
+jobs:
+  host:
+    name: Release (${{ matrix.cxx }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - cxx: g++-13
+            flags: '-fsanitize=undefined -fno-sanitize-recover=undefined'
+          - cxx: clang++-18
+            flags: ''
+    env:
+      CXX: ${{ matrix.cxx }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - name: Install native CMake and Doxygen
+        run: |
+          python -m pip install "cmake==$HOST_CMAKE_VERSION"
+          python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)' >> "$GITHUB_PATH"
+          curl --fail --location --silent --show-error \
+            https://github.com/doxygen/doxygen/releases/download/Release_1_13_2/doxygen-1.13.2.linux.bin.tar.gz \
+            -o "$RUNNER_TEMP/doxygen.tar.gz"
+          echo "f2c0a349403bc5b5ade3f501301e32b49ea31b3182666954bc398452fbc0dd1c  $RUNNER_TEMP/doxygen.tar.gz" | sha256sum --check --strict
+          mkdir "$RUNNER_TEMP/doxygen"
+          tar -xzf "$RUNNER_TEMP/doxygen.tar.gz" -C "$RUNNER_TEMP/doxygen" --strip-components=1
+          echo "$RUNNER_TEMP/doxygen/bin" >> "$GITHUB_PATH"
+      - name: Check promptset and reference integrity
+        if: matrix.cxx == 'g++-13'
+        run: |
+          python -B scripts/check_promptset.py
+          python -B scripts/test_check_promptset.py
+          python -B scripts/check_references.py
+          python -B scripts/test_check_references.py
+      - name: Build Release tests and independent public headers
+        env:
+          SANITIZER_FLAGS: ${{ matrix.flags }}
+        run: |
+          git rev-parse HEAD
+          "$CXX" --version
+          python --version
+          cmake --version
+          doxygen --version
+          cmake -S . -B build/host -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release \
+            -DCMAKE_CXX_FLAGS="$SANITIZER_FLAGS"
+          cmake --build build/host --config Release --parallel 4
+      - name: Run compiled CLI, golden transcripts and Python runner fixtures
+        run: |
+          for suite in cli_parser_cpp cli_operations_cpp cli_golden hil_runner_unit hil_runner_fixture hil_runner_serial hil_runner_trial; do
+            ctest --test-dir build/host -C Release -R "^${suite}$" --output-on-failure --no-tests=error
+          done
+      - name: Run remaining registered tests including package, version, ledger and Doxygen
+        run: |
+          ctest --test-dir build/host -C Release --output-on-failure --no-tests=error \
+            -E '^(cli_(parser_cpp|operations_cpp|golden)|hil_runner_(unit|fixture|serial|trial))$'
+          git diff --check
+          test -z "$(git status --porcelain)"
+
+  platformio:
+    name: PlatformIO (${{ matrix.profile }})
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    strategy:
+      fail-fast: false
+      matrix:
+        profile: [esp32s2, esp32s3, package]
+    env:
+      PROFILE: ${{ matrix.profile }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: ${{ env.PYTHON_VERSION }}
+      - uses: actions/cache@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
+        with:
+          path: ~/.platformio/.cache/downloads
+          key: pio-downloads-${{ runner.os }}-${{ runner.arch }}-${{ env.PLATFORMIO_VERSION }}-${{ matrix.profile }}-${{ hashFiles('platformio.ini', 'examples/arduino_package/platformio.ini') }}
+      - name: Install pinned Core
+        run: |
+          python -m pip install "platformio==$PLATFORMIO_VERSION"
+          pio --version
+          if [[ "$PROFILE" == package ]]; then
+            python -m pip install "cmake==$HOST_CMAKE_VERSION"
+            python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)' >> "$GITHUB_PATH"
+          fi
+      - name: Link CLI at default and boundary bus rates
+        if: matrix.profile != 'package'
+        run: |
+          for variant in default boundary; do
+            export PLATFORMIO_BUILD_DIR="$PWD/build/ci-arduino/$variant"
+            if [[ "$variant" == boundary ]]; then
+              if [[ "$PROFILE" == esp32s2 ]]; then
+                export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=39063"
+              else
+                export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=1000 -DTMP11X_SECOND_SENSOR=1"
+              fi
+            fi
+            pio run -e "${PROFILE}dev" -j 4
+            python tools/check_firmware_image.py "$PLATFORMIO_BUILD_DIR/${PROFILE}dev/firmware.bin" \
+              --cli --target "$PROFILE" --revision "$GITHUB_SHA"
+          done
+          pio pkg list -e "${PROFILE}dev"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        if: matrix.profile != 'package'
+        with:
+          name: arduino-${{ matrix.profile }}-${{ github.sha }}
+          path: |
+            build/ci-arduino/*/*/firmware.bin
+            build/ci-arduino/*/*/firmware.elf
+            build/ci-arduino/*/*/firmware.map
+          retention-days: 7
+          if-no-files-found: error
+      - name: Qualify the packed source and relocated installation
+        if: matrix.profile == 'package'
+        run: |
+          mkdir -p build/package
+          pio pkg pack . --output build/package/TMP11x.tar.gz
+          sha256sum build/package/TMP11x.tar.gz
+          python tools/check_package.py --archive build/package/TMP11x.tar.gz
+      - name: Acquire the pinned GitHub dependency and link the standalone S3 sketch
+        if: matrix.profile == 'package'
+        run: |
+          cp -R examples/arduino_package build/package/application
+          pio run -d build/package/application -e esp32s3dev -j 4
+          test -s build/package/application/.pio/build/esp32s3dev/firmware.bin
+
+  idf:
+    name: ESP-IDF 5.5.5 (${{ matrix.target }})
+    runs-on: ubuntu-24.04
+    container: espressif/idf:v5.5.5
+    timeout-minutes: 55
+    strategy:
+      fail-fast: false
+      matrix:
+        target: [esp32s2, esp32s3, esp32p4]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Link and identify native applications
+        env:
+          TARGET: ${{ matrix.target }}
+        run: |
+          . "$IDF_PATH/export.sh"
+          git config --global --add safe.directory "$GITHUB_WORKSPACE"
+          test "$(git -C "$IDF_PATH" rev-parse HEAD)" = b774170ff46c393eeb5e495ea37936038d3f4f4f
+          idf.py --version
+          python scripts/ci_idf.py "$TARGET" "$GITHUB_SHA"
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
+        with:
+          name: idf-${{ matrix.target }}-${{ github.sha }}
+          path: |
+            build/ci-idf/*/tmp11x_*.bin
+            build/ci-idf/*/tmp11x_*.elf
+            build/ci-idf/*/tmp11x_*.map
+          retention-days: 7
+          if-no-files-found: error

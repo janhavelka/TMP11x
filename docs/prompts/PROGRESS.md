@@ -12,7 +12,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Stage 40 is BLOCKED. No original fixture grant or user-named record was supplied. Physical observations are NOT RUN.
 **Last completed stage:** 55 (audit of stage 42).
-**Last update:** 2026-12-04. Stage 55 passed 44 native tests, both archive checks, the installed peer and 12 firmware links at `64115f5`. Stage 43 is next. Stages 40, 41 and 54 await fixture evidence. [Audit acceptance](../reports/prompt_55.md#phase-d-acceptance)
+**Last update:** 2026-12-05. Stage 43 prepared the eight-job software checkpoint and checked three local firmware links. Hosted results await the workflow commit. Stages 40, 41 and 54 await fixture evidence. [Stage 43](../reports/prompt_43.md)
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -77,7 +77,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
 | [42](42_package-docs.md) | Package and documentation | COMPLETE — CMake source, extracted and relocated consumers, installed TMP117/TMP102 coexistence, Doxygen, 44/44 native tests and 12 firmware links passed. Pinned GitHub acquisition is blocked. [Acceptance](../reports/prompt_42.md#phase-d-acceptance) |
 | [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | COMPLETE — Two independent reviews, 44/44 native tests, both 45-file archives, the relocated TMP117/TMP102 consumer and 12 firmware links passed at `64115f5`. Pinned GitHub acquisition remains blocked. [Acceptance](../reports/prompt_55.md#phase-d-acceptance) |
-| 43 | First remote CI checkpoint | NOT_STARTED |
+| [43](43_ci-checkpoint.md) | First remote CI checkpoint | PARTIAL — Workflow and focused checks are ready for review. Exact-SHA remote results are pending. [Evidence](../reports/prompt_43.md) |
 | 44 | Final independent audit | NOT_STARTED |
 
 The planning review covered the original 44 prompts and shared contracts.
