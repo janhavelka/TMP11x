@@ -11,8 +11,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Stage 40 is PARTIAL. On 2026-12-05 one Likal_coils head on COM3 answered at 0x4B with DEVICE_ID 0x0117 and passed the read-only campaign with zero sensor data writes. The owner confirmed a TMP117 (TMP117AIDRVR). Stage 41 awaits a separate volatile grant.
-**Last completed stage:** 43 (software CI checkpoint).
-**Last update:** 2026-12-05. Stage 40 recorded read-only physical evidence on one owner-confirmed TMP117. All eight hosted jobs passed on `208715c`. Stage 66 is next, then 56; stages 56–66 were added on 2026-12-05 and run before stage 44. Stage 41 and audit 54 await further physical evidence. [Stage 40 record](../reports/prompt_40.md#physical-session-2026-12-05)
+**Last completed stage:** 66 (HIL runner image inventory and read-only polling).
+**Last update:** 2026-12-06. Stage 66 passed clean native acceptance on `d2a80c1`. Stage 56 is next while stage 41 awaits a volatile fixture grant and audit 54 awaits physical results. The latest hosted checkpoint covers `208715c`. [Stage 66 acceptance](../reports/prompt_66.md#phase-d-acceptance)
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -76,7 +76,7 @@ every planned deliverable a producer and checks consumer dependencies.
 | [42](42_package-docs.md) | Package and documentation | COMPLETE — CMake source, extracted and relocated consumers, installed TMP117/TMP102 coexistence, Doxygen, 44/44 native tests and 12 firmware links passed. Pinned GitHub acquisition is blocked. [Acceptance](../reports/prompt_42.md#phase-d-acceptance) |
 | [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | COMPLETE — Two independent reviews, 44/44 native tests, both 45-file archives, the relocated TMP117/TMP102 consumer and 12 firmware links passed at `64115f5`. Pinned GitHub acquisition remains blocked. [Acceptance](../reports/prompt_55.md#phase-d-acceptance) |
 | [43](43_ci-checkpoint.md) | First remote CI checkpoint | COMPLETE — All eight hosted jobs passed on `208715c`. Windows, GCC with fatal UBSan and Clang passed 45/45 each. Both package routes and twelve firmware links passed. [Acceptance](../reports/prompt_43.md#phase-d-acceptance) |
-| [66](66_hil-runner-images.md) | HIL runner image inventory and read-only polling campaign | PARTIAL — Independent review complete. Grant parsing and polling timing fixes passed focused offline checks. Exact-revision acceptance is open. [Review](../reports/prompt_66.md#phase-c-review) |
+| [66](66_hil-runner-images.md) | HIL runner image inventory and read-only polling campaign | COMPLETE — All 45 native tests passed on `d2a80c1`. The inventory covers 29 images. Three model families passed compiled-fixture polling with zero data or mux writes. [Acceptance](../reports/prompt_66.md#phase-d-acceptance) |
 | [41](41_hil-volatile-soak.md) | Volatile hardware qualification and soak | NOT_STARTED — The stage 40 fixture is identified. Volatile trials and the soak need a separate grant. |
 | [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
 | [56](56_full-feature-contract.md) | Policy, ledger and API contract for every chip feature | NOT_STARTED — [Intake](../reports/prompt_56.md) records the 2026-12-05 datasheet, FieldCore-node and exclusion reviews. |

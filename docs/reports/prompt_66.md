@@ -33,8 +33,6 @@ The focused fixture link used the wrapper's existing Release libraries.
 c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -Itest -Iexamples/common test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp -Lbuild/agent-loop/local-verification/host -ltmp11x_cli -lTMP11x -o build/p66-poll/fixture.exe
 ```
 
-Independent phase-c review and exact-revision native acceptance remain open. The wrapper owns the full native suite and Git synchronization. COMMON batches deliberate remote CI for this stage. Physical testing was NOT RUN.
-
 ## Phase c review
 
 Two independent read-only reviewers inspected the change from `ba6a124` to `ebfa63339e4d6c5e7edb4b12f11a3026f2e7196c`. The subject and all 19 paths matched the phase-b commit request. The wrapper recorded 45/45 native tests on the edited base before committing, then verified upstream equality at 00:23:45 on December 6.
@@ -55,4 +53,10 @@ Focused checks used Python 3.12.10 and the existing wrapper fixture at `build/ag
 | Image inventory and bench archive | All 29 digest pairs matched the handoff. Eight retained application BINs passed admission. The stage 40 ELF, BIN and map produced a receipt that imported to the exact tracked row under `build/p66-c-review/`. All three archived manifests matched their files. |
 | Project checks | Promptset, 14 pinned PDF hashes, register ledger and its 31 regressions, workflow YAML parsing and Git whitespace passed. Managed PlatformIO reported Core 6.2.0. |
 
-Phase d owns the clean acceptance receipt on the resulting revision. No physical port or deliberate remote CI was used in this review.
+## Phase d acceptance
+
+**COMPLETE.** The wrapper committed the 11 reviewed paths at `d2a80c14249445b4cf93950c62d7a7035e4efd13` and verified that `main` matched `origin/main` at 00:35:25 Prague time on December 6. The clean acceptance receipt `local-checks/20261206-003527-acceptance-20404/receipt.json` records successful whitespace, MinGW Release configuration and build, and **45/45 native tests** on that revision. Its `04.log` confirms passes for `hil_runner_unit`, `hil_runner_serial`, `hil_runner_fixture`, `hil_runner_trial` and `firmware_image_regressions`.
+
+The offline `poll-ready` command on the accepted fixture reproduced the phase-c results for TMP116, TMP117 and TMP119. Each run reported READY intervals of 265 and 232 ms, a maximum poll gap of 34 ms, zero data or mux writes and the expected `MEASUREMENT_NOT_READY` from passive `latest`. The stage 41 dry-run selected TMP117 at 0x4B and printed the polling plan. All 29 inventory digest pairs matched the handoff, the eight locally retained ELF/BIN pairs passed verification, and all three stage 40 manifests matched their archived files. [Image inventory](../accepted-images.json) · [Stage 41 recipe](../prompts/41_hil-volatile-soak.md)
+
+Stage 66 delivers `hil-runner-images` to stage 41. Physical testing was NOT RUN, and COMMON batches deliberate remote CI for this stage. Stage 40 remains PARTIAL. Stage 41 needs a directly verified grant for its volatile trials and soak. Audit 54 needs the resulting physical evidence. Stage 56 is the next eligible software prompt.
