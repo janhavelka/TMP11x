@@ -1,8 +1,9 @@
 # Stage 43 — Software CI checkpoint
 
-**PARTIAL, 2026-12-05.** The first push run passed all five firmware jobs.
-Both native jobs and the package job failed during tool installation. The
-reviewed fixes await a new push run and clean local acceptance.
+**PARTIAL, 2026-12-05.** The second push run passed seven of eight jobs at
+`7861da5`, including Clang, both package routes and all twelve firmware
+profiles. GCC 13 stopped while compiling the Wire test double. Its repair
+requires clean local acceptance and a push run on the next commit.
 
 ## Inputs and source audit
 
@@ -115,6 +116,50 @@ verifies its final 32 bytes against the SHA-256 of the preceding bytes.
 | PyYAML 6.0.3, Git Bash `-n`, CMake registration and workflow selectors | Ten shell blocks parsed. Both pip commands use the corrected pin. The new `firmware_image_regressions` registration brings the next suite to 45 (7 named + 38 remaining). |
 | `python -B scripts/check_promptset.py` and `git diff --check` | PASS. |
 
-Phase d requires clean wrapper acceptance and terminal evidence for the
-repair commit, including both package routes and all twelve newly linked
-images. Stages 40, 41 and 54 still await physical fixture evidence.
+## Phase d acceptance on 7861da5
+
+The wrapper committed the nine requested paths directly on `85b41cd` with
+subject “Fix hosted CMake installation and verify firmware image integrity”.
+The precommit native receipt `20261205-013009-native-101612` passed 45/45.
+At 01:31:17 Prague time the wrapper verified upstream equality. The clean
+acceptance receipt `20261205-013120-acceptance-100636` passed whitespace,
+configure, build and 45/45 tests at `7861da506badff6536accf6cbf948686180cb52f`.
+GitHub main and the push run's head SHA matched. [Second push run](https://github.com/janhavelka/TMP11x/actions/runs/47454966567)
+
+| Job | Terminal result on `7861da5` |
+| --- | --- |
+| [GCC 13.3.0 Release](https://github.com/janhavelka/TMP11x/actions/runs/47454966567/job/145465978169) | FAIL at “Build Release tests and independent public headers”. The promptset and reference checkers passed, including 36 and nine regressions respectively and all 14 PDF hashes. CTest never started. |
+| [Clang 18.1.3 Release](https://github.com/janhavelka/TMP11x/actions/runs/47454966567/job/145465978244) | PASS. All seven named CLI/runner tests and the remaining 38 registrations passed, including the firmware regression, package consumers and public Doxygen checks. |
+| [PlatformIO package](https://github.com/janhavelka/TMP11x/actions/runs/47454966567/job/145465978268) | PASS. The archive contained 45 byte-matched files. Source, extracted and relocated consumers ran version 0.1.0. The independent S3 sketch fetched `96634524c8e8fdbf5d974b3d6e52410600a3f426` and linked. |
+| [Arduino S2](https://github.com/janhavelka/TMP11x/actions/runs/47454966567/job/145465978166) | PASS. Default and boundary CLI links, both image checks and artifact upload. |
+| [Arduino S3](https://github.com/janhavelka/TMP11x/actions/runs/47454966567/job/145465978222) | PASS. Default and two-address boundary CLI links, both image checks and artifact upload. |
+| [IDF S2](https://github.com/janhavelka/TMP11x/actions/runs/47454966567/job/145465978203) | PASS. Minimal and CLI links, both image checks and artifact upload. |
+| [IDF S3](https://github.com/janhavelka/TMP11x/actions/runs/47454966567/job/145465977892) | PASS. Minimal, CLI and two-address CLI links, three image checks and artifact upload. |
+| [IDF P4](https://github.com/janhavelka/TMP11x/actions/runs/47454966567/job/145465978327) | PASS. Unconfigured, direct and routed peer links, three image checks and artifact upload. |
+
+The native jobs installed CMake 4.0.2 with Python 3.12.10 and ran Doxygen
+1.13.2. The package archive SHA-256 was
+`c2509dde6429a050e17af237ca862dd8c68bab6c1d132415bf86b6b9076f60e2`.
+Arduino used Core 6.2.0, espressif32 55.3.311, Arduino 3.3.11 and Xtensa
+GCC 14.2.0 (20260121). IDF v5.5.5 used GNU 14.2.0, Python 3.12.3 and
+CMake 3.30.2. The repaired verifier checked the appended digest on all twelve
+images. [Firmware receipts](../firmware-cli-handoff.md#hosted-images-at-7861da5)
+
+GCC's fatal array-bounds diagnostic traced a libstdc++ vector copy to
+`WireDouble::requestFrom` in `test/test_arduino_wire.cpp`. Immediately
+after checking the register-pointer frame length, the test double now
+records a one-byte frame from the actual transmitted byte. Existing tests
+still check register order, data frames, short transfers and cleanup.
+
+The following focused checks passed with local MinGW GCC 15.1.0. The second
+command links the changed tests against the core from clean local acceptance.
+
+```sh
+g++ -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Werror -fsanitize=undefined -fno-sanitize-recover=undefined -Iinclude -c test/test_arduino_wire.cpp -o build/p43/wire-review/wire-ubsan.o
+g++ -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error -Iinclude test/test_arduino_wire.cpp test/test_arduino_adapter.cpp test/support/FakeTmp11xDevice.cpp build/agent-loop/local-verification/host/libTMP11x.a -o build/p43/wire-review/arduino_adapter.exe
+build/p43/wire-review/arduino_adapter.exe
+```
+
+Phase d remains open for a clean wrapper receipt and all eight hosted jobs
+on the Wire fixture repair SHA. Stages 40, 41 and 54 still await physical
+fixture evidence.

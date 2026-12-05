@@ -31,7 +31,7 @@ Stage 40 requires a matching runner and a directly verified fixture grant. Stage
 ## Stage 42 package consumer
 
 The standalone S3 Arduino sketch reads the linked version and TMP117 capabilities.
-The sketch linked from the independently packed `64115f5` archive. Downloading its pinned GitHub dependency (`96634524`) remains blocked by WinError 10013. [Package acceptance](reports/prompt_55.md#phase-d-acceptance).
+The sketch linked locally from the independently packed `64115f5` archive. WinError 10013 blocked the local dependency download. The hosted S3 job later fetched the pinned GitHub revision `96634524` and linked the standalone sketch. [Local package acceptance](reports/prompt_55.md#phase-d-acceptance), [hosted package result](reports/prompt_43.md#phase-d-acceptance-on-7861da5)
 
 ## Shared-core compatibility links
 
@@ -77,3 +77,25 @@ BIN and map files. The overall run failed during host tool installation.
 | IDF P4 unconfigured | `8eb5983ae7edf8a15137cf24a43d38a2aee35c1f7c6d49e6f9d51a6796c6190b` | `d4e2a1102095b3a76d03caf03285996947125d7c2f74a8b493471b61aa508b73` |
 | IDF P4 direct TMP117 | `01a0860bf67f5a469b27d75dbbd7dd816caa71a350d839066612a3774b3bb39c` | `5736a8b619e9d88d8647de518b25d5bc37b4fbe27809fecda13464392636b63d` |
 | IDF P4 routed TMP117 and TMP102 | `2b4e4186ea9f4f5b8afd1441ee9bfe5d51ac9b2e53216ef75b31e88424d19fae` | `025953f449e4468df1846308f453f59bf86b7e6876b7af0b1a04d53c24fe053f` |
+
+### Hosted images at 7861da5
+
+The five firmware jobs linked these profiles on
+`7861da506badff6536accf6cbf948686180cb52f`. Each job checked the embedded
+revision, target, ELF digest and appended BIN SHA-256, then uploaded the ELF,
+BIN and map files. [Run and job results](reports/prompt_43.md#phase-d-acceptance-on-7861da5)
+
+| Hosted profile | ELF SHA-256 | BIN SHA-256 |
+| --- | --- | --- |
+| Arduino S2 default | `46c88a0b2569838e061872f4a9eff86b39ef6c17e28e797fffb4734b5b7c729c` | `260fb6a565f8bd18b76db8a9af77f6670fd62d60c4b731ce0a65835df1f7df77` |
+| Arduino S2 boundary | `219cd433b0f5bc4d1f3841dddb593fd7f8b5bf0807fe57bb2555c82e8c126521` | `833d00cd0c1f12c2189034e2f9acae3caade256c21a7bca2e5dd81687c112c5a` |
+| Arduino S3 default | `ea61e18168972e5ad2682501f143da33710ce5d0372f7de00e073a534dcf3f96` | `d107372ed4cb0677ea76c1fca13a69bef69bc905e453420e653fca5b157582fe` |
+| Arduino S3 boundary, two addresses | `f556be96f86a49884009dccd02b043d3b40e1ad9385838c01e8d406addfbc8ad` | `bbd67bfc67110ed37a9cdef8982e988911b1aa20a430716935b0bf32dd7c875c` |
+| IDF S2 minimal | `1b886a1183124d0aa7cd0e1a25c90f7d79d5a1c8fc12a499407bc4c597df031d` | `330fb1cb8e90943eed4e500203d21d86579ae32550cb975902fa80eb8c28c4f1` |
+| IDF S2 CLI | `8a43589c192e5020e5598c07b1b24a72d938b2a7047485cd2caa3d2e0f683e25` | `114772beddcd6561f1dd446fca4af53fb81a802348ea8159603b14b63a123c21` |
+| IDF S3 minimal | `c0965e997c3da0b120260d6a47bf11cfb0da4eb06f17dbfd99ca16e5bad68723` | `cfdfd56abbf8548c04c39b17226b7a9ae66040b0c4fe228d50885845798d4274` |
+| IDF S3 CLI | `c7f11b0b17937e792987947050a97f7e7b3abe915a1eb9f0053897e21c9e0745` | `f5e6da85f56ae3d560714e642b8e490c6317106e3b6d31f7f9393662470647c9` |
+| IDF S3 CLI, two addresses | `7eee28f1fd12626768c02d3692b9ba9c9b2f5a30ad6266f358c055c8569b954d` | `faa9491ccd380d83b39b037bdb6590895f86711904316c3e71613962052ba037` |
+| IDF P4 unconfigured | `eb29ba659efaacd557d93bcbf1068c7cf4ca3fca98cf74f6009df8fd56df1378` | `0e521a089a85d1bc26bb6452b5a7dcd2f9fbde2c2315a5ad7eb8f299c877f8ea` |
+| IDF P4 direct TMP117 | `9413cb427e032d3cf41d150f5b858c9139a56412b08124a3268a632a6ee2b01a` | `aed9912684a33714d087478ea5f834701748ccdd12ac40c76ae21495745832fe` |
+| IDF P4 routed TMP117 and TMP102 | `de43a7dc19ac16c481b3a4ebc96a256e58fd04ba8e663e5cee3c37322391cfd4` | `56c2fb67b5eb7ef53b60904a131a1529a7d2057d94344d8848905e1d6490bb2a` |

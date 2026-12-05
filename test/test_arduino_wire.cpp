@@ -74,7 +74,7 @@ struct WireDouble {
     }
     CHECK(count == 2 && tx.size() == 1);
     nonStop = false;
-    frames.push_back(tx);
+    frames.emplace_back(1, tx.front());
     rxIndex = 0;
     clock.now += dispatchDelay;
     return rxCount;
