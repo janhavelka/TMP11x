@@ -31,6 +31,9 @@ def main():
         digest = hashlib.sha256(elf)
         if image[32:36] != bytes.fromhex("3254cdab") or image[0xb0:0xd0] != digest.digest():
             raise ValueError("application descriptor does not match the linked ELF")
+        # These unsigned CI profiles use esptool's appended image digest.
+        if image[23] != 1 or hashlib.sha256(image[:-32]).digest() != image[-32:]:
+            raise ValueError("missing or invalid appended BIN SHA-256")
         stamp = args.revision.encode("ascii")
         if stamp + b"\0" not in image or stamp + b"-dirty\0" in image:
             raise ValueError("image lacks the clean source revision")

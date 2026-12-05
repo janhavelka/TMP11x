@@ -298,6 +298,8 @@ if(TMP11X_BUILD_TESTS)
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_doxygen.py")
   add_test(NAME package_regressions
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_package.py")
+  add_test(NAME firmware_image_regressions
+    COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/test_check_firmware_image.py")
   add_test(NAME package_consumers
     COMMAND "${Python3_EXECUTABLE}" -B "${CMAKE_CURRENT_SOURCE_DIR}/tools/check_package.py"
             --generator "${CMAKE_GENERATOR}")

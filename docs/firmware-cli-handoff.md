@@ -57,4 +57,23 @@ images also carry the observation, job-admission and write-attempt fields.
 During workflow preparation the local checker matched all 12 published
 pairs above. Fresh local S2 minimal, S2 CLI and Arduino S3 boundary links
 carry source revision `00a1e7a7468f61dbb251d586a1df04cc2f50c74b`.
-Remote run and job evidence is pending the workflow commit. [Stage 43 checks](reports/prompt_43.md#focused-verification)
+
+The five hosted firmware jobs passed for `85b41cdfe331635b1ab6cbd14e96132e78391f80`.
+All twelve BINs carried that revision. Each job uploaded the corresponding ELF,
+BIN and map files. The overall run failed during host tool installation.
+[Job results](reports/prompt_43.md#phase-c-review)
+
+| Hosted profile | ELF SHA-256 | BIN SHA-256 |
+| --- | --- | --- |
+| Arduino S2 default | `34c2c1c2f9a86723d0b674aa32f8b05fca488893de6d3824a7f6f78a1477cf5f` | `9e19a6be777e9ee04d25b67dea768057df72eb1520e62618dde3723976d3a8ab` |
+| Arduino S2 boundary | `2cfd64e002f13a78d3a9b86f946a08fd96005f6639936b2e83c77f9a5d3812da` | `cc944f5904bebd577ed858e479a38015e8293f302ccb32b0480528a53b3af259` |
+| Arduino S3 default | `74330a5cf5afb8129d0f8b4a8722c5f7aa36caff102885c3cc36de116b40a0d4` | `a3a22a38729e2d316ae240d984d8e1f8616c20519fdba02f4fde600c4822f27f` |
+| Arduino S3 boundary, two addresses | `84941e8af78af67130ed91c68901211170bd8b85e27c053e594bb7aac4f2eb74` | `b6ba9064ac6b6e938494a784647a0bbcbd3d4727081c35c5c6a1b9231ed1d35a` |
+| IDF S2 minimal | `0d655d85eea8e7c909e0ebcf8b3a485258527c797e588ac93392b0938fe0f369` | `4875c82904a09b60be368f09d163c8e9a778e5ec2abdc41aeb12716a6a4c49fd` |
+| IDF S2 CLI | `fb415e94195b0b09b41a3f5994ba04bc2409465a452f9654385ccd1da97bae0c` | `b79ec336e6366c0b57323995493a840f3551a2f0b6750bd53c231deb7b77c219` |
+| IDF S3 minimal | `b19445afe30b13cbd8d632df506df2e81b98380a0030f10e1dd7e6c3d4599d2a` | `d1791b693a8a2ecc1ec8bef8a6bb8ac7dc397f78e2f5bff306feb263a73e9397` |
+| IDF S3 CLI | `87fc107136608694d4fc63234398d6869bdde45e1a65a10468494652c1bcaa98` | `19708880ad2360348cb60183916a25d3c48c5d46a876d08803998013fd7f8d5a` |
+| IDF S3 CLI, two addresses | `7a1065bc6ac8992de04bc2f77e14058a40f4849f857acc4bb1900730f9fe85df` | `7a48ceb96d804e9887f32ece4e1a01d41366cf4e489821a263356647b206a96b` |
+| IDF P4 unconfigured | `8eb5983ae7edf8a15137cf24a43d38a2aee35c1f7c6d49e6f9d51a6796c6190b` | `d4e2a1102095b3a76d03caf03285996947125d7c2f74a8b493471b61aa508b73` |
+| IDF P4 direct TMP117 | `01a0860bf67f5a469b27d75dbbd7dd816caa71a350d839066612a3774b3bb39c` | `5736a8b619e9d88d8647de518b25d5bc37b4fbe27809fecda13464392636b63d` |
+| IDF P4 routed TMP117 and TMP102 | `2b4e4186ea9f4f5b8afd1441ee9bfe5d51ac9b2e53216ef75b31e88424d19fae` | `025953f449e4468df1846308f453f59bf86b7e6876b7af0b1a04d53c24fe053f` |

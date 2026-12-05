@@ -1,8 +1,8 @@
 # Stage 43 — Software CI checkpoint
 
-**PARTIAL, 2026-12-05.** The workflow and local firmware checks are ready for
-review. Remote CI is **NOT RUN** for these inputs. The wrapper must commit
-and push the workflow before GitHub can assign a run to its SHA.
+**PARTIAL, 2026-12-05.** The first push run passed all five firmware jobs.
+Both native jobs and the package job failed during tool installation. The
+reviewed fixes await a new push run and clean local acceptance.
 
 ## Inputs and source audit
 
@@ -23,7 +23,7 @@ inventory contains seven CLI and five compatibility links. [Package audit](promp
 The following sibling checkouts were clean. GitHub main matched all three
 local HEADs. Inspection used committed objects.
 
-- TMP1x2 `0791429f8fce1170e2082f1b011456fc461318b8` provides the CMake tests-on switch, eight native C++ registrations, version checks, sanitizer build, PlatformIO packing and IDF container precedent. TMP11x uses its own 44 registrations and qualified IDF version. [Workflow](https://github.com/janhavelka/TMP1x2/blob/0791429f8fce1170e2082f1b011456fc461318b8/.github/workflows/ci.yml)
+- TMP1x2 `0791429f8fce1170e2082f1b011456fc461318b8` provides the CMake tests-on switch, eight native C++ registrations, version checks, sanitizer build, PlatformIO packing and IDF container precedent. TMP11x uses its own test registration and qualified IDF version. [Workflow](https://github.com/janhavelka/TMP1x2/blob/0791429f8fce1170e2082f1b011456fc461318b8/.github/workflows/ci.yml)
 - TCA9548A `63b356afd6cb90642628e407548cacea3851aa96` pins checkout, setup-python and cache by commit, sets read-only contents permission, hashes the downloaded Doxygen archive, checks the generated version and separates the framework links. The TMP11x cache holds downloads only. Its key includes OS, architecture, Core version, profile and both dependency INIs. [Workflow](https://github.com/janhavelka/TCA9548A/blob/63b356afd6cb90642628e407548cacea3851aa96/.github/workflows/ci.yml)
 - DP8382x prompt 71 at the recorded `87aafc01c959d5f811fb7342a037e26c105acac4` calls for the push run, terminal job provenance and distinct report commit. The prompt file matches current `944df8eacc39d36574f080ebe3ddc0dce13e2030`. That revision's workflow supplies the Linux Doxygen 1.13.2 archive digest and artifact action pin. TMP11x's own stage 44 repeats the checkpoint after CI-covered fixes. [Prompt 71](https://github.com/janhavelka/DP8382x/blob/87aafc01c959d5f811fb7342a037e26c105acac4/docs/prompts/71-ci-checkpoint.md)
 
@@ -45,13 +45,12 @@ seven days. Hosted HIL tests use compiled fixtures and fake ports. Physical
 serial campaigns require a separately authorized fixture.
 
 Local tools reported Python 3.12.10, CMake 4.0.1, MinGW GCC 15.1.0 and
-Doxygen 1.13.2. The workflow pins the same Python, host CMake and Doxygen
-versions. Windows `scripts/pio.cmd --version` selected `C:/pio/penv/Scripts/pio.exe`
+Doxygen 1.13.2. The first workflow used these Python, host CMake and Doxygen
+pins. Windows `scripts/pio.cmd --version` selected `C:/pio/penv/Scripts/pio.exe`
 and reported 6.2.0. Linux independently installs the published 6.2.0
 release, matching the managed Core. Both use the project pin for pioarduino
 55.03.311. The IDF container selects v5.5.5 and checks SDK commit
-`b774170ff46c393eeb5e495ea37936038d3f4f4f`. Hosted resolved compiler
-and package versions await job logs. [PlatformIO release](https://pypi.org/project/platformio/6.2.0/)
+`b774170ff46c393eeb5e495ea37936038d3f4f4f`. [PlatformIO release](https://pypi.org/project/platformio/6.2.0/)
 
 ## Focused verification
 
@@ -67,13 +66,55 @@ The following checks ran during phase b with source base `00a1e7a`.
 | `python -B scripts/check_references.py` and `python -B scripts/test_check_references.py` | PASS. All 14 pinned PDFs matched and all nine regressions passed. |
 | `python -B scripts/check_promptset.py` and `python -B scripts/test_check_promptset.py` | PASS. The checker verified the 55-stage sequence and its handoffs. All 36 regressions passed. |
 
-## Pending checkpoint
+## Phase c review
 
-Phase c reviews the pushed workflow and its inputs. Find the push run by
-its full SHA, then capture its run URL, eight job URLs, tool versions, suite
-counts, firmware digests and terminal step conclusions. Inspect the first
-failed step before changing any inputs. Phase d records the wrapper's clean
-acceptance on the tested revision. The prior pinned Arduino dependency download
-was blocked locally by WinError 10013. Its hosted acquisition has a separate
-step. Physical stages 40, 41 and 54 remain blocked, including hard callback
-time and post-fault quiescence. Stage 44 consumes the resulting CI record.
+The wrapper committed the eight requested paths directly on `00a1e7a` with
+subject “Add software CI for native tests, packages and firmware links”.
+The precommit receipt `20261205-010339-native-57364` passed 44/44 tests
+(fingerprint `82e378e28ef486913ad397c55b5bfe4e6e2ce395436c1eae04c99f0b1afe28cf`).
+At 01:04:21 Prague time the wrapper verified upstream equality. The GitHub
+branch and push run both identified `85b41cdfe331635b1ab6cbd14e96132e78391f80`.
+All eight jobs reached a terminal state. [First push run](https://github.com/janhavelka/TMP11x/actions/runs/47451653519)
+
+| Job | Terminal result on `85b41cd` |
+| --- | --- |
+| [GCC 13 Release](https://github.com/janhavelka/TMP11x/actions/runs/47451653519/job/145454684729) | FAIL at “Install native CMake and Doxygen”. Integrity checks, build and all 44 CTest registrations skipped. |
+| [Clang 18 Release](https://github.com/janhavelka/TMP11x/actions/runs/47451653519/job/145454684694) | FAIL at the same install step. Build and all 44 CTest registrations skipped. |
+| [PlatformIO package](https://github.com/janhavelka/TMP11x/actions/runs/47451653519/job/145454684391) | FAIL at “Install pinned Core”. Core 6.2.0 installed, then pip failed on CMake. Archive validation and the pinned GitHub sketch link both skipped. |
+| [Arduino S2](https://github.com/janhavelka/TMP11x/actions/runs/47451653519/job/145454684570) | PASS. Default and boundary CLI links, image checks and upload succeeded. |
+| [Arduino S3](https://github.com/janhavelka/TMP11x/actions/runs/47451653519/job/145454684666) | PASS. Default and two-address boundary CLI links, image checks and upload succeeded. |
+| [IDF S2](https://github.com/janhavelka/TMP11x/actions/runs/47451653519/job/145454684701) | PASS. Minimal and CLI links, image checks and upload succeeded. |
+| [IDF S3](https://github.com/janhavelka/TMP11x/actions/runs/47451653519/job/145454684684) | PASS. Minimal, CLI and two-address CLI links, image checks and upload succeeded. |
+| [IDF P4](https://github.com/janhavelka/TMP11x/actions/runs/47451653519/job/145454684682) | PASS. Unconfigured, direct and routed peer links, image checks and upload succeeded. |
+
+Hosted Arduino used Python 3.12.10, Core 6.2.0, espressif32 55.3.311,
+Arduino 3.3.11 and Xtensa GCC 14.2.0 (20260121). The IDF jobs used the
+verified SDK v5.5.5, Python 3.12.3, CMake 3.30.2 and GNU 14.2.0.
+The twelve checker receipts match the push SHA across five uploaded artifacts.
+[ELF and BIN digests](../firmware-cli-handoff.md#stage-43-integration)
+
+The independent host/package review confirmed the original 7 + 37 test
+partition and traced both package routes. The archive checks the current
+checkout. The standalone S3 sketch consumes dependency `96634524c8e8fdbf5d974b3d6e52410600a3f426`.
+All three failed logs reported `No matching distribution found for cmake==4.0.1`.
+The shared Linux pin now selects 4.0.2, which PyPI publishes for Python 3 on
+manylinux x86-64. The Windows installation remains at 4.0.1.
+[Published wheel](https://pypi.org/project/cmake/4.0.2/#files)
+
+The independent firmware review traced the twelve profiles and found that
+the checker accepted a corrupted BIN. The lead reproduced this by changing
+byte 8192 of a retained S2 minimal image. The ELF digest still matched.
+The checker now requires the unsigned image's appended-digest flag and
+verifies its final 32 bytes against the SHA-256 of the preceding bytes.
+[Espressif image format](https://docs.espressif.com/projects/esptool/en/latest/esp32/advanced-topics/firmware-image-format.html#footer)
+
+| Focused check on the repair | Result |
+| --- | --- |
+| `python -B tools/test_check_firmware_image.py` | PASS for an intact fixture, a changed payload, a missing trailer and a clear flag with a matching trailer. |
+| `python -B tools/check_firmware_image.py <bin> --target <chip> --revision <source>` with `--cli` on CLI profiles | PASS on all twelve retained stage 55 profiles. Both hashes matched each inventory entry. |
+| PyYAML 6.0.3, Git Bash `-n`, CMake registration and workflow selectors | Ten shell blocks parsed. Both pip commands use the corrected pin. The new `firmware_image_regressions` registration brings the next suite to 45 (7 named + 38 remaining). |
+| `python -B scripts/check_promptset.py` and `git diff --check` | PASS. |
+
+Phase d requires clean wrapper acceptance and terminal evidence for the
+repair commit, including both package routes and all twelve newly linked
+images. Stages 40, 41 and 54 still await physical fixture evidence.

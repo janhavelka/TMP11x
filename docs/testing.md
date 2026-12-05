@@ -63,6 +63,7 @@ below before running them.
 | `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
 | `package_consumers` | Build and run the native example from a source snapshot, an extracted archive and a moved installation. Check the installed headers, static library, license, CMake files and dependency-free imported target. |
 | `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths, extra reference, CLI or test files, and README links to files absent from the archive. |
+| `firmware_image_regressions` | Accept an intact image fixture and reject a changed payload, missing digest trailer or clear appended-digest flag. |
 | `doxygen_public` | Generate a fresh public reference with fatal documentation warnings. Verify every published member description and anchor, all local links and the input inventory. |
 | `doxygen_regressions` | Reject an undocumented member in a real Doxygen build, missing HTML targets or anchors, empty API descriptions and out-of-scope inputs. |
 | `version_generator_check` | Compare `Version.h`, the ESP-IDF version and the Doxygen project number with `library.json` using the generator's check command. |
@@ -216,8 +217,9 @@ test. The package job checks a PlatformIO archive with the same local consumer
 checker, then builds the standalone S3 application from its pinned GitHub
 dependency. Each step reports its own outcome. [CI workflow](../.github/workflows/ci.yml)
 
-The Arduino and ESP-IDF jobs log the source SHA and both ELF and BIN hashes
-for every verified application. Each target's job retains its ELF, BIN and
+The Arduino and ESP-IDF jobs verify each unsigned BIN's appended SHA-256
+alongside its embedded ELF digest, target and source revision. Each job logs
+the source SHA and both file hashes. Each target's job retains its ELF, BIN and
 map files for seven days. To repeat the native firmware job from the repository
 root, activate ESP-IDF 5.5.5 and run `python scripts/ci_idf.py <target> <full-source-sha>`
 with that environment's Python. Valid targets are `esp32s2`, `esp32s3` and
