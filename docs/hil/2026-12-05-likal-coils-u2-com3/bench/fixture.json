@@ -1,0 +1,17 @@
+{
+  "fixture": "Likal_coils Rod-QC curved flex sensor head, U2 temperature sensor, wired directly to an ESP32-S3 test board",
+  "controller": "ESP32-S3 QFN56 rev v0.2, 4 MB embedded flash, 2 MB PSRAM, MAC 1c:db:d4:80:dc:2c (esptool), native USB Serial/JTAG",
+  "port": "COM3 (USB VID 303A PID 1001)",
+  "kicad": "C:/Users/Honza/Documents/Projects/KiCAD/Likal_coils, hardware/Temperature_Memory.kicad_sch",
+  "schematic_part": "TMP112AIDRLR (schematic label); DEVICE_ID read 0x0117 (TMP117 family)",
+  "bom_model_selected": "TMP117 (family compatible ID only; exact part, package marking, grade and lot unknown)",
+  "address": "0x4B, ADD0 tied directly to SCL",
+  "route": "direct, no TCA9548A on this bench",
+  "peers_scanned": ["0x2A", "0x3C", "0x4B", "0x50", "0x51", "0x54"],
+  "i2c": "SDA GPIO8, SCL GPIO9, 100 kHz configured, pull-ups not inspected, no analyzer capture",
+  "supply": "+3V3_HEAD_SW 3.3 V operator-confirmed, not measured",
+  "bypass": "single 1 uF C6",
+  "alert": "not connected; flags observed only through CONFIG",
+  "reference_thermometer": "none; room-temperature plausibility only",
+  "thermal": "bench ambient, head flex not characterized; no settling or self-heating evaluation"
+}

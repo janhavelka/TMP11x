@@ -31,6 +31,24 @@ A separate console test drove three framed requests through the actual shared fi
 
 Stage 40 requires a matching runner and a directly verified fixture grant. Stage 43 owns the first remote integration checkpoint. Physical USB delivery, sensor operation, hard transfer time and post-fault quiescence await bench evidence.
 
+## Stage 40 bench image
+
+The read-only bench session flashed one native IDF S3 observation image
+built from clean source `0e3db4c7796a0e5312c30718352111b4325f0252` with
+ESP-IDF 5.5.5. It binds the TMP117 at `0x4B` without I²C at boot. Its
+bind and discovery mask is 8, and SCL is 100 kHz. The application ELF
+SHA-256 is `945c1d895de3c2689cd91bc0aa60cf3fefe555b792d859665d235a579922fb74`.
+The application BIN SHA-256 is `de140fd39ef63183a647ed055840f63ae1f909b954e745309daa6ae8998e725d`.
+`tools/check_firmware_image.py --cli` verified the target, source stamp
+and embedded ELF digest. The stage 39 runner's automatic image gate
+accepts only the profiles above, so this image is recorded here for the
+bench record. [Stage 40 physical record](reports/prompt_40.md#physical-session-2026-12-05)
+
+```powershell
+$out = Join-Path $PWD 'build/p40/basic-esp32s3-4b'
+C:/esp/idf.cmd 5.5.5 --ccache -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 -D TMP11X_SECOND_SENSOR=0 -D TMP11X_ADDRESS=0x4B build
+```
+
 ## Stage 42 package consumer
 
 The standalone S3 Arduino sketch reads the linked version and TMP117 capabilities.

@@ -1,0 +1,60 @@
+{
+  "bench_sha256": "34726d5914d3bfdd42ef61a89875bac32e29ea31c59335b0d054308e2f67d521",
+  "control_lines": {
+    "dtr_requested": false,
+    "rts_requested": false
+  },
+  "counts": {
+    "lines_read": 0,
+    "requests_sent": 0
+  },
+  "error": "TypeError: 'WindowsPath' object is not callable",
+  "fixture": {
+    "address": "0x4B, ADD0 tied directly to SCL",
+    "alert": "not connected; flags observed only through CONFIG",
+    "bom_model_selected": "TMP117 (family compatible ID only; exact part, package marking, grade and lot unknown)",
+    "bypass": "single 1 uF C6",
+    "controller": "ESP32-S3 QFN56 rev v0.2, 4 MB embedded flash, 2 MB PSRAM, MAC 1c:db:d4:80:dc:2c (esptool), native USB Serial/JTAG",
+    "fixture": "Likal_coils Rod-QC curved flex sensor head, U2 temperature sensor, wired directly to an ESP32-S3 test board",
+    "i2c": "SDA GPIO8, SCL GPIO9, 100 kHz configured, pull-ups not inspected, no analyzer capture",
+    "kicad": "C:/Users/Honza/Documents/Projects/KiCAD/Likal_coils, hardware/Temperature_Memory.kicad_sch",
+    "peers_scanned": [
+      "0x2A",
+      "0x3C",
+      "0x4B",
+      "0x50",
+      "0x51",
+      "0x54"
+    ],
+    "port": "COM3 (USB VID 303A PID 1001)",
+    "reference_thermometer": "none; room-temperature plausibility only",
+    "route": "direct, no TCA9548A on this bench",
+    "schematic_part": "TMP112AIDRLR (schematic label); DEVICE_ID read 0x0117 (TMP117 family)",
+    "supply": "+3V3_HEAD_SW 3.3 V operator-confirmed, not measured",
+    "thermal": "bench ambient, head flex not characterized; no settling or self-heating evaluation"
+  },
+  "grant": "Message-only stage 40 grant in the visible user message of this session (2026-12-05), interpreted manually: COM3 only; Likal_coils head U2 at 0x4B, direct route; peers 0x2A 0x3C 0x4B 0x50 0x51 0x54; upload authorized; one scan; read-only observation; no register writes; stage 41 not granted",
+  "image": {
+    "address_mask": 8,
+    "bin_sha256": "de140fd39ef63183a647ed055840f63ae1f909b954e745309daa6ae8998e725d",
+    "elf_sha256": "945c1d895de3c2689cd91bc0aa60cf3fefe555b792d859665d235a579922fb74",
+    "path": "C:\\Users\\Honza\\Documents\\Projects\\TMP11x\\build\\p40\\basic-esp32s3-4b\\tmp11x_observation.bin",
+    "source": "0e3db4c7796a0e5312c30718352111b4325f0252",
+    "target": "esp32s3"
+  },
+  "mode": "serial-bench",
+  "physical": "FAIL",
+  "platform": "Windows-11-10.0.26300-SP0",
+  "port": "COM3",
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "repo_head": "0e3db4c7796a0e5312c30718352111b4325f0252",
+  "runner_files_sha256": {
+    "hil_tmp11x_observations.py": "82f09d2ef5a36a1e45baaf0706c9ab9482029507663f216ff51578f7fe6d8561",
+    "hil_tmp11x_protocol.py": "ceec974d3154e50cc9493ea3036c6261bdcaac75d49802442fb613855f48783a",
+    "hil_tmp11x_runner.py": "d5c47e6df0844509b565e88a9fbafacf4888d188bec887d2d6c74f2d5335ea0e",
+    "hil_tmp11x_serial.py": "477bba76ca34fa9b10e116c13c4605f5e487beb971aa406cfa31d3b3e1a5ae6e",
+    "hil_tmp11x_trial.py": "0106b92e57998f8e2efaf13e8cf5fdf69bc8235381c12257cbd90080745c0d90"
+  },
+  "steps": [],
+  "utc": "2026-12-05T15:45:42.980121+00:00"
+}

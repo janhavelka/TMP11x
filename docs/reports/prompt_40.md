@@ -1,5 +1,100 @@
 # 40 — Read-only hardware qualification
 
+**PARTIAL · read-only physical PASS on one TMP117-ID unit · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The head's schematic lists a TMP112AIDRLR, so the exact BOM model, package and grade remain unresolved. The TMP116/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted.
+
+## Physical session 2026-12-05
+
+### Authorization and scope
+
+The grant is a message-only grant in the user's visible message of this session. No authorization record exists and none was created. The stage 39 runner accepts only flat JSON or `key=value` grants for automatic validation, so the prose was interpreted directly as [testing.md](../testing.md#serial-acquisition-and-dry-run) requires.
+
+| Grant item | Scope as interpreted |
+| --- | --- |
+| Port and board | COM3 only. Do not open COM18, COM13 or COM15. ESP32-S3 test board with a native USB Serial/JTAG console. Upload authorized, no flash backup needed. |
+| Target | Likal_coils sensor head U2 at `0x4B`, wired directly with no mux. Bus peers `0x2A`, `0x3C`, `0x4B`, `0x50`, `0x51`, `0x54`. |
+| Actions | Identity first by a read-only DEVICE_ID read. Stop if the part is not TMP116/117/119. One bus scan. Apart from the scan, address only `0x4B`. SCL 100 or 400 kHz. |
+| Campaign | Stage 40 read-only: identity, repeated TEMP with freshness and DATA_READY, CONFIG, EEPROM shadows, status-flag read-to-clear and passive health. |
+| Excluded | Every register write, including CONFIG, limits, one-shot, soft reset and general-call reset. No nonvolatile EEPROM write. Stage 41 volatile trials and soak need a separate grant. |
+
+### Fixture
+
+| Item | Record |
+| --- | --- |
+| Controller | ESP32-S3 (QFN56) revision v0.2, 4 MB embedded flash, 2 MB PSRAM, MAC `1c:db:d4:80:dc:2c` as reported by esptool. COM3 is USB VID `303A` PID `1001`. |
+| Sensor head | Likal_coils Rod-QC curved flex sensor head. KiCad project `C:\Users\Honza\Documents\Projects\KiCAD\Likal_coils`, sheet `hardware/Temperature_Memory.kicad_sch`, U2. The schematic part is TMP112AIDRLR. The KiCad MCP servers did not connect, so the sheet was not opened in this session. Strap, bypass and ALERT details come from the grant. |
+| Part identity | DEVICE_ID `0x0117`: TMP117 family, REV 0. TMP117, TMP117M and TMP117N share this ID. Package marking, grade and lot unknown. |
+| Address | `0x4B`, ADD0 tied directly to SCL |
+| Supply and bypass | `+3V3_HEAD_SW` at 3.3 V, operator-confirmed and not measured. A single 1 µF C6. |
+| I²C | SDA GPIO8, SCL GPIO9, direct wiring, configured at 100 kHz. Pull-ups not inspected. No logic analyzer. The product uses a TCA9548A over about 150 mm harnesses at 400 kHz. That route was not tested. |
+| ALERT | Not connected. Flags are visible only through CONFIG. |
+| Thermal | Bench ambient with no reference thermometer. Room-temperature plausibility only. |
+
+### Firmware and tools
+
+The probe is a small ESP-IDF 5.5.5 application stored with its source under [`probe/`](../hil/2026-12-05-likal-coils-u2-com3/probe/). It stays silent on I²C until a host line command, and each command runs at most once per boot. `id` sends pointer `0x0F` and reads two bytes at `0x4B`. `scan` probes `0x08`–`0x77` with START, address and write bit, then STOP, at 100 kHz.
+
+The observation image is the native IDF S3 basic app at clean source `0e3db4c`. That commit adds the `TMP11X_ADDRESS` CMake option, so the app binds `0x4B` without bus traffic at boot. Its bind and discovery mask is 8 and its SCL is 100 kHz. The application ELF SHA-256 is `945c1d89…22fb74` and the BIN SHA-256 is `de140fd3…8e725d`. `tools/check_firmware_image.py --cli` verified the target, source stamp and embedded digest. [Image record](../firmware-cli-handoff.md#stage-40-bench-image)
+
+Both images were written with esptool 4.13.0 from the IDF 5.5.5 environment, using `--before default_reset --after watchdog_reset`. On this board a USB reset enters ROM download mode, and the watchdog reset starts the application. The probe was flashed at 15:40:33 UTC and the observation image at 15:45:21 UTC.
+
+The runner's serial mode could not be used unchanged for two reasons. It returns BLOCKED for a prose grant, and its image gate accepts only the stage 55 profiles at `0x48`/`0x49`. The [bench driver](../hil/2026-12-05-likal-coils-u2-com3/bench/stage40_bench.py) imports the stage 39 `ObservationSession`, `SerialWire`, `publish` and observation checks unchanged. It runs the runner's standard campaign, then the read-to-clear and polling steps below. It sends only passive and register-read commands. It fails on any sensor data-write or mux attempt, a counter discontinuity or an unexpected status. The port opens with DTR and RTS deasserted.
+
+```powershell
+python -B build/p40/bench/stage40_bench.py --root . --port COM3 --fixture likal-coils-u2-com3 --image build/p40/basic-esp32s3-4b/tmp11x_observation.bin --firmware 0e3db4c7796a0e5312c30718352111b4325f0252 --build 945c1d895de3c2689cd91bc0aa60cf3fefe555b792d859665d235a579922fb74 --bin-sha256 de140fd39ef63183a647ed055840f63ae1f909b954e745309daa6ae8998e725d --grant-note "<manual interpretation>" --fixture-json build/p40/bench/fixture.json --output build/p40/acquisitions --poll-seconds 10
+```
+
+### Evidence
+
+All files are in [`docs/hil/2026-12-05-likal-coils-u2-com3/`](../hil/2026-12-05-likal-coils-u2-com3/README.md), whose index lists their hashes.
+
+| Run | UTC | Result |
+| --- | --- | --- |
+| Probe `id` | 15:40:51 | `err=ESP_OK raw=0x0117` |
+| Probe `scan` | 15:40:55 | ACK at `0x2A`, `0x3C`, `0x4B`, `0x50`, `0x51`, `0x54`. 106 NACKs and no other errors. This matches the expected peers. |
+| `154542-73049c4f9ee6` | 15:45:42 | FAIL in the driver. A local variable shadowed the campaign function after the port opened. No bytes were exchanged. |
+| `154556-7737f03b8f2b` | 15:45:56 | All device observations OK. The driver then failed because it expected passive `latest` to return OK. In bound-only mode the library correctly returns MEASUREMENT_NOT_READY. No final counter snapshot followed, but the `after-C` snapshot covers every sensor transfer. |
+| `154646-202106fd601b` | 15:46:46 | **PASS.** Corrected driver on the same boot. Manifest hashes are `cc1ef36e…` for `summary.json` and `baeefd59…` for `transcript.jsonl`. |
+
+### Results
+
+**Identity.** The probe's raw word was `0x0117`. A TMP112 has a two-bit pointer and would have returned another register, such as THIGH `0x5000`. The library's `identity` reported `group=TMP117_LIKE compatible=1 revision=0`, and `caps` reported offset, addressed reset and three shadows.
+
+**Configuration.** CONFIG read `0x0220`, and `0x2220` while DATA_READY was set. This is MOD 00 (continuous), CONV 4, AVG 01 (8 samples), T/nA 0 (alert mode), POL 0 and DR/Alert 0. HIGH, LOW and EEPROM_Busy were 0. THIGH was `0x6000` (+192 °C), TLOW `0x8000` (−256 °C) and OFFSET `0x0000`. These match the TMP117 factory defaults, which give a 1 s cycle. [SNOSD82D pp. 25–28](../reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=25)
+
+**Temperature.** In the passing run all ten TEMP reads and the dump returned `0x0C86` (25.047 °C). The earlier complete run read `0x0C88` (25.063 °C) and its dump `0x0C89` (25.070 °C). Every value is a register observation: `source=REGISTER fresh=null trust=UNKNOWN startup_proven=0`, as specified for a bound-only session. During polling each TEMP read followed a CONFIG read that showed DATA_READY by 15–18 ms. Equal successive words do not show whether a conversion intervened, but DATA_READY reasserted between them. No reference thermometer was used.
+
+**DATA_READY and read-to-clear.** After waiting more than one cycle, CONFIG showed READY=1 and a second CONFIG 16 ms later showed READY=0. After another wait, a TEMP read was followed 15 ms later by a CONFIG read with READY=0. Each read therefore acknowledged DATA_READY. Polling CONFIG every 125 ms for 10 s produced 9 READY indications spaced 915–1069 ms apart, and 10 in the earlier run. This agrees with the 1 s cycle within the poll granularity. HIGH and LOW never set under the factory limits, so alert-latch acknowledgement is NOT RUN.
+
+**EEPROM shadows.** EEPROM_UL was `0x0000`: locked and not busy. EEPROM1 at `0x05` read `0xD02D`, EEPROM2 at `0x06` read `0x0F46` and EEPROM3 at `0x08` read `0x263D`. Both complete runs and both routes (`eeprom` and `dump`) returned the same words. They are arbitrary values with no serial-number or NIST interpretation.
+
+**Health and transfers.** Passive `health` reported state 0, `initialized=0`, `online=0` and zero successes and failures before and after the campaign. This is expected: public diagnostics are health-neutral and nothing was initialized. [API contract](../api-contracts.md) Both complete runs used boot session `381186403198255901`, so opening the port did not reset the board. Counters started at zero on that boot. The earlier run's last snapshot was 98 pointer selections and 98 reads, and the final snapshot was 195 each. Data writes, mux writes and saturation were zero at every snapshot. The standard campaign added 1, 0, 1, 1, 5 and 10 reads for identity, caps, config, read, eeprom and dump. No I²C error, NACK, checksum error or lost line occurred. The boot announcement, sequence 1, was emitted before the first port open and not received. The bootstrap joined at sequence 2 as the protocol allows.
+
+### Per-model rows
+
+| BOM model | Physical identity / TEMP / flags / shadows | Physical transcript |
+| --- | --- | --- |
+| TMP116 | NOT RUN — no hardware | None |
+| TMP116N | NOT RUN — no hardware | None |
+| TMP117 | PARTIAL — one unit with ID `0x0117` passed the read-only campaign. Exact part, package and grade unknown. The schematic lists TMP112AIDRLR. | [`154646-202106fd601b`](../hil/2026-12-05-likal-coils-u2-com3/154646-202106fd601b/manifest.json) |
+| TMP117M | Not distinguishable by ID from TMP117. See the TMP117 row. | Same |
+| TMP117N | Not distinguishable by ID from TMP117. See the TMP117 row. | Same |
+| TMP119 | NOT RUN — no hardware | None |
+
+### Not run and open gates
+
+- **Exact model.** Read the U2 marking and correct the schematic or BOM. The ID cannot separate TMP117, TMP117M and TMP117N or give the grade.
+- **Alert latches.** Acknowledgement of HIGH/LOW needs a controlled limit change in stage 41.
+- **Writes and managed acquisition.** `begin`, settings, `read --fresh`, managed `latest`, one-shot and reset all need writes. Stage 41 owns the volatile part. Nonvolatile writes remain excluded.
+- **Startup.** TEMP `0x8000` and POR BUSY need a power cycle, which was outside this grant.
+- **Bus and electrical.** 400 kHz was not run. The product's TCA9548A route and harness, measured VDD, pull-ups, SCL waveform, ACK/NACK and repeated START on the wire were not checked. Hard callback time and post-fault quiescence were not exercised because no fault occurred.
+- **Accuracy.** Accuracy, thermal settling, self-heating and TEMP byte coherence (F08) were not assessed. No reference thermometer was used.
+
+### Software checks
+
+`python -B scripts/check_promptset.py` passed before the `0e3db4c` commit. The 0x4B profile linked with IDF 5.5.5 before and after that commit. The image checker passed on the flashed BIN. The automatic CI run for the push was not polled, as COMMON requires for stages before 43.
+
+## Blocked record of 2026-12-03
+
 **BLOCKED · physical NOT RUN · 2026-12-03.** The current user instructions supply neither a fixture grant nor a path to the user's authorization record. The assembled board, BOM and installed image are unknown. No serial port was enumerated or opened and no upload, power cycle or sensor transaction occurred. The phase-b deliverable is the checked observation recipe below. Stage 41 still needs an actual qualified session on its fixture and separate volatile scope. Audit 54 needs physical evidence from both stages.
 
 ## Before opening the specified port
@@ -59,14 +154,7 @@ The runner checks the original grant and BIN before opening the port. The exampl
 
 Retain the exact expanded command, UTC time, `summary.json` and unmodified directional `transcript.jsonl`. A run that opened the port also produces a review copy and SHA-256 `manifest.json` under `docs/hil/<date>-<fixture>/<run>/`. Verify the hashes of both files and attach setup notes and any independent instrument traces to that run. Report a pass only for the identified unit, package and conditions after reviewing raw framing, both counter snapshots and all suite verdicts. Runner exit 2 denotes a blocked run and exit 1 denotes failure. [Field definitions and failed-read evidence](../cli-observations.md)
 
-| BOM model | Physical identity / TEMP / flags / shadows | Physical transcript |
-| --- | --- | --- |
-| TMP116 | NOT RUN | None |
-| TMP116N | NOT RUN | None |
-| TMP117 | NOT RUN | None |
-| TMP117M | NOT RUN | None |
-| TMP117N | NOT RUN | None |
-| TMP119 | NOT RUN | None |
+The 2026-12-03 per-model table listed all six rows as NOT RUN. The [2026-12-05 rows](#per-model-rows) supersede it.
 
 ## Phase b verification
 
