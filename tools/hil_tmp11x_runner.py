@@ -9,6 +9,7 @@ from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field
 
 from hil_tmp11x_protocol import MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
+from hil_tmp11x_polling import run_polling
 from hil_tmp11x_observations import (
     OBSERVATION_STEPS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
     check_scan, expect, nullable_integer as _nullable_integer,
@@ -288,6 +289,8 @@ def _check_operation_evidence(op, read_kind):
 class ObservationSession:
     """One serialized connection. The transport owner opens and closes its streams."""
 
+    _poll_sleep = staticmethod(asyncio.sleep)
+
     def __init__(self, reader, writer, expected: ExpectedTarget, *, timeout=5.0,
                  byte_limit=1024 * 1024):
         if not math.isfinite(timeout) or timeout <= 0:
@@ -398,6 +401,13 @@ class ObservationSession:
         if not self.session:
             raise ProtocolError("connect before starting an observation campaign")
         return await self._bounded(self._run_observation_campaign)
+
+    async def run_polling_campaign(self, observation: ObservationCampaign):
+        """Check read-to-clear and nominal READY spacing after a bound-only observation."""
+        if (not self.session or not observation.ok or observation.final["session"] != str(self.session)
+                or observation.final["req"] != str(self.last_request)):
+            raise ProtocolError("polling requires a successful observation on this session at the current request")
+        return await self._bounded(run_polling, self, observation, _check_ordinary_read, self._poll_sleep)
 
     def _record_counts(self, record):
         # A later snapshot in this boot cannot repair earlier lost evidence.
@@ -631,12 +641,32 @@ class FixtureSession(ObservationSession):
         return result
 
 
+class _ClockedFixtureInput:
+    """Prefix native fixture requests with a virtual tick for reproducible ADC events."""
+
+    def __init__(self, pipe):
+        self.pipe = pipe
+        self.tick_ms = 0
+
+    async def sleep(self, seconds):
+        self.tick_ms += math.ceil(seconds * 1000)
+
+    def write(self, data):
+        self.tick_ms += 1
+        self.pipe.write(self.tick_ms.to_bytes(4, "little") + data)
+
+    async def drain(self):
+        await self.pipe.drain()
+
+
 @asynccontextmanager
-async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False):
+async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if not live_clock:
         options += ["--clock", "fixed"]
+    if stimulus is not None:
+        options += ["--stimulus", stimulus]
     if short_at is not None:
         options += ["--short-at", str(short_at)]
     process = await asyncio.create_subprocess_exec(
@@ -645,7 +675,13 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
     )
     try:
         expected = ExpectedTarget(library, "host-fixture", "scripted", "native", model, 72)
-        yield FixtureSession(process.stdout, process.stdin, expected)
+        if stimulus == "continuous":
+            clock = _ClockedFixtureInput(process.stdin)
+            session = FixtureSession(process.stdout, clock, expected)
+            session._poll_sleep = clock.sleep
+        else:
+            session = FixtureSession(process.stdout, process.stdin, expected)
+        yield session
         process.stdin.close()
         if await asyncio.wait_for(process.stdout.read(1), 5):
             raise ProtocolError("unexpected trailing fixture output")
@@ -659,9 +695,16 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
 
 async def _fixture_command(args):
     job = args.command == "job"
-    async with compiled_fixture(args.fixture, args.model, args.library, live_clock=job or args.command == "watch") as session:
+    polling = args.command == "poll-ready"
+    async with compiled_fixture(args.fixture, args.model, args.library,
+                                live_clock=job or polling or args.command == "watch",
+                                stimulus="continuous" if polling else None) as session:
         await session.connect()
-        if args.command == "observe":
+        if polling:
+            baseline = await session.run_observation_campaign()
+            evidence = await session.run_polling_campaign(baseline) if baseline.ok else {"ok": False, "failure": baseline.failure}
+            ok = evidence["ok"]
+        elif args.command == "observe":
             reply = await session.run_observation_campaign()
             ok = reply.ok
         elif job:
@@ -679,7 +722,9 @@ async def _fixture_command(args):
         else:
             reply = await session.observe(args.command)
             ok = reply.terminal["status"] == "OK"
-    print(json.dumps({"source": "compiled-fixture", "physical": "NOT RUN", **asdict(reply)}))
+    if not polling:
+        evidence = asdict(reply)
+    print(json.dumps({"source": "compiled-fixture", "physical": "NOT RUN", **evidence}))
     return 0 if ok else 1
 
 
@@ -696,7 +741,7 @@ def main():
     parser.add_argument("--oneshot", type=int, metavar="MS", help="explicit per-sample one-shot watch deadline")
     parser.add_argument("--stop-after-samples", type=int, metavar="N", help="send stop after observing N watch samples")
     parser.add_argument("--job-timeout-ms", type=int, help="firmware job deadline in milliseconds (default 1000)")
-    parser.add_argument("command", nargs="?", default="observe", choices=(*OBSERVATIONS, "observe", "job", "watch"))
+    parser.add_argument("command", nargs="?", default="observe", choices=(*OBSERVATIONS, "observe", "job", "watch", "poll-ready"))
     parser.add_argument("arguments", nargs="*", help="watch count and interval (ms), or job selector and optional profile")
     args = parser.parse_args()
     if args.command != "watch" and (args.oneshot is not None or args.stop_after_samples is not None):

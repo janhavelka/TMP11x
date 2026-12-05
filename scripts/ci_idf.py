@@ -17,26 +17,30 @@ def main():
     build = root / "build/ci-idf"
     idf = Path(os.environ["IDF_PATH"]) / "tools/idf.py"
 
-    def link(app, profile, binary, *definitions):
+    def link(app, profile, binary, *definitions, address=0x48, second=False):
         project = root / "examples/esp_idf" / app
         out = build / f"{args.target}-{profile}"
         command = [sys.executable, idf, "-C", project, "-B", out, "-D", f"IDF_TARGET={args.target}"]
+        if app == "basic":
+            definitions = (*definitions, f"TMP11X_ADDRESS=0x{address:02X}", f"TMP11X_SECOND_SENSOR={int(second)}")
         for definition in definitions:
             command.extend(["-D", definition])
         subprocess.run([*command, "build"], check=True)
         check = [sys.executable, "tools/check_firmware_image.py", out / (binary + ".bin"),
                  "--target", args.target, "--revision", args.revision]
         if app == "basic":
-            check.append("--cli")
+            mask = 1 << (address - 0x48) | int(second) << 1
+            check.extend(["--cli", "--backend", "IDF", "--profile", profile, "--address-mask", str(mask),
+                          "--bus-hz", "100000", "--record", out / "image-receipt.json"])
         subprocess.run(check, check=True)
 
     if args.target != "esp32p4":
         link("minimal", "minimal", "tmp11x_minimal")
-        link("basic", "basic", "tmp11x_observation", "TMP11X_SECOND_SENSOR=0")
+        link("basic", "basic", "tmp11x_observation")
         if args.target == "esp32s2":
-            link("basic", "address", "tmp11x_observation", "TMP11X_SECOND_SENSOR=0", "TMP11X_ADDRESS=0x4B")
+            link("basic", "address", "tmp11x_observation", address=0x4B)
         if args.target == "esp32s3":
-            link("basic", "two-address", "tmp11x_observation", "TMP11X_SECOND_SENSOR=1")
+            link("basic", "two-address", "tmp11x_observation", second=True)
         return
 
     link("p4", "default", "tmp11x_p4_shared_bus")

@@ -1,5 +1,6 @@
 #include "Fixture.h"
 
+#include <algorithm>
 #include <charconv>
 #include <cstdio>
 #include <random>
@@ -117,17 +118,23 @@ int main(int argc, char** argv) {
   std::uint64_t session = 0;
   std::uint32_t shortAt = 0;
   bool live = true;
+  std::string_view stimulus;
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
     if (key == "--clock" && i + 1 < argc && std::string_view(argv[i + 1]) == "fixed") {
       live = false;
       continue;
     }
+    if (key == "--stimulus" && i + 1 < argc &&
+        (std::string_view(argv[i + 1]) == "continuous" || std::string_view(argv[i + 1]) == "shutdown")) {
+      stimulus = argv[i + 1];
+      continue;
+    }
     if (i + 1 >= argc ||
         !((key == "--session" && positiveDecimal(argv[i + 1], session)) ||
           (key == "--short-at" && positiveDecimal(argv[i + 1], shortAt)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown]\n", stderr);
       return 2;
     }
   }
@@ -140,9 +147,21 @@ int main(int argc, char** argv) {
   if (_setmode(_fileno(stdin), _O_BINARY) < 0 || _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
 #endif
   if (!openOutput()) return 1;
-  cli_test::Fixture fixture(model, live);
+  const bool timedInput = stimulus == "continuous";
+  cli_test::Fixture fixture(model, live && !timedInput);
   fixture.shortAt = shortAt;
   fixture.shotCounts = -128;
+  // The host supplies a virtual millisecond clock before each input frame in
+  // this fixture-only mode. Conversions occur on its fixed 250 ms grid, AVG=1.
+  constexpr std::uint32_t period = 250;
+  std::uint32_t sampleNumber = 0, timestamp = 0;
+  unsigned clockBytes = 0;
+  if (timedInput) {
+    fixture.chip.words[1] = 2u << 7;
+    fixture.chip.words[7] = 0;
+  } else if (stimulus == "shutdown") {
+    fixture.chip.words[1] = 1u << 10;
+  }
   tmp11x_cli::Cli cli(fixture.device, fixture.platform(session));
   if (!flush(cli)) return 1;
   std::uint8_t input[64];
@@ -155,7 +174,28 @@ int main(int argc, char** argv) {
       next = 0;
       count = static_cast<std::size_t>(n);
     }
-    if (next < count) next += cli.feed(input + next, count - next);
+    while (timedInput && next < count && clockBytes < 4) {
+      timestamp |= std::uint32_t{input[next++]} << (8 * clockBytes++);
+      if (clockBytes == 4) {
+        fixture.tick = timestamp;
+        if (timestamp / period > sampleNumber) {
+          fixture.chip.addContinuousConversion(-128);
+          sampleNumber = timestamp / period;
+        }
+      }
+    }
+    if (next < count) {
+      auto end = input + count;
+      if (timedInput) {
+        const auto lf = std::find(input + next, end, '\n');
+        if (lf != end) end = lf + 1;
+      }
+      const auto used = cli.feed(input + next, static_cast<std::size_t>(end - (input + next)));
+      next += used;
+      if (timedInput && used && input[next - 1] == '\n') {
+        clockBytes = timestamp = 0;
+      }
+    }
     if (!eof) cli.service();
     if (!flush(cli)) return 1;
     fixture.bus.trace.clear();

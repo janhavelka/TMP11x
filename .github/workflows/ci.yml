@@ -112,16 +112,24 @@ jobs:
         run: |
           for variant in default boundary; do
             export PLATFORMIO_BUILD_DIR="$PWD/build/ci-arduino/$variant"
+            bus_hz=100000
+            address=0x48
+            second=0
             if [[ "$variant" == boundary ]]; then
               if [[ "$PROFILE" == esp32s2 ]]; then
-                export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=39063 -DTMP11X_ADDRESS=0x4B"
+                bus_hz=39063
+                address=0x4B
               else
-                export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=1000 -DTMP11X_SECOND_SENSOR=1"
+                bus_hz=1000
+                second=1
               fi
             fi
+            export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=$bus_hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
             pio run -e "${PROFILE}dev" -j 4
-            python tools/check_firmware_image.py "$PLATFORMIO_BUILD_DIR/${PROFILE}dev/firmware.bin" \
-              --cli --target "$PROFILE" --revision "$GITHUB_SHA"
+            out="$PLATFORMIO_BUILD_DIR/${PROFILE}dev"
+            python tools/check_firmware_image.py "$out/firmware.bin" --cli --target "$PROFILE" --revision "$GITHUB_SHA" \
+              --backend Arduino --profile "$variant" --bus-hz "$bus_hz" --address-mask "$((1 << (address - 0x48) | second << 1))" \
+              --record "$out/image-receipt.json"
           done
           pio pkg list -e "${PROFILE}dev"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -132,6 +140,7 @@ jobs:
             build/ci-arduino/*/*/firmware.bin
             build/ci-arduino/*/*/firmware.elf
             build/ci-arduino/*/*/firmware.map
+            build/ci-arduino/*/*/image-receipt.json
           retention-days: 7
           if-no-files-found: error
       - name: Qualify the packed source and relocated installation
@@ -177,5 +186,6 @@ jobs:
             build/ci-idf/*/tmp11x_*.bin
             build/ci-idf/*/tmp11x_*.elf
             build/ci-idf/*/tmp11x_*.map
+            build/ci-idf/*/image-receipt.json
           retention-days: 7
           if-no-files-found: error

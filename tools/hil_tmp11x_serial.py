@@ -18,6 +18,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from uuid import uuid4
 
+from hil_tmp11x_images import INVENTORY, accepted_image as match_image
 from hil_tmp11x_protocol import MODELS, ProtocolError, integer
 
 
@@ -40,15 +41,42 @@ def _unique_pairs(pairs):
     return fields
 
 
-def check_grant(raw, args):
-    """Accept an unambiguous original grant. Unsupported prose requires direct manual review."""
+def reviewed_prose_scope(raw, source, review, args):
+    if source.startswith(("{", "[")) or re.search(r"^\s*[\w-]+\s*=", source, re.MULTILINE):
+        raise Blocked("a manual interpretation cannot override structured grant fields")
+    interpreted = json.loads(review.decode("utf-8-sig"), object_pairs_hook=_unique_pairs)
+    if not isinstance(interpreted, dict) or set(interpreted) != {
+        "grant_sha256", "note", "scope", "bus_hz", "poll_ready", "trial_cycle"
+    }:
+        raise Blocked("manual grant interpretation has missing or unknown fields")
+    if interpreted["grant_sha256"] != hashlib.sha256(raw).hexdigest():
+        raise Blocked("interpretation does not match the original grant digest")
+    if not isinstance(interpreted["note"], str) or not interpreted["note"].strip():
+        raise Blocked("manual grant interpretation needs the applicable restrictions")
+    for key in ("bus_hz", "poll_ready", "trial_cycle"):
+        selected = getattr(args, key)
+        if type(interpreted[key]) is not type(selected) or interpreted[key] != selected:
+            raise Blocked(f"reviewed grant and selected {key} differ")
+    return interpreted
+
+
+def check_grant(raw, args, review=None):
+    """Match the original authorization or a digest-bound interpretation of prose."""
     try:
         source = raw.decode("utf-8-sig").strip()
-        if source.startswith("{"):
+        if not source:
+            raise Blocked("original fixture authorization is empty")
+        if review is not None:
+            evidence = reviewed_prose_scope(raw, source, review, args)
+            fields = evidence["scope"]
+            evidence["method"] = "reviewed-prose"
+        elif source.startswith("{"):
             fields = json.loads(source, object_pairs_hook=_unique_pairs)
+            evidence = {"method": "flat-json"}
         else:
             fields = _unique_pairs(tuple(part.strip() for part in line.split("=", 1))
                                    for line in source.splitlines() if line.strip())
+            evidence = {"method": "key-value"}
         if not isinstance(fields, dict) or set(fields) - {*GRANT_FIELDS, "exclusive"}:
             raise ValueError("unrecognized fields")
         for key in GRANT_FIELDS:
@@ -77,13 +105,15 @@ def check_grant(raw, args):
         if args.trial_cycle is not None and ("volatile-cycle" not in campaigns
                 or not (fields.get("exclusive") is True or fields.get("exclusive") == "yes")):
             raise Blocked("volatile cycle and restoration require explicit exclusive fixture scope")
+        evidence["scope"] = {**fields, "address": address, "campaigns": campaigns}
+        return evidence
     except Blocked:
         raise
-    except (UnicodeError, ValueError, TypeError) as error:
-        raise Blocked(f"original grant needs direct manual interpretation: {error}") from error
+    except (ValueError, TypeError) as error:
+        raise Blocked(f"cannot validate grant fields (see --grant-interpretation for prose): {error}") from error
 
 
-def grant_bytes(path, stream=None):
+def grant_bytes(path, stream=None, *, label="original fixture grant"):
     try:
         if path == "-":
             raw = (stream or sys.stdin.buffer).read(65537)
@@ -91,9 +121,9 @@ def grant_bytes(path, stream=None):
             with Path(path).open("rb") as file:
                 raw = file.read(65537)
     except OSError as error:
-        raise Blocked(f"cannot read original fixture grant: {error}") from error
+        raise Blocked(f"cannot read {label}: {error}") from error
     if not raw or len(raw) > 65536:
-        raise Blocked("missing or oversized fixture grant")
+        raise Blocked(f"missing or oversized {label}")
     return raw
 
 
@@ -106,22 +136,10 @@ def digest(path):
 
 
 def accepted_image(args):
-    handoff = HANDOFF.read_text(encoding="utf-8")
-    source = re.search(r"protocol-v1 profiles linked from clean source at `([a-f0-9]{40})`", handoff)
-    if source is None or source[1] != args.firmware:
-        raise Blocked("firmware source is outside the accepted CLI handoff")
-    for line in handoff.splitlines():
-        cells = [part.strip().strip("`") for part in line.split("|")]
-        if len(cells) != 7 or cells[0] or cells[-1] or cells[4] != args.build:
-            continue
-        mask = int(cells[3])
-        if cells[2].split(",")[0] != args.target or not mask & (1 << (args.address - 72)):
-            raise Blocked("target or selected address differs from the accepted image profile")
-        if digest(args.image) != cells[5]:
-            raise Blocked("selected application BIN SHA-256 differs from the accepted image")
-        return {"source": args.firmware, "backend": cells[1], "profile": cells[2], "address_mask": mask,
-                "elf_sha256": args.build, "bin_sha256": cells[5], "path": str(args.image.resolve())}
-    raise Blocked("ELF digest is outside the accepted firmware handoff")
+    try:
+        return match_image(args, INVENTORY)
+    except (OSError, ValueError) as error:
+        raise Blocked(str(error)) from error
 
 
 def write_json(path, data):
@@ -213,6 +231,7 @@ def open_port(args):
 
 async def run_session(args, wire, summary, run, verify_scope):
     from hil_tmp11x_runner import ExpectedTarget, ObservationSession
+    summary["active_suite"] = "observe"
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address)
     session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=LIMIT)
     # A prior connection's captured, checksummed bootstrap must not satisfy this opening.
@@ -239,7 +258,16 @@ async def run_session(args, wire, summary, run, verify_scope):
         }
     summary["primary"] = "PASS" if result.ok else "FAIL"
     summary["suites"]["observe"] = summary["primary"]
-    if result.ok and args.trial_cycle is not None:
+    if result.ok and args.poll_ready:
+        summary["active_suite"] = "poll-ready"
+        verify_scope()
+        polling = await session.run_polling_campaign(result)
+        summary["polling"] = polling
+        summary["suites"]["poll-ready"] = summary["primary"] = "PASS" if polling["ok"] else "FAIL"
+        if not polling["ok"]:
+            summary["error"] = polling["failure"]
+    if summary["primary"] == "PASS" and args.trial_cycle is not None:
+        summary["active_suite"] = "volatile-cycle"
         from hil_tmp11x_trial import run_cycle_trial
         def persist(baseline):
             write_json(run / "baseline.json", baseline)
@@ -256,8 +284,7 @@ async def run_session(args, wire, summary, run, verify_scope):
     if pending:
         wire.record("rx", pending)
     if wire.input or pending:
-        active = "volatile-cycle" if args.trial_cycle is not None and "trial" in summary else "observe"
-        summary["suites"][active] = summary["primary"] = "FAIL"
+        summary["suites"][summary["active_suite"]] = summary["primary"] = "FAIL"
         raise ProtocolError("unexpected trailing serial bytes")
     expected_restore = "PASS" if args.trial_cycle is not None else "NOT RUN"
     return summary["primary"] == "PASS" and summary["restoration"] == expected_restore
@@ -287,6 +314,8 @@ def parser():
     p = argparse.ArgumentParser(description=__doc__)
     p.add_argument("mode", choices=("dry-run", "serial"))
     p.add_argument("--grant", help="original user-written grant path, or - for the visible original message")
+    p.add_argument("--grant-interpretation", type=Path,
+                   help="reviewed prose scope and original digest in a separate JSON file (see docs/testing.md)")
     p.add_argument("--fixture", help="board/fixture identifier in the grant")
     p.add_argument("--port", help="explicit physical USB serial port")
     p.add_argument("--baud", type=int)
@@ -303,9 +332,10 @@ def parser():
     p.add_argument("--firmware", help="expected firmware source SHA")
     p.add_argument("--build", help="expected application ELF SHA-256")
     p.add_argument("--target", help="expected firmware target chip")
-    p.add_argument("--image", type=Path, help="accepted application BIN from docs/firmware-cli-handoff.md")
+    p.add_argument("--image", type=Path, help="application BIN listed in docs/accepted-images.json")
     p.add_argument("--timeout", type=float, help="positive finite host deadline in seconds")
     p.add_argument("--output", type=Path, help="acquisition directory; each run gets a new directory")
+    p.add_argument("--poll-ready", action="store_true", help="run the read-only DATA_READY polling campaign")
     p.add_argument("--trial-cycle", type=int, choices=range(8), help="opt in to a volatile cycle change and restoration")
     return p
 
@@ -318,6 +348,13 @@ def execute(args):
     plan = {"commands": commands, "trial_cycle": args.trial_cycle,
             "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
             "restoration_scope": "cycle and prior stable settings" if args.trial_cycle is not None else "none"}
+    if args.poll_ready:
+        plan["polling_steps"] = [
+            "confirm bound-only state, continuous mode and observed conversion cycle",
+            "after more than one cycle read CONFIG twice, then wait again and read TEMP followed by CONFIG",
+            "poll CONFIG for READY and read TEMP on each indication; compare spacing to the observed profile",
+            "check passive latest and compare transfer counters for zero data writes",
+        ]
     if args.trial_cycle is not None:
         plan["volatile_steps"] = [
             "confirm the observation boot, firmware, bus and compatible identity",
@@ -343,12 +380,13 @@ def execute(args):
     if not math.isfinite(args.timeout) or args.timeout <= 0 or args.baud <= 0 or args.bus_hz <= 0:
         raise Blocked("expected positive finite timeout, baud and bus frequency")
     original = grant_bytes(args.grant)
+    review = grant_bytes(args.grant_interpretation, label="grant interpretation") if args.grant_interpretation else None
     def verify_scope():
         raw = original if args.grant == "-" else grant_bytes(args.grant)
         if raw != original:
             raise Blocked("original fixture authorization changed during this session")
-        check_grant(raw, args)
-    verify_scope()
+        return check_grant(raw, args, review)
+    interpretation = verify_scope()
     image = accepted_image(args)
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]
@@ -362,12 +400,13 @@ def execute(args):
             if not (n == 14 and args.model not in {"TMP116", "TMP116N"}
                     or n in (15, 16) and args.model in {"TMP116", "TMP116N"})]
     summary = {"physical": "BLOCKED", "primary": "NOT RUN", "restoration": "NOT RUN", "mode": "serial",
-               "suites": {"observe": "NOT RUN", "volatile-cycle": "NOT RUN"},
+               "suites": {"observe": "NOT RUN", "poll-ready": "NOT RUN", "volatile-cycle": "NOT RUN"},
                "utc": now.isoformat(), "runner_revision": revision, "python": sys.version,
                "platform": platform.platform(), "handoff_sha256": digest(HANDOFF),
                "protocol_sha256": digest(ROOT / "docs/cli-protocol.md"), "image": image,
                "fixture": {name: getattr(args, name) for name in required if name not in {"grant", "output", "image"}},
                "grant_source": args.grant, "grant_sha256": hashlib.sha256(original).hexdigest(),
+               "grant_interpretation": interpretation,
                "applicable_rows": rows + ["F01", "F03", "F11", "F13", "F15"],
                "unresolved": ["F08 word coherence", "F09 latch and re-arm", "F10 saturation and comparator ordering",
                               "averaging timing; observations describe sequential register reads"],
@@ -389,14 +428,12 @@ def execute(args):
         if wire is not None:
             summary["physical"] = "FAIL"
             summary["continuity"] = "unconfirmed after interrupted session"
-            if summary["suites"]["observe"] == "NOT RUN":
-                summary["suites"]["observe"] = "FAIL"
-                summary["primary"] = "FAIL"
-            elif args.trial_cycle is not None and summary["suites"]["volatile-cycle"] == "NOT RUN":
-                summary["suites"]["volatile-cycle"] = summary["primary"] = "FAIL"
-                if (run / "baseline.json").exists():
-                    # The first mutation may already have reached this target.
-                    summary["restoration"] = "BLOCKED"
+            active = summary.get("active_suite", "observe")
+            summary["suites"][active] = summary["primary"] = "FAIL"
+            if active == "volatile-cycle" and "trial" not in summary and (run / "baseline.json").exists():
+                # The first mutation may already have reached this target.
+                summary["restoration"] = "BLOCKED"
+    summary.pop("active_suite", None)
     verdicts = summary["suites"].values()
     summary["counts"] = {"requests_sent": wire.requests if wire else 0, "lines_read": wire.lines if wire else 0,
                          "suites_passed": sum(v == "PASS" for v in verdicts),

@@ -8,7 +8,7 @@ import re
 import sys
 
 
-CHIP_IDS = {"esp32s2": 2, "esp32s3": 9, "esp32p4": 18}
+from hil_tmp11x_images import CHIP_IDS, CLI_CLASSES, append_record, load_inventory, verify_bin
 
 
 def main():
@@ -17,36 +17,52 @@ def main():
     parser.add_argument("--target", choices=CHIP_IDS, required=True)
     parser.add_argument("--revision", required=True, help="full Git SHA built by this job")
     parser.add_argument("--cli", action="store_true", help="require the linked CLI evidence fields")
+    parser.add_argument("--record", type=Path, help="append the verified CLI image to this JSON inventory")
+    parser.add_argument("--from-receipt", type=Path, help="import matching metadata from a reviewed build receipt")
+    parser.add_argument("--backend", choices=("Arduino", "IDF"))
+    parser.add_argument("--profile", help="name of the linked build profile")
+    parser.add_argument("--address-mask", type=int)
+    parser.add_argument("--bus-hz", type=int)
     args = parser.parse_args()
     if not re.fullmatch(r"[a-f0-9]{40}", args.revision) or args.image.suffix != ".bin":
         parser.error("expected a full source SHA and an application .bin")
+    metadata = (args.backend, args.profile, args.address_mask, args.bus_hz)
+    if args.record:
+        if not args.cli:
+            parser.error("--record requires --cli")
+        if args.from_receipt and any(value is not None for value in metadata):
+            parser.error("--from-receipt supplies all build profile metadata")
+        if not args.from_receipt and any(value is None for value in metadata):
+            parser.error("--record requires --from-receipt or --backend, --profile, --address-mask and --bus-hz")
+    elif args.from_receipt or any(value is not None for value in metadata):
+        parser.error("image inventory options require --record")
 
     try:
         image = args.image.read_bytes()
         elf = args.image.with_suffix(".elf").read_bytes()
         if not elf.startswith(b"\x7fELF") or not args.image.with_suffix(".map").stat().st_size:
             raise ValueError("missing linked ELF or empty link map")
-        if image[:1] != b"\xe9" or int.from_bytes(image[12:14], "little") != CHIP_IDS[args.target]:
-            raise ValueError(f"image header does not identify {args.target}")
-        digest = hashlib.sha256(elf)
-        if image[32:36] != bytes.fromhex("3254cdab") or image[0xb0:0xd0] != digest.digest():
-            raise ValueError("application descriptor does not match the linked ELF")
-        # These unsigned CI profiles use esptool's appended image digest.
-        if image[23] != 1 or hashlib.sha256(image[:-32]).digest() != image[-32:]:
-            raise ValueError("missing or invalid appended BIN SHA-256")
-        stamp = args.revision.encode("ascii")
-        if stamp + b"\0" not in image or stamp + b"-dirty\0" in image:
-            raise ValueError("image lacks the clean source revision")
-        if args.cli:
-            for field in (b"route_may_clear", b"ready_at_admission", b"write_attempts"):
-                if field + b"\0" not in image:
-                    raise ValueError(f"image lacks CLI field {field.decode()}")
+        elf_sha256 = hashlib.sha256(elf).hexdigest()
+        bin_sha256 = hashlib.sha256(image).hexdigest()
+        verify_bin(image, args.target, args.revision, elf_sha256, args.cli)
+        if args.record:
+            identity = {"source": args.revision, "target": args.target, "protocol": 1,
+                        "elf_sha256": elf_sha256, "bin_sha256": bin_sha256}
+            if args.from_receipt:
+                row = next((r for r in load_inventory(args.from_receipt)
+                            if all(r[key] == value for key, value in identity.items())), None)
+                if row is None:
+                    raise ValueError("build receipt differs from the verified application")
+            else:
+                row = {**identity, "backend": args.backend, "profile": args.profile, "bus_hz": args.bus_hz,
+                       "address_mask": args.address_mask, "route_classes": list(CLI_CLASSES)}
+            append_record(args.record, row)
     except (OSError, ValueError) as error:
         print(f"{args.image}: {error}", file=sys.stderr)
         return 1
 
     print(f"{args.image.name} target={args.target} revision={args.revision} "
-          f"elf_sha256={digest.hexdigest()} bin_sha256={hashlib.sha256(image).hexdigest()}")
+          f"elf_sha256={elf_sha256} bin_sha256={bin_sha256}")
     return 0
 
 

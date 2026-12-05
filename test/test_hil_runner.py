@@ -1,6 +1,7 @@
 """TMP11x runner tests using literal v1 vectors and damaged wire records."""
 
 import asyncio
+import json
 import sys
 import time
 import unittest
@@ -9,7 +10,9 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 from hil_tmp11x_protocol import ProtocolError, checksum, encode_request, iter_replies
-from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession
+from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read
+from hil_tmp11x_observations import check_config
+from hil_tmp11x_polling import check_clear_sequence, check_ready_spacing, elapsed_ms, nominal_cycle_ms
 
 
 def golden(name):
@@ -112,6 +115,75 @@ class WireTests(unittest.TestCase):
                 list(iter_replies([frame(error + suffix)]))
 
 
+class PollingTests(unittest.TestCase):
+    def test_cycles_and_clock_rollover(self):
+        vectors = HERE.parent / "docs/registers/behavior-vectors.json"
+        for profile in json.loads(vectors.read_text(encoding="utf-8"))["timing"]["profiles"].values():
+            for conv, row in enumerate(profile["nominal_cc_cycle_ms"]):
+                for avg, nominal in enumerate(row):
+                    self.assertEqual(nominal_cycle_ms((conv << 7) | (avg << 5)), nominal)
+        self.assertEqual(elapsed_ms({"at": "4294967294"}, {"at": "1"}), 3)
+        with self.assertRaises(ProtocolError):
+            elapsed_ms({"at": "20"}, {"at": "19"})
+
+    def test_read_to_clear_and_polling_ambiguity(self):
+        initial = {"at": "100"}
+        first = {"at": "500", "ready": "1"}
+        second = {"at": "510", "ready": "0"}
+        temp = {"at": "900"}
+        following = {"at": "910", "ready": "0"}
+        check_clear_sequence(initial, first, second, temp, following, 250)
+        # A conversion between consecutive reads can reassert the acknowledged bit.
+        with self.assertRaisesRegex(ProtocolError, "transitions"):
+            check_clear_sequence(initial, first, {**second, "ready": "1"}, temp, following, 250)
+        # A fast cycle cannot be resolved when the round trip is a cycle or longer.
+        with self.assertRaisesRegex(ProtocolError, "follow-up"):
+            check_clear_sequence(initial, first, {**second, "at": "520"}, temp, following, 15.5)
+        for ticks in ((0, 20, 40), (0, 100, 200)):
+            polls = [{"at": str(t), "ready": "1"} for t in ticks]
+            self.assertFalse(check_ready_spacing(polls, 15.5)["within_observation_window"])
+        self.assertFalse(check_ready_spacing([], 1000)["within_observation_window"])
+
+    def test_stage40_read_sequences(self):
+        bench = HERE.parent / "docs/hil/2026-12-05-likal-coils-u2-com3"
+        for run, final_snapshot in (("154556-7737f03b8f2b", False), ("154646-202106fd601b", True)):
+            with self.subTest(run=run):
+                chunks = (json.loads(row) for row in (bench / run / "transcript.jsonl").read_text().splitlines())
+                records = list(iter_replies(bytes.fromhex(r["hex"]) for r in chunks if r["dir"] == "rx"))
+                dump_config = next(r for r in records if r["cmd"] == "dump" and r.get("reg") == "CONFIG")
+                start = next(i for i, r in enumerate(records) if r["cmd"] == "dump" and r["type"] == "end") + 1
+                initial, first, second, temp, following, after_clear = records[start:start + 6]
+                cycle = nominal_cycle_ms(int(dump_config["raw"]))
+                self.assertEqual(cycle, 1000)
+                for config in (first, second, following):
+                    check_config(config)
+                _check_ordinary_read(temp)
+                check_clear_sequence(dump_config, first, second, temp, following, cycle)
+                i = start + 6
+                polls = []
+                while records[i]["cmd"] == "config":
+                    check_config(records[i])
+                    polls.append(records[i])
+                    i += 1
+                    if polls[-1]["ready"] == "1":
+                        self.assertEqual(records[i]["cmd"], "read")
+                        _check_ordinary_read(records[i])
+                        i += 1
+                self.assertTrue(check_ready_spacing(polls, cycle)["within_observation_window"])
+                after_polls = records[i]
+                for end, count in ((after_clear, 4), (after_polls, 4 + i - start - 6)):
+                    self.assertEqual(end["cmd"], "xfer")
+                    self.assertEqual(int(end["reads"]) - int(initial["reads"]), count)
+                    self.assertEqual(end["reads"], end["pointer_writes"])
+                    self.assertEqual((end["data_writes"], end["mux_writes"], end["saturated"]), ("0", "0", "0"))
+                latest = next(r for r in records if r["cmd"] == "latest")
+                self.assertEqual((latest["status"], latest["valid"], latest["raw"]), ("MEASUREMENT_NOT_READY", "0", "null"))
+                self.assertEqual(records[-1]["cmd"], "xfer" if final_snapshot else "latest")
+                if final_snapshot:
+                    self.assertEqual(records[-1]["reads"], after_polls["reads"])
+                    self.assertEqual(records[-1]["data_writes"], "0")
+
+
 class RecordingWriter:
     def __init__(self):
         self.sent = []
@@ -145,6 +217,19 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         session = self.campaign_stream(edits, **kwargs)
         await session.connect()
         return session, await session.run_observation_campaign()
+
+    async def test_polling_requires_contiguous_baseline_id_and_counters(self):
+        baseline = golden("campaign.golden")
+        previous = baseline.splitlines()[-1].split(b" *")[0]
+        start = previous.replace(b"seq=30 req=14", b"seq=31 req=15")
+        for damaged in (start.replace(b"id=279", b"id=4375"), start.replace(b"=18", b"=19"),
+                        start.replace(b"data_writes=0", b"data_writes=1")):
+            session = self.stream(baseline + frame(damaged))
+            await session.connect()
+            observation = await session.run_observation_campaign()
+            with self.assertRaises(ProtocolError):
+                await session.run_polling_campaign(observation)
+            self.assertEqual(session.writer.sent[-1], encode_request(37, 15, "xfer"))
 
     async def test_observation_counter_boundaries(self):
         session, result = await self.campaign()

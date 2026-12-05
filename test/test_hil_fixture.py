@@ -39,7 +39,30 @@ async def main(executable):
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True), 15)
     await asyncio.wait_for(job_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
-    print("Six model campaigns, short reads at every TMP117 campaign step, jobs and finite watches verified.")
+    await asyncio.wait_for(polling_trial(executable, library), 15)
+    print("Six model campaigns, short reads, jobs, finite watches and bound-only READY polling verified.")
+
+
+async def polling_trial(executable, library):
+    async with compiled_fixture(executable, "TMP117", library, live_clock=True, stimulus="continuous") as session:
+        await session.connect()
+        baseline = await session.run_observation_campaign()
+        result = await session.run_polling_campaign(baseline)
+        assert result["ok"], result["failure"]
+        assert result["nominal_cycle_ms"] == 250
+        assert len(result["series"]) == 3 and len(result["ready_spacing"]["intervals_ms"]) == 2
+        assert all(pair["temp"]["counts"] == "-128" for pair in result["series"])
+        assert result["latest"]["status"] == "MEASUREMENT_NOT_READY"
+        checks = result["checkpoints"]
+        assert int(checks["final"]["reads"]) - int(checks["initial"]["reads"]) == 6 + len(result["polls"]) + 3
+        assert all(end["data_writes"] == end["mux_writes"] == end["saturated"] == "0" for end in checks.values())
+
+    async with compiled_fixture(executable, "TMP117", library, stimulus="shutdown") as session:
+        await session.connect()
+        baseline = await session.run_observation_campaign()
+        result = await session.run_polling_campaign(baseline)
+        assert not result["ok"] and result["failure"].startswith("NOT RUN")
+        assert not result["polls"] and result["checkpoints"]["profile"]["data_writes"] == "0"
 
 
 async def observation_trial(executable, model, library, short_at=None):

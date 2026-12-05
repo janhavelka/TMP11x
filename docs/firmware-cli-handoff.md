@@ -1,6 +1,6 @@
 # Firmware CLI handoff
 
-The ESP32-S2 and ESP32-S3 basic applications share the protocol-v1 parser, command table, job/watch scheduler and reply formatter with the native host fixture. Arduino uses Wire and USB CDC. Native IDF uses the synchronous I2C master driver and the chip-specific USB console. Both images start with a bus-silent TMP117 binding at 0x48. The optional second-address profile enables 0x49. An explicit command starts sensor traffic. [Protocol](cli-protocol.md) and [board connections](board-integration.md#arduino-observation-example).
+The ESP32-S2 and ESP32-S3 basic applications share the protocol-v1 parser, command table, job/watch scheduler and reply formatter with the native host fixture. Arduino uses Wire and USB CDC. Native IDF uses the synchronous I2C master driver and the chip-specific USB console. Default images start with a bus-silent TMP117 binding at 0x48. Other profiles enable 0x49 as a second address or bind at 0x4B. An explicit command starts sensor traffic. [Protocol](cli-protocol.md) and [board connections](board-integration.md#arduino-observation-example).
 
 ## Matching an image
 
@@ -9,6 +9,20 @@ Use the session header or passive session-zero `version` bootstrap. Match `proto
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
 
 ## Accepted firmware builds
+
+The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The minimal and P4 applications have separate compatibility receipts.
+
+CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions to produce the same receipt. For example, the stage 40 native profile uses the following arguments.
+
+```text
+python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision 0e3db4c7796a0e5312c30718352111b4325f0252 --backend IDF --profile address --address-mask 8 --bus-hz 100000 --record <build-directory>/image-receipt.json
+```
+
+To admit a new image, verify the artifact source and compare the receipt metadata to the link job's build definitions. Keep the matching ELF and map beside the BIN, then run the import below and review the inventory diff. The importer rechecks the linked files, clean source stamp, target, embedded ELF identity, CLI markers and BIN trailer before appending. Reimporting an identical record is safe.
+
+```text
+python -B tools/check_firmware_image.py <app.bin> --cli --target <chip> --revision <full-source-sha> --from-receipt <image-receipt.json> --record docs/accepted-images.json
+```
 
 The latest hosted checkpoint linked seven CLI and five compatibility images on
 `208715c`. [Stage 43 image receipts](#hosted-images-at-208715c)
@@ -40,9 +54,9 @@ bind and discovery mask is 8, and SCL is 100 kHz. The application ELF
 SHA-256 is `945c1d895de3c2689cd91bc0aa60cf3fefe555b792d859665d235a579922fb74`.
 The application BIN SHA-256 is `de140fd39ef63183a647ed055840f63ae1f909b954e745309daa6ae8998e725d`.
 `tools/check_firmware_image.py --cli` verified the target, source stamp
-and embedded ELF digest. The stage 39 runner's automatic image gate
-accepts only the profiles above, so this image is recorded here for the
-bench record. [Stage 40 physical record](reports/prompt_40.md#physical-session-2026-12-05)
+and embedded ELF digest. The inventory admits this BIN on its original
+direct 100 kHz profile with mask 8. Stage 41 can select it using the
+standard serial runner and a directly verified grant. [Stage 40 physical record](reports/prompt_40.md#physical-session-2026-12-05)
 
 ```powershell
 $out = Join-Path $PWD 'build/p40/basic-esp32s3-4b'

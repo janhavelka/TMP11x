@@ -54,14 +54,27 @@ class SerialTests(unittest.TestCase):
         self.original = self.root / "scope"
         self.original.write_bytes(grant(FIELDS))
         image = self.root / "app.bin"
-        image.write_bytes(b"synthetic test image")
         self.handoff = self.root / "docs" / "firmware-cli-handoff.md"
         self.handoff.parent.mkdir()
         (self.handoff.parent / "cli-protocol.md").write_text("test protocol")
         self.firmware = "a" * 40
         self.elf = "b" * 64
-        self.handoff.write_text(f"protocol-v1 profiles linked from clean source at `{self.firmware}`.\n"
-                                f"| Arduino | esp32s2, 100 kHz | 1 | `{self.elf}` | `{hil.digest(image)}` |\n")
+        payload = bytearray(256)
+        payload[0], payload[12], payload[23] = 0xe9, 2, 1
+        payload[32:36] = bytes.fromhex("3254cdab")
+        payload[0xb0:0xd0] = bytes.fromhex(self.elf)
+        payload.extend(self.firmware.encode() + b"\0route_may_clear\0ready_at_admission\0write_attempts\0")
+        image.write_bytes(payload + sha256(payload).digest())
+        self.handoff.write_text("test firmware handoff")
+        inventory = self.root / "docs" / "accepted-images.json"
+        inventory.write_text(json.dumps([{
+            "source": self.firmware, "backend": "Arduino", "target": "esp32s2", "profile": "default",
+            "protocol": 1, "address_mask": 1, "bus_hz": 100000, "route_classes": ["observe", "volatile-cycle"],
+            "elf_sha256": self.elf, "bin_sha256": hil.digest(image),
+        }]))
+        inventory_patch = patch.object(hil, "INVENTORY", inventory)
+        inventory_patch.start()
+        self.addCleanup(inventory_patch.stop)
         self.argv = ["serial", "--grant", str(self.original), "--fixture", FIELDS["fixture"], "--port", "COM17",
                      "--baud", "115200", "--model", "TMP117", "--address", "0x48", "--route", "direct",
                      "--peers", "none", "--package", "WSON", "--supply", "3.3 V", "--add0", "GND",
@@ -92,6 +105,50 @@ class SerialTests(unittest.TestCase):
         with self.assertRaises(hil.Blocked):
             hil.check_grant(grant(fields), self.args)
         hil.check_grant(grant({**fields, "exclusive": "yes"}), self.args)
+
+    def test_prose_review_is_bound_to_original_and_selected_campaign(self):
+        prose = b"Only observe the TMP117 on the isolated s2 fixture. Use COM17 at 0x48. No changes."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "100 kHz direct read-only campaign",
+                  "scope": FIELDS, "bus_hz": 100000, "poll_ready": False, "trial_cycle": None}
+        def check(source, interpreted):
+            return hil.check_grant(source, self.args, json.dumps(interpreted).encode())
+        self.assertEqual(check(prose, review)["method"], "reviewed-prose")
+        for source, changed in (
+            (prose + b" Stop.", review),
+            (prose, {**review, "bus_hz": 400000}),
+            (prose, {**review, "poll_ready": True}),
+            (prose, {**review, "scope": {**FIELDS, "port": "COM3"}}),
+            (prose, {**review, "note": ""}),
+        ):
+            with self.subTest(changed=changed), self.assertRaises(hil.Blocked):
+                check(source, changed)
+        for structured in (grant(FIELDS), json.dumps(FIELDS).encode(), grant(FIELDS) + b"\nOnly read identity."):
+            with self.assertRaisesRegex(hil.Blocked, "cannot override"):
+                check(structured, {**review, "grant_sha256": sha256(structured).hexdigest()})
+        self.args.trial_cycle = 2
+        with self.assertRaisesRegex(hil.Blocked, "exclusive fixture scope"):
+            check(prose, {**review, "trial_cycle": 2})
+
+    def test_prose_grant_rechecked_before_port_open(self):
+        prose = b"Observe the isolated s2 fixture at COM17, direct TMP117 at 0x48."
+        self.original.write_bytes(prose)
+        review = self.root / "review.json"
+        review.write_text(json.dumps({"grant_sha256": sha256(prose).hexdigest(), "note": "observe only",
+                                     "scope": FIELDS, "bus_hz": 100000, "poll_ready": True, "trial_cycle": None}))
+        def change_grant(args):
+            image = hil.match_image(args, hil.INVENTORY)
+            self.original.write_bytes(prose + b" Withdrawn.")
+            return image
+        with patch.object(hil, "accepted_image", change_grant), patch.object(hil, "open_port") as open_port, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hil.main(self.argv + ["--poll-ready", "--grant-interpretation", str(review)]), 2)
+        open_port.assert_not_called()
+        path = Path(json.loads(out.getvalue())["summary"])
+        summary = json.loads(path.read_text())
+        self.assertEqual(summary["grant_sha256"], sha256(prose).hexdigest())
+        self.assertEqual(summary["grant_interpretation"]["method"], "reviewed-prose")
+        self.assertTrue(summary["grant_interpretation"]["poll_ready"])
+        self.assertIn("changed", summary["error"])
 
     def test_dry_run_and_denied_grants_never_open(self):
         with patch.object(hil, "open_port", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()) as out:
@@ -129,18 +186,26 @@ class SerialTests(unittest.TestCase):
             hil.open_port(self.args)
 
     def test_noise_and_short_writes_are_retrievable(self):
+        prose = b"Observe the TMP117 on the isolated s2 fixture, COM17, direct bus at 100 kHz and address 0x48."
+        self.original.write_bytes(prose)
+        review = self.root / "review.json"
+        review.write_text(json.dumps({"grant_sha256": sha256(prose).hexdigest(), "scope": FIELDS,
+                                     "note": "Register reads only", "bus_hz": 100000,
+                                     "poll_ready": False, "trial_cycle": None}))
         port = FakePort([b"noise", b" PASS\n"])
         revision = type("Revision", (), {"stdout": "a" * 40})()
         with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
                 patch.object(hil.subprocess, "run", return_value=revision), patch.object(hil, "open_port", return_value=port), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
-            self.assertEqual(hil.main(self.argv), 1)
+            self.assertEqual(hil.main(self.argv + ["--grant-interpretation", str(review)]), 1)
         self.assertTrue(port.closed)
         path = Path(json.loads(out.getvalue())["summary"])
         summary = json.loads(path.read_text())
         self.assertEqual(summary["physical"], "FAIL")
         self.assertEqual(summary["counts"]["requests_sent"], 1)
         self.assertEqual(summary["grant_sha256"], sha256(self.original.read_bytes()).hexdigest())
+        self.assertEqual(summary["grant_interpretation"]["method"], "reviewed-prose")
+        self.assertEqual(summary["grant_interpretation"]["note"], "Register reads only")
         manifest_path, = self.root.glob("docs/hil/*/*/manifest.json")
         manifest = json.loads(manifest_path.read_text())
         self.assertEqual(manifest["sha256"]["summary.json"], hil.digest(path))
@@ -201,7 +266,9 @@ class SerialTests(unittest.TestCase):
 
             def interrupted(args, wire, summary, run, verify_scope):
                 wire.record("rx", b"partial")
+                summary["active_suite"] = "observe"
                 if during_trial:
+                    summary["active_suite"] = "volatile-cycle"
                     summary["suites"]["observe"] = summary["primary"] = "PASS"
                     hil.write_json(run / "baseline.json", {"cycle": 2})
                 raise KeyboardInterrupt
@@ -225,7 +292,7 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual(hashes["transcript.jsonl"], hil.digest(path.with_name("transcript.jsonl")))
                 self.assertEqual("baseline.json" in hashes, during_trial)
 
-    def observation_replay(self, mask=1, suffix=b"", trial_cycle=None):
+    def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -241,7 +308,8 @@ class SerialTests(unittest.TestCase):
             body = " ".join(tokens).encode("ascii")
             return body + b" *" + checksum(body) + b"\n"
         args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
-                               model="TMP117", address=72, timeout=3, bus_hz=100000, trial_cycle=trial_cycle)
+                               model="TMP117", address=72, timeout=3, bus_hz=100000,
+                               trial_cycle=trial_cycle, poll_ready=poll_ready)
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
@@ -276,6 +344,17 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual((summary["primary"], summary["restoration"]), ("PASS", restoration))
                 verdict = "PASS" if restoration == "PASS" else "FAIL"
                 self.assertEqual(summary["suites"], {"observe": "PASS", "volatile-cycle": verdict})
+
+    def test_polling_verdict_controls_following_trial(self):
+        with patch.object(hil.secrets, "randbelow", return_value=54), \
+                patch("hil_tmp11x_runner.ObservationSession.run_polling_campaign",
+                      return_value={"ok": False, "failure": "INCONCLUSIVE: no READY spacing"}), \
+                patch("hil_tmp11x_trial.run_cycle_trial") as trial:
+            _, summary, run = self.observation_replay(trial_cycle=3, poll_ready=True)
+            self.assertFalse(asyncio.run(run))
+            self.assertEqual(summary["suites"], {"observe": "PASS", "poll-ready": "FAIL"})
+            self.assertEqual(summary["error"], summary["polling"]["failure"])
+            trial.assert_not_called()
 
 
 if __name__ == "__main__":
