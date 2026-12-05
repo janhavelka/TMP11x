@@ -59,7 +59,10 @@ def _check_record(row):
 
 
 def _parse_inventory(raw):
-    rows = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields)
+    try:
+        rows = json.loads(raw.decode("utf-8"), object_pairs_hook=_unique_fields)
+    except RecursionError as error:
+        raise ValueError("image inventory exceeds JSON nesting limit") from error
     if not isinstance(rows, list) or not rows:
         raise ValueError("expected a nonempty image inventory")
     digests = {key: set() for key in ("elf_sha256", "bin_sha256")}

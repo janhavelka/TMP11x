@@ -113,6 +113,9 @@ class SerialTests(unittest.TestCase):
         def check(source, interpreted):
             return hil.check_grant(source, self.args, json.dumps(interpreted).encode())
         self.assertEqual(check(prose, review)["method"], "reviewed-prose")
+        for annotated in (b"[Bench scope]\n" + prose, prose + b"\nSCL=100000 Hz is the only allowed rate."):
+            self.assertEqual(check(annotated, {**review, "grant_sha256": sha256(annotated).hexdigest()})["scope"],
+                             check(prose, review)["scope"])
         for source, changed in (
             (prose + b" Stop.", review),
             (prose, {**review, "bus_hz": 400000}),
@@ -122,12 +125,25 @@ class SerialTests(unittest.TestCase):
         ):
             with self.subTest(changed=changed), self.assertRaises(hil.Blocked):
                 check(source, changed)
-        for structured in (grant(FIELDS), json.dumps(FIELDS).encode(), grant(FIELDS) + b"\nOnly read identity."):
+        for structured in (grant(FIELDS), json.dumps(FIELDS).encode(), json.dumps([FIELDS]).encode(),
+                           b"[Bench scope]\n" + grant(FIELDS), grant(FIELDS) + b"\nOnly read identity."):
             with self.assertRaisesRegex(hil.Blocked, "cannot override"):
                 check(structured, {**review, "grant_sha256": sha256(structured).hexdigest()})
         self.args.trial_cycle = 2
         with self.assertRaisesRegex(hil.Blocked, "exclusive fixture scope"):
             check(prose, {**review, "trial_cycle": 2})
+
+    def test_excessive_json_nesting_blocks_before_open(self):
+        nested = b'{"value":' + b"[" * 11000 + b"]" * 11000 + b"}"
+        review = self.root / "review.json"
+        review.write_bytes(nested)
+        with patch.object(hil, "open_port") as open_port:
+            for original, options in ((nested, []), (b"Observe this fixture.", ["--grant-interpretation", str(review)])):
+                self.original.write_bytes(original)
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main(self.argv + options), 2)
+                self.assertEqual(json.loads(out.getvalue())["physical"], "BLOCKED")
+            open_port.assert_not_called()
 
     def test_prose_grant_rechecked_before_port_open(self):
         prose = b"Observe the isolated s2 fixture at COM17, direct TMP117 at 0x48."

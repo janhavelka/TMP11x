@@ -42,7 +42,22 @@ def _unique_pairs(pairs):
 
 
 def reviewed_prose_scope(raw, source, review, args):
-    if source.startswith(("{", "[")) or re.search(r"^\s*[\w-]+\s*=", source, re.MULTILINE):
+    scope_keys = {*GRANT_FIELDS, "exclusive"}
+    structured = False
+    for line in source.splitlines():
+        key, separator, _ = line.partition("=")
+        if line.lstrip(" \t[").startswith("{") or (separator and key.strip() in scope_keys):
+            structured = True
+            break
+    if not structured and source.startswith("["):
+        # A bracketed prose heading is valid; a JSON array is structured input.
+        try:
+            json.JSONDecoder().raw_decode(source)
+        except json.JSONDecodeError:
+            pass
+        else:
+            structured = True
+    if structured:
         raise Blocked("a manual interpretation cannot override structured grant fields")
     interpreted = json.loads(review.decode("utf-8-sig"), object_pairs_hook=_unique_pairs)
     if not isinstance(interpreted, dict) or set(interpreted) != {
@@ -109,7 +124,7 @@ def check_grant(raw, args, review=None):
         return evidence
     except Blocked:
         raise
-    except (ValueError, TypeError) as error:
+    except (ValueError, TypeError, RecursionError) as error:
         raise Blocked(f"cannot validate grant fields (see --grant-interpretation for prose): {error}") from error
 
 

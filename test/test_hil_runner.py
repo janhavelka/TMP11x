@@ -144,6 +144,15 @@ class PollingTests(unittest.TestCase):
             self.assertFalse(check_ready_spacing(polls, 15.5)["within_observation_window"])
         self.assertFalse(check_ready_spacing([], 1000)["within_observation_window"])
 
+    def test_blind_polling_interval(self):
+        for gap in (999, 1000, 1124):
+            polls = [{"at": str(t), "ready": str(ready)} for t, ready in
+                     ((1000, 1), (2250 - gap, 0), (2250, 1), (3500 - gap, 0), (3500, 1))]
+            spacing = check_ready_spacing(polls, 1000)
+            self.assertEqual(spacing["intervals_ms"], [1250, 1250])
+            self.assertEqual(spacing["max_poll_gap_ms"], gap)
+            self.assertEqual(spacing["within_observation_window"], gap < 1000)
+
     def test_stage40_read_sequences(self):
         bench = HERE.parent / "docs/hil/2026-12-05-likal-coils-u2-com3"
         for run, final_snapshot in (("154556-7737f03b8f2b", False), ("154646-202106fd601b", True)):

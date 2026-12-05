@@ -7,7 +7,7 @@ import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
-from hil_tmp11x_protocol import MODELS
+from hil_tmp11x_protocol import MODELS, ProtocolError
 from hil_tmp11x_runner import compiled_fixture
 
 
@@ -40,6 +40,7 @@ async def main(executable):
     await asyncio.wait_for(job_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
     await asyncio.wait_for(polling_trial(executable, library), 15)
+    await asyncio.wait_for(polling_timestamp_faults(executable, library), 15)
     print("Six model campaigns, short reads, jobs, finite watches and bound-only READY polling verified.")
 
 
@@ -63,6 +64,33 @@ async def polling_trial(executable, library):
         result = await session.run_polling_campaign(baseline)
         assert not result["ok"] and result["failure"].startswith("NOT RUN")
         assert not result["polls"] and result["checkpoints"]["profile"]["data_writes"] == "0"
+
+
+async def polling_timestamp_faults(executable, library):
+    for backwards in (True, False):
+        async with compiled_fixture(executable, "TMP117", library, stimulus="continuous") as session:
+            await session.connect()
+            baseline = await session.run_observation_campaign()
+            request = session._request
+            temp_words = 0
+
+            async def change_last_temp(command):
+                nonlocal temp_words
+                reply = await request(command)
+                if command == "read":
+                    temp_words += 1
+                    if temp_words == 4:  # Clear experiment, then three READY/TEMP pairs.
+                        tick = int(reply.terminal["at"])
+                        reply.terminal["at"] = "0" if backwards else str(tick + 250)
+                return reply
+
+            session._request = change_last_temp
+            try:
+                result = await session.run_polling_campaign(baseline)
+            except ProtocolError as error:
+                assert backwards and "clock moved backwards" in str(error), error
+            else:
+                assert not backwards and not result["ok"] and "TEMP followed READY" in result["failure"]
 
 
 async def observation_trial(executable, model, library, short_at=None):

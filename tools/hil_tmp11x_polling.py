@@ -32,11 +32,15 @@ def check_clear_sequence(initial, first, second, temp, after_temp, cycle):
 def check_ready_spacing(polls, cycle):
     indices = [i for i, record in enumerate(polls) if record["ready"] == "1"]
     intervals = [elapsed_ms(polls[a], polls[b]) for a, b in zip(indices, indices[1:])]
+    sampled = polls[indices[0]:indices[-1] + 1] if indices else []
+    max_gap = max((elapsed_ms(a, b) for a, b in zip(sampled, sampled[1:])), default=None)
     # A fixture acceptance window around nominal, including polling latency.
     # These are observed READY indications. The sensor has no sequence counter.
-    resolved = len(intervals) >= 2 and all(b - a > 1 for a, b in zip(indices, indices[1:]))
+    resolved = (len(intervals) >= 2 and max_gap < cycle
+                and all(b - a > 1 for a, b in zip(indices, indices[1:])))
     within_window = all(abs(interval - cycle) <= 0.35 * cycle + 1 for interval in intervals)
-    return {"intervals_ms": intervals, "within_observation_window": resolved and within_window}
+    return {"intervals_ms": intervals, "max_poll_gap_ms": max_gap,
+            "within_observation_window": resolved and within_window}
 
 
 async def run_polling(session, observation, check_read, sleep):
@@ -50,6 +54,7 @@ async def run_polling(session, observation, check_read, sleep):
     previous_reads = counts["reads"]
     reads = 0
     stable = None
+    last_word = None
 
     async def command(name, status="OK"):
         end = (await session._request(name)).terminal
@@ -66,10 +71,13 @@ async def run_polling(session, observation, check_read, sleep):
         previous_reads, reads = current, 0
 
     async def word(name):
-        nonlocal reads
+        nonlocal reads, last_word
         end = await command(name)
         reads += 1
         integer(end, "at", 0, U32_MAX)
+        if last_word is not None:
+            elapsed_ms(last_word, end)
+        last_word = end
         if name == "config":
             check_config(end)
             if stable is not None and int(end["raw"]) & 0x0ffc != stable:
@@ -112,7 +120,10 @@ async def run_polling(session, observation, check_read, sleep):
         config = await word("config")
         result["polls"].append(config)
         if config["ready"] == "1":
-            result["series"].append({"config": config, "temp": await word("read")})
+            temp = await word("read")
+            result["series"].append({"config": config, "temp": temp})
+            if elapsed_ms(config, temp) >= cycle:
+                result.setdefault("failure", "INCONCLUSIVE: TEMP followed READY by a nominal cycle or longer")
             if len(result["series"]) == 3:
                 break
     await checkpoint("polls")

@@ -90,6 +90,9 @@ class FirmwareImageTests(unittest.TestCase):
         build.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=build) as directory:
             path = Path(directory) / "inventory.json"
+            path.write_bytes(b"[" * 11000 + b"]" * 11000)
+            with self.assertRaisesRegex(ValueError, "nesting limit"):
+                load_inventory(path)
             for key, value in (("protocol", 2), ("protocol", True), ("bus_hz", 0), ("address_mask", 16),
                                ("source", "bad"), ("elf_sha256", 1), ("bin_sha256", None),
                                ("backend", "minimal"), ("route_classes", ["observe", "bus-wide"])):

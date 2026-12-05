@@ -34,3 +34,25 @@ c++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -Itest -Iexamples/comm
 ```
 
 Independent phase-c review and exact-revision native acceptance remain open. The wrapper owns the full native suite and Git synchronization. COMMON batches deliberate remote CI for this stage. Physical testing was NOT RUN.
+
+## Phase c review
+
+Two independent read-only reviewers inspected the change from `ba6a124` to `ebfa63339e4d6c5e7edb4b12f11a3026f2e7196c`. The subject and all 19 paths matched the phase-b commit request. The wrapper recorded 45/45 native tests on the edited base before committing, then verified upstream equality at 00:23:45 on December 6.
+
+| Reproduced on the reviewed commit | Fix and regression evidence |
+| --- | --- |
+| The compiled fixture passed with a final TEMP timestamp of 0 following READY at 1257 ms. | The runner checks each CONFIG and TEMP timestamp in acquisition order with unsigned wrap handling. Fixture regressions reject the backward reply and mark a final TEMP delayed by a full cycle inconclusive. |
+| On a 1000 ms profile, READY intervals of 1250 ms passed despite two unsampled intervals of 1124 ms. | Qualification now requires every CONFIG poll gap between the first and last READY to be shorter than the nominal cycle. The summary records the maximum gap. Regressions cover 999, 1000 and 1124 ms. Both archived polling traces meet the criterion. |
+| A bracketed heading or a prose line beginning `SCL=100000` prevented use of a digest-matched interpretation. Deeply nested JSON in a grant or image inventory raised an uncaught decoder exception. | The runner accepts those prose forms and still refuses interpretations that override structured scope. Malformed nesting now takes the grant, review or inventory error path. Serial tests verify refusal before port opening. |
+
+Focused checks used Python 3.12.10 and the existing wrapper fixture at `build/agent-loop/local-verification/host/tmp11x_cli_fixture.exe`.
+
+| Command or artifact | Result on the edited tree |
+| --- | --- |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B tools/test_check_firmware_image.py` | 38, 15 and 4 tests passed. |
+| `python -B test/test_hil_fixture.py <fixture>`, `python -B test/test_hil_trial.py <fixture>` | Compiled fixture suite and all six guarded trial tests passed. |
+| `python -B tools/hil_tmp11x_runner.py --fixture <fixture> --library 0.1.0 --model <model> poll-ready` | TMP116, TMP117 and TMP119 each reported 265/232 ms READY intervals, a 34 ms maximum poll gap and zero data or mux writes on a 250 ms profile. |
+| Image inventory and bench archive | All 29 digest pairs matched the handoff. Eight retained application BINs passed admission. The stage 40 ELF, BIN and map produced a receipt that imported to the exact tracked row under `build/p66-c-review/`. All three archived manifests matched their files. |
+| Project checks | Promptset, 14 pinned PDF hashes, register ledger and its 31 regressions, workflow YAML parsing and Git whitespace passed. Managed PlatformIO reported Core 6.2.0. |
+
+Phase d owns the clean acceptance receipt on the resulting revision. No physical port or deliberate remote CI was used in this review.
