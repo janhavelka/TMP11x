@@ -10,6 +10,9 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Accepted firmware builds
 
+The latest hosted checkpoint linked seven CLI and five compatibility images on
+`208715c`. [Stage 43 image receipts](#hosted-images-at-208715c)
+
 All seven protocol-v1 profiles linked from clean source at `64115f5702c74998560db733f97045cfffbb77ae`. Each application BIN embeds that source revision and its ELF digest. The four Arduino profiles use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The three native profiles use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). [Stage 55 acceptance](reports/prompt_55.md#phase-d-acceptance)
 
 | Backend | Target and profile | Address mask | Application ELF SHA-256 | Application BIN SHA-256 |
@@ -99,3 +102,26 @@ BIN and map files. [Run and job results](reports/prompt_43.md#phase-d-acceptance
 | IDF P4 unconfigured | `eb29ba659efaacd557d93bcbf1068c7cf4ca3fca98cf74f6009df8fd56df1378` | `0e521a089a85d1bc26bb6452b5a7dcd2f9fbde2c2315a5ad7eb8f299c877f8ea` |
 | IDF P4 direct TMP117 | `9413cb427e032d3cf41d150f5b858c9139a56412b08124a3268a632a6ee2b01a` | `aed9912684a33714d087478ea5f834701748ccdd12ac40c76ae21495745832fe` |
 | IDF P4 routed TMP117 and TMP102 | `de43a7dc19ac16c481b3a4ebc96a256e58fd04ba8e663e5cee3c37322391cfd4` | `56c2fb67b5eb7ef53b60904a131a1529a7d2057d94344d8848905e1d6490bb2a` |
+
+### Hosted images at 208715c
+
+The final stage 43 push run built each profile from
+`208715c34b7e8e320be593c616f58643beb6ba11`. The checker verified the
+target, source revision, embedded ELF digest and appended BIN SHA-256. The
+five target jobs uploaded the corresponding ELF, BIN and map files.
+[Stage 43 acceptance and job logs](reports/prompt_43.md#phase-d-acceptance)
+
+| Hosted profile | ELF SHA-256 | BIN SHA-256 |
+| --- | --- | --- |
+| Arduino S2 default | `c326a28edb994d7cfa2fd9d4d7c8c8b27fe2aa9f4c5bc27b16349c73c604a40c` | `671feec0a284e0e8b74e316ea7b577b8f32ac3031bfc17eb307d7f2c3c980d45` |
+| Arduino S2 boundary | `e39b9b9d0a6abf85d7c17ee683ff1b8941cd6ead9f55ae6f89ab0c8de9ed7162` | `19e596fb2c5dde9bd27621a95e2b80aef70407ff65de678b358f5405bdeb332b` |
+| Arduino S3 default | `d53ff5ebdc72a364c1273de09c706e18f0722a671f010c7b9ba142ec7ce64cec` | `9acb0cfb8b741d187b17b5c757a02f8c7117a04759f9d65335427a11f6aea2ef` |
+| Arduino S3 boundary, two addresses | `9905704335d5d14224745515059b82b448bca665a8d9b3a0387d93a21e2292f6` | `74c7e5fe86004c3ec1b52e2216e8570ccb24c5379b4ab5437f742af91cb3ce75` |
+| IDF S2 minimal | `2678f0b8df91e8340822592e52a266807cf7f8b211e69dddaef84118b54ae78b` | `179e07f0c96905dfe8365f197559625b7f2c9342c917db9d58ca058ab9e01f90` |
+| IDF S2 CLI | `988ecd3560f909844b544a748a7afec36775a1159a8b3724c765d27ead344c29` | `6b6a765021327cb3c72efccb6ac595a00e7b189e43b7f9b94d9311c4880865ea` |
+| IDF S3 minimal | `1a914e37ccff7ecec32f805d810a19cb2aa6004867aaa36bd17599758bf57045` | `2cdd1fafca37dc9d4c3acdd00789ebe3690f021052dba293d6f3d26dda17230a` |
+| IDF S3 CLI | `0211f86f91ab4bb70d225a3ec61d254b4f9a74926e0b0391df6957dd8ecae600` | `610484139f90fbb26e2f0842d73a25b710931918cfa42e814f3e943dd0f1cf00` |
+| IDF S3 CLI, two addresses | `9b3e036c1c5b06a4a0e3562b7760889d8f728d6998df19c971e85e425d341c44` | `6f28710663e5557259068ad281c94193a211c2383f2e845b5d89a440ba65e78e` |
+| IDF P4 unconfigured | `cc0e9935cecb3801abe53099b1b261ca10c154ea1c08c51eccdfaf9979cf0674` | `74314fa3142077535939afefaa5ec80a7020a06d457cc570e856cdaf69e25a82` |
+| IDF P4 direct TMP117 | `0da9402cfddb8dc54dc56d91ae8bbb2d7b1f75ad3847e30f5628fe3c10db40cc` | `4570612f0b0782a1d66f6e9ac60dab6bb12c0101a485a26fe8f8b7367b13c371` |
+| IDF P4 routed TMP117 and TMP102 | `6b540059368555495f102c77b29c7c7fe215f8422ce029a8f74955653172c472` | `d4365c06fb51b1e8e510574349d32f90e92608bf52f1277942005a1a5b0496a1` |

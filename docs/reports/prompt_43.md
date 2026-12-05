@@ -1,9 +1,9 @@
 # Stage 43 — Software CI checkpoint
 
-**PARTIAL, 2026-12-05.** The second push run passed seven of eight jobs at
-`7861da5`, including Clang, both package routes and all twelve firmware
-profiles. GCC 13 stopped while compiling the Wire test double. Its repair
-requires clean local acceptance and a push run on the next commit.
+**COMPLETE, 2026-12-05.** All eight hosted jobs passed on
+`208715c34b7e8e320be593c616f58643beb6ba11`. The clean Windows build and both
+hosted compilers passed 45 tests each. Both package routes and twelve firmware
+profiles passed. [Final acceptance](#phase-d-acceptance)
 
 ## Inputs and source audit
 
@@ -160,6 +160,46 @@ g++ -std=c++17 -O3 -DNDEBUG -Wall -Wextra -Wpedantic -Werror -fsanitize=undefine
 build/p43/wire-review/arduino_adapter.exe
 ```
 
-Phase d remains open for a clean wrapper receipt and all eight hosted jobs
-on the Wire fixture repair SHA. Stages 40, 41 and 54 still await physical
-fixture evidence.
+## Phase d acceptance
+
+The five requested paths landed directly on `7861da5` with subject “Record
+one-byte Wire read frames explicitly in the adapter test”. Precommit receipt
+`20261205-013939-native-92988` passed 45/45. The wrapper verified upstream
+equality at 01:40:15 Prague time. GitHub main and the completed `ci.yml`
+push run both identified `208715c34b7e8e320be593c616f58643beb6ba11`. Attempt 1
+passed all eight jobs. [Workflow run 3](https://github.com/janhavelka/TMP11x/actions/runs/47456044520)
+
+| Hosted job | Terminal result on `208715c` |
+| --- | --- |
+| [GCC 13.3.0 Release](https://github.com/janhavelka/TMP11x/actions/runs/47456044520/job/145469646847) | PASS. The repaired Wire fixture compiled with fatal UBSan. All 45 tests passed. Promptset integrity, 36 checker regressions, 14 pinned PDF hashes and nine reference regressions passed. |
+| [Clang 18.1.3 Release](https://github.com/janhavelka/TMP11x/actions/runs/47456044520/job/145469646511) | PASS. All 45 tests passed, including the Arduino adapter, public Doxygen, firmware image regressions and package consumers. |
+| [PlatformIO package](https://github.com/janhavelka/TMP11x/actions/runs/47456044520/job/145469646463) | PASS. All 45 archive files matched the checkout. The source, extracted and relocated consumers ran version 0.1.0. The independent S3 sketch acquired dependency `96634524c8e8fdbf5d974b3d6e52410600a3f426` and linked. |
+| [Arduino S2](https://github.com/janhavelka/TMP11x/actions/runs/47456044520/job/145469646216) | PASS. Default and 39,063 Hz CLI images checked and uploaded. |
+| [Arduino S3](https://github.com/janhavelka/TMP11x/actions/runs/47456044520/job/145469646609) | PASS. Default and 1 kHz two-address CLI images checked and uploaded. |
+| [IDF S2](https://github.com/janhavelka/TMP11x/actions/runs/47456044520/job/145469646643) | PASS. Minimal and CLI images checked and uploaded. |
+| [IDF S3](https://github.com/janhavelka/TMP11x/actions/runs/47456044520/job/145469646577) | PASS. Minimal, CLI and two-address CLI images checked and uploaded. |
+| [IDF P4](https://github.com/janhavelka/TMP11x/actions/runs/47456044520/job/145469646469) | PASS. Unconfigured, direct TMP117 and routed TMP117/TMP102 images checked and uploaded. |
+
+Both Linux compilers ran `cli_parser_cpp`, `cli_operations_cpp`, `cli_golden`,
+`hil_runner_unit`, `hil_runner_fixture`, `hil_runner_serial` and
+`hil_runner_trial` individually, followed by all 38 other registrations.
+They used Python 3.12.10, CMake 4.0.2 and Doxygen 1.13.2. The package
+archive SHA-256 was `a309e038eee2df2b4fd9d2e4f3972270d8bb8af8348449a06a8b3f529b1e3fc8`.
+
+The Arduino links used PlatformIO Core 6.2.0, espressif32 55.3.311, Arduino
+3.3.11 and Xtensa GCC 14.2.0 (20260121). The IDF links used ESP-IDF 5.5.5
+at `b774170ff46c393eeb5e495ea37936038d3f4f4f`, Python 3.12.3, CMake 3.30.2
+and GNU 14.2.0. All twelve image receipts identified the tested SHA. The five
+artifact uploads matched the SHA-256 digests in their job logs.
+[ELF and BIN receipts](../firmware-cli-handoff.md#hosted-images-at-208715c)
+
+Clean Windows receipt `20261205-014018-acceptance-71708` passed whitespace,
+MinGW Release configure/build and 45/45 CTest cases on the tested SHA. The
+build used `-DTMP11X_BUILD_TESTS=ON` under `build/agent-loop/local-verification/host`.
+The 46 requirement rows now identify the hosted suites for their software
+evidence. The closure edits passed `python -B scripts/check_promptset.py`,
+`python -B tools/check_register_ledger.py`, all 31 regressions in
+`tools/test_check_register_ledger.py` and `git diff --check`. [Coverage](../feature-coverage.md#current-evidence)
+
+Stage 44 consumes this `ci-record` and repeats the checkpoint if it changes
+CI-covered inputs. Stages 40, 41 and 54 still await physical fixture evidence.
