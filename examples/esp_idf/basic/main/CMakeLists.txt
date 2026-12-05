@@ -9,5 +9,11 @@ idf_component_register(SRCS "main.cpp" "${cli_dir}/Tmp11xCli.cpp"
                 vfs esp_vfs_console)
 
 option(TMP11X_SECOND_SENSOR "Allow a second TMP117 at address 0x49" OFF)
-target_compile_definitions(${COMPONENT_LIB} PRIVATE TMP11X_SECOND_SENSOR=$<BOOL:${TMP11X_SECOND_SENSOR}>)
+set(TMP11X_ADDRESS "0x48" CACHE STRING "Primary TMP117 address selected by the ADD0 strap")
+set_property(CACHE TMP11X_ADDRESS PROPERTY STRINGS 0x48 0x49 0x4A 0x4B)
+if(NOT TMP11X_ADDRESS MATCHES "^0x4[89AB]$")
+  message(FATAL_ERROR "TMP11X_ADDRESS must be 0x48, 0x49, 0x4A or 0x4B")
+endif()
+target_compile_definitions(${COMPONENT_LIB} PRIVATE TMP11X_SECOND_SENSOR=$<BOOL:${TMP11X_SECOND_SENSOR}>
+                           TMP11X_ADDRESS=${TMP11X_ADDRESS})
 include("${CMAKE_CURRENT_LIST_DIR}/../../FirmwareRevision.cmake")

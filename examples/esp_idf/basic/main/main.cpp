@@ -27,6 +27,9 @@
 #ifndef TMP11X_SECOND_SENSOR
 #define TMP11X_SECOND_SENSOR 0
 #endif
+#ifndef TMP11X_ADDRESS
+#define TMP11X_ADDRESS 0x48
+#endif
 #ifndef TMP11X_SCL_HZ
 #define TMP11X_SCL_HZ 100000
 #endif
@@ -45,12 +48,17 @@ constexpr std::uint32_t sclHz{TMP11X_SCL_HZ};
 static_assert(demo::timing::clockSupported(chip, sclHz), "SCL outside target clock range");
 static_assert(CONFIG_ESP_MAIN_TASK_AFFINITY == 0, "Install and use the bus on CPU 0");
 static_assert(TMP11X_SECOND_SENSOR == 0 || TMP11X_SECOND_SENSOR == 1, "Invalid second sensor option");
-constexpr std::uint8_t addresses[] = {0x48
+// ADD0 strap: GND 0x48, V+ 0x49, SDA 0x4A, SCL 0x4B. The optional second sensor is 0x49.
+static_assert(TMP11X_ADDRESS >= 0x48 && TMP11X_ADDRESS <= 0x4B, "Primary address must be 0x48-0x4B");
+static_assert(!TMP11X_SECOND_SENSOR || TMP11X_ADDRESS == 0x48, "The second sensor requires primary address 0x48");
+constexpr std::uint8_t addresses[] = {TMP11X_ADDRESS
 #if TMP11X_SECOND_SENSOR
     , 0x49
 #endif
 };
 constexpr std::size_t deviceCount = sizeof(addresses) / sizeof(addresses[0]);
+// Bind and discovery bit i selects 0x48 + i.
+constexpr std::uint8_t addressMask = (1U << (TMP11X_ADDRESS - 0x48)) | (TMP11X_SECOND_SENSOR ? 2U : 0U);
 
 struct Bus {
   using Handle = i2c_master_dev_handle_t;
@@ -176,7 +184,7 @@ extern "C" void app_main() {
     binding.nowMs = [](void*) { return static_cast<std::uint32_t>(Bus::nowUs() / 1000); };
     if (sensor.bind(binding).ok()) {
       platform.discoveryBinding = &binding;
-      platform.bindMask = platform.discoverMask = TMP11X_SECOND_SENSOR ? 3 : 1;
+      platform.bindMask = platform.discoverMask = addressMask;
     }
   }
   static tmp11x_cli::Cli cli(sensor, platform);

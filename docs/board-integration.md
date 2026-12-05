@@ -295,8 +295,10 @@ The [native app](../examples/esp_idf/basic/main/main.cpp) owns I2C0 on GPIO8
 handle for the TMP117 at `0x48`. Tie ADD0 to GND for this address. For a
 second populated TMP117, tie its ADD0 to V+ (`0x49`) and build with the
 CMake option `-D TMP11X_SECOND_SENSOR=1`. The two devices share the owner.
-ADD0 to SDA or SCL selects `0x4A` or `0x4B` respectively and requires
-changing the application's address table. The example uses direct routes.
+For a single sensor with ADD0 at V+, SDA or SCL, build with
+`-D TMP11X_ADDRESS=0x49`, `0x4A` or `0x4B`. The bind and discovery mask then
+holds only that address. The second-sensor option requires the default
+primary address `0x48`. The example uses direct routes.
 
 On the 3.3 V example bus, fit external SDA/SCL pullups and a 100 nF ceramic
 capacitor at each sensor's supply pins. Connect a used ALERT output to an
