@@ -72,6 +72,8 @@ Artifacts and build logs are under `build/p55-64115f5/`. Minimal application art
 ## Stage 43 integration
 
 The hosted workflow builds the seven CLI and five compatibility profiles.
+After stage 40 it also links a native IDF S2 CLI profile at `0x4B`, and the
+Arduino S2 boundary profile selects `0x4B`, so both address options compile.
 For each application it checks the chip ID, embedded source revision and ELF
 digest against the linked files, and logs both ELF and BIN hashes. The CLI
 images also carry the observation, job-admission and write-attempt fields.

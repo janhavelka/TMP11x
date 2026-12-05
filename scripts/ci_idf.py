@@ -33,6 +33,8 @@ def main():
     if args.target != "esp32p4":
         link("minimal", "minimal", "tmp11x_minimal")
         link("basic", "basic", "tmp11x_observation", "TMP11X_SECOND_SENSOR=0")
+        if args.target == "esp32s2":
+            link("basic", "address", "tmp11x_observation", "TMP11X_SECOND_SENSOR=0", "TMP11X_ADDRESS=0x4B")
         if args.target == "esp32s3":
             link("basic", "two-address", "tmp11x_observation", "TMP11X_SECOND_SENSOR=1")
         return

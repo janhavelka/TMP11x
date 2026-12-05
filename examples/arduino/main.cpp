@@ -2,7 +2,13 @@
 #include <Wire.h>
 #include <driver/gpio.h>
 #include <esp_app_desc.h>
+#include <esp_log.h>
 #include <esp_random.h>
+#if CONFIG_IDF_TARGET_ESP32S3 && ARDUINO_USB_MODE
+#include <esp_rom_sys.h>
+#include <esp_rom_uart.h>
+extern "C" bool g_usb_print;  // S3 ROM flag that copies ROM printf output to USB Serial/JTAG.
+#endif
 #if !ARDUINO_USB_MODE
 #include <USB.h>
 #include <USBCDC.h>
@@ -30,6 +36,10 @@ static_assert(!ARDUINO_USB_CDC_ON_BOOT, "The CLI owns the S2 CDC receive FIFO");
 #ifndef TMP11X_SECOND_SENSOR
 #define TMP11X_SECOND_SENSOR 0
 #endif
+// ADD0 strap: GND 0x48, V+ 0x49, SDA 0x4A, SCL 0x4B. The optional second sensor is 0x49.
+#ifndef TMP11X_ADDRESS
+#define TMP11X_ADDRESS 0x48
+#endif
 
 namespace {
 
@@ -44,6 +54,10 @@ constexpr bool validWirePin(Pin pin) {
 static_assert(validWirePin(TMP11X_SDA) && validWirePin(TMP11X_SCL) && TMP11X_SDA != TMP11X_SCL,
               "Choose two distinct output-capable GPIOs on the selected ESP32");
 static_assert(TMP11X_SECOND_SENSOR == 0 || TMP11X_SECOND_SENSOR == 1, "Use 0 or 1 for the second sensor");
+static_assert(TMP11X_ADDRESS >= 0x48 && TMP11X_ADDRESS <= 0x4B, "Primary address must be 0x48-0x4B");
+static_assert(!TMP11X_SECOND_SENSOR || TMP11X_ADDRESS == 0x48, "The second sensor requires primary address 0x48");
+// Bind and discovery bit i selects 0x48 + i.
+constexpr std::uint8_t addressMask = (1U << (TMP11X_ADDRESS - 0x48)) | (TMP11X_SECOND_SENSOR ? 2U : 0U);
 
 struct Clock {
   std::uint32_t operator()() const { return millis(); }
@@ -86,6 +100,16 @@ struct SerialPort {
 }  // namespace
 
 void setup() {
+  // The CLI owns the USB console. Unsolicited SDK or ROM text would split its
+  // checksummed records. The pinned S3 libraries mirror the IDF console to USB
+  // Serial/JTAG, and the S3 ROM copies ets_printf output to USB while
+  // g_usb_print is set. Arduino HAL logs are compiled out with CORE_DEBUG_LEVEL=0.
+  esp_log_level_set("*", ESP_LOG_NONE);
+#if CONFIG_IDF_TARGET_ESP32S3 && ARDUINO_USB_MODE
+  esp_rom_install_channel_putc(1, esp_rom_output_putc);  // ROM printf to UART0 only.
+  esp_rom_install_channel_putc(2, nullptr);
+  g_usb_print = false;
+#endif
 #if ARDUINO_USB_MODE
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
@@ -111,7 +135,7 @@ void setup() {
   };
   if (Wire.begin(TMP11X_SDA, TMP11X_SCL, TMP11X_SCL_HZ)) {
     binding.model = TMP11x::Model::TMP117;
-    binding.i2cAddress = 0x48;
+    binding.i2cAddress = TMP11X_ADDRESS;
     binding.i2cUser = &bus;
     binding.i2cWrite = Transport::write;
     binding.i2cWriteRead = Transport::writeRead;
@@ -119,7 +143,7 @@ void setup() {
     binding.i2cTimeoutMs = 1000;
     if (sensor.bind(binding).ok()) {
       platform.discoveryBinding = &binding;
-      platform.bindMask = platform.discoverMask = TMP11X_SECOND_SENSOR ? 3 : 1;
+      platform.bindMask = platform.discoverMask = addressMask;
     }
   }
   cli.emplace(sensor, platform);

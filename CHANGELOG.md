@@ -2,6 +2,10 @@
 
 ## 0.1.0 development
 
+- Added `TMP11X_ADDRESS` to the Arduino and native ESP-IDF observation
+  examples for sensors strapped to `0x49`, `0x4A` or `0x4B`. The Arduino CLI
+  compiles out HAL logs and keeps SDK and S3 ROM text off its USB console.
+
 - Added the checked public Doxygen reference, model-specific configuration
   documentation and a troubleshooting guide for readings, recovery and jobs.
 

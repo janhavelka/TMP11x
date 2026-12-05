@@ -114,7 +114,7 @@ jobs:
             export PLATFORMIO_BUILD_DIR="$PWD/build/ci-arduino/$variant"
             if [[ "$variant" == boundary ]]; then
               if [[ "$PROFILE" == esp32s2 ]]; then
-                export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=39063"
+                export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=39063 -DTMP11X_ADDRESS=0x4B"
               else
                 export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=1000 -DTMP11X_SECOND_SENSOR=1"
               fi

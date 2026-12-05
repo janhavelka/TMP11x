@@ -258,6 +258,12 @@ effective resistance when sizing the external pullups. The S3
 profile accepts 1,000–400,000 Hz. The S2 profile accepts 39,063–400,000 Hz
 because the selected 80 MHz clock must fit the controller's setup fields.
 Enable `-DTMP11X_SECOND_SENSOR=1` only for the second populated address.
+For a single sensor strapped to V+, SDA or SCL, set `-DTMP11X_ADDRESS=0x49`,
+`0x4A` or `0x4B`. The second-sensor option requires the default `0x48`.
+The CLI owns the USB console, so the example compiles out Arduino HAL logs
+with `CORE_DEBUG_LEVEL=0` and silences ESP-IDF logging at runtime. On S3 it
+also routes ROM `ets_printf` output to UART0 only. Unsolicited text on the
+console would split checksummed records.
 The CLI can bind the primary or explicitly configured second address through
 one owner task. At boot it binds the primary TMP117 without issuing a sensor
 transfer, then emits its source revision, target, image digest and boot nonce.
