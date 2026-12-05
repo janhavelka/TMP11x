@@ -3,7 +3,9 @@
 Use the `prompts` array in [SEQUENCE.json](SEQUENCE.json) to select the first
 eligible unfinished stage. The table below lists the same execution order.
 IDs 1–44 identify the original prompts. IDs 45–55 identify interleaved audit
-checkpoints. Start with [START_HERE.md](START_HERE.md), load
+checkpoints. IDs 56–65 extend the library to every documented chip feature
+after the owner's 2026-12-05 direction, and 66 generalizes the HIL runner
+before stage 41. Stage 44 closes after them. Start with [START_HERE.md](START_HERE.md), load
 [COMMON.md](COMMON.md) for each stage, and verify actual artifacts and tests
 when resuming from [PROGRESS.md](PROGRESS.md).
 The [promptset audit](../reports/promptset-audit.md) records the planning review
@@ -95,12 +97,23 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 39 | [Implement correlated Python HIL runner and finite campaigns](39_python-hil-runner.md) | 37, 38 | software |
 | 53 | [Audit CLI and HIL runner (prompts 37–39)](53_audit-37-39.md) | 37, 38, 39 | audit |
 | 40 | [Qualify read-only TMP11x hardware identity and measurement](40_hil-readonly.md) | 39, 53 | physical |
-| 41 | [Qualify volatile settings, recovery and finite hardware soak](41_hil-volatile-soak.md) | 31, 39, 40 | physical |
-| 54 | [Audit physical qualification evidence (prompts 40–41)](54_audit-40-41.md) | 40, 41 | audit |
 | 42 | [Finish packaged consumers, public Doxygen and user documentation](42_package-docs.md) | 33, 34, 35, 38, 39, 52, 53 | software |
 | 55 | [Audit package and documentation (prompt 42)](55_audit-42.md) | 42 | audit |
 | 43 | [Run one dedicated remote CI integration checkpoint](43_ci-checkpoint.md) | 33, 35, 42, 55 | ci |
-| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55 | audit |
+| 66 | [Generalize the HIL runner image gate and add a read-only polling campaign](66_hil-runner-images.md) | 39, 40, 43 | software |
+| 41 | [Qualify volatile settings, recovery and finite hardware soak](41_hil-volatile-soak.md) | 31, 39, 40, 66 | physical |
+| 54 | [Audit physical qualification evidence (prompts 40–41)](54_audit-40-41.md) | 40, 41 | audit |
+| 56 | [Extend the silicon policy and API contract to every chip feature](56_full-feature-contract.md) | 5, 7, 8, 9, 43 | software |
+| 57 | [Implement verify-only adoption of an already configured sensor](57_verify-only-adoption.md) | 56, 19, 25, 27, 29, 32 | software |
+| 58 | [Improve owner-loop integration for shared-bus consumers](58_owner-loop-integration.md) | 57, 28, 31, 42 | software |
+| 62 | [Audit full-feature contract, adoption and owner-loop integration (prompts 56–58)](62_audit-56-58.md) | 56, 57, 58 | audit |
+| 59 | [Implement general-call reset, SMBus alert response and pointer-retained reads](59_bus-level-commands.md) | 56, 58, 62, 22 | software |
+| 60 | [Implement EEPROM programming, power-on defaults and general-purpose words](60_eeprom-programming.md) | 59, 24, 25 | software |
+| 61 | [Expose the full feature set in the CLI, HIL runner and examples](61_cli-runner-full-features.md) | 60, 38, 39, 53, 66 | software |
+| 63 | [Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)](63_audit-59-61.md) | 59, 60, 61 | audit |
+| 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63 | physical |
+| 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](65_audit-64.md) | 64 | audit |
+| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63 | audit |
 
 ## Completion policy
 

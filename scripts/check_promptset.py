@@ -21,8 +21,10 @@ LOCAL_LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
 PREREQUISITE_LINK = re.compile(r"\[([0-9]+)\]\(([^)]+)\)")
 ARTIFACT_ID = re.compile(r"[a-z][a-z0-9-]*")
 ORIGINAL_STAGE_COUNT = 44
-STAGE_IDS = set(range(1, 56))
-COVERAGE_IDS = {f"{prefix}{number:02d}" for prefix, count in (("R", 18), ("F", 20), ("X", 8))
+STAGE_IDS = set(range(1, 67))
+# Implementation and physical stages may own coverage rows; audit stages may not.
+OWNER_STAGE_IDS = set(range(1, ORIGINAL_STAGE_COUNT + 1)) | set(range(56, 62)) | {64, 66}
+COVERAGE_IDS = {f"{prefix}{number:02d}" for prefix, count in (("R", 18), ("F", 21), ("X", 8))
                 for number in range(1, count + 1)}
 
 
@@ -60,7 +62,7 @@ def validate_coverage(root: Path) -> list[str]:
                 valid = False
                 break
             first, last = int(match[1]), int(match[2] or match[1])
-            if not 1 <= first <= last <= ORIGINAL_STAGE_COUNT:
+            if not (first <= last and set(range(first, last + 1)) <= OWNER_STAGE_IDS):
                 valid = False
                 break
             parsed.extend(range(first, last + 1))

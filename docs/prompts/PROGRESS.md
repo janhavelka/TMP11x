@@ -7,12 +7,12 @@ TMP117/M/N and TMP119 support guarded addressed reset. TMP116/N refuses reset be
 All six models support checked register reads after binding. An ordered dump checks identity first and retains completed words and possible flag loss on failure.
 The synchronous API can apply a full settings profile, return the last sample with its original acquisition evidence, and measure its age using the bound clock.
 The cooperative slot retains its terminal result until a matching take. Configuration jobs use the shared Apply phases. LATEST, CONTINUOUS_FRESH and ONE_SHOT use the shared Acquisition phases.
-**Target:** 55 stages in manifest order, including 11 new audit checkpoints. TMP117 is primary, with all six selected BOM-model capability gates covered by every relevant stage.
+**Target:** 66 stages in manifest order, including 14 audit checkpoints. Stages 56–66 (added 2026-12-05) generalize the HIL runner and extend the library to every documented chip feature before the final audit. TMP117 is primary, with all six selected BOM-model capability gates covered by every relevant stage.
 **Repository:** `main`, tracking `origin/main` at `https://github.com/janhavelka/TMP11x.git`.
 **Preparation input HEAD:** `6c5e4496d5c896af689228d4bee4382a53c20626` (clean and synchronized at entry).
 **Hardware:** Stage 40 is PARTIAL. On 2026-12-05 one Likal_coils head on COM3 answered at 0x4B with DEVICE_ID 0x0117 and passed the read-only campaign with zero sensor data writes. Its schematic lists TMP112AIDRLR, so the exact model is unresolved. Stage 41 awaits a separate volatile grant.
 **Last completed stage:** 43 (software CI checkpoint).
-**Last update:** 2026-12-05. Stage 40 recorded read-only physical evidence on one TMP117-ID unit. All eight hosted jobs passed on `208715c`. Stage 44 is next. Stage 41 and audit 54 await further physical evidence. [Stage 40 record](../reports/prompt_40.md#physical-session-2026-12-05)
+**Last update:** 2026-12-05. Stage 40 recorded read-only physical evidence on one TMP117-ID unit. All eight hosted jobs passed on `208715c`. Stage 66 is next, then 56; stages 56–66 were added on 2026-12-05 and run before stage 44. Stage 41 and audit 54 await further physical evidence. [Stage 40 record](../reports/prompt_40.md#physical-session-2026-12-05)
 
 Preparation evidence includes the [6b173cc second follow-up](../reports/audit-followup-6b173cc.md),
 the [cb73740 follow-up](../reports/audit-followup-cb73740.md#response--2026-11-17),
@@ -73,11 +73,22 @@ every planned deliverable a producer and checks consumer dependencies.
 | [39](39_python-hil-runner.md) | Python HIL runner | COMPLETE — All 40 native tests and seven focused suites passed on clean source `7bab339`. Physical testing is NOT RUN. [Acceptance](../reports/prompt_39.md#phase-d-acceptance) |
 | [53](53_audit-37-39.md) | Audit prompts 37–39 before physical qualification and packaging | COMPLETE — All 40 native tests and seven CLI firmware links passed on clean source `cab6b38`. The runner verified the seven application BINs. Physical qualification remains open. [Acceptance](../reports/prompt_53.md#phase-d-acceptance) |
 | [40](40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One unit with DEVICE_ID `0x0117` at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. Exact model unresolved (schematic: TMP112AIDRLR). TMP116/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
-| [41](41_hil-volatile-soak.md) | Volatile hardware qualification and soak | NOT_STARTED — The stage 40 fixture is identified. Volatile trials and the soak need a separate grant. |
-| [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
 | [42](42_package-docs.md) | Package and documentation | COMPLETE — CMake source, extracted and relocated consumers, installed TMP117/TMP102 coexistence, Doxygen, 44/44 native tests and 12 firmware links passed. Pinned GitHub acquisition is blocked. [Acceptance](../reports/prompt_42.md#phase-d-acceptance) |
 | [55](55_audit-42.md) | Audit prompt 42 before CI and final closure | COMPLETE — Two independent reviews, 44/44 native tests, both 45-file archives, the relocated TMP117/TMP102 consumer and 12 firmware links passed at `64115f5`. Pinned GitHub acquisition remains blocked. [Acceptance](../reports/prompt_55.md#phase-d-acceptance) |
 | [43](43_ci-checkpoint.md) | First remote CI checkpoint | COMPLETE — All eight hosted jobs passed on `208715c`. Windows, GCC with fatal UBSan and Clang passed 45/45 each. Both package routes and twelve firmware links passed. [Acceptance](../reports/prompt_43.md#phase-d-acceptance) |
+| [66](66_hil-runner-images.md) | HIL runner image inventory and read-only polling campaign | NOT_STARTED — removes the stage 40 bench-driver workaround before stage 41. |
+| [41](41_hil-volatile-soak.md) | Volatile hardware qualification and soak | NOT_STARTED — The stage 40 fixture is identified. Volatile trials and the soak need a separate grant. |
+| [54](54_audit-40-41.md) | Audit prompts 40–41 once physical evidence exists | NOT_STARTED; fixture-dependent |
+| [56](56_full-feature-contract.md) | Policy, ledger and API contract for every chip feature | NOT_STARTED — [Intake](../reports/prompt_56.md) records the 2026-12-05 datasheet, FieldCore-node and exclusion reviews. |
+| [57](57_verify-only-adoption.md) | Verify-only adoption, unverified reset, trigger-only one-shot | NOT_STARTED |
+| [58](58_owner-loop-integration.md) | Wait hint and owner-loop integration for shared-bus consumers | NOT_STARTED |
+| [62](62_audit-56-58.md) | Audit prompts 56–58 | NOT_STARTED |
+| [59](59_bus-level-commands.md) | General-call reset, SMBus alert response, pointer-retained reads | NOT_STARTED |
+| [60](60_eeprom-programming.md) | EEPROM programming, power-on defaults, general-purpose words | NOT_STARTED |
+| [61](61_cli-runner-full-features.md) | CLI, HIL runner and examples for the full feature set | NOT_STARTED |
+| [63](63_audit-59-61.md) | Audit prompts 59–61 | NOT_STARTED |
+| [64](64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | NOT_STARTED; needs an owner grant naming nonvolatile or bus-wide campaigns |
+| [65](65_audit-64.md) | Audit prompt 64 | NOT_STARTED; fixture-dependent |
 | 44 | Final independent audit | NOT_STARTED |
 
 The planning review covered the original 44 prompts and shared contracts.

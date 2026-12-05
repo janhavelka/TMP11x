@@ -84,8 +84,10 @@ protocol authority. Stage 8 freezes any needed exact signatures in
 
 ## Intentional exclusions
 
-Do not add TMP1x2's 12/13-bit extended-mode codec, its conversion-rate enum,
+Do not copy TMP1x2's 12/13-bit extended-mode codec, its conversion-rate enum,
 TMP112D address model, pointer persistence assumptions or general-call bus
-helpers. Do not silently accept TMP114/TMP118 based on a shared 0x48 address
-or equal numeric temperature LSB. Do not add EEPROM writes to satisfy a
-feature-coverage percentage; record them as an intentional safety boundary.
+helpers. Stage 59 implements TMP11x's own bus-level general call and tracked
+pointer-retained reads. Do not silently accept TMP114/TMP118 based on a shared 0x48 address
+or equal numeric temperature LSB. EEPROM writes and bus-wide commands are
+explicit opt-in operations owned by stages 56–61, never side effects of
+another route.

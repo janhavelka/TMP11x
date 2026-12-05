@@ -101,12 +101,22 @@ fixes before final closure. Keep existing automatic workflow triggers intact.
 - Treat temperature value, fresh-conversion evidence and configuration trust
   separately. CONFIG/TEMP reads can consume flags. Preserve dirty state after
   ambiguous writes and uncertain observations after destructive reads.
-- Keep first-release EEPROM data words read-only, including their volatile
-  shadows.
-  Check startup readiness and EEPROM lock/busy before allowed volatile writes.
-  No unlock/program/persistence path, general-call reset or SMBus alert-response
-  traffic. TMP116 has no supported addressed reset or hardware offset; its
-  `0x07` is EEPROM data. Apply model gates to every API, diagnostic and CLI route.
+- The library is general purpose: every documented chip feature becomes usable
+  through an explicit public operation, and the application decides what to
+  use. Stay compatible with FieldCore-node without tailoring the core to one
+  product, board or fixture.
+- Ordinary initialization, recovery, settings, acquisition and diagnostics
+  never unlock or program EEPROM, write EEPROM data words or emit bus-wide
+  traffic. EEPROM programming and power-on defaults, general-purpose word
+  writes, general-call reset and SMBus alert response are separate opt-in
+  operations specified by stage 56 and implemented by stages 57–61, each with
+  its own guard, deadline,
+  evidence and invalidation. Until a stage implements one, the current
+  refusal stays. Physical nonvolatile writes and bus-wide commands need an
+  owner grant that names them for the fixture.
+  Check startup readiness and EEPROM lock/busy before volatile writes.
+  TMP116 has no addressed reset or hardware offset; its `0x07` is EEPROM
+  data. Apply model gates to every API, diagnostic and CLI route.
 - Offset management is opt-in; preserve unmanaged calibration. One-shot and
   supported addressed reset are explicit operations, not replayable settings.
   Managed one-shot requires desired shutdown and an explicit guarded

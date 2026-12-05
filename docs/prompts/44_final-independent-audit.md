@@ -1,13 +1,13 @@
 # 44 — Perform independent silicon/API/safety/consumer closure
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Package, CI and final review**. Type: **audit**.
-Prerequisites: [31](31_failure-recovery.md), [32](32_variant-model-fixtures.md), [33](33_native-suite.md), [38](38_cli-device-operations.md), [39](39_python-hil-runner.md), [42](42_package-docs.md), [55](55_audit-42.md).
+Prerequisites: [31](31_failure-recovery.md), [32](32_variant-model-fixtures.md), [33](33_native-suite.md), [38](38_cli-device-operations.md), [39](39_python-hil-runner.md), [42](42_package-docs.md), [55](55_audit-42.md), [62](62_audit-56-58.md), [63](63_audit-59-61.md).
 Produces: `final-audit`.
-Consumes: `fault-closure`, `variant-fixtures`, `native-qualification`, `cli-complete`, `hil-runner`, `package-qualification`, `feature-ledger`, `audit-42`.
+Consumes: `fault-closure`, `variant-fixtures`, `native-qualification`, `cli-complete`, `hil-runner`, `package-qualification`, `feature-ledger`, `audit-42`, `audit-56-58`, `audit-59-61`.
 
 ## Objective and boundaries
 
-Re-read original prompts 1–43 in full using the [ordered index](README.md)
+Re-read original prompts 1–43 and 56–61 in full using the [ordered index](README.md)
 and perform a fresh, independent audit of the completed work. Close software
 scope with precise evidence-based status by exact variant.
 
@@ -27,7 +27,7 @@ against the actual code, diff, original sources and tests independently of
 earlier summaries. Fix every confirmed gap or bug within the original scope.
 Prefer simple, readable corrections and remove unnecessary complexity.
 
-- Review device ID/revision policy, TMP116 0x07 versus TMP117/TMP119 0x07, EEPROM lock/busy and blocked programming, DATA_READY/ALERT destructive reads, threshold order, signed temperature arithmetic and 32-bit timing wrap.
+- Review device ID/revision policy, TMP116 0x07 versus TMP117/TMP119 0x07, EEPROM lock/busy, the opt-in programming session and its endurance and traceability safeguards, general-call and ARA invalidation, adoption with zero writes, DATA_READY/ALERT destructive reads, threshold order, signed temperature arithmetic and 32-bit timing wrap.
 - Reconcile the canonical FULL_COVERAGE evidence columns row-by-row for TMP116/TMP116N, TMP117/M/N and TMP119, including stage 36's P4 evidence or recorded limitation. Software/hardware suffix grades are not equivalent to individually measured accuracy qualifications. EEPROM traceability content and a readable ID do not establish calibrated system accuracy.
 - Independently test failed/ambiguous I2C writes, late one-shot, staged config cancellation, simultaneous sensor instances, fresh sample claims, unsupported operation early refusal and exported package independence. Review actual API/CLI/Python parity, register-write-free observation startup and masked writable-field restoration; do not require restoration of consumed flags or unknown conversion history.
 - Fix confirmed defects in their owner module with tests/docs, not by weakening error checks. Keep unresolved silicon contradictions and missing hardware/SDK/CI evidence explicit.

@@ -1252,44 +1252,6 @@
       ]
     },
     {
-      "id": 41,
-      "file": "41_hil-volatile-soak.md",
-      "title": "Qualify volatile settings, recovery and finite hardware soak",
-      "phase": "Physical fixture qualification",
-      "kind": "physical",
-      "depends_on": [
-        31,
-        39,
-        40
-      ],
-      "produces": [
-        "volatile-hil-record"
-      ],
-      "consumes": [
-        "readonly-hil-record",
-        "hil-runner",
-        "fault-closure"
-      ]
-    },
-    {
-      "id": 54,
-      "file": "54_audit-40-41.md",
-      "title": "Audit physical qualification evidence (prompts 40–41)",
-      "phase": "Independent review",
-      "kind": "audit",
-      "depends_on": [
-        40,
-        41
-      ],
-      "produces": [
-        "audit-40-41"
-      ],
-      "consumes": [
-        "readonly-hil-record",
-        "volatile-hil-record"
-      ]
-    },
-    {
       "id": 42,
       "file": "42_package-docs.md",
       "title": "Finish packaged consumers, public Doxygen and user documentation",
@@ -1372,6 +1334,299 @@
       ]
     },
     {
+      "id": 66,
+      "file": "66_hil-runner-images.md",
+      "title": "Generalize the HIL runner image gate and add a read-only polling campaign",
+      "phase": "Firmware, CLI and runner integrations",
+      "kind": "software",
+      "depends_on": [
+        39,
+        40,
+        43
+      ],
+      "produces": [
+        "hil-runner-images"
+      ],
+      "consumes": [
+        "hil-runner",
+        "firmware-cli-handoff",
+        "readonly-hil-record",
+        "ci-record"
+      ]
+    },
+    {
+      "id": 41,
+      "file": "41_hil-volatile-soak.md",
+      "title": "Qualify volatile settings, recovery and finite hardware soak",
+      "phase": "Physical fixture qualification",
+      "kind": "physical",
+      "depends_on": [
+        31,
+        39,
+        40,
+        66
+      ],
+      "produces": [
+        "volatile-hil-record"
+      ],
+      "consumes": [
+        "readonly-hil-record",
+        "hil-runner",
+        "fault-closure",
+        "hil-runner-images"
+      ]
+    },
+    {
+      "id": 54,
+      "file": "54_audit-40-41.md",
+      "title": "Audit physical qualification evidence (prompts 40–41)",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        40,
+        41
+      ],
+      "produces": [
+        "audit-40-41"
+      ],
+      "consumes": [
+        "readonly-hil-record",
+        "volatile-hil-record"
+      ]
+    },
+    {
+      "id": 56,
+      "file": "56_full-feature-contract.md",
+      "title": "Extend the silicon policy and API contract to every chip feature",
+      "phase": "Full chip-feature extension",
+      "kind": "software",
+      "depends_on": [
+        5,
+        7,
+        8,
+        9,
+        43
+      ],
+      "produces": [
+        "full-feature-contract"
+      ],
+      "consumes": [
+        "register-ledger",
+        "register-validator",
+        "safety-policy",
+        "api-contract",
+        "owner-contract",
+        "ci-record"
+      ]
+    },
+    {
+      "id": 57,
+      "file": "57_verify-only-adoption.md",
+      "title": "Implement verify-only adoption of an already configured sensor",
+      "phase": "Full chip-feature extension",
+      "kind": "software",
+      "depends_on": [
+        56,
+        19,
+        25,
+        27,
+        29,
+        32
+      ],
+      "produces": [
+        "adopt-api"
+      ],
+      "consumes": [
+        "full-feature-contract",
+        "config-trust",
+        "device-reset",
+        "sync-api",
+        "configuration-jobs",
+        "variant-fixtures",
+        "register-fake"
+      ]
+    },
+    {
+      "id": 58,
+      "file": "58_owner-loop-integration.md",
+      "title": "Improve owner-loop integration for shared-bus consumers",
+      "phase": "Full chip-feature extension",
+      "kind": "software",
+      "depends_on": [
+        57,
+        28,
+        31,
+        42
+      ],
+      "produces": [
+        "consumer-integration"
+      ],
+      "consumes": [
+        "adopt-api",
+        "job-lifecycle",
+        "fault-closure",
+        "package-qualification",
+        "register-fake"
+      ]
+    },
+    {
+      "id": 62,
+      "file": "62_audit-56-58.md",
+      "title": "Audit full-feature contract, adoption and owner-loop integration (prompts 56–58)",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        56,
+        57,
+        58
+      ],
+      "produces": [
+        "audit-56-58"
+      ],
+      "consumes": [
+        "full-feature-contract",
+        "adopt-api",
+        "consumer-integration"
+      ]
+    },
+    {
+      "id": 59,
+      "file": "59_bus-level-commands.md",
+      "title": "Implement general-call reset, SMBus alert response and pointer-retained reads",
+      "phase": "Full chip-feature extension",
+      "kind": "software",
+      "depends_on": [
+        56,
+        58,
+        62,
+        22
+      ],
+      "produces": [
+        "bus-commands"
+      ],
+      "consumes": [
+        "full-feature-contract",
+        "consumer-integration",
+        "audit-56-58",
+        "limits-alert",
+        "variant-fixtures",
+        "register-fake"
+      ]
+    },
+    {
+      "id": 60,
+      "file": "60_eeprom-programming.md",
+      "title": "Implement EEPROM programming, power-on defaults and general-purpose words",
+      "phase": "Full chip-feature extension",
+      "kind": "software",
+      "depends_on": [
+        59,
+        24,
+        25
+      ],
+      "produces": [
+        "eeprom-programming"
+      ],
+      "consumes": [
+        "bus-commands",
+        "readonly-eeprom",
+        "device-reset",
+        "adopt-api",
+        "full-feature-contract",
+        "variant-fixtures",
+        "register-fake"
+      ]
+    },
+    {
+      "id": 61,
+      "file": "61_cli-runner-full-features.md",
+      "title": "Expose the full feature set in the CLI, HIL runner and examples",
+      "phase": "Full chip-feature extension",
+      "kind": "software",
+      "depends_on": [
+        60,
+        38,
+        39,
+        53,
+        66
+      ],
+      "produces": [
+        "cli-full-features",
+        "hil-runner-v2"
+      ],
+      "consumes": [
+        "eeprom-programming",
+        "bus-commands",
+        "adopt-api",
+        "consumer-integration",
+        "cli-complete",
+        "firmware-cli-handoff",
+        "hil-runner",
+        "audit-37-39",
+        "hil-runner-images"
+      ]
+    },
+    {
+      "id": 63,
+      "file": "63_audit-59-61.md",
+      "title": "Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        59,
+        60,
+        61
+      ],
+      "produces": [
+        "audit-59-61"
+      ],
+      "consumes": [
+        "bus-commands",
+        "eeprom-programming",
+        "cli-full-features",
+        "hil-runner-v2"
+      ]
+    },
+    {
+      "id": 64,
+      "file": "64_hil-nonvolatile-bus.md",
+      "title": "Qualify adoption, EEPROM programming and bus-wide commands on hardware",
+      "phase": "Physical fixture qualification",
+      "kind": "physical",
+      "depends_on": [
+        41,
+        61,
+        63
+      ],
+      "produces": [
+        "nonvolatile-hil-record"
+      ],
+      "consumes": [
+        "volatile-hil-record",
+        "cli-full-features",
+        "hil-runner-v2",
+        "eeprom-programming",
+        "bus-commands",
+        "audit-59-61"
+      ]
+    },
+    {
+      "id": 65,
+      "file": "65_audit-64.md",
+      "title": "Audit nonvolatile and bus-wide physical evidence (prompt 64)",
+      "phase": "Independent review",
+      "kind": "audit",
+      "depends_on": [
+        64
+      ],
+      "produces": [
+        "audit-64"
+      ],
+      "consumes": [
+        "nonvolatile-hil-record"
+      ]
+    },
+    {
       "id": 44,
       "file": "44_final-independent-audit.md",
       "title": "Perform independent silicon/API/safety/consumer closure",
@@ -1384,7 +1639,9 @@
         38,
         39,
         42,
-        55
+        55,
+        62,
+        63
       ],
       "produces": [
         "final-audit"
@@ -1397,7 +1654,9 @@
         "hil-runner",
         "package-qualification",
         "feature-ledger",
-        "audit-42"
+        "audit-42",
+        "audit-56-58",
+        "audit-59-61"
       ]
     }
   ]

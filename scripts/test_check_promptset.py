@@ -278,7 +278,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         original = path.read_text(encoding="utf-8")
         row = next(line for line in original.splitlines() if line.startswith("| R01 |"))
         cells = row.split("|")
-        for owners in ("", "0", "45", "5–4", "1, 1", "1–3, 2", "²", "9" * 5000, "stage 5"):
+        for owners in ("", "0", "45", "55–56", "62", "65", "67", "5–4", "1, 1", "1–3, 2", "²", "9" * 5000, "stage 5"):
             with self.subTest(owners=owners[:20]):
                 cells[3] = " " + owners + " "
                 path.write_text(original.replace(row, "|".join(cells)), encoding="utf-8")
@@ -289,7 +289,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         original = path.read_text(encoding="utf-8")
         row = next(line for line in original.splitlines() if line.startswith("| X01 |"))
         cells = row.split("|")
-        cells[3] = " 1-3/5/44 "
+        cells[3] = " 1-3/5/44, 56–61, 64, 66 "
         path.write_text(original.replace(row, "|".join(cells)), encoding="utf-8")
         self.assertEqual(validate(self.root), [])
 

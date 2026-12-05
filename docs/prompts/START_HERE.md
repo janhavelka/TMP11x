@@ -51,8 +51,9 @@ models. Do not create fake identities or reuse TMP1x2 register maps.
 Keep portable C++17 core with injected application-owned I2C transport, one
 owner, typed Status, passive health, verified configuration, bounded
 cooperative operations, explicit recovery, and reliable measurement freshness.
-Protect EEPROM and factory traceability data: first-release interface has
-read-only EEPROM diagnostics; no nonvolatile writes/general-call reset.
+Protect EEPROM and factory traceability data. Ordinary routes stay free of
+nonvolatile writes and bus-wide commands; stages 56–61 add them only as
+explicit opt-in operations with their own guards.
 
 Implement each prompt completely with focused tests, related Doxygen/docs,
 a report under docs/reports/prompt_N.md, and a PROGRESS update. Commit and
@@ -60,8 +61,8 @@ push verified meaningful work on the existing checked-out branch if origin/acces
 permit; never modify sibling repositories or make per-prompt branches. Run
 parallel subagent reviews wherever an audit prompt requires them. The lead
 owns integration and Git. The first comprehensive remote CI checkpoint is
-prompt 43. If physical stages 40–41 and audit 54 lack required physical
-evidence, record BLOCKED/NOT RUN and continue independent software work.
+prompt 43. If physical stages 40–41 and 64 or audits 54 and 65 lack required
+physical evidence, record BLOCKED/NOT RUN and continue independent software work.
 Read the original grant per COMMON. A message-only grant applies while the
 user message is visible. To persist it, the user writes the grant into the record
 at a path they name. Agents never create or modify that record. Agent reports/summaries/prior-session

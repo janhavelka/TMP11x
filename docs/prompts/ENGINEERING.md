@@ -239,21 +239,29 @@ never claim fresh acquisition. EUN=1 permits no writes, including shutdown.
 An untimed/nonblocking acquisition returns busy/not-ready instead of entering
 a timed busy-wait; only a deadline-bearing path may repeat guard observations.
 The library cannot stop externally unlocked continuous conversions safely.
-This release has no unlock/relock/maintenance path. Recovery from EUN=1 needs
-an application power cycle or authorized external relock, then invalidation
-and verified recovery; addressed reset is not a relock path.
+Ordinary operations still refuse while EUN=1. Stage 60 adds the only owned
+unlocked window: an explicit programming session that enters shutdown while
+locked, unlocks, programs one location at a time with bounded busy polling
+and finishes through a documented reload. Recovery from an EUN=1 left by
+another writer needs an application power cycle or the stage 59 general-call
+reset, then invalidation and verified recovery. A programming session never
+starts from a foreign unlock. Addressed
+reset is not a relock path unless a source or fixture shows that it reloads
+EEPROM and clears EUN.
 
-First-release driver supports readonly EEPROM, ID and optional per-device
+Ordinary routes support read-only EEPROM, ID and optional per-device
 software reset for TMP117/TMP119 (CONFIG bit 1; documented 2 ms reset interval).
 TMP116's bits 1:0 are reserved: reject per-device reset without I2C. Ordinary
 CONFIG writes force reset to zero and canonicalize legal MOD=10 continuous
 encoding to MOD=00 when encoding settings; readback comparison accepts the
-documented normalization. Never use
-I2C general-call reset in initialization, recovery, CLI or HIL. Reset may
+documented normalization. Initialization, recovery and settings never use
+I2C general-call reset. Stage 59 adds it as a separate bus-level operation
+that invalidates every bound instance on the segment. CLI and HIL use it only
+under a grant that names bus-wide commands. Reset may
 invalidate stored configuration and freshness; reset is not a substitute for
 owner-permission or bus recovery. Guard reset itself against EUN/busy and avoid
-interpreting its always-zero command bit as completion. No EEPROM program API
-is implemented. EEPROM address reads observe volatile shadow registers, not a
+interpreting its always-zero command bit as completion. Stage 60 owns the
+EEPROM program API. EEPROM address reads observe volatile shadow registers, not a
 separate physical NVM read; a previous writer may have changed those shadows.
 Never label their contents immutable or prove factory traceability from them.
 The addressed reset word preserves verified stable settings with MOD=00/01,

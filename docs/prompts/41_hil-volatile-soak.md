@@ -1,9 +1,9 @@
 # 41 — Qualify volatile settings, recovery and finite hardware soak
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [31](31_failure-recovery.md), [39](39_python-hil-runner.md), [40](40_hil-readonly.md).
+Prerequisites: [31](31_failure-recovery.md), [39](39_python-hil-runner.md), [40](40_hil-readonly.md), [66](66_hil-runner-images.md).
 Produces: `volatile-hil-record`.
-Consumes: `readonly-hil-record`, `hil-runner`, `fault-closure`.
+Consumes: `readonly-hil-record`, `hil-runner`, `fault-closure`, `hil-runner-images`.
 
 ## Objective and boundaries
 
@@ -15,6 +15,8 @@ Revisit TMP11x EEPROM protection and TI power-up busy behavior, TMP1x2 full HIL 
 
 ## Complete implementation work
 
+- Use the stage 66 runner: its accepted-image inventory admits the fixture's
+  own image and its polling campaign replaces the stage 40 bench driver.
 - Confirm the cited authorization covers the actual fixture and intended actions, then capture raw CONFIG/THIGH/TLOW plus OFFSET only on supporting models, EEPROM_UL locked/not-busy evidence, temperature/ID and exact firmware identity. Derive the restoration profile from the per-model writable-field mask; TMP116 address 0x07 is EEPROM3, not OFFSET. Quiesce a pre-existing one-shot or decline the mutating trial rather than pretending its in-progress conversion can be restored.
 - Verify the original grant per COMMON for each volatile or power-cycle class. A message-only grant applies while the user message is visible. To persist it, the user writes it into the authorization record at a path they name. Agents never create or modify that record. Agent reports, summaries and prior-session paraphrases never authorize action. If neither qualifying source is directly readable, physical work is BLOCKED. Do not treat observe permission as upload/mutation permission or expire a valid scoped record because a stage/session resumed. Before campaign writes verify target/route/address and compatible ID; re-establish identity after power/reset/reconnect/rebind or continuity loss, and preserve target continuity before each write. Declared mux routing may change under the owner's contract; no other undeclared device may be probed or mutated. On an EVM, retain exclusive bus ownership and prior-programming provenance.
 - Run finite mode/cycle/averaging and limits/ALERT/offset volatile trials only when model supports them; verify write-readback, measurement fresh evidence and each restoration step. Never unlock or program EEPROM.

@@ -46,7 +46,10 @@ Preparatory evidence may be reused later after checking its hashes/revisions.
   to close an earlier stage. HANDOFFS identifies those integration boundaries.
 - Preserve bus and instance ownership. A bus callback completes one physical
   bounded transfer. No I2C outside the owner, no locks held during conversion
-  waits, no hidden retry, no bus-wide commands, no EEPROM unlock/program.
+  waits, no hidden retry. Bus-wide commands and EEPROM unlock/program occur
+  only in the explicit operations specified by stage 56 and implemented by
+  stages 57–61. Completed prompts 7, 22 and 24–26, 33 and 38 forbid these
+  operations outright; since 2026-12-05 those bans apply to ordinary routes.
 - A register-read-only session uses bus-silent binding and explicit diagnostics,
   including at firmware boot; it must not implicitly call a writing initializer.
   CONFIG/TEMP reads can still consume flags, so read-only is not side-effect-free.
@@ -123,6 +126,9 @@ the user writes it into the authorization record at a path they name. Agents
 never create or modify the authorization record. Read
 the instruction/record itself and verify its scope: board/port, exact part/address,
 bus/mux participants, upload and permitted observe/volatile/power-cycle actions.
+Nonvolatile programming (with a per-location cycle budget), writes that lose
+the factory traceability ID and bus-wide commands are separate classes; each
+needs its own explicit grant.
 An agent report, summary or prior-session paraphrase is never the source of a
 grant; it may point to the original, which must be checked directly. A claim
 that a record was approved is not approval evidence. If neither authorized
@@ -139,7 +145,8 @@ BLOCKED and continue independent software work.
 A blocked stage keeps its exact remaining scope and required evidence. In a
 whole-set invocation, continue independent later work whose concrete inputs
 are satisfied; return if the dependency becomes available. An absent physical
-TMP116/TMP117/TMP119 fixture leaves stages 40–41 and audit 54 BLOCKED. Package,
+TMP116/TMP117/TMP119 fixture leaves stages 40–41 and 64 and audits 54 and 65
+BLOCKED. Package,
 CI and final-review work can proceed on its own prerequisites and report the
 overall product as hardware-unqualified.
 No stage can be marked COMPLETE with required owned work missing; a final
@@ -147,6 +154,9 @@ review/report can complete while reporting a PARTIAL overall qualification.
 
 Remote CI: every stage before 43 in the execution sequence, including the
 interleaved audits, skips deliberate remote dispatch, polling and waiting.
+Stages 66, 56–60 and 62 batch their changes and likewise skip deliberate
+CI. Stages 61 and 63 verify their exact final commit in CI, and stage 44
+reruns the stage 43 procedure after any later CI-covered fix.
 This overrides the generic major-change dispatch rule during this sequence.
 Stage 10 creates local test scaffolding; stage 43 creates the initial workflow
 and runs the comprehensive checkpoint. Preserve any automatic triggers and
