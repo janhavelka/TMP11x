@@ -308,7 +308,7 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual(hashes["transcript.jsonl"], hil.digest(path.with_name("transcript.jsonl")))
                 self.assertEqual("baseline.json" in hashes, during_trial)
 
-    def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False):
+    def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -325,7 +325,8 @@ class SerialTests(unittest.TestCase):
             return body + b" *" + checksum(body) + b"\n"
         args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
                                model="TMP117", address=72, timeout=3, bus_hz=100000,
-                               trial_cycle=trial_cycle, poll_ready=poll_ready)
+                               trial_cycle=trial_cycle, poll_ready=poll_ready, soak_ready=soak_ready,
+                               soak_snapshot_s=600.0)
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
@@ -371,6 +372,64 @@ class SerialTests(unittest.TestCase):
             self.assertEqual(summary["suites"], {"observe": "PASS", "poll-ready": "FAIL"})
             self.assertEqual(summary["error"], summary["polling"]["failure"])
             trial.assert_not_called()
+
+    def test_soak_scope_is_bound_and_blocks_before_open(self):
+        prose = b"Observe the isolated s2 fixture at COM17, direct TMP117 at 0x48, and soak it."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "read-only soak",
+                  "scope": FIELDS, "bus_hz": 100000, "poll_ready": True, "trial_cycle": None}
+        self.args.poll_ready = True
+        def check(interpreted):
+            return hil.check_grant(prose, self.args, json.dumps(interpreted).encode())
+        check(review)
+        for selected, interpreted in ((None, {**review, "soak_ready": 10}), (10, review),
+                                      (10, {**review, "soak_ready": 11}), (10, {**review, "soak_ready": "10"})):
+            self.args.soak_ready = selected
+            with self.subTest(selected=selected, interpreted=interpreted), \
+                    self.assertRaisesRegex(hil.Blocked, "soak_ready"):
+                check(interpreted)
+        self.args.soak_ready = 10
+        self.assertEqual(check({**review, "soak_ready": 10})["soak_ready"], 10)
+        inside = Path(hil.ROOT) / "build" / "soak-test"
+        with patch.object(hil, "open_port", side_effect=AssertionError) as open_port:
+            for options in (["--soak-ready", "10"], ["--poll-ready", "--soak-ready", "0"],
+                            ["--poll-ready", "--soak-ready", "10", "--soak-snapshot-s", "0.5"],
+                            ["--poll-ready", "--archive-raw", "--output", str(inside)]):
+                with self.subTest(options=options), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main(self.argv + options), 2)
+                self.assertEqual(json.loads(out.getvalue())["physical"], "BLOCKED")
+            open_port.assert_not_called()
+        self.assertFalse(inside.exists())
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hil.main(["dry-run", "--poll-ready", "--soak-ready", "5"]), 0)
+        self.assertIn("5 samples", " ".join(json.loads(out.getvalue())["soak_steps"]))
+
+    def test_archive_raw_publishes_summary_and_external_digests(self):
+        run = self.root / "acquisition" / "run"
+        run.mkdir(parents=True)
+        for name, body in (("summary.json", b"{}\n"), ("transcript.jsonl", b"raw\n"), ("soak.jsonl", b"rows\n")):
+            (run / name).write_bytes(body)
+        archive = self.root / "docs" / "hil" / "run"
+        hil.publish(run, archive, archive_raw=True)
+        self.assertEqual(sorted(path.name for path in archive.iterdir()), ["manifest.json", "summary.json"])
+        manifest = json.loads((archive / "manifest.json").read_text())
+        self.assertEqual(manifest["sha256"], {"summary.json": hil.digest(run / "summary.json")})
+        self.assertEqual(manifest["external"]["transcript.jsonl"],
+                         {"sha256": hil.digest(run / "transcript.jsonl"), "bytes": 4})
+        self.assertEqual(set(manifest["external"]), {"transcript.jsonl", "soak.jsonl"})
+        self.assertEqual(manifest["acquisition_directory"], str(run.resolve()))
+
+    def test_soak_follows_polling_and_keeps_its_verdict(self):
+        async def soak(self_, observation, samples, result, *, snapshot_ms, sink):
+            sink({"i": 0, "counts": 2944})
+            result.update({"ok": False, "failure": "READY interval 2080 ms outside the nominal 1000 ms window"})
+        with patch.object(hil.secrets, "randbelow", return_value=54), \
+                patch("hil_tmp11x_runner.ObservationSession.run_polling_campaign", return_value={"ok": True}), \
+                patch("hil_tmp11x_runner.ObservationSession.run_soak_campaign", soak):
+            _, summary, run = self.observation_replay(poll_ready=True, soak_ready=3)
+            self.assertFalse(asyncio.run(run))
+        self.assertEqual(summary["suites"], {"observe": "PASS", "poll-ready": "PASS", "soak-ready": "FAIL"})
+        self.assertEqual(summary["error"], summary["soak"]["failure"])
+        self.assertEqual(json.loads((self.root / "soak.jsonl").read_text()), {"i": 0, "counts": 2944})
 
 
 if __name__ == "__main__":

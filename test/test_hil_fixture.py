@@ -8,7 +8,8 @@ import sys
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 from hil_tmp11x_protocol import MODELS, ProtocolError
-from hil_tmp11x_runner import compiled_fixture
+from hil_tmp11x_runner import _check_ordinary_read, compiled_fixture
+from hil_tmp11x_soak import CRITERIA, run_ready_soak
 
 
 async def exchange(executable, model, library, short_read=False):
@@ -41,7 +42,8 @@ async def main(executable):
     await asyncio.wait_for(watch_trials(executable, library), 15)
     await asyncio.wait_for(polling_trial(executable, library), 15)
     await asyncio.wait_for(polling_timestamp_faults(executable, library), 15)
-    print("Six model campaigns, short reads, jobs, finite watches and bound-only READY polling verified.")
+    await asyncio.wait_for(soak_trial(executable, library), 30)
+    print("Six model campaigns, short reads, jobs, finite watches, bound-only READY polling and soak verified.")
 
 
 async def polling_trial(executable, library):
@@ -64,6 +66,47 @@ async def polling_trial(executable, library):
         result = await session.run_polling_campaign(baseline)
         assert not result["ok"] and result["failure"].startswith("NOT RUN")
         assert not result["polls"] and result["checkpoints"]["profile"]["data_writes"] == "0"
+
+
+async def soak_trial(executable, library):
+    criteria = {**CRITERIA, "min_c": -40.0}
+    async with compiled_fixture(executable, "TMP117", library, live_clock=True, stimulus="continuous") as session:
+        await session.connect()
+        baseline = await session.run_observation_campaign()
+        assert (await session.run_polling_campaign(baseline))["ok"]
+        rows, result = [], {}
+        await run_ready_soak(session, baseline, 12, result, check_read=_check_ordinary_read,
+                             sleep=session._poll_sleep, snapshot_ms=1000, sink=rows.append, criteria=criteria)
+        assert result["ok"], result.get("failure")
+        assert result["samples"] == len(rows) == 12 and "open_window" not in result
+        assert [row["i"] for row in rows] == list(range(12))
+        assert all(row["counts"] == -128 for row in rows)
+        assert rows[0]["interval_ms"] is None
+        assert all(abs(row["interval_ms"] - 250) <= 0.35 * 250 + 1 for row in rows[1:])
+        windows = result["windows"]
+        assert sum(window["samples"] for window in windows) == 12 and len(windows) >= 3
+        assert sum(window["polls"] for window in windows) == result["polls"]
+        assert all(window["temp_c_min"] == window["temp_c_max"] == window["temp_c_mean"] == -1 for window in windows)
+        snapshots = result["checkpoints"]
+        assert len(snapshots) == len(windows) + 1
+        assert all(end["data_writes"] == end["mux_writes"] == end["saturated"] == "0" for end in snapshots)
+        # Every CONFIG poll plus one TEMP per sample, plus the first CONFIG read of the soak.
+        assert int(snapshots[-1]["reads"]) - int(snapshots[0]["reads"]) == 1 + result["polls"] + 12
+
+    async with compiled_fixture(executable, "TMP117", library, live_clock=True, stimulus="continuous") as session:
+        await session.connect()
+        baseline = await session.run_observation_campaign()
+        rows, result = [], {}
+        await session.run_soak_campaign(baseline, 3, result, snapshot_ms=1000, sink=rows.append)
+        assert not result["ok"] and result["failure"] == "temperature -1.0000 C outside 0.0..60.0 C"
+        assert len(rows) == 1 and result["open_window"]["samples"] == 1
+
+    async with compiled_fixture(executable, "TMP117", library, stimulus="shutdown") as session:
+        await session.connect()
+        baseline = await session.run_observation_campaign()
+        result = {}
+        await session.run_soak_campaign(baseline, 3, result)
+        assert result["failure"].startswith("NOT RUN") and result["samples"] == 0
 
 
 async def polling_timestamp_faults(executable, library):

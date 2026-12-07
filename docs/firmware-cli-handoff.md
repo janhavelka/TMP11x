@@ -10,7 +10,7 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Accepted firmware builds
 
-The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The [Arduino S3 bench image](#arduino-s3-bench-image-at-c563ed1) was added on 2026-12-07. The minimal and P4 applications have separate compatibility receipts.
+The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The [Arduino S3 bench image](#arduino-s3-bench-image-at-c563ed1) and its [400 kHz variant](#arduino-s3-400-khz-bench-image-at-74fb5da) were added on 2026-12-07. The minimal and P4 applications have separate compatibility receipts.
 
 CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions to produce the same receipt. For example, the stage 40 native profile uses the following arguments.
 
@@ -85,6 +85,19 @@ The `esp32s3dev` environment targets `esp32-s3-devkitc-1` (8 MB flash,
 table and resets in a loop. Flash the application unchanged and write a
 4 MB table at 0x8000, for example Arduino's `tools/partitions/default.csv`
 converted with `gen_esp32part.py --flash-size 4MB`.
+
+## Arduino S3 400 kHz bench image at 74fb5da
+
+The owner's main bus rate for the stage 40 head is 400 kHz. On 2026-12-07
+the same profile was linked from clean source
+`74fb5da31678670fb233028673e6d16ceedc74a4` with `TMP11X_SCL_HZ=400000`.
+Its receipt (bus 400000, mask 8) was imported into the inventory. The
+application ELF SHA-256 is
+`4de308a511779fc65fcb8d7d75681c405c714ccf0396229354b1d29af15f4f1b`. The
+application BIN SHA-256 is
+`75f1c20087a42afe4d260bc4ed0d106ddce4241a9cc025629a99e84c5a21db32`.
+Build it with the commands above, using a separate `PLATFORMIO_BUILD_DIR`
+and `-DTMP11X_SCL_HZ=400000`, then flash the 4 MB table as above.
 
 ## Stage 42 package consumer
 

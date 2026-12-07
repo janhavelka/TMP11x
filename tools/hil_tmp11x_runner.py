@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field
 
 from hil_tmp11x_protocol import MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
 from hil_tmp11x_polling import run_polling
+from hil_tmp11x_soak import run_ready_soak
 from hil_tmp11x_observations import (
     OBSERVATION_STEPS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
     check_scan, expect, nullable_integer as _nullable_integer,
@@ -408,6 +409,14 @@ class ObservationSession:
                 or observation.final["req"] != str(self.last_request)):
             raise ProtocolError("polling requires a successful observation on this session at the current request")
         return await self._bounded(run_polling, self, observation, _check_ordinary_read, self._poll_sleep)
+
+    async def run_soak_campaign(self, observation: ObservationCampaign, samples, result, *,
+                                snapshot_ms=600_000, sink=None):
+        """Read TEMP after each DATA_READY for a finite count; each request keeps its own deadline."""
+        if not self.session or not observation.ok or observation.final["session"] != str(self.session):
+            raise ProtocolError("soak requires a successful observation on this session")
+        return await run_ready_soak(self, observation, samples, result, check_read=_check_ordinary_read,
+                                    sleep=self._poll_sleep, snapshot_ms=snapshot_ms, sink=sink)
 
     def _record_counts(self, record):
         # A later snapshot in this boot cannot repair earlier lost evidence.

@@ -26,6 +26,8 @@ ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
 GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campaigns")
 LIMIT = 1024 * 1024
+# Raw serial bytes allowed per soak sample: about eight CONFIG polls and one TEMP read.
+SOAK_SAMPLE_BYTES = 8192
 
 
 class Blocked(ValueError):
@@ -60,10 +62,12 @@ def reviewed_prose_scope(raw, source, review, args):
     if structured:
         raise Blocked("a manual interpretation cannot override structured grant fields")
     interpreted = json.loads(review.decode("utf-8-sig"), object_pairs_hook=_unique_pairs)
-    if not isinstance(interpreted, dict) or set(interpreted) != {
-        "grant_sha256", "note", "scope", "bus_hz", "poll_ready", "trial_cycle"
-    }:
+    required = {"grant_sha256", "note", "scope", "bus_hz", "poll_ready", "trial_cycle"}
+    if not isinstance(interpreted, dict) or not required <= set(interpreted) <= {*required, "soak_ready"}:
         raise Blocked("manual grant interpretation has missing or unknown fields")
+    if (args.soak_ready is not None or "soak_ready" in interpreted) and (
+            type(interpreted.get("soak_ready")) is not int or interpreted["soak_ready"] != args.soak_ready):
+        raise Blocked("reviewed grant and selected soak_ready differ")
     if interpreted["grant_sha256"] != hashlib.sha256(raw).hexdigest():
         raise Blocked("interpretation does not match the original grant digest")
     if not isinstance(interpreted["note"], str) or not interpreted["note"].strip():
@@ -168,9 +172,10 @@ def write_json(path, data):
 class SerialWire:
     """One finite stream. Raw chunks include partial reads and accepted short writes."""
 
-    def __init__(self, port, transcript):
+    def __init__(self, port, transcript, limit=LIMIT):
         self.port = port
         self.transcript = transcript
+        self.limit = limit
         self.input = bytearray()
         self.output = b""
         self.bytes = 0
@@ -183,7 +188,7 @@ class SerialWire:
         self.transcript.flush()
         if direction != "tx_intent":
             self.bytes += len(data)
-            if self.bytes > LIMIT:
+            if self.bytes > self.limit:
                 raise ProtocolError("serial transcript byte budget exhausted")
 
     async def readline(self):
@@ -248,7 +253,7 @@ async def run_session(args, wire, summary, run, verify_scope):
     from hil_tmp11x_runner import ExpectedTarget, ObservationSession
     summary["active_suite"] = "observe"
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address)
-    session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=LIMIT)
+    session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=wire.limit)
     # A prior connection's captured, checksummed bootstrap must not satisfy this opening.
     await session.connect(bootstrap_id=1 + secrets.randbelow(0xffffffff))
     summary["session"] = session.session
@@ -281,6 +286,19 @@ async def run_session(args, wire, summary, run, verify_scope):
         summary["suites"]["poll-ready"] = summary["primary"] = "PASS" if polling["ok"] else "FAIL"
         if not polling["ok"]:
             summary["error"] = polling["failure"]
+    if summary["primary"] == "PASS" and args.soak_ready is not None:
+        summary["active_suite"] = "soak-ready"
+        verify_scope()
+        soak = summary["soak"] = {}
+        with (run / "soak.jsonl").open("x", encoding="ascii", newline="\n") as samples:
+            def sink(row):
+                samples.write(json.dumps(row, sort_keys=True) + "\n")
+                samples.flush()
+            await session.run_soak_campaign(result, args.soak_ready, soak,
+                                            snapshot_ms=round(args.soak_snapshot_s * 1000), sink=sink)
+        summary["suites"]["soak-ready"] = summary["primary"] = "PASS" if soak["ok"] else "FAIL"
+        if not soak["ok"]:
+            summary["error"] = soak["failure"]
     if summary["primary"] == "PASS" and args.trial_cycle is not None:
         summary["active_suite"] = "volatile-cycle"
         from hil_tmp11x_trial import run_cycle_trial
@@ -305,14 +323,20 @@ async def run_session(args, wire, summary, run, verify_scope):
     return summary["primary"] == "PASS" and summary["restoration"] == expected_restore
 
 
-def publish(run, manifest_dir):
+def publish(run, manifest_dir, *, archive_raw=False):
     # Keep a reviewable copy with the manifest, even when the acquisition disk goes offline.
+    # With archive_raw, raw files stay in the external acquisition directory and the
+    # manifest records their digests; only the summary and any baseline are copied.
     colocated = manifest_dir.resolve() == run.resolve()
     if not colocated:
         manifest_dir.mkdir(parents=True, exist_ok=False)
     hashes = {}
+    external = {}
     for path in sorted(run.iterdir()):
         archived = manifest_dir / path.name
+        if archive_raw and path.name not in {"summary.json", "baseline.json"}:
+            external[path.name] = {"sha256": digest(path), "bytes": path.stat().st_size}
+            continue
         if not colocated:
             with path.open("rb") as src, archived.open("xb") as dst:
                 shutil.copyfileobj(src, dst)
@@ -321,8 +345,10 @@ def publish(run, manifest_dir):
         hashes[path.name] = digest(archived)
         if hashes[path.name] != digest(path):
             raise OSError("archived evidence digest mismatch")
-    write_json(manifest_dir / "manifest.json", {"sha256": hashes, "acquisition_directory": str(run.resolve()),
-                                                "artifact_location": "."})
+    manifest = {"sha256": hashes, "acquisition_directory": str(run.resolve()), "artifact_location": "."}
+    if archive_raw:
+        manifest["external"] = external
+    write_json(manifest_dir / "manifest.json", manifest)
 
 
 def parser():
@@ -352,6 +378,13 @@ def parser():
     p.add_argument("--output", type=Path, help="acquisition directory; each run gets a new directory")
     p.add_argument("--poll-ready", action="store_true", help="run the read-only DATA_READY polling campaign")
     p.add_argument("--trial-cycle", type=int, choices=range(8), help="opt in to a volatile cycle change and restoration")
+    p.add_argument("--soak-ready", type=int, metavar="N",
+                   help="after --poll-ready, read TEMP after each of N DATA_READY indications (read-only)")
+    p.add_argument("--soak-snapshot-s", type=float, default=600.0, metavar="S",
+                   help="soak counter snapshot and aggregate window in seconds (default 600)")
+    p.add_argument("--archive-raw", action="store_true",
+                   help="keep the transcript and samples in --output outside the repository; "
+                        "commit only the summary and a manifest with their digests")
     return p
 
 
@@ -369,6 +402,14 @@ def execute(args):
             "after more than one cycle read CONFIG twice, then wait again and read TEMP followed by CONFIG",
             "poll CONFIG for READY and read TEMP on each indication; compare spacing to the observed profile",
             "check passive latest and compare transfer counters for zero data writes",
+        ]
+    if args.soak_ready is not None:
+        plan["soak_steps"] = [
+            "after a passing polling campaign take a counter snapshot and read CONFIG",
+            "near each expected READY poll CONFIG; on READY read TEMP and record one sample",
+            f"stop after {args.soak_ready} samples or on a sensor status, a READY interval outside the window, "
+            "a step above 1 C or a value outside 0..60 C",
+            f"every {args.soak_snapshot_s:g} s compare the read counter to the requested words and check zero writes",
         ]
     if args.trial_cycle is not None:
         plan["volatile_steps"] = [
@@ -394,6 +435,15 @@ def execute(args):
         raise Blocked("serial mode requires " + ", ".join("--" + key.replace("_", "-") for key in missing))
     if not math.isfinite(args.timeout) or args.timeout <= 0 or args.baud <= 0 or args.bus_hz <= 0:
         raise Blocked("expected positive finite timeout, baud and bus frequency")
+    if args.soak_ready is not None:
+        if not args.poll_ready:
+            raise Blocked("the soak requires --poll-ready")
+        if not 1 <= args.soak_ready <= 1_000_000:
+            raise Blocked("--soak-ready must be 1 through 1000000")
+        if not math.isfinite(args.soak_snapshot_s) or args.soak_snapshot_s < 1:
+            raise Blocked("--soak-snapshot-s must be at least one second")
+    if args.archive_raw and args.output.resolve().is_relative_to(ROOT):
+        raise Blocked("--archive-raw needs an --output directory outside the repository")
     original = grant_bytes(args.grant)
     review = grant_bytes(args.grant_interpretation, label="grant interpretation") if args.grant_interpretation else None
     def verify_scope():
@@ -415,7 +465,8 @@ def execute(args):
             if not (n == 14 and args.model not in {"TMP116", "TMP116N"}
                     or n in (15, 16) and args.model in {"TMP116", "TMP116N"})]
     summary = {"physical": "BLOCKED", "primary": "NOT RUN", "restoration": "NOT RUN", "mode": "serial",
-               "suites": {"observe": "NOT RUN", "poll-ready": "NOT RUN", "volatile-cycle": "NOT RUN"},
+               "suites": {"observe": "NOT RUN", "poll-ready": "NOT RUN", "soak-ready": "NOT RUN",
+                          "volatile-cycle": "NOT RUN"},
                "utc": now.isoformat(), "runner_revision": revision, "python": sys.version,
                "platform": platform.platform(), "handoff_sha256": digest(HANDOFF),
                "protocol_sha256": digest(ROOT / "docs/cli-protocol.md"), "image": image,
@@ -435,7 +486,7 @@ def execute(args):
             verify_scope()
             with open_port(args) as port:
                 summary["physical"] = "FAIL"
-                wire = SerialWire(port, transcript)
+                wire = SerialWire(port, transcript, LIMIT + (args.soak_ready or 0) * SOAK_SAMPLE_BYTES)
                 ok = asyncio.run(run_session(args, wire, summary, run, verify_scope))
                 summary["physical"] = "PASS" if ok else "FAIL"
     except (OSError, ValueError, asyncio.TimeoutError, KeyboardInterrupt) as error:
@@ -445,6 +496,9 @@ def execute(args):
             summary["continuity"] = "unconfirmed after interrupted session"
             active = summary.get("active_suite", "observe")
             summary["suites"][active] = summary["primary"] = "FAIL"
+            if active == "soak-ready" and "soak" in summary:
+                # Sensor statuses end the soak inside the campaign; this is the host side.
+                summary["soak"]["loss"] = "host link or protocol: " + summary["error"]
             if active == "volatile-cycle" and "trial" not in summary and (run / "baseline.json").exists():
                 # The first mutation may already have reached this target.
                 summary["restoration"] = "BLOCKED"
@@ -456,7 +510,7 @@ def execute(args):
     try:
         write_json(run / "summary.json", summary)
         if wire is not None:
-            publish(run, ROOT / "docs/hil" / group / run_id)
+            publish(run, ROOT / "docs/hil" / group / run_id, archive_raw=args.archive_raw)
     except OSError as error:
         print(json.dumps({"physical": "FAIL" if wire else "BLOCKED", "primary": summary["primary"],
                           "restoration": summary["restoration"], "acquisition_directory": str(run),

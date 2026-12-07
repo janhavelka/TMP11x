@@ -39,8 +39,10 @@ be lost in a long run; incomplete records stay failures.
   - recovery: invalidate, power loss and reconnect under a `power-cycle`
     grant, re-establishing identity and continuity;
   - finite soaks with a stated count, interval, byte budget and periodic
-    counter snapshots: TEMP watch, continuous reads of TEMP after each
-    DATA_READY, and managed one-shots at a fixed interval.
+    counter snapshots: TEMP watch and managed one-shots at a fixed
+    interval. The read-only continuous soak (`--soak-ready`, TEMP after
+    each DATA_READY, `tools/hil_tmp11x_soak.py`) landed on 2026-12-07 at
+    the owner's request; reuse its windows, criteria and snapshots.
 - Each mutating campaign persists its baseline before the first possible
   write, accounts write attempts against the firmware counters, verifies
   the trial and the restoration independently and stops on lost continuity,
@@ -55,11 +57,11 @@ be lost in a long run; incomplete records stay failures.
   change between observation and polling.
 - Import the current workflow's image receipts into the inventory, including
   the S2 `0x4B` profiles CI now builds, so images from the current source can
-  be admitted. Add a 400 kHz direct `0x4B` S3 profile for the stage 40 head
-  (CI build or documented local import).
-- An option that keeps a long run's raw transcript in an archive outside the
-  repository and commits only the summary and a manifest with the
-  transcript hash and archive location.
+  be admitted. A documented local import of a 400 kHz direct `0x4B` S3
+  image (source `74fb5da`) exists since 2026-12-07. Add the profile to CI so
+  later sources can be admitted.
+- The external raw archive (`--archive-raw`) landed on 2026-12-07; extend it
+  to the new campaigns.
 - Document that an original grant mixing prose and `key=value` lines fails
   closed on both the structured and the reviewed-prose path.
 - Update [testing](../testing.md) and the stage 41 recipe.

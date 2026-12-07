@@ -58,13 +58,18 @@ the runner still needs its structured scope fields.
   volatile campaign at a time: mode and one-shot, averaging, limits and
   alert latches, offset. Each campaign ends with verified restoration before
   the next starts. Recovery follows, and the soak runs last.
-- **Bus rates.** Every campaign at 100 kHz. Repeat the observation, one
-  volatile campaign and a 1 h soak segment at 400 kHz, the head's design
-  rate, with the 400 kHz image stage 67 admits. Never above 400 kHz.
+- **Bus rates.** The owner's main rate is 400 kHz, the head's design rate
+  (2026-12-07): run every campaign and the long soak at 400 kHz. Repeat the
+  observation, each volatile campaign and a 1 h soak segment at 100 kHz to
+  complete the rate list. Never above 400 kHz. The 400 kHz direct `0x4B` S3
+  image from source `74fb5da` is in the inventory.
 - **Soak.** A 10 min smoke run, then 8 h continuous at the power-on 1 s cycle
   with AVG 8, reading TEMP after each DATA_READY (about 28,800 samples), and
   1 h of managed one-shots at 1 s intervals, through stage 67's soak entry
-  points. Take a counter snapshot every 10 min. PASS needs every record complete, no unexpected NACK or timeout,
+  points. The read-only READY soak (`--soak-ready`) already exists; on
+  2026-12-07 it ran on this head under the stage 40 read-only grant (see
+  PROGRESS). Rerun it here only when that evidence is superseded. Take a
+  counter snapshot every 10 min. PASS needs every record complete, no unexpected NACK or timeout,
   consecutive samples within 1 °C, every value between 0 and 60 °C, READY
   spacing within the runner window and no writes beyond the campaign's own.
   A lost record fails the run. The report states whether the host link or
