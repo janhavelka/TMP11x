@@ -10,7 +10,7 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Accepted firmware builds
 
-The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The minimal and P4 applications have separate compatibility receipts.
+The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The [Arduino S3 bench image](#arduino-s3-bench-image-at-c563ed1) was added on 2026-12-07. The minimal and P4 applications have separate compatibility receipts.
 
 CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions to produce the same receipt. For example, the stage 40 native profile uses the following arguments.
 
@@ -62,6 +62,29 @@ standard serial runner and a directly verified grant. [Stage 40 physical record]
 $out = Join-Path $PWD 'build/p40/basic-esp32s3-4b'
 C:/esp/idf.cmd 5.5.5 --ccache -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 -D TMP11X_SECOND_SENSOR=0 -D TMP11X_ADDRESS=0x4B build
 ```
+
+## Arduino S3 bench image at c563ed1
+
+On 2026-12-07 the Arduino S3 CLI was linked from clean source
+`c563ed15ecf951bccac42f7f1358d84db7b95a64` with the CI flags for profile
+`address`. That is 100 kHz, `TMP11X_ADDRESS=0x4B` and no second sensor, giving
+mask 8. Its receipt was imported into the inventory. The application ELF
+SHA-256 is `a7e5a38f562bcbd9cd29a7f4678466bed5fd9bd7da73850ce8aa3295434924df`.
+The application BIN SHA-256 is `d70c19e886939707bc5f928c4d0e528b3d79a389d6034e45f09ee43c4350e89f`.
+It passed the read-only campaign on the stage 40 head.
+[Session record](hil/2026-12-07-likal-coils-u2-com3/README.md)
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = "$PWD\build\hil1207\arduino-s3-4b"
+$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DTMP11X_SCL_HZ=100000 -DTMP11X_ADDRESS=0x4B -DTMP11X_SECOND_SENSOR=0'
+scripts\pio.cmd run -e esp32s3dev
+```
+
+The `esp32s3dev` environment targets `esp32-s3-devkitc-1` (8 MB flash,
+`default_8MB.csv`). On a 4 MB module the bootloader rejects that partition
+table and resets in a loop. Flash the application unchanged and write a
+4 MB table at 0x8000, for example Arduino's `tools/partitions/default.csv`
+converted with `gen_esp32part.py --flash-size 4MB`.
 
 ## Stage 42 package consumer
 

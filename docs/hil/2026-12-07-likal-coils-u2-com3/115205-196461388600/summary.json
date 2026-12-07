@@ -1,0 +1,155 @@
+{
+  "applicable_rows": [
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12",
+    "R13",
+    "R15",
+    "R16",
+    "R17",
+    "F01",
+    "F03",
+    "F11",
+    "F13",
+    "F15"
+  ],
+  "continuity": "unconfirmed after interrupted session",
+  "control_lines": {
+    "dtr_requested": false,
+    "reset_command": false,
+    "reset_on_open": "unmeasured; OS or USB adapter may pulse control lines",
+    "rts_requested": false
+  },
+  "counts": {
+    "lines_read": 1,
+    "requests_sent": 1,
+    "suites_attempted": 1,
+    "suites_passed": 0
+  },
+  "error": "invalid reply checksum",
+  "fixture": {
+    "add0": "SCL",
+    "address": 75,
+    "alert": "not connected",
+    "baud": 115200,
+    "build": "a7e5a38f562bcbd9cd29a7f4678466bed5fd9bd7da73850ce8aa3295434924df",
+    "bus_hz": 100000,
+    "firmware": "c563ed15ecf951bccac42f7f1358d84db7b95a64",
+    "fixture": "likal-coils-u2-com3",
+    "library": "0.1.0",
+    "model": "TMP117",
+    "package": "WSON DRV (owner-confirmed TMP117AIDRVR)",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "port": "COM3",
+    "route": "direct",
+    "supply": "3.3 V operator-confirmed, not measured",
+    "target": "esp32s3",
+    "timeout": 150.0
+  },
+  "grant_interpretation": {
+    "bus_hz": 100000,
+    "grant_sha256": "791a3ef3ca48648bf75379484900a911f973b4040e26c668561fdcb92bdce305",
+    "method": "reviewed-prose",
+    "note": "Stage 40 read-only grant (2026-12-05), reaffirmed by the owner on 2026-12-07 ('run the HIL if free'). COM3 only; COM18, COM13 and COM15 are not opened. 100 kHz (at most 400 kHz allowed). Apart from the stage 40 scan no other address is used: the runner addresses only 0x4B, TMP117 owner-confirmed as TMP117AIDRVR. The plan is version, bus, identity, caps, CONFIG, TEMP, EEPROM-shadow reads, register dump and read-only DATA_READY polling with read-to-clear observations and passive latest. These match the granted scan-free scope (identity, repeated temperature reads, freshness and DATA_READY, CONFIG/mode/averaging, EEPROM-shadow reads, flag read-to-clear, passive health). No register writes of any kind; no one-shot, reset, general call or EEPROM write. Stage 41 is not granted.",
+    "poll_ready": true,
+    "scope": {
+      "address": 75,
+      "campaigns": [
+        "observe"
+      ],
+      "fixture": "likal-coils-u2-com3",
+      "model": "TMP117",
+      "peers": "0x2A,0x3C,0x50,0x51,0x54",
+      "port": "COM3",
+      "route": "direct"
+    },
+    "trial_cycle": null
+  },
+  "grant_sha256": "791a3ef3ca48648bf75379484900a911f973b4040e26c668561fdcb92bdce305",
+  "grant_source": "-",
+  "handoff_sha256": "963b2b69502b933c2cfd4840d40d01e5c8e41d867490ff773ffeac42ee3323ce",
+  "image": {
+    "address_mask": 8,
+    "backend": "Arduino",
+    "bin_sha256": "d70c19e886939707bc5f928c4d0e528b3d79a389d6034e45f09ee43c4350e89f",
+    "bus_hz": 100000,
+    "elf_sha256": "a7e5a38f562bcbd9cd29a7f4678466bed5fd9bd7da73850ce8aa3295434924df",
+    "inventory_sha256": "2466da81ee2eb7629b8d6604d0ebc69f8249398befdb2f801e1bbeab5a6fb8a6",
+    "path": "C:\\Users\\Honza\\Documents\\Projects\\TMP11x\\build\\hil1207\\arduino-s3-4b\\esp32s3dev\\firmware.bin",
+    "profile": "address",
+    "protocol": 1,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ],
+    "source": "c563ed15ecf951bccac42f7f1358d84db7b95a64",
+    "target": "esp32s3"
+  },
+  "mode": "serial",
+  "physical": "FAIL",
+  "plan": {
+    "commands": [
+      "version (bootstrap)",
+      "bus",
+      "version",
+      "xfer",
+      "identity",
+      "xfer",
+      "caps",
+      "xfer",
+      "config",
+      "xfer",
+      "read",
+      "xfer",
+      "eeprom",
+      "xfer",
+      "dump",
+      "xfer"
+    ],
+    "polling_steps": [
+      "confirm bound-only state, continuous mode and observed conversion cycle",
+      "after more than one cycle read CONFIG twice, then wait again and read TEMP followed by CONFIG",
+      "poll CONFIG for READY and read TEMP on each indication; compare spacing to the observed profile",
+      "check passive latest and compare transfer counters for zero data writes"
+    ],
+    "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
+    "restoration_scope": "none",
+    "trial_cycle": null
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "primary": "FAIL",
+  "protocol_sha256": "18d646f885362d425e030b773cb748349a408cf636a77064b5dba36e3f5dbdb1",
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "restoration": "NOT RUN",
+  "runner_files_sha256": {
+    "hil_tmp11x_images.py": "890382a11022c0130320a75aa40965b8d803238ab5b813cafac6d314632b2a2d",
+    "hil_tmp11x_observations.py": "82f09d2ef5a36a1e45baaf0706c9ab9482029507663f216ff51578f7fe6d8561",
+    "hil_tmp11x_polling.py": "89f6dc3175d84bbb389e769cb803a985e308ddffd9206cf3d6b76d74ced8f1c4",
+    "hil_tmp11x_protocol.py": "ceec974d3154e50cc9493ea3036c6261bdcaac75d49802442fb613855f48783a",
+    "hil_tmp11x_runner.py": "ec8ee6943154f67d207646d2ae88fa09f647d5ace85b412817dc53768dbf1d14",
+    "hil_tmp11x_serial.py": "d8c93ab854cfef97e6c5f0f1bc8c3ba6036cbed217a4d1de1599f031d76f802c",
+    "hil_tmp11x_trial.py": "0106b92e57998f8e2efaf13e8cf5fdf69bc8235381c12257cbd90080745c0d90"
+  },
+  "runner_revision": "c563ed15ecf951bccac42f7f1358d84db7b95a64",
+  "suites": {
+    "observe": "FAIL",
+    "poll-ready": "NOT RUN",
+    "volatile-cycle": "NOT RUN"
+  },
+  "unresolved": [
+    "F08 word coherence",
+    "F09 latch and re-arm",
+    "F10 saturation and comparator ordering",
+    "averaging timing; observations describe sequential register reads"
+  ],
+  "utc": "2026-12-07T11:52:05.236098+00:00"
+}

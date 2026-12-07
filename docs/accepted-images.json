@@ -433,5 +433,20 @@
       "observe",
       "volatile-cycle"
     ]
+  },
+  {
+    "source": "c563ed15ecf951bccac42f7f1358d84db7b95a64",
+    "target": "esp32s3",
+    "protocol": 1,
+    "elf_sha256": "a7e5a38f562bcbd9cd29a7f4678466bed5fd9bd7da73850ce8aa3295434924df",
+    "bin_sha256": "d70c19e886939707bc5f928c4d0e528b3d79a389d6034e45f09ee43c4350e89f",
+    "backend": "Arduino",
+    "profile": "address",
+    "bus_hz": 100000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
   }
 ]

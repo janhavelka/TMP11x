@@ -1,0 +1,16 @@
+{
+  "grant_sha256": "791a3ef3ca48648bf75379484900a911f973b4040e26c668561fdcb92bdce305",
+  "scope": {
+    "fixture": "likal-coils-u2-com3",
+    "port": "COM3",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "campaigns": ["observe"]
+  },
+  "bus_hz": 100000,
+  "poll_ready": true,
+  "trial_cycle": null,
+  "note": "Stage 40 read-only grant (2026-12-05), reaffirmed by the owner on 2026-12-07 ('run the HIL if free'). COM3 only; COM18, COM13 and COM15 are not opened. 100 kHz (at most 400 kHz allowed). Apart from the stage 40 scan no other address is used: the runner addresses only 0x4B, TMP117 owner-confirmed as TMP117AIDRVR. The plan is version, bus, identity, caps, CONFIG, TEMP, EEPROM-shadow reads, register dump and read-only DATA_READY polling with read-to-clear observations and passive latest. These match the granted scan-free scope (identity, repeated temperature reads, freshness and DATA_READY, CONFIG/mode/averaging, EEPROM-shadow reads, flag read-to-clear, passive health). No register writes of any kind; no one-shot, reset, general call or EEPROM write. Stage 41 is not granted."
+}

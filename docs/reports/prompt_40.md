@@ -1,6 +1,6 @@
 # 40 — Read-only hardware qualification
 
-**PARTIAL · read-only physical PASS on one TMP117 · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The owner confirmed the fitted part is a TMP117, ordered as TMP117AIDRVR. [Model confirmation](#model-confirmation) The TMP116/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted.
+**PARTIAL · read-only physical PASS on one TMP117 · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The owner confirmed the fitted part is a TMP117, ordered as TMP117AIDRVR. [Model confirmation](#model-confirmation) The TMP116/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted. On 2026-12-07 the stock runner repeated the read-only campaign with read-only polling on the same head and passed with both the native IDF and the Arduino image. [Rerun](#stock-runner-rerun-2026-12-07)
 
 ## Physical session 2026-12-05
 
@@ -102,6 +102,25 @@ and run summaries keep the wording they had when captured.
 ### Software checks
 
 `python -B scripts/check_promptset.py` passed before the `0e3db4c` commit. The 0x4B profile linked with IDF 5.5.5 before and after that commit. The image checker passed on the flashed BIN. The automatic CI run for the push was not polled, as COMMON requires for stages before 43.
+
+## Stock-runner rerun 2026-12-07
+
+The owner reaffirmed the stage 40 grant on 2026-12-07 once COM3 was free.
+Before the port was opened, no process or Claude session held it. The stock
+runner at `c563ed1` admitted both images through the stage 66 inventory and
+the digest-bound interpretation of the original grant. It then ran the
+standard observation and `--poll-ready` with zero sensor data writes.
+
+| Run | Image | Result |
+| --- | --- | --- |
+| [`114723-92c8bec98841`](../hil/2026-12-07-likal-coils-u2-com3/114723-92c8bec98841/manifest.json) | Native IDF, `0e3db4c`, stage 40 BIN | PASS. TEMP 22.90 °C. READY spacing 1049 and 1035 ms. |
+| [`115205-196461388600`](../hil/2026-12-07-likal-coils-u2-com3/115205-196461388600/manifest.json) | Arduino, `c563ed1`, profile `address`, mask 8 | FAIL before any sensor request. The 8 MB partition table of the devkitc-1 build made the 4 MB board boot-loop. |
+| [`115308-da9d2490df43`](../hil/2026-12-07-likal-coils-u2-com3/115308-da9d2490df43/manifest.json) | Same Arduino BIN, 4 MB partition table at 0x8000 | PASS. TEMP 22.94 °C. READY spacing 1066 and 1067 ms. The console carried only protocol records. |
+
+Identity, the power-on profile and the EEPROM_UL state matched the
+2026-12-05 session. The Arduino BIN was added to the
+[image inventory](../accepted-images.json) through the documented receipt
+import. [Session record](../hil/2026-12-07-likal-coils-u2-com3/README.md)
 
 ## Blocked record of 2026-12-03
 
