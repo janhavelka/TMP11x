@@ -75,8 +75,9 @@ bind each run's rate and sample count to the same grant digest.
 
 Image: Arduino 3.3.11, source `74fb5da`, profile `address` at 400 kHz,
 mask 8, ELF `4de308a5…`, BIN `75f1c200…`, flashed with the 4 MB table
-([logs](flash/)). Runner: `--poll-ready --soak-ready <N> --archive-raw` from
-`6be7873`. Raw transcripts and per-sample rows stay in
+([logs](flash/)). Runner: `--poll-ready --soak-ready <N> --archive-raw`;
+each summary records its runner revision (`6be7873` for 135922, `7f610ca`
+for 142758 and 142829). Raw transcripts and per-sample rows stay in
 `C:\Users\Honza\Documents\Projects\_archive\TMP11x-soak-20261207\`; each
 run's manifest records their SHA-256 and size.
 
@@ -85,12 +86,20 @@ run's manifest records their SHA-256 and size.
 | [134823-06d78384f59d](134823-06d78384f59d/manifest.json) | 400 kHz | 600 (10 min smoke) | PASS: observe, poll-ready and soak |
 | [135922-d490c7e566b4](135922-d490c7e566b4/manifest.json) | 400 kHz | 1421 of 28,800 | FAIL under the first criterion: one unobserved READY indication (see below) |
 | [142758-d590d4b77188](142758-d590d4b77188/manifest.json) | 400 kHz | 0 | Soak NOT RUN: the polling precondition was INCONCLUSIVE. A conversion ended in the 16 ms between the TEMP read (tick 2508024) and the following CONFIG read, which therefore read Data_Ready 1 |
+| [142829-7b6e5bbdad6b](142829-7b6e5bbdad6b/manifest.json) | 400 kHz | 28,800 (8 h 12 min) | PASS: observe, poll-ready and soak. 11 unobserved READY indications on the sensor side (0.038% of 28,811 conversions), none on the host side |
 
 Smoke run: TEMP 23.02–23.07 °C (mean 23.05 °C), largest step between
 samples 0.016 °C, READY intervals 977–1069 ms against the 1000 ms nominal
 cycle, 1099 CONFIG polls, the largest poll gap 49 ms. The final counters
 show 1744 pointer writes and reads and zero data writes. The runner was
 uncommitted at `74fb5da` for this run; its file digests equal `6be7873`.
+
+8 h run: TEMP 19.15–23.09 °C as the room cooled, largest step between
+samples 0.086 °C. READY intervals were 970–1072 ms, apart from 11 intervals
+of 2017–2067 ms with contiguous polls. 53,447 CONFIG polls, the largest poll
+gap 58 ms. All 50 counter checkpoints matched the requested words with zero
+data writes (88,097 pointer writes and reads at the end). This run predates
+the 1 ms host timer request, so CONFIG polls were about 46 ms apart.
 
 ### Unobserved READY indication
 
