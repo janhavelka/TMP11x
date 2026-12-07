@@ -1,0 +1,19 @@
+{
+  "grant_sha256": "791a3ef3ca48648bf75379484900a911f973b4040e26c668561fdcb92bdce305",
+  "scope": {
+    "fixture": "likal-coils-u2-com3",
+    "port": "COM3",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "campaigns": [
+      "observe"
+    ]
+  },
+  "bus_hz": 100000,
+  "poll_ready": true,
+  "trial_cycle": null,
+  "soak_ready": 3600,
+  "note": "Stage 40 read-only fixture grant (2026-12-05): COM3 only, address only 0x4B, 100 or 400 kHz and never above, no register writes of any kind. On 2026-12-07, after the proposed stage 41 soak defaults (10 min smoke, then 8 h continuous at the power-on 1 s cycle with AVG 8 reading TEMP after each DATA_READY), the owner wrote: 'the main frequency i will use will be 400khz, test mainly that one and test others just to have complete list for HIL testing' and 'You can run the soak test now'. This run is that read-only soak: CONFIG polls and TEMP reads at 0x4B in the unchanged power-on continuous profile, xfer counter snapshots, zero register writes. The managed one-shot soak needs CONFIG writes and is NOT RUN. No scan and no other address; COM18, COM13 and COM15 are not opened. The LDC161x session released COM3 for 10 h and allowed reflashing."
+}

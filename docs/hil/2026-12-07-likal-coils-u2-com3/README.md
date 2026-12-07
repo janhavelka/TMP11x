@@ -60,7 +60,37 @@ with ESP-IDF 5.5.5 `gen_esp32part.py --flash-size 4MB` (SHA-256
 [flash logs](flash/) record all three writes. The board was left running
 this Arduino image.
 
+## Read-only soak, 400 kHz main and 100 kHz
+
+Later that day the owner set 400 kHz as the main rate ("test mainly that
+one and test others just to have complete list for HIL testing") and wrote
+"You can run the soak test now". That came after the proposed stage 41 soak
+defaults. The soak stays inside the stage 40 read-only grant. It polls CONFIG
+and reads TEMP at 0x4B in the unchanged power-on continuous profile (1 s,
+AVG 8), takes counter snapshots and writes no register. The managed
+one-shot soak needs CONFIG writes and is NOT RUN. The LDC161x session, the
+previous user of this board, released COM3 and allowed reflashing. COM13,
+COM15 and COM18 were not opened. The [reviewed interpretations](soak/)
+bind each run's rate and sample count to the same grant digest.
+
+Image: Arduino 3.3.11, source `74fb5da`, profile `address` at 400 kHz,
+mask 8, ELF `4de308a5…`, BIN `75f1c200…`, flashed with the 4 MB table
+([logs](flash/)). Runner: `--poll-ready --soak-ready <N> --archive-raw` from
+`6be7873`. Raw transcripts and per-sample rows stay in
+`C:\Users\Honza\Documents\Projects\_archive\TMP11x-soak-20261207\`; each
+run's manifest records their SHA-256 and size.
+
+| Run | Rate | Samples | Result |
+| --- | --- | --- | --- |
+| [134823-06d78384f59d](134823-06d78384f59d/manifest.json) | 400 kHz | 600 (10 min smoke) | PASS: observe, poll-ready and soak |
+
+Smoke run: TEMP 23.02–23.07 °C (mean 23.05 °C), largest step between
+samples 0.016 °C, READY intervals 977–1069 ms against the 1000 ms nominal
+cycle, 1099 CONFIG polls, the largest poll gap 49 ms. The final counters
+show 1744 pointer writes and reads and zero data writes. The runner was
+uncommitted at `74fb5da` for this run; its file digests equal `6be7873`.
+
 ## Still NOT RUN
 
-Volatile trials, recovery, soak, 400 kHz images, the ALERT pin (not
+Volatile trials, recovery, the managed one-shot soak, the ALERT pin (not
 connected on this head), and everything nonvolatile or bus-wide.
