@@ -37,8 +37,9 @@ interpretation or establish any of the implementation layers below.
   workflow/job URLs, tool versions, final state. Do not equate old green SHA
   to later edits. All stages before 43 in the execution sequence, including
   interleaved audits, skip deliberate dispatch, polling and waiting.
-  Existing automatic triggers remain intact. Stage 44 repeats the stage 43
-  procedure for any CI-covered fixes before closing its final report.
+  Existing automatic triggers remain intact. Stages 61, 63 and 68 verify
+  their exact final commit in CI. Stage 44 repeats the stage 43 procedure
+  for any CI-covered fixes before closing its final report.
 - **Physical/HIL:** exact part marking/ordering code, address straps, board
   revision, power, I2C clock, wiring, instrument, fixture condition, firmware
   image, runner revision, raw timestamped transcript, faults, and restored

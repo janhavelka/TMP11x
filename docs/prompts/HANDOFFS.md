@@ -36,8 +36,8 @@ At execution, inspect actual artifacts and their required evidence.
 ## Handoffs in execution order
 
 Exact consumers are in SEQUENCE; descriptions below explain boundaries rather
-than duplicating every transitive consumer list. There are 85 produced IDs and
-402 declared input links after the 2026-12-05 extension.
+than duplicating every transitive consumer list. There are 86 produced IDs and
+408 declared input links after the 2026-12-07 addition of stage 68.
 
 | Stage | Produced IDs | Usable output and boundary |
 |---:|---|---|
@@ -103,11 +103,12 @@ than duplicating every transitive consumer list. There are 85 produced IDs and
 | 62 | `audit-56-58` | `docs/reports/prompt_62.md` records independent findings, scoped fixes and repeated checks for prompts 56–58. |
 | 59 | `bus-commands` | Bus-level general-call reset over a caller-listed segment with aggregate ACK and invalidation, bounded SMBus alert response with identified-NACK or indeterminate termination, retained TEMP reads (two-byte receive), optional transport callbacks behind adapter enables and model-bound adapter allowlists. |
 | 60 | `eeprom-programming` | Programming session with three persistent states, shutdown-start defaults until evidence allows continuous start, requested-field compare-before-write, power-on image readback, locked scratch and persistent general-purpose writes with traceability acknowledgement, and the fake NVM model. |
-| 61 | `cli-full-features`, `hil-runner-v2` | CLI routes and golden transcripts for every new operation, runner campaigns gated by the per-action permission intersection, a durable per-unit programming ledger with pre-dispatch reservation, inventory v2 with declared route classes, a dedicated destructive image profile and first-release preparation (tagging needs the owner's OK). |
+| 61 | `cli-full-features`, `hil-runner-v2` | CLI routes and golden transcripts for every new operation, runner campaigns gated by the per-action permission intersection, a durable per-unit programming ledger with pre-dispatch reservation, inventory v2 with declared route classes, and a dedicated destructive image profile. Release preparation belongs to stage 68. |
 | 63 | `audit-59-61` | `docs/reports/prompt_63.md` records independent findings, scoped fixes and repeated checks for prompts 59–61, including CI on the final commit. |
 | 64 | `nonvolatile-hil-record` | Physical adoption, addressed-reset, retained-read, programming, general-call and ARA evidence or a blocked record, with separate per-campaign verdicts scoped to unit and fixture. Each action needs a grant naming it; routed and multi-responder campaigns stay NOT RUN until supported. |
 | 65 | `audit-64` | `docs/reports/prompt_65.md` audits stage 64 evidence offline; a physical rerun needs its own grant and budget. Final closure can proceed while it is blocked. |
 | 44 | `final-audit` | docs/reports/prompt_44.md audits all rows, stages 56–67 and available stage 36/40/41/43/54/64/65 evidence. After CI-covered fixes, run stage 43's procedure within this stage before closing; missing gates remain explicit. |
+| 68 | `clean-release` | Current user documentation, condensed run evidence, durable rules moved out of the promptset, the promptset, reports and audits removed with `docs/development-history.md` naming the last commit that holds them, a documentation checker replacing the promptset checker, and release preparation verified in CI. Tagging needs the owner's OK. |
 
 ## Conditional integration and evidence gates
 

@@ -241,6 +241,42 @@ BEH-5, BEH-7, API-10, SAF-4, SAF-5, SAF-6 and TOOL-8 in [audit](audit.md).
   [ENGINEERING](ENGINEERING.md), SILICON, CLI_CONTRACT, COVERAGE and the
   other places listed in the intake.
 
+### Recommended decisions (proposed 2026-12-07)
+
+Adopt these for the open decisions above unless the owner decides otherwise,
+and record each in the contract with its reason.
+
+- **Empty ARA scan.** On a backend that cannot identify an address NACK on a
+  receive, report the scan as indeterminate, never as "no alert pending".
+  The example adapters do not retire the bus when an ARA receive fails with
+  no distinguishing error code; a real bus fault then appears on the next
+  addressed transfer. Backend codes that identify a timeout or busy bus
+  still retire it. Document
+  per-device CONFIG reads as the deterministic way to find the alerting
+  sensor; ARA stays an opt-in shortcut.
+- **Unmanaged OFFSET in adoption.** On TMP117/M/N and TMP119 read it once
+  and report it as calibration provenance. Never compare, write or manage
+  it. TMP116/N has no OFFSET; its `0x07` is EEPROM3.
+- **Limit ordering.** Keep the therm-mode low ≤ high check mandatory with
+  no option. Alert mode gets no new ordering rule.
+- **Programming waits.** First BUSY poll no earlier than 7 ms after the
+  write, polls at least 1 ms apart. Examples use a 100 ms per-word deadline;
+  the caller's deadline governs. Readiness after a reload uses the existing
+  startup proof with the same example deadline. A per-word BUSY expiry
+  leaves session state 1; a readiness expiry after a reload leaves state 2.
+- **Endurance.** The core keeps no persistent counter; each result reports
+  the writes issued. TI gives no scope for its 1,000 minimum, so treat it as
+  device-wide: recommend at most 100 program writes per device over its
+  life, and per commissioning visit at most one program and one restore
+  write per location, each in its own session. The stage 61 runner ledger
+  enforces the grant's budget.
+- **Intended use.** Program power-on defaults once at commissioning with a
+  shutdown start. At each boot run verify-only adoption, then one volatile
+  CONFIG write to start conversions, or one-shots. Never program at boot.
+- **Traceability.** Leave the general-purpose words unwritten by default.
+  Read and log them at commissioning as the unit's identity and keep
+  application data elsewhere, for example in a board EEPROM.
+
 ## Verification and exit criteria
 
 Run `python scripts/check_promptset.py`, `python scripts/test_check_promptset.py`,

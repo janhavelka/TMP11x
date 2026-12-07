@@ -59,6 +59,40 @@ until supported.
 - Retained TEMP reads against the ordinary read path.
 - Keep raw transcripts, JSON and counter snapshots per the HIL conventions.
 
+### Recommended defaults (proposed 2026-12-07)
+
+The owner's grants override these.
+
+- **Unit and fixture.** A sacrificial TMP117 on its own breakout and bus, not
+  a production head. Wire ALERT to a GPIO and switch the supply from a GPIO
+  or a controllable USB port, so each reload is a scripted power cycle.
+  Several-responder ARA and general call need at least one more TMP11x at
+  another address on that bus and no other devices. On the stage 40 head
+  (peers `0x2A`, `0x3C`, `0x50`, `0x51`, `0x54`; ALERT not connected) run
+  only adoption, addressed reset and retained reads; general call and ARA
+  stay NOT RUN there.
+- **Budget.** At most four program writes per location for the whole
+  stage, including the relock and unlocked-CONFIG experiments, each
+  reserved before unlock. Zero on a production unit.
+- **Order.** Power cycle and capture the power-on image; adoption after a
+  power cycle and after a warm MCU restart; addressed reset; retained reads;
+  then programming of THIGH and TLOW with power-cycle reloads, restoration
+  of their captured values and verification after a second reload. CONFIG
+  programming and restoration stay NOT RUN by default: a captured
+  continuous-start CONFIG such as `0x0220` needs the evidence stage 56
+  requires. The relock and unlocked-CONFIG experiments come last, only on a
+  sacrificial unit whose stored CONFIG need not be restored, each with one
+  reserved cycle.
+- **Traceability.** Back up the general-purpose words first. Scratch and
+  persistent writes to those words both need a `traceability-loss` grant
+  naming the unit (stage 61); scratch writes cost no cycle and a reload
+  restores them. Without that grant both stay NOT RUN.
+- **Stops.** If BUSY is not clear within the 100 ms deadline, keep polling
+  `0x04` read-only for up to 1 s before any power cycle. Stop on that
+  expiry, a readback mismatch after reload, an unexpected identity or any
+  unexpected reaction to general call: record the unknown outcome and spend
+  no further cycles.
+
 ## Verification and exit criteria
 
 Report separate verdicts for adoption, addressed reset, retained reads, NVM

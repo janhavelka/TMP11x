@@ -77,9 +77,7 @@ mask, rate and route classes. Read [cli-protocol](../cli-protocol.md),
   per-location scope (SBOS740A p.6, SNOSD82D p.7, SNIS236 p.8); per-location
   accounting is owner policy.
 - Firmware handoff and CI: link the dedicated profile and import its receipt.
-- Prepare the first tagged release: changelog, version check, package checks
-  and a release checklist. Creating and pushing the tag needs the owner's
-  explicit OK.
+  Release preparation belongs to stage 68, after testing, soaks and cleanup.
 
 ## Verification and exit criteria
 

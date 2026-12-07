@@ -23,8 +23,8 @@ and 64 physical evidence with audits 54 and 65 when available. Keep absent
 physical results explicit and conditional so software closure stays possible.
 List the stage 34–36 adapter gates (hard callback wall time, post-fault
 quiescence, first busy-bus clear waveform) as residual obligations if no
-fixture recorded them. Recheck stage 61's release checklist and version at the
-final commit; tagging stays with the owner. Apply COMMON's separate evidence
+fixture recorded them. Release preparation and repository cleanup follow in
+stage 68; tagging stays with the owner. Apply COMMON's separate evidence
 gates to final qualification.
 
 ## Complete implementation work

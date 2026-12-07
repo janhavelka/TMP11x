@@ -25,8 +25,9 @@ Revisit TMP11x EEPROM protection and TI power-up busy behavior, TMP1x2 full HIL 
 - The stage 40 candidate fixture is an owner-confirmed TMP117AIDRVR at 0x4B (ID `0x0117`; marking, lot and grade not
   verified on the device). Its bus also carries 0x2A, 0x3C, 0x50, 0x51 and 0x54, so volatile trials need explicit
   `exclusive` scope over that bus.
-- Where the fixture has a logic analyzer, also record the stage 34–36 adapter gates: hard callback wall time,
-  post-fault controller quiescence and the first busy-bus clear waveform. Without one they stay BLOCKED.
+- The owner declined a logic analyzer on 2026-12-07. The stage 34–36 adapter gates (hard callback wall time,
+  post-fault controller quiescence and the first busy-bus clear waveform) stay NOT RUN as residual obligations
+  and do not block this stage.
 - Confirm the cited authorization covers the actual fixture and intended actions, then capture raw CONFIG/THIGH/TLOW plus OFFSET only on supporting models, EEPROM_UL locked/not-busy evidence, temperature/ID and exact firmware identity. Derive the restoration profile from the per-model writable-field mask; TMP116 address 0x07 is EEPROM3, not OFFSET. Quiesce a pre-existing one-shot or decline the mutating trial rather than pretending its in-progress conversion can be restored.
 - Verify the original grant per COMMON for each volatile or power-cycle class. A message-only grant applies while the user message is visible. To persist it, the user writes it into the authorization record at a path they name. Agents never create or modify that record. Agent reports, summaries and prior-session paraphrases never authorize action. If neither qualifying source is directly readable, physical work is BLOCKED. Do not treat observe permission as upload/mutation permission or expire a valid scoped record because a stage/session resumed. Before campaign writes verify target/route/address and compatible ID; re-establish identity after power/reset/reconnect/rebind or continuity loss, and preserve target continuity before each write. Declared mux routing may change under the owner's contract; no other undeclared device may be probed or mutated. On an EVM, retain exclusive bus ownership and prior-programming provenance.
 - Run finite mode/cycle/averaging and limits/ALERT/offset volatile trials only when model supports them; verify write-readback, measurement fresh evidence and each restoration step. Never unlock or program EEPROM.
@@ -41,6 +42,46 @@ Revisit TMP11x EEPROM protection and TI power-up busy behavior, TMP1x2 full HIL 
 - Where the authorized fixture permits, record MOD before, during and after an owned one-shot, and soft-reset register/lock observations after the selected policy wait. These observations do not turn an undocumented readback/reload/relock assumption into a universal silicon guarantee. Such research is optional evidence, not permission for EEPROM writes or a requirement to manipulate EUN.
 - Optional exact-part observations include TMP116 AVG=64 comparator-flag changes relative to observed DATA_READY, and DATA_READY/alert-mode flags after SD entry. Record the read order and its destructive effects; a missed ready indication or sampled timing correlation cannot prove the absence of intervening events. Mark these observations NOT RUN when the authorized fixture cannot establish suitable conditions. They must not bypass guards, create unapproved thermal conditions or become mandatory silicon-proof exit criteria.
 - Keep exact threshold-equality cases mandatory in deterministic native tests; physical equality is optional when the fixture can establish it. Offset saturation trials must be physically achievable: a room-temperature fixture can exercise positive saturation, while negative saturation needs a sufficiently subzero input even with the minimum offset. Record unsuitable-fixture cases NOT RUN. Apply the source-backed conversion wait policy before polling; any mid-conversion research traffic is explicit and cannot inherit an unverified precision claim.
+
+### Recommended defaults (proposed 2026-12-07)
+
+The owner's grant overrides these. A grant may adopt them by reference, but
+the runner still needs its structured scope fields.
+
+- **Scope.** The stage 40 head on COM3 (TMP117AIDRVR at 0x4B, direct route)
+  with `observe`, the volatile campaign classes and `exclusive=yes`: no other
+  bus master and no other session on the port for the whole run. Never
+  address the peers. `power-cycle` only when the grant names the power
+  method; otherwise run recovery as invalidate and reconnect without power
+  loss and keep the power-loss row NOT RUN.
+- **Order.** Dry run, then read-only observation and polling, then one
+  volatile campaign at a time: mode and one-shot, averaging, limits and
+  alert latches, offset. Each campaign ends with verified restoration before
+  the next starts. Recovery follows, and the soak runs last.
+- **Bus rates.** Every campaign at 100 kHz. Repeat the observation, one
+  volatile campaign and a 1 h soak segment at 400 kHz, the head's design
+  rate, with the 400 kHz image stage 67 admits. Never above 400 kHz.
+- **Soak.** A 10 min smoke run, then 8 h continuous at the power-on 1 s cycle
+  with AVG 8, reading TEMP after each DATA_READY (about 28,800 samples), and
+  1 h of managed one-shots at 1 s intervals, through stage 67's soak entry
+  points. Take a counter snapshot every 10 min. PASS needs every record complete, no unexpected NACK or timeout,
+  consecutive samples within 1 °C, every value between 0 and 60 °C, READY
+  spacing within the runner window and no writes beyond the campaign's own.
+  A lost record fails the run. The report states whether the host link or
+  the sensor transfer lost it.
+- **Stops.** Identity or route change, EEPROM_UL not locked and idle, a
+  write readback mismatch, failed restoration, continuity loss, or a sensor
+  transport error during a mutating step. Attempt the bounded restoration
+  once where this stage allows it, then stop, keep the baseline and report.
+  Never retry a failed write.
+- **End state.** The captured baseline verified by masked compare (on this
+  head the power-on profile: CONFIG `0x0220`, THIGH `0x6000`, TLOW `0x8000`,
+  OFFSET 0), unmanaged calibration untouched, and the firmware left as found
+  or as the grant states.
+- **Evidence.** Commit each run's summary, manifest and the grant digest
+  under `docs/hil/`. Keep multi-hour raw transcripts outside the tree with
+  stage 67's external archive option, and commit their hashes, location and
+  per-10-minute aggregates.
 
 ## Verification and exit criteria
 

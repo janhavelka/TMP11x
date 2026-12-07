@@ -17,6 +17,8 @@ Preparatory evidence may be reused later after checking its hashes/revisions.
 2. Inspect Git branch/HEAD/upstream/dirty status. Preserve unrelated work and
    verify actual prerequisite artifacts/tests. `NOT_STARTED`, `PARTIAL`,
    `BLOCKED`, `COMPLETE` refer to stage ownership, not product qualification.
+   `CLOSED` marks a stage the owner closed in a visible message with its
+   remaining work NOT RUN; it is not COMPLETE and only stage 68 relies on it.
 3. Recheck relevant `janhavelka` sibling repository HEAD/selected code and
    the exact-part TI source. Prefer existing clean local checkouts read-only;
    inspect remote HEAD without fetching into sibling repositories. Use an
@@ -149,15 +151,17 @@ are satisfied; return if the dependency becomes available. An absent physical
 TMP116/TMP117/TMP119 fixture leaves stages 40–41 and 64 and audits 54 and 65
 BLOCKED. Package,
 CI and final-review work can proceed on its own prerequisites and report the
-overall product as hardware-unqualified.
+overall product as hardware-unqualified. Stage 68 removes the promptset, so it
+starts only on the owner's explicit request, once every other stage is
+COMPLETE or CLOSED.
 No stage can be marked COMPLETE with required owned work missing; a final
 review/report can complete while reporting a PARTIAL overall qualification.
 
 Remote CI: every stage before 43 in the execution sequence, including the
 interleaved audits, skips deliberate remote dispatch, polling and waiting.
 Stages 66, 67, 56–60 and 62 batch their changes and likewise skip deliberate
-CI. Stages 61 and 63 verify their exact final commit in CI, and stage 44
-reruns the stage 43 procedure after any later CI-covered fix.
+CI. Stages 61, 63 and 68 verify their exact final commit in CI, and stage
+44 reruns the stage 43 procedure after any later CI-covered fix.
 This overrides the generic major-change dispatch rule during this sequence.
 Stage 10 creates local test scaffolding; stage 43 creates the initial workflow
 and runs the comprehensive checkpoint. Preserve any automatic triggers and

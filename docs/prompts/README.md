@@ -5,7 +5,9 @@ eligible unfinished stage. The table below lists the same execution order.
 IDs 1–44 identify the original prompts. IDs 45–55 identify interleaved audit
 checkpoints. IDs 56–65 extend the library to every documented chip feature
 after the owner's 2026-12-05 direction; 66 and 67 generalize the HIL runner
-and add the stage 41 campaigns. Stage 44 closes after them. Start with [START_HERE.md](START_HERE.md), load
+and add the stage 41 campaigns. Stage 44 closes after them. Stage 68 runs last,
+after testing and soaks, and only on the owner's request: it cleans up the
+repository, removes this promptset and prepares the first release. Start with [START_HERE.md](START_HERE.md), load
 [COMMON.md](COMMON.md) for each stage, and verify actual artifacts and tests
 when resuming from [PROGRESS.md](PROGRESS.md).
 The [promptset audit](../reports/promptset-audit.md) records the planning review
@@ -118,6 +120,7 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63 | physical |
 | 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](65_audit-64.md) | 64 | audit |
 | 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67 | audit |
+| 68 | [Clean up the repository and prepare the first release](68_repository-cleanup-release.md) | 36, 41, 54, 64, 65, 44 | software |
 
 ## Completion policy
 

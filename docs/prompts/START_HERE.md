@@ -63,6 +63,10 @@ parallel subagent reviews wherever an audit prompt requires them. The lead
 owns integration and Git. The first comprehensive remote CI checkpoint is
 prompt 43. If physical stages 40–41 and 64 or audits 54 and 65 lack required
 physical evidence, record BLOCKED/NOT RUN and continue independent software work.
+Stage 68 runs last: it cleans up the repository, removes this promptset and
+prepares the release, so a whole-set run stops before it. It starts only
+on the owner's explicit request, once every other stage is COMPLETE or
+CLOSED.
 Read the original grant per COMMON. A message-only grant applies while the
 user message is visible. To persist it, the user writes the grant into the record
 at a path they name. Agents never create or modify that record. Agent reports/summaries/prior-session

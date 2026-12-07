@@ -1681,6 +1681,32 @@
         "hil-runner-images",
         "hil-runner-campaigns"
       ]
+    },
+    {
+      "id": 68,
+      "file": "68_repository-cleanup-release.md",
+      "title": "Clean up the repository and prepare the first release",
+      "phase": "Package, CI and final review",
+      "kind": "software",
+      "depends_on": [
+        36,
+        41,
+        54,
+        64,
+        65,
+        44
+      ],
+      "produces": [
+        "clean-release"
+      ],
+      "consumes": [
+        "p4-build-record",
+        "volatile-hil-record",
+        "audit-40-41",
+        "nonvolatile-hil-record",
+        "audit-64",
+        "final-audit"
+      ]
     }
   ]
 }
