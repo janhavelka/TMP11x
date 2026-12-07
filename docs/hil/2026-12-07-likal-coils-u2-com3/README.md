@@ -87,6 +87,7 @@ run's manifest records their SHA-256 and size.
 | [135922-d490c7e566b4](135922-d490c7e566b4/manifest.json) | 400 kHz | 1421 of 28,800 | FAIL under the first criterion: one unobserved READY indication (see below) |
 | [142758-d590d4b77188](142758-d590d4b77188/manifest.json) | 400 kHz | 0 | Soak NOT RUN: the polling precondition was INCONCLUSIVE. A conversion ended in the 16 ms between the TEMP read (tick 2508024) and the following CONFIG read, which therefore read Data_Ready 1 |
 | [142829-7b6e5bbdad6b](142829-7b6e5bbdad6b/manifest.json) | 400 kHz | 28,800 (8 h 12 min) | PASS: observe, poll-ready and soak. 11 unobserved READY indications on the sensor side (0.038% of 28,811 conversions), none on the host side |
+| [224049-fc1b94f08f63](224049-fc1b94f08f63/manifest.json) | 400 kHz | 900 (15 min, diagnostic), CONFIG polls back to back about 3 ms apart (`--soak-poll-ms 0`) | PASS: 8 unobserved READY indications on the sensor side (0.88% of 908 conversions) |
 
 Smoke run: TEMP 23.02–23.07 °C (mean 23.05 °C), largest step between
 samples 0.016 °C, READY intervals 977–1069 ms against the 1000 ms nominal
