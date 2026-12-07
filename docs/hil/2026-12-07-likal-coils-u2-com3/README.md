@@ -83,12 +83,39 @@ run's manifest records their SHA-256 and size.
 | Run | Rate | Samples | Result |
 | --- | --- | --- | --- |
 | [134823-06d78384f59d](134823-06d78384f59d/manifest.json) | 400 kHz | 600 (10 min smoke) | PASS: observe, poll-ready and soak |
+| [135922-d490c7e566b4](135922-d490c7e566b4/manifest.json) | 400 kHz | 1421 of 28,800 | FAIL under the first criterion: one unobserved READY indication (see below) |
+| [142758-d590d4b77188](142758-d590d4b77188/manifest.json) | 400 kHz | 0 | Soak NOT RUN: the polling precondition was INCONCLUSIVE. A conversion ended in the 16 ms between the TEMP read (tick 2508024) and the following CONFIG read, which therefore read Data_Ready 1 |
 
 Smoke run: TEMP 23.02–23.07 °C (mean 23.05 °C), largest step between
 samples 0.016 °C, READY intervals 977–1069 ms against the 1000 ms nominal
 cycle, 1099 CONFIG polls, the largest poll gap 49 ms. The final counters
 show 1744 pointer writes and reads and zero data writes. The runner was
 uncommitted at `74fb5da` for this run; its file digests equal `6be7873`.
+
+### Unobserved READY indication
+
+The first 8 h run stopped after 24 min and 1421 samples, all at
+23.00–23.05 °C. Sample 1420 followed sample 1419 by 2051 ms, so one
+conversion went unread. The host polled CONFIG every 47 ms through the whole
+gap, at device ticks 2249825 to 2250911, and every reply read Data_Ready 0
+until the last one. The interval is two of the observed ~1025 ms periods, so
+the conversion cadence was unchanged. The host did not stall: the largest
+poll gap in that window was 48 ms. The last counter snapshot, about 4 min
+earlier, matched the requested words with zero writes; the run stopped
+before the next one. One indication was not observed on the sensor side. TMP117 SNOSD82D Table 7-10
+says each CONFIG or TEMP read clears Data_Ready and that the flag sets when
+TEMP updates. TI does not specify a read that coincides with the flag being
+set, and DATA_READY cannot count missed conversions. Without the ALERT pin
+in data-ready mode (not wired) or a bus trace, the cause stays open: a read
+coinciding with the set is plausible, but a conversion without an indication
+cannot be excluded.
+
+The first criterion required every READY interval inside the one-cycle
+window, so it would end almost any 8 h run on this sensor. From `7f610ca`
+the soak counts an interval of two or three cycles as unobserved
+indications. It attributes them to the sensor side when polls were
+contiguous and to the host side otherwise. It fails above 1% of expected
+conversions and on any other interval. The run summary lists each event.
 
 ## Still NOT RUN
 
