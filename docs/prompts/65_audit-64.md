@@ -9,25 +9,31 @@ Consumes: `nonvolatile-hil-record`.
 
 Re-read original prompt 64 in full and perform a fresh, independent audit
 of its physical evidence. Requires actual stage 64 results; final closure
-can proceed while this audit is blocked.
+can proceed while this audit is blocked. The audit does not spend another
+programming cycle by default.
 
 ## Source audit
 
 Check grants against the campaigns run, transcripts and counter snapshots
-against the claims, restoration of the original defaults, cycle counts and
-the ledger updates for each resolved unknown.
+against the claims, ledger reservations against observed writes,
+restoration of the original stored defaults after the second reload, and
+the ledger fixture observations for each investigated unknown.
 
 ## Complete implementation work
 
 Use subagents in parallel to inspect requirements coverage, evidence
-correctness, edge cases, scope and simplicity. Verify their findings
-against the actual transcripts and code. Fix every confirmed gap within the
-original scope and update affected documentation.
+correctness, edge cases, scope and simplicity. Reanalyze offline from raw
+transcripts, digests, identities, preimages, ledger reservations, observed
+writes and post-reload comparisons. Mark each assertion supported,
+contradicted or unmeasured. A physical rerun is never the default; it needs
+its own grant and a new reservation. Check that fixture observations are not
+recorded as resolved TI conflicts. Fix every confirmed documentation gap
+within the original scope.
 
 ## Verification and exit criteria
 
-Repeat the required verification from prompt 64 where evidence allows.
-Record any blocked check with the specific missing evidence.
+Repeat the offline verification from prompt 64. Record any blocked check
+with the specific missing evidence.
 
 ## Documentation and delegation
 

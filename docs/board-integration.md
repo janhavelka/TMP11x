@@ -423,8 +423,9 @@ need a board trace. [Portable consumer](../examples/shared_bus/Consumer.h),
 Identify the board revision, installed part, controller pins, route, wiring
 and supply in the fixture record. The application initializes the bus.
 Stage 40 verified the
-read-only observation sequence on a compiled fixture. All six physical
-model rows remain untested. [Read-only qualification](reports/prompt_40.md#phase-d-acceptance).
+read-only observation sequence on a compiled fixture. On 2026-12-05 one
+owner-confirmed TMP117 passed the read-only campaign; the other five physical
+model rows remain untested. [Read-only qualification](reports/prompt_40.md#physical-session-2026-12-05).
 
 For a board accuracy claim, identify the exact ordering code and package,
 pad attachment, supply, averaging and cadence from the tables above. Record

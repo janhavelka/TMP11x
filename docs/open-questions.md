@@ -3,7 +3,9 @@
 ## Which fixture should qualify TMP117 first?
 
 Choose the first physical board and say which claims it needs to support.
-The board, installed part, wiring and measurement setup are still unconfirmed.
+Stage 40 used one owner-confirmed TMP117 on a bench head at `0x4B` for
+read-only observations; a fixture for volatile and nonvolatile trials and
+its measurement setup are still to be chosen.
 Identify the exact part and grade using the fitted parts list (BOM) or
 assembly record. A compatible ID at `0x48`
 does not distinguish a TMP117 from a TMP119 or establish the accuracy grade.

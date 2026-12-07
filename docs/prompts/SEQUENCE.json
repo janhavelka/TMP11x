@@ -1353,6 +1353,26 @@
       ]
     },
     {
+      "id": 67,
+      "file": "67_hil-runner-campaigns.md",
+      "title": "Add the stage 41 runner campaigns and close the stage 66 runner gaps",
+      "phase": "Firmware, CLI and runner integrations",
+      "kind": "software",
+      "depends_on": [
+        66,
+        31
+      ],
+      "produces": [
+        "hil-runner-campaigns"
+      ],
+      "consumes": [
+        "hil-runner-images",
+        "hil-runner",
+        "cli-complete",
+        "fault-closure"
+      ]
+    },
+    {
       "id": 41,
       "file": "41_hil-volatile-soak.md",
       "title": "Qualify volatile settings, recovery and finite hardware soak",
@@ -1362,7 +1382,8 @@
         31,
         39,
         40,
-        66
+        66,
+        67
       ],
       "produces": [
         "volatile-hil-record"
@@ -1371,7 +1392,8 @@
         "readonly-hil-record",
         "hil-runner",
         "fault-closure",
-        "hil-runner-images"
+        "hil-runner-images",
+        "hil-runner-campaigns"
       ]
     },
     {
@@ -1639,7 +1661,8 @@
         42,
         55,
         62,
-        63
+        63,
+        67
       ],
       "produces": [
         "final-audit"
@@ -1654,7 +1677,9 @@
         "feature-ledger",
         "audit-42",
         "audit-56-58",
-        "audit-59-61"
+        "audit-59-61",
+        "hil-runner-images",
+        "hil-runner-campaigns"
       ]
     }
   ]

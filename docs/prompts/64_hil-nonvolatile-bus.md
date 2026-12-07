@@ -7,44 +7,66 @@ Consumes: `volatile-hil-record`, `cli-full-features`, `hil-runner-v2`, `eeprom-p
 
 ## Objective and boundaries
 
-Qualify the new operations on an authorized fixture and close the silicon
-unknowns that stage 56 left to bench evidence. EEPROM programming consumes
-endurance and can overwrite the factory traceability ID; general-call reset
-reaches every device on the segment. Run each only under an owner grant that
-names it for the exact fixture, bus participants and campaign. Without such a
-grant this stage is BLOCKED.
+Qualify the new operations on an authorized fixture and gather fixture
+observations for the silicon unknowns that stage 56 left open. EEPROM
+programming consumes endurance and can overwrite the factory traceability
+ID; general-call reset reaches every device on the segment. Run each action
+only under an owner grant that names it for the exact unit, fixture, bus
+participants and reload path, and use each grant only for its named action.
+Without such a grant the campaign is NOT RUN.
 
 ## Source audit
 
-Read the stage 56 unknowns, the stage 40/41 fixture records and the
-original grant. Identify every device on the segment and whether it reacts to
-general call; behind a mux record the selected channels.
+Read the stage 56 unknowns, the stage 40 and 41 fixture records, the stage
+61 runner entry points and the original grant. Identify every device on the
+segment and whether it reacts to general call; behind a mux record the
+selected channels. The runner admits only direct routes and the host fixture
+binds one target, so routed, mux and multi-responder campaigns stay NOT RUN
+until supported.
 
 ## Complete implementation work
 
+- Name each campaign's runner entry point from stage 61 or 67. A campaign
+  without one is NOT RUN; do not use a hand-written bench driver.
+- Before any volatile change, after a documented reload under its own grant,
+  capture the power-on image as the original stored defaults. Record the
+  participants, the CONFIG and TEMP read order and any flags those reads may
+  consume.
 - Adoption with zero writes after a power cycle and after a warm MCU restart.
-- Without programming: whether the TMP117/TMP119 addressed reset reloads
-  EEPROM (volatile THIGH write, reset, read back) under a volatile grant.
-- With a nonvolatile grant, which must state a per-location cycle budget:
-  whether writing `0x0000` to `0x04` relocks (it needs an unlock first), then
-  back up the unique-ID words, program power-on defaults, reload, verify by
-  power-on image and adoption, and restore the original defaults. Keep the
-  runner's per-device cycle ledger. Measure the actual busy duration and
-  what reads return while EUN=1.
+- Addressed reset (TMP117/TMP119, `volatile` and `addressed-reset` grants):
+  write a THIGH marker distinct from the captured stored THIGH, reset, read
+  back, then restore and verify the original live THIGH.
+- With a nonvolatile grant that states the per-location budget and names the
+  reload path: reserve both program and restore cycles before unlocking,
+  program, reload, verify by power-on image and adoption, restore the
+  original stored defaults and verify the restoration after a second
+  documented reload. For BUSY record the last-busy and first-clear
+  timestamps and their resolution; a clear first poll after the 7 ms wait is
+  only an upper bound.
+- The `0x0000` relock and the unlocked-CONFIG live-effect experiments have
+  no stage 60 or 61 route. Run them only through a grant-named dedicated
+  bench route that unlocks, makes one test write, reads back and finishes
+  with a documented reload as cleanup, with the cycle reserved. Otherwise
+  record them NOT RUN and keep the stage 56 uncertainty, including the
+  refusal of continuous-start defaults.
 - Writes to the general-purpose words only under a separate
   `traceability-loss` grant, after backing up the original words.
-- With a bus-wide grant: general-call reset with every bound instance
-  invalidated; ARA with zero, one and several responders where ALERT is
-  wired, in alert mode, in therm mode and with DATA_READY routing.
-- Pointer-retained TEMP reads against the ordinary read path.
+- With named `general-call-reset` and `alert-response` grants: general-call
+  reset with every listed instance invalidated; ARA with zero, one and
+  several responders where ALERT is wired. For ARA, identify every
+  participant, obtain volatile scope for limit, mode or routing changes,
+  observe the physical pin and record the read order.
+- Retained TEMP reads against the ordinary read path.
 - Keep raw transcripts, JSON and counter snapshots per the HIL conventions.
 
 ## Verification and exit criteria
 
-Physical PASS only for the identified parts and conditions with actual
-runner transcripts. Record each campaign without a grant as NOT RUN. Any
-unexpected device reaction to general call stops bus-wide work. Results that
-resolve an unknown go to the ledger; a new library path they enable needs a
+Report separate verdicts for adoption, addressed reset, retained reads, NVM
+programming, general call and ARA, each scoped to unit, revision and
+fixture, with actual runner transcripts. Record each campaign without a
+grant or entry point as NOT RUN. Any unexpected device reaction to general
+call stops bus-wide work. Record results as ledger fixture observations;
+they do not resolve TI conflicts, and a new library path they enable needs a
 follow-up stage.
 
 ## Documentation and delegation
@@ -56,5 +78,5 @@ Follow [COMMON.md](COMMON.md), [VERIFICATION.md](VERIFICATION.md) and
 
 Write `docs/reports/prompt_64.md` with the fixture, grant scope, cycles
 used, results and remaining unknowns. Update `docs/prompts/PROGRESS.md`,
-the coverage rows and the ledger unknowns, commit and sync on the existing
-branch, and verify synchronization.
+the coverage rows and the ledger fixture observations, commit and sync on
+the existing branch, and verify synchronization.

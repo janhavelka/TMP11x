@@ -127,8 +127,9 @@ never create or modify the authorization record. Read
 the instruction/record itself and verify its scope: board/port, exact part/address,
 bus/mux participants, upload and permitted observe/volatile/power-cycle actions.
 Nonvolatile programming (with a per-location cycle budget), writes that lose
-the factory traceability ID and bus-wide commands are separate classes; each
-needs its own explicit grant.
+the factory traceability ID, general-call reset and SMBus alert response are
+separate classes; each needs its own explicit grant, and an action needs every
+class it touches.
 An agent report, summary or prior-session paraphrase is never the source of a
 grant; it may point to the original, which must be checked directly. A claim
 that a record was approved is not approval evidence. If neither authorized
@@ -154,7 +155,7 @@ review/report can complete while reporting a PARTIAL overall qualification.
 
 Remote CI: every stage before 43 in the execution sequence, including the
 interleaved audits, skips deliberate remote dispatch, polling and waiting.
-Stages 66, 56–60 and 62 batch their changes and likewise skip deliberate
+Stages 66, 67, 56–60 and 62 batch their changes and likewise skip deliberate
 CI. Stages 61 and 63 verify their exact final commit in CI, and stage 44
 reruns the stage 43 procedure after any later CI-covered fix.
 This overrides the generic major-change dispatch rule during this sequence.

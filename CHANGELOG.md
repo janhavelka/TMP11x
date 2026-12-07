@@ -2,6 +2,10 @@
 
 ## 0.1.0 development
 
+- The HIL runner admits firmware through a checked image inventory built from
+  per-build CI receipts, accepts a reviewed interpretation bound to the digest
+  of an original prose grant, and adds a read-only READY polling campaign.
+
 - Added `TMP11X_ADDRESS` to the Arduino and native ESP-IDF observation
   examples for sensors strapped to `0x49`, `0x4A` or `0x4B`. The Arduino CLI
   compiles out HAL logs and keeps SDK and S3 ROM text off its USB console.

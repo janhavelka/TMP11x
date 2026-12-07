@@ -7,58 +7,71 @@ Consumes: `full-feature-contract`, `consumer-integration`, `audit-56-58`, `limit
 
 ## Objective and boundaries
 
-Expose the three bus-level chip features as explicit opt-in operations.
-General-call reset reaches every responding device on the segment, so it is
-a bus operation, not a method of one sensor. Ordinary routes keep emitting
-no traffic at `0x00` or `0x0C`.
+Expose the bus-level chip features as explicit opt-in operations, exactly as
+the stage 56 contract freezes them. General-call reset reaches every
+responding device on the segment, so it is a bus operation, not a method of
+one sensor. Ordinary routes keep addressing neither `0x00` nor `0x0C`.
 
 ## Source audit
 
 Use the stage 56 contract and recheck the frames and effects on TMP116
-SBOS740A pp.15–16, 19–23; TMP117 SNOSD82D pp.16–17, 20–24; TMP119 SNIS236
-pp.18–19, 22–26, including the therm-mode statements.
-Read the transport callback contract in `include/TMP11x/Config.h` and both
-example adapters.
+SBOS740A pp.15–23, 35; TMP117 SNOSD82D pp.16–24, 34; TMP119 SNIS236
+pp.18–26, 29, including the therm-mode statements and the TMP116 startup
+BUSY contradiction (pp.17, 26, 29). Read the transport callback contract in
+`include/TMP11x/Config.h`, `src/RegisterTransport.cpp`, `src/Diagnostics.cpp`,
+`DeviceEvidence::observeTemperature`, both example adapters
+(`examples/arduino/WireTransport.h`, `examples/esp_idf/basic/main/IdfTransport.h`),
+`examples/shared_bus/SharedBus.h` and the register fake.
 
 ## Complete implementation work
 
-- Add the minimal transport callbacks from the stage 56 contract: a short
-  write to an arbitrary seven-bit address and a receive-only read. Existing
-  bindings and adapters stay valid. Implement them in the Arduino, native
-  IDF, shared-bus and P4 adapters, including an IDF handle for `0x00` and
-  `0x0C` when enabled.
-- General-call reset: a free function that takes the transport and the
-  application's list of instances on that segment, as the stage 56 contract
-  defines. It refuses without bus traffic unless every listed instance is
-  idle with no pending result, sends address `0x00` with byte `0x06`,
-  reports ACK evidence and invalidates every listed instance (startup proof,
-  guard, trust, freshness, live alert evidence) even after a NACK or
-  failure. Document the about 1.5 ms reload with no maximum, ignored writes
-  during reload, TEMP `0x8000` until the first conversion, the cleared EUN
-  and synchronized conversion start.
-- SMBus alert response: read one byte from `0x0C`, decode address and
-  direction, and stop on NACK, on a repeated responder or at the work cap or
-  deadline. Route each result to the matching listed instance as alert
-  evidence marked uncertain. Never refuse based on one instance's mode;
-  report therm-mode or DATA_READY-routed responders as pin not cleared or
-  unspecified. Do not claim CONFIG flags were cleared.
-- Pointer-retained reads: an opt-in fast TEMP read without a pointer write,
-  valid only while the instance knows the retained pointer. Any write,
-  reset, other-pointer read, failure, rebind or declared foreign master
-  invalidates that knowledge. Follow the stage 56 decision that documented
-  retention governs all three models; stage 64 confirms it on hardware.
+- Optional transport callbacks from the stage 56 contract: a one-byte write
+  to `0x00` and a receive-only read (one byte at `0x0C`, two bytes at the
+  bound address). They default to null, existing bindings stay valid and an
+  operation that needs a missing callback refuses without bus traffic.
+  Implement them in the Arduino, native IDF, shared-bus and P4 adapters,
+  each frame class behind its own enable that is off by default, with
+  adapter tests for both settings. Bind each adapter's write allowlist to the
+  bound model's map; on TMP116/N `0x07` is EEPROM3.
+- General-call reset: the free function over the caller's complete list of
+  instances on the physical segment, with the stage 56 admission, aggregate
+  ACK, invalidation (including the retained pointer) and post-reset evidence
+  rules. Refuse while any listed instance may still be programming. Document
+  the scoped ignored-write facts and that synchronized start happens only
+  where the reloaded MOD is continuous.
+- SMBus alert response: the bounded scan with the stage 56 termination rules
+  (identified address NACK, indeterminate failure, repeated responder, work
+  cap, deadline) and the decided adapter behavior for an empty scan. Route
+  each raw byte to the matching listed instance as uncertain alert evidence,
+  report unlisted responders as unknown and keep possible pin deassertion
+  separate from CONFIG flags.
+- Retained TEMP reads: the two-byte receive with stage 56 pointer ownership
+  and invalidation, through the existing TEMP evidence path, so a success
+  acknowledges DATA_READY and a failed or possibly completed read loses
+  readiness.
 - Extend the register fake with general-call reload, ARA arbitration and
-  pointer retention so the denial tests for ordinary routes still pass and
-  the new operations have literal traces.
+  pointer retention, each behind a test-enabled gate, so
+  `forbiddenFixtureTransfers` still fails ordinary-route `0x00`/`0x0C`
+  traffic and the new operations have literal traces.
 
 ## Verification and exit criteria
 
-Literal traces on all six models: general-call frames and invalidation of
-several instances, ARA with zero, one and several responders and both
-directions, therm-mode refusal, pointer-retained reads and every
-invalidation path. Ordinary routes still produce zero `0x00`/`0x0C`
-callbacks. Run the full native suite, the UBSan trap build and the affected
-firmware links.
+Literal traces on all six models:
+
+- General call: invalidation of several listed instances after ACK, NACK and
+  failure; refusal before dispatch changing nothing; refusal while a listed
+  instance may be programming; new startup proof independent of BUSY.
+- ARA: zero, one and several responders in both directions; therm-mode and
+  DATA_READY-routed responders reported as pin not cleared or unspecified
+  without refusal; repeated, unlisted and out-of-range responders with the
+  raw byte kept; termination by identified address NACK, indeterminate
+  failure, work cap and deadline.
+- Retained reads: every invalidation path, including diagnostic and snapshot
+  reads, route changes and each reset; DATA_READY consumption.
+- Adapter enables off and on; the TMP116/N allowlist refusing `0x07`.
+
+Ordinary routes still produce zero `0x00` and `0x0C` callbacks. Run the full
+native suite, the UBSan trap build and the affected firmware links.
 
 ## Documentation and delegation
 
@@ -69,5 +82,5 @@ Follow [COMMON.md](COMMON.md), [CONVENTIONS.md](CONVENTIONS.md),
 ## Checkpoint and report
 
 Write `docs/reports/prompt_59.md`. Update `docs/prompts/PROGRESS.md`, the
-report index and coverage rows X02–X04, commit and sync on the existing
-branch, and verify synchronization.
+report index and coverage rows F03, F09, F12 and X02–X04, commit and sync on
+the existing branch, and verify synchronization.

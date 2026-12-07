@@ -36,8 +36,8 @@ At execution, inspect actual artifacts and their required evidence.
 ## Handoffs in execution order
 
 Exact consumers are in SEQUENCE; descriptions below explain boundaries rather
-than duplicating every transitive consumer list. There are 84 produced IDs and
-395 declared input links after the 2026-12-05 extension.
+than duplicating every transitive consumer list. There are 85 produced IDs and
+402 declared input links after the 2026-12-05 extension.
 
 | Stage | Produced IDs | Usable output and boundary |
 |---:|---|---|
@@ -93,20 +93,21 @@ than duplicating every transitive consumer list. There are 84 produced IDs and
 | 42 | `package-qualification`, `package-doc-tools` | Package/relocation/coexistence/docs qualification and tools/check_package.py + tools/check_doxygen.py; reuses actual stage-36 coexistence source if available, otherwise creates the shared sample independently. Target links remain separate evidence. |
 | 55 | `audit-42` | `docs/reports/prompt_55.md` records independent findings, scoped fixes and repeated checks for prompt 42. |
 | 43 | `ci-record` | Exact-SHA remote CI record including current CLI/Python suites and final firmware sources; absent access remains blocked, no physical port by default. |
-| 66 | `hil-runner-images` | Checked accepted-image inventory (per-image source, profile, address mask, route classes and digests) and a read-only polling campaign, so stage 41 needs no bench driver. |
-| 41 | `volatile-hil-record` | Volatile/restore/soak evidence or blocked record; physical work requires stage 40's actual fixture qualification, not merely a report. |
+| 66 | `hil-runner-images` | Checked accepted-image inventory from per-build CI receipts, digest-bound reviewed-prose grants and a read-only polling campaign, so stage 41's observation, polling and cycle trial need no bench driver. |
+| 67 | `hil-runner-campaigns` | Stock runner entry points with offline tests for stage 41's mode and one-shot, averaging, limits and ALERT, offset restore, recovery and finite soak campaigns, plus polling verdicts that keep INCONCLUSIVE and NOT RUN distinct from FAIL. |
+| 41 | `volatile-hil-record` | Volatile/restore/soak evidence or blocked record; physical work requires stage 40's actual fixture qualification, not merely a report. Campaigns without a runner entry point and offline test are NOT RUN. |
 | 54 | `audit-40-41` | `docs/reports/prompt_54.md` records independent findings, scoped fixes and repeated checks for prompts 40–41. Requires actual stage 40/41 physical evidence; final closure can proceed while this audit is blocked. |
 | 56 | `full-feature-contract` | `docs/reports/prompt_56.md`, the revised safety policy, ledger write policies and API contract for opt-in adoption, EEPROM programming, general-purpose words, general-call reset, ARA, pointer-retained reads and owner-loop items. Contract only; no implementation evidence. |
 | 57 | `adopt-api` | Public synchronous and cooperative verify-only adoption with zero writes, guarded addressed reset from an unverified TMP117/TMP119, trigger-only one-shot and the limit-ordering decision, with six-model tests. |
-| 58 | `consumer-integration` | Wait hint, not-committed write status, passive state fields, first readiness scheduling, route-cache guidance and release preparation for cooperative bus owners such as FieldCore-node. |
+| 58 | `consumer-integration` | Wait hint, not-started write status, passive state fields, first readiness scheduling and route-cache invalidation for cooperative bus owners such as FieldCore-node. |
 | 62 | `audit-56-58` | `docs/reports/prompt_62.md` records independent findings, scoped fixes and repeated checks for prompts 56–58. |
-| 59 | `bus-commands` | Bus-level general-call reset with instance invalidation, SMBus alert response routed to bound instances, pointer-retained reads, new transport callbacks in all adapters and fake support. |
-| 60 | `eeprom-programming` | Explicit EEPROM programming session, compare-before-write power-on defaults, power-on image readback, general-purpose word writes with traceability acknowledgement, raw unique-ID words and fake NVM model. |
-| 61 | `cli-full-features`, `hil-runner-v2` | CLI routes and golden transcripts for every new operation, gated nonvolatile, traceability-loss and bus-wide runner campaigns with a per-device cycle ledger, and a dedicated image profile for destructive routes. |
+| 59 | `bus-commands` | Bus-level general-call reset over a caller-listed segment with aggregate ACK and invalidation, bounded SMBus alert response with identified-NACK or indeterminate termination, retained TEMP reads (two-byte receive), optional transport callbacks behind adapter enables and model-bound adapter allowlists. |
+| 60 | `eeprom-programming` | Programming session with three persistent states, shutdown-start defaults until evidence allows continuous start, requested-field compare-before-write, power-on image readback, locked scratch and persistent general-purpose writes with traceability acknowledgement, and the fake NVM model. |
+| 61 | `cli-full-features`, `hil-runner-v2` | CLI routes and golden transcripts for every new operation, runner campaigns gated by the per-action permission intersection, a durable per-unit programming ledger with pre-dispatch reservation, inventory v2 with declared route classes, a dedicated destructive image profile and first-release preparation (tagging needs the owner's OK). |
 | 63 | `audit-59-61` | `docs/reports/prompt_63.md` records independent findings, scoped fixes and repeated checks for prompts 59–61, including CI on the final commit. |
-| 64 | `nonvolatile-hil-record` | Physical adoption, reload, programming and bus-wide evidence or a blocked record. Each campaign needs an owner grant that names it for the fixture. |
-| 65 | `audit-64` | `docs/reports/prompt_65.md` audits stage 64 evidence. Requires actual physical results; final closure can proceed while it is blocked. |
-| 44 | `final-audit` | docs/reports/prompt_44.md audits all rows, stages 56–63 and available stage 36/40/41/43/64 evidence. After CI-covered fixes, run stage 43's procedure within this stage before closing; missing gates remain explicit. |
+| 64 | `nonvolatile-hil-record` | Physical adoption, addressed-reset, retained-read, programming, general-call and ARA evidence or a blocked record, with separate per-campaign verdicts scoped to unit and fixture. Each action needs a grant naming it; routed and multi-responder campaigns stay NOT RUN until supported. |
+| 65 | `audit-64` | `docs/reports/prompt_65.md` audits stage 64 evidence offline; a physical rerun needs its own grant and budget. Final closure can proceed while it is blocked. |
+| 44 | `final-audit` | docs/reports/prompt_44.md audits all rows, stages 56–67 and available stage 36/40/41/43/54/64/65 evidence. After CI-covered fixes, run stage 43's procedure within this stage before closing; missing gates remain explicit. |
 
 ## Conditional integration and evidence gates
 

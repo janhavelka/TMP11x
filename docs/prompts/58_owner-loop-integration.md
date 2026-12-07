@@ -14,46 +14,60 @@ owner turn. FieldCore-specific glue stays in FieldCore.
 
 ## Source audit
 
-Read the 2026-12-05 FieldCore-node review in [prompt_56](../reports/prompt_56.md)
-and confirm each item in the current TMP11x code: `OperationSnapshot`,
-`detail/OperationBudget.h`, `src/DeviceEvidence.cpp`, `src/Operations.cpp`,
-`src/RegisterTransport.cpp`, `src/Acquisition.cpp` and the route guidance in
-[owner-operations](../owner-operations.md) and [architecture](../architecture.md).
-Compare the wait-hint shape of the sibling TMP1x2 and 24Cxx libraries read-only.
+Read the FieldCore-node review in [prompt_56](../reports/prompt_56.md) and
+the stage 56 shapes, then confirm each item in the current code:
+`OperationSnapshot` in `include/TMP11x/TMP11x.h`,
+`include/TMP11x/detail/OperationBudget.h`, `src/OperationBudget.cpp`,
+`writeFrame`, `commitTarget` and `callbackResult` in
+`src/RegisterTransport.cpp`, `recordWrite` in `src/Operations.cpp`,
+`observeWrite` in `src/DeviceEvidence.cpp`, `src/Reset.cpp`,
+`src/Acquisition.cpp` and `examples/shared_bus/SharedBus.h`. Compare the
+wait-hint shape of the sibling TMP1x2 and 24Cxx libraries read-only.
 
 ## Complete implementation work
 
-- Add a bus-silent wait hint to the operation snapshot: whether the active
-  job is waiting and the wrapping millisecond time of its next useful poll,
-  taken at the last service. An owner can then park the device instead of
-  holding the bus through startup, busy, readiness or one-shot waits.
-- Let an adapter report that a write callback emitted no START or address
-  byte (a route refusal or an owner deadline that expired before dispatch)
-  with a defined status. Only that report may avoid the ambiguous-write dirty
-  state; any failure after the address byte stays ambiguous.
+- Wait hint in the operation snapshot, computed from the last service
+  without reading the clock: FREE and RESULT_PENDING carry no wake time;
+  ACTIVE runnable reports poll-now; ACTIVE waiting reports
+  `previousMs + waitMs` modulo 2^32 in an engaged optional, where 0 is a
+  valid time. A wait that reaches the deadline ends the job with
+  OPERATION_TIMEOUT, so the hint never exceeds the deadline.
+- Not-started write status: a defined adapter status meaning that no
+  transaction addressed to the target started (route refusal, or the adapter
+  budget exhausted before the target START). A completed mux selection is
+  allowed and counted by the board. Only for that status: the previous
+  target and trust survive the first apply write, `writePossible` and the
+  ambiguous-dirty mark are not set, health records no physical failure, and
+  reset keeps its pre-dispatch invalidation but records no pending wait.
+  Earlier writes of the same operation keep it dirty. Any failure after the
+  target START stays ambiguous. Account owner turns and callbacks, physical
+  target attempts and earlier writes separately.
 - Expose passive state that consumers currently learn only from refusals:
   the sticky EEPROM-unsafe observation, retained startup proof and pending
   readiness evidence.
-- Schedule the first continuous-fresh readiness check after a known mode
-  entry from the active-conversion estimate plus slack instead of a full
-  cycle, or document the latency if the evidence does not support it. After
-  adoption there is no mode-entry time; use the stage 56 baseline decision.
-  Keep later checks paced by the cycle.
-- Add `operationActive()` and `resultPending()` convenience getters if they
-  stay consistent with the slot snapshot.
-- Correct the route guidance: an owner may cache a verified mux route across
-  callbacks if any failure or foreign selection invalidates it. Keep the
-  per-callback selection pattern as one valid option.
+- First continuous-fresh readiness check after a known mode entry from the
+  active-conversion estimate plus slack instead of a full cycle. Adoption
+  gives only a boundary, per stage 56. A timer only schedules a CONFIG READY
+  check; only observed DATA_READY satisfies it. Keep later checks paced by
+  the cycle.
+- `operationActive()` and `resultPending()` convenience getters if they stay
+  consistent with the slot snapshot.
+- Route caching: a cached mux route is invalidated on failed selection, any
+  target transfer or continuity loss and foreign selection. Update the
+  shared-bus example and its tests for all three invalidations.
 - Document 32-bit tick wrap for sample age and health times, and how a
   consumer with 64-bit time stamps samples.
 
 ## Verification and exit criteria
 
-Add focused tests for the wait hint across every waiting phase and model,
-the not-committed status preserving trust only where specified, the passive
-state fields and the first readiness schedule. Run the full native suite,
-the UBSan trap build, the package checks and the affected firmware links.
-Update the shared-bus example to use the wait hint.
+Focused tests for: the wait hint in every state and waiting phase on all six
+models, wrap of the wake time to 0, a clock resolution above 1 ms and a
+deadline earlier than the wake; the not-started status on the first and on a
+later apply write, reset, a post-START error and an elapsed deadline; the
+passive state fields; the first readiness schedule; the three route
+invalidations. Run the full native suite, the UBSan trap build, the package
+checks and the affected firmware links. Update the shared-bus example to use
+the wait hint.
 
 ## Documentation and delegation
 

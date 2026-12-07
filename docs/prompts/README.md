@@ -4,8 +4,8 @@ Use the `prompts` array in [SEQUENCE.json](SEQUENCE.json) to select the first
 eligible unfinished stage. The table below lists the same execution order.
 IDs 1–44 identify the original prompts. IDs 45–55 identify interleaved audit
 checkpoints. IDs 56–65 extend the library to every documented chip feature
-after the owner's 2026-12-05 direction, and 66 generalizes the HIL runner
-before stage 41. Stage 44 closes after them. Start with [START_HERE.md](START_HERE.md), load
+after the owner's 2026-12-05 direction; 66 and 67 generalize the HIL runner
+and add the stage 41 campaigns. Stage 44 closes after them. Start with [START_HERE.md](START_HERE.md), load
 [COMMON.md](COMMON.md) for each stage, and verify actual artifacts and tests
 when resuming from [PROGRESS.md](PROGRESS.md).
 The [promptset audit](../reports/promptset-audit.md) records the planning review
@@ -22,7 +22,7 @@ The [2026-11-17 finding responses](audit.md#response--2026-11-17) assess every
 claim in the later 68-finding audit and record applied/qualified/rejected fixes.
 For the eleven prompts added in `a15b665` and their stage 41 and 44 handoffs,
 use the [Claude review prompt for the full-feature extension](audit-full-feature-extension.md)
-to verify the findings and correct the plans before implementation.
+and its [2026-12-07 response](audit-full-feature-extension.md#response--2026-12-07).
 
 Each prompt is a bounded work unit with evidence inputs, verification and a
 report/commit checkpoint. Audit prompts name the original range, require
@@ -104,7 +104,8 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 55 | [Audit package and documentation (prompt 42)](55_audit-42.md) | 42 | audit |
 | 43 | [Run one dedicated remote CI integration checkpoint](43_ci-checkpoint.md) | 33, 35, 42, 55 | ci |
 | 66 | [Generalize the HIL runner image gate and add a read-only polling campaign](66_hil-runner-images.md) | 39, 43 | software |
-| 41 | [Qualify volatile settings, recovery and finite hardware soak](41_hil-volatile-soak.md) | 31, 39, 40, 66 | physical |
+| 67 | [Add the stage 41 runner campaigns and close the stage 66 runner gaps](67_hil-runner-campaigns.md) | 66, 31 | software |
+| 41 | [Qualify volatile settings, recovery and finite hardware soak](41_hil-volatile-soak.md) | 31, 39, 40, 66, 67 | physical |
 | 54 | [Audit physical qualification evidence (prompts 40–41)](54_audit-40-41.md) | 40, 41 | audit |
 | 56 | [Extend the silicon policy and API contract to every chip feature](56_full-feature-contract.md) | 5, 7, 8, 9, 43 | software |
 | 57 | [Implement verify-only adoption of an already configured sensor](57_verify-only-adoption.md) | 56, 19, 25, 27, 29, 32 | software |
@@ -116,7 +117,7 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 63 | [Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)](63_audit-59-61.md) | 59, 60, 61 | audit |
 | 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63 | physical |
 | 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](65_audit-64.md) | 64 | audit |
-| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63 | audit |
+| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67 | audit |
 
 ## Completion policy
 

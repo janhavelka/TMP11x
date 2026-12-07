@@ -1,9 +1,9 @@
 # 41 — Qualify volatile settings, recovery and finite hardware soak
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [31](31_failure-recovery.md), [39](39_python-hil-runner.md), [40](40_hil-readonly.md), [66](66_hil-runner-images.md).
+Prerequisites: [31](31_failure-recovery.md), [39](39_python-hil-runner.md), [40](40_hil-readonly.md), [66](66_hil-runner-images.md), [67](67_hil-runner-campaigns.md).
 Produces: `volatile-hil-record`.
-Consumes: `readonly-hil-record`, `hil-runner`, `fault-closure`, `hil-runner-images`.
+Consumes: `readonly-hil-record`, `hil-runner`, `fault-closure`, `hil-runner-images`, `hil-runner-campaigns`.
 
 ## Objective and boundaries
 
@@ -20,7 +20,13 @@ Revisit TMP11x EEPROM protection and TI power-up busy behavior, TMP1x2 full HIL 
   For a directly authorized session, use the [serial acquisition arguments](../testing.md#serial-acquisition-and-dry-run)
   with `--poll-ready`. Retain the CONFIG/TEMP read order, READY spacings, final zero-write counter snapshot and grant digest.
   The existing `--trial-cycle <0-7>` route requires separate exclusive volatile and restoration scope.
-  Stage 41 owns the additional mode, averaging, limits, offset, recovery and soak procedures and their fixture evidence.
+  Stage 67 adds the runner entry points for mode and one-shot, averaging, limits and ALERT, offset capture and restore,
+  recovery and the finite soak. A campaign without an entry point and offline test stays NOT RUN; do not use a bench driver.
+- The stage 40 candidate fixture is an owner-confirmed TMP117AIDRVR at 0x4B (ID `0x0117`; marking, lot and grade not
+  verified on the device). Its bus also carries 0x2A, 0x3C, 0x50, 0x51 and 0x54, so volatile trials need explicit
+  `exclusive` scope over that bus.
+- Where the fixture has a logic analyzer, also record the stage 34–36 adapter gates: hard callback wall time,
+  post-fault controller quiescence and the first busy-bus clear waveform. Without one they stay BLOCKED.
 - Confirm the cited authorization covers the actual fixture and intended actions, then capture raw CONFIG/THIGH/TLOW plus OFFSET only on supporting models, EEPROM_UL locked/not-busy evidence, temperature/ID and exact firmware identity. Derive the restoration profile from the per-model writable-field mask; TMP116 address 0x07 is EEPROM3, not OFFSET. Quiesce a pre-existing one-shot or decline the mutating trial rather than pretending its in-progress conversion can be restored.
 - Verify the original grant per COMMON for each volatile or power-cycle class. A message-only grant applies while the user message is visible. To persist it, the user writes it into the authorization record at a path they name. Agents never create or modify that record. Agent reports, summaries and prior-session paraphrases never authorize action. If neither qualifying source is directly readable, physical work is BLOCKED. Do not treat observe permission as upload/mutation permission or expire a valid scoped record because a stage/session resumed. Before campaign writes verify target/route/address and compatible ID; re-establish identity after power/reset/reconnect/rebind or continuity loss, and preserve target continuity before each write. Declared mux routing may change under the owner's contract; no other undeclared device may be probed or mutated. On an EVM, retain exclusive bus ownership and prior-programming provenance.
 - Run finite mode/cycle/averaging and limits/ALERT/offset volatile trials only when model supports them; verify write-readback, measurement fresh evidence and each restoration step. Never unlock or program EEPROM.

@@ -336,7 +336,9 @@ Charge a combined pointer/repeated-START/two-byte word read as one sensor
 callback, and a pointer/MSB/LSB data write as one. The board adapter owns
 one critical section per callback. Acquire the bus, select the target route
 through STOP, keep the lock through the sensor transaction and release it
-on every exit. Re-establish the route on each callback. Route failure
+on every exit. Either select the route in each callback, or cache a route the
+owner verified and invalidate it on failed selection, any target transfer
+failure or continuity loss and any foreign selection. Route failure
 suppresses downstream sensor traffic. The turn still spent its callback.
 Count mux transactions separately in board instrumentation and bus budgets.
 Keep the same physical sensor under exclusive ownership across dependent

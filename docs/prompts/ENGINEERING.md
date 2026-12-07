@@ -244,7 +244,8 @@ unlocked window: an explicit programming session that enters shutdown while
 locked, unlocks, programs one location at a time with bounded busy polling
 and finishes through a documented reload. Recovery from an EUN=1 left by
 another writer needs an application power cycle or the stage 59 general-call
-reset, then invalidation and verified recovery. A programming session never
+reset after a complete `0x04` read shows BUSY clear, then invalidation and
+verified recovery. A programming session never
 starts from a foreign unlock. Addressed
 reset is not a relock path unless a source or fixture shows that it reloads
 EEPROM and clears EUN.
@@ -256,7 +257,8 @@ CONFIG writes force reset to zero and canonicalize legal MOD=10 continuous
 encoding to MOD=00 when encoding settings; readback comparison accepts the
 documented normalization. Initialization, recovery and settings never use
 I2C general-call reset. Stage 59 adds it as a separate bus-level operation
-that invalidates every bound instance on the segment. CLI and HIL use it only
+that invalidates every caller-listed instance on the segment; its aggregate
+ACK attributes no reload to a device. CLI and HIL use it only
 under a grant that names bus-wide commands. Reset may
 invalidate stored configuration and freshness; reset is not a substitute for
 owner-permission or bus recovery. Guard reset itself against EUN/busy and avoid

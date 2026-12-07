@@ -77,3 +77,66 @@ The sequence is workable. Keep the separate adoption operation, application owne
 ## Verification for this assignment
 
 Run `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `python -B scripts/check_references.py` and `git diff --check`. If changing the register ledger or validator, also run `python -B tools/check_register_ledger.py` and `python -B tools/test_check_register_ledger.py`. Check that every finding has a disposition and that every retained unknown has an owner. Report the exact reviewed revision and command results. The native, firmware, CI and physical acceptance cases above are requirements for their respective implementation stages.
+
+## Response — 2026-12-07
+
+Reviewed at `612e9cd` (audit base `255d109`). Five read-only verifiers checked
+each finding against the code at both revisions, the pinned datasheets
+(printed page equals PDF page in all three) and the plans; a sixth swept the
+older audit responses for obligations that never closed. Stage 66 was
+implemented after this review was written, so its findings were checked
+against the delivered runner.
+
+| Finding | Disposition | Deciding evidence | Correction |
+| --- | --- | --- | --- |
+| 66.1 | Already corrected, qualified | `docs/accepted-images.json` (29 CLI rows, own revisions), `accepted_image`, per-build receipts and `--from-receipt --record` import; tests reject swapped firmware, build, target, address, route, rate, BIN and descriptor. Import still trusts receipt backend, profile, mask, rate and route classes; route classes are hard-coded; no live bus-rate mismatch test. | 61 (receipt-declared classes, verified metadata), 67 (bus-rate regression) |
+| 66.2 | Already corrected; 61 text confirmed wrong | `--grant-interpretation` binds a reviewed note to the original digest and scope, rechecked before port, polling and each trial write. Prompt 61 still called the parser key=value-only, and new grant classes need entries. | 61 rewritten; 67 adds the grant-change-before-polling test |
+| 66.3 | Already corrected, qualified | Opt-in continuous stimulus with virtual ticks, cycle from observed MOD/CONV/AVG, bounded polls, same-session counters. INCONCLUSIVE and NOT RUN still become FAIL; intervening-conversion and fast-cycle cases are record-level only; clear check margin is smaller than the host wait. | 67 |
+| 41 | Confirmed, partly corrected | Runner entry points exist only for observation, polling and the cycle trial; 41 named other campaigns without entry points. Fixture identity was settled by the owner in `4fb4923`. | New stage 67; 41 depends on it and records the fixture and bus peers |
+| 56.1 | Confirmed | Unlocked CONFIG live effect unknown (TMP116 p.17, TMP117 p.18, TMP119 p.20); 7 ms typical, no maximum; "reload immediately" contradicted the awaiting-reload state; 59/60 could offer a general call after a busy timeout. | 56, 59, 60: locked shutdown entry, three states, shutdown-start only until evidence, expiry is uncertainty |
+| 56.2 | Confirmed; MOD1 decoding already correct in code | `Configuration.cpp` checks MOD=11 before the `0x07FC` mask; a blanket `0x04`–`0x08` policy flip would capture volatile OFFSET and miss CONFIG/limits; validator hard-codes `deny-write`. | 56, 60: keep ordinary policies, add per-operation planned/enforced records |
+| 56.3 | Confirmed | TMP117/TMP119 NIST wording differs between overview, prose and tables (pp.18, 30–32 / 20, 37–39); Soft_Reset 2 ms and reload 1.5 ms are different operations; pointer and flags reset to 0 but a broadcast proves no per-device state; TMP117/TMP119 document ignored writes only for CONFIG and limits. | Intake corrected; 56 |
+| 56.4 | Confirmed | R13 relock wording, F03 versus X04, X01 "no EEPROM traffic" versus the required `0x04` guard reads, R16 missing from the plan. | FULL_COVERAGE R13, R16, F03, X01, X02, X04 and feature-coverage rows rewritten |
+| 57.1 | Confirmed; three sub-claims qualified | Adoption had no admission or commit rule; reusing `observeRegister` would dirty a bound target; MOD handling is already correct; per-field reporting was already planned. | 56, 57 |
+| 57.2 | Confirmed against the plan; current code safe | DATA_READY persists until a CONFIG/TEMP read and ALERT routing is selectable (TMP116 pp.14–16, 26; TMP117 pp.14–17, 27–28; TMP119 pp.16–19, 34–35); the plan accepted an unverified pin event, contradicting ENGINEERING and BEH-7. | 56, 57: issuance-only result, boundary rules, interlocks (API-10) |
+| 57.3 | Confirmed; "around dispatch" qualified | `Reset.cpp` clears live state before the single write; an unverified reset would carry unverified desired bits; TI states no limit-ordering rule. | 56, 57: command word from observed CONFIG, library policy for limits |
+| 58 | Confirmed; route caching and continuous entry qualified | `writeFrame` commits the target before the adapter; `recordWrite`, `observeWrite` and reset record possible effects; a mux selection can complete before a target timeout; `SharedBus.h` already caches routes. | 58 rewritten; `owner-operations.md` route guidance fixed now |
+| 62 | Confirmed | Ordinary routes read `0x04` and the shadow words; existing tests already assert writes, not traffic. | 62, 57, 60, 61, X01: forbidden-write and forbidden-address assertions |
+| 59.1 | Confirmed, stronger than stated | 59 contradicted itself on therm-mode refusal; Arduino Wire and IDF cannot identify an address NACK on a receive and both adapters retire the bus on any post-dispatch failure. | 56, 59 |
+| 59.2 | Confirmed; bindings already corrected | Aggregate ACK attributes nothing; TMP116 BUSY contradiction (pp.17, 26, 29); synchronized start only for continuous reload; retained TEMP needs a two-byte receive; diagnostic reads move the pointer. | 56, 59, ENGINEERING, X02 |
+| 60.1 | Confirmed | "Program every storable word" would program unmanaged OFFSET and the factory ID words. | 56, 60 |
+| 60.2 | Confirmed | No persistent states; cancellation and result consumption could admit a general call while programming; the fake forbids protected writes and the plan had no separate scratch gate. | 56, 60 |
+| 61.1 | Confirmed; per-cell endurance qualified as owner policy | Ledger keyed on mutable ID words; no reservation before dispatch; TI gives 1,000 writes minimum without scope (pp.6 / 7 / 8). | 61 |
+| 61.2 | Confirmed, two parts qualified | No permission intersection; ARA and general call shared one class; adapters hard-code the TMP117 map, so a TMP116 binding would admit `0x07`; counters cannot distinguish the new frames. | 61, 59 (model-bound allowlists), COMMON grant classes |
+| 63 | Confirmed; exact-revision CI already required | Reviewer traces unnamed; HANDOFFS put release preparation under 58. | 63, HANDOFFS |
+| 64.1 | Confirmed | Relock and unlocked-CONFIG experiments had no route; stored defaults were not captured first; BUSY duration overclaimed. | 64 rewritten |
+| 64.2 | Confirmed | Runner admits only direct routes; host fixture binds one target; ARA attribution needs scope, pin and read order. | 64 |
+| 65 | Confirmed | A rerun could spend cycles; the validator accepts only TI citations. | 65; 56 adds `fixture_observations` |
+| 44 | Confirmed; fixture identity already corrected | Reread scope omitted 66; physical inputs omitted 64/65; HANDOFFS and prompt disagreed. | 44, HANDOFFS, PROGRESS |
+
+**Changed paths.** Prompts 41, 44, 56–65 and new 67; SEQUENCE.json, README,
+HANDOFFS, PROGRESS, COMMON (grant classes, CI batching), ENGINEERING,
+FULL_COVERAGE, `docs/feature-coverage.md`, `docs/reports/prompt_56.md`,
+`docs/owner-operations.md`, `docs/open-questions.md`,
+`docs/board-integration.md`, `docs/reports/index.md`, CHANGELOG,
+`scripts/check_promptset.py` and its regressions.
+
+**From the older-audit sweep.** The superseded exclusion dispositions (BEH-1,
+BEH-5, BEH-7, API-10, SAF-4, SAF-5, SAF-6, TOOL-8 and the reports listed in
+PROGRESS) are now reconciled by stage 56 and noted in PROGRESS. Stale records
+fixed now: pinned GitHub acquisition (only the local download is blocked),
+fixture status in the report index, open questions and board guide, the
+missing stage 66 CHANGELOG entry and the route guidance. The stage 34–36
+adapter gates (hard callback wall time, post-fault quiescence, first busy-bus
+clear waveform) had no owner; stage 41 records them when a logic analyzer is
+available and stage 44 lists them as residual obligations otherwise.
+
+**Retained unknowns and owners.** Live effect of an unlocked CONFIG write and
+whether an EUN=0 write relocks: stage 64 under a dedicated grant, otherwise
+open, and continuous-start defaults stay refused. Whether the addressed reset
+reloads EEPROM: stage 64 under a volatile grant. Pointer retention on
+TMP117/TMP119 after STOP: stage 64. ARA behavior with both flags latched or
+DATA_READY routing: stage 64 where ALERT is wired. How an empty ARA scan
+avoids retiring the bus on backends that cannot identify a NACK: stage 56
+decides, stage 59 implements. Per-location endurance scope: owner policy in
+stage 61.

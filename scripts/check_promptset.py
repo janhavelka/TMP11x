@@ -21,9 +21,9 @@ LOCAL_LINK = re.compile(r"(?<!!)\[[^\]]*\]\(([^)]+)\)")
 PREREQUISITE_LINK = re.compile(r"\[([0-9]+)\]\(([^)]+)\)")
 ARTIFACT_ID = re.compile(r"[a-z][a-z0-9-]*")
 ORIGINAL_STAGE_COUNT = 44
-STAGE_IDS = set(range(1, 67))
+STAGE_IDS = set(range(1, 68))
 # Implementation and physical stages may own coverage rows; audit stages may not.
-OWNER_STAGE_IDS = set(range(1, ORIGINAL_STAGE_COUNT + 1)) | set(range(56, 62)) | {64, 66}
+OWNER_STAGE_IDS = set(range(1, ORIGINAL_STAGE_COUNT + 1)) | set(range(56, 62)) | {64, 66, 67}
 COVERAGE_IDS = {f"{prefix}{number:02d}" for prefix, count in (("R", 18), ("F", 21), ("X", 8))
                 for number in range(1, count + 1)}
 
