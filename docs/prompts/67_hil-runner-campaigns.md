@@ -51,6 +51,11 @@ be lost in a long run; incomplete records stay failures.
   conversion between two consecutive CONFIG reads and a 15.5 ms cycle.
 - Regressions for a live bus-rate mismatch at admission and for a grant
   change between observation and polling.
+- Import the current workflow's image receipts into the inventory, including
+  the S2 `0x4B` profiles CI now builds, so images from the current source can
+  be admitted.
+- Document that an original grant mixing prose and `key=value` lines fails
+  closed on both the structured and the reviewed-prose path.
 - Update [testing](../testing.md) and the stage 41 recipe.
 
 ## Verification and exit criteria
