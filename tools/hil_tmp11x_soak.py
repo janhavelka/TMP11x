@@ -32,7 +32,7 @@ def _fold(window, key, value, pick):
 
 
 async def run_ready_soak(session, observation, samples, result, *, check_read, sleep,
-                         snapshot_ms=600_000, sink=None, criteria=CRITERIA):
+                         snapshot_ms=600_000, sink=None, criteria=CRITERIA, poll_ms=None):
     """Poll CONFIG near each expected DATA_READY and read TEMP on every indication.
 
     Every request has its own session deadline. ``result`` is filled in place, so a host link
@@ -44,6 +44,8 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
         raise ValueError(f"soak sample count must be 1 through {MAX_SAMPLES}")
     if type(snapshot_ms) is not int or snapshot_ms <= 0:
         raise ValueError("soak snapshot interval must be a positive integer")
+    if poll_ms is not None and not 0 <= poll_ms <= 1000:
+        raise ValueError("soak poll interval must be 0 through 1000 ms")
     ident = observation.identity["raw"]
     result.update({"ok": False, "requested_samples": samples, "samples": 0, "polls": 0, "windows": [],
                    "criteria": dict(criteria), "snapshot_ms": snapshot_ms, "checkpoints": [],
@@ -92,7 +94,8 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
         result["failure"] = "NOT RUN: continuous conversions unavailable in observed shutdown/one-shot mode"
         return result
     cycle = result["nominal_cycle_ms"] = nominal_cycle_ms(stable)
-    poll_ms = max(5.0, cycle / 64)
+    # The requested spacing is a host sleep between polls; the request round trip adds to it.
+    poll_ms = max(5.0, cycle / 64) if poll_ms is None else float(poll_ms)
     guard_ms = 4 * poll_ms + 0.02 * cycle
     result["poll_ms"] = poll_ms
     estimate = cycle

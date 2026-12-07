@@ -2,6 +2,7 @@
 
 import argparse
 import asyncio
+import contextlib
 import hashlib
 import json
 import math
@@ -26,8 +27,10 @@ ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
 GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campaigns")
 LIMIT = 1024 * 1024
-# Raw serial bytes allowed per soak sample: about eight CONFIG polls and one TEMP read.
+# Raw serial bytes allowed per soak sample: about eight CONFIG polls and one TEMP read,
+# or about 120 at the densest polling.
 SOAK_SAMPLE_BYTES = 8192
+DENSE_SAMPLE_BYTES = 32768
 
 
 class Blocked(ValueError):
@@ -206,7 +209,7 @@ class SerialWire:
                 self.record("rx", data)
                 self.input.extend(data)
             else:
-                await asyncio.sleep(.005)
+                await asyncio.sleep(.001)
 
     def write(self, data):
         if self.output:
@@ -228,6 +231,26 @@ class SerialWire:
             # Yield even on progress so short writes cannot monopolize the deadline.
             await asyncio.sleep(0 if count else .005)
         self.requests += 1
+
+
+@contextlib.contextmanager
+def host_timer_resolution(summary):
+    """Request 1 ms Windows timer resolution so short sleeps and serial polls are not 15.6 ms ticks."""
+    winmm = None
+    if sys.platform == "win32":
+        try:
+            import ctypes
+            winmm = ctypes.WinDLL("winmm")
+            if winmm.timeBeginPeriod(1) != 0:
+                winmm = None
+        except (OSError, AttributeError):
+            winmm = None
+    summary["host_timer_resolution_ms"] = 1 if winmm else None
+    try:
+        yield
+    finally:
+        if winmm:
+            winmm.timeEndPeriod(1)
 
 
 def open_port(args):
@@ -295,7 +318,8 @@ async def run_session(args, wire, summary, run, verify_scope):
                 samples.write(json.dumps(row, sort_keys=True) + "\n")
                 samples.flush()
             await session.run_soak_campaign(result, args.soak_ready, soak,
-                                            snapshot_ms=round(args.soak_snapshot_s * 1000), sink=sink)
+                                            snapshot_ms=round(args.soak_snapshot_s * 1000), sink=sink,
+                                            poll_ms=args.soak_poll_ms)
         summary["suites"]["soak-ready"] = summary["primary"] = "PASS" if soak["ok"] else "FAIL"
         if not soak["ok"]:
             summary["error"] = soak["failure"]
@@ -382,6 +406,8 @@ def parser():
                    help="after --poll-ready, read TEMP after each of N DATA_READY indications (read-only)")
     p.add_argument("--soak-snapshot-s", type=float, default=600.0, metavar="S",
                    help="soak counter snapshot and aggregate window in seconds (default 600)")
+    p.add_argument("--soak-poll-ms", type=float, metavar="MS",
+                   help="host sleep between soak CONFIG polls (default cycle/64, at least 5 ms; 0 polls back to back)")
     p.add_argument("--archive-raw", action="store_true",
                    help="keep the transcript and samples in --output outside the repository; "
                         "commit only the summary and a manifest with their digests")
@@ -406,7 +432,9 @@ def execute(args):
     if args.soak_ready is not None:
         plan["soak_steps"] = [
             "after a passing polling campaign take a counter snapshot and read CONFIG",
-            "near each expected READY poll CONFIG; on READY read TEMP and record one sample",
+            "near each expected READY poll CONFIG every "
+            + ("cycle/64 (at least 5 ms)" if args.soak_poll_ms is None else f"{args.soak_poll_ms:g} ms")
+            + " plus the request round trip; on READY read TEMP and record one sample",
             f"stop after {args.soak_ready} samples or on a sensor status, a READY interval off the cycle grid, "
             "a step above 1 C or a value outside 0..60 C",
             "count READY intervals of two or three cycles as unobserved indications (sensor or host side); "
@@ -444,6 +472,8 @@ def execute(args):
             raise Blocked("--soak-ready must be 1 through 1000000")
         if not math.isfinite(args.soak_snapshot_s) or args.soak_snapshot_s < 1:
             raise Blocked("--soak-snapshot-s must be at least one second")
+        if args.soak_poll_ms is not None and not (math.isfinite(args.soak_poll_ms) and 0 <= args.soak_poll_ms <= 1000):
+            raise Blocked("--soak-poll-ms must be 0 through 1000")
     if args.archive_raw and args.output.resolve().is_relative_to(ROOT):
         raise Blocked("--archive-raw needs an --output directory outside the repository")
     original = grant_bytes(args.grant)
@@ -486,9 +516,10 @@ def execute(args):
     try:
         with (run / "transcript.jsonl").open("x", encoding="ascii", newline="\n") as transcript:
             verify_scope()
-            with open_port(args) as port:
+            with host_timer_resolution(summary), open_port(args) as port:
                 summary["physical"] = "FAIL"
-                wire = SerialWire(port, transcript, LIMIT + (args.soak_ready or 0) * SOAK_SAMPLE_BYTES)
+                per_sample = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
+                wire = SerialWire(port, transcript, LIMIT + (args.soak_ready or 0) * per_sample)
                 ok = asyncio.run(run_session(args, wire, summary, run, verify_scope))
                 summary["physical"] = "PASS" if ok else "FAIL"
     except (OSError, ValueError, asyncio.TimeoutError, KeyboardInterrupt) as error:

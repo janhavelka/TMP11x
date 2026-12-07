@@ -326,7 +326,7 @@ class SerialTests(unittest.TestCase):
         args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
                                model="TMP117", address=72, timeout=3, bus_hz=100000,
                                trial_cycle=trial_cycle, poll_ready=poll_ready, soak_ready=soak_ready,
-                               soak_snapshot_s=600.0)
+                               soak_snapshot_s=600.0, soak_poll_ms=None)
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
@@ -393,6 +393,8 @@ class SerialTests(unittest.TestCase):
         with patch.object(hil, "open_port", side_effect=AssertionError) as open_port:
             for options in (["--soak-ready", "10"], ["--poll-ready", "--soak-ready", "0"],
                             ["--poll-ready", "--soak-ready", "10", "--soak-snapshot-s", "0.5"],
+                            ["--poll-ready", "--soak-ready", "10", "--soak-poll-ms", "-1"],
+                            ["--poll-ready", "--soak-ready", "10", "--soak-poll-ms", "nan"],
                             ["--poll-ready", "--archive-raw", "--output", str(inside)]):
                 with self.subTest(options=options), contextlib.redirect_stdout(io.StringIO()) as out:
                     self.assertEqual(hil.main(self.argv + options), 2)
@@ -402,6 +404,18 @@ class SerialTests(unittest.TestCase):
         with contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(hil.main(["dry-run", "--poll-ready", "--soak-ready", "5"]), 0)
         self.assertIn("5 samples", " ".join(json.loads(out.getvalue())["soak_steps"]))
+
+    def test_host_timer_resolution_is_requested_and_released(self):
+        calls = []
+        winmm = SimpleNamespace(timeBeginPeriod=lambda ms: calls.append(("begin", ms)) or 0,
+                                timeEndPeriod=lambda ms: calls.append(("end", ms)) or 0)
+        summary = {}
+        with patch.object(hil.sys, "platform", "win32"), patch("ctypes.WinDLL", return_value=winmm, create=True):
+            with hil.host_timer_resolution(summary):
+                self.assertEqual(calls, [("begin", 1)])
+        self.assertEqual((calls, summary["host_timer_resolution_ms"]), ([("begin", 1), ("end", 1)], 1))
+        with patch.object(hil.sys, "platform", "linux"), hil.host_timer_resolution(summary):
+            self.assertIsNone(summary["host_timer_resolution_ms"])
 
     def test_archive_raw_publishes_summary_and_external_digests(self):
         run = self.root / "acquisition" / "run"
@@ -419,7 +433,7 @@ class SerialTests(unittest.TestCase):
         self.assertEqual(manifest["acquisition_directory"], str(run.resolve()))
 
     def test_soak_follows_polling_and_keeps_its_verdict(self):
-        async def soak(self_, observation, samples, result, *, snapshot_ms, sink):
+        async def soak(self_, observation, samples, result, *, snapshot_ms, sink, poll_ms):
             sink({"i": 0, "counts": 2944})
             result.update({"ok": False, "failure": "READY interval 2080 ms outside the nominal 1000 ms window"})
         with patch.object(hil.secrets, "randbelow", return_value=54), \

@@ -411,12 +411,13 @@ class ObservationSession:
         return await self._bounded(run_polling, self, observation, _check_ordinary_read, self._poll_sleep)
 
     async def run_soak_campaign(self, observation: ObservationCampaign, samples, result, *,
-                                snapshot_ms=600_000, sink=None):
+                                snapshot_ms=600_000, sink=None, poll_ms=None):
         """Read TEMP after each DATA_READY for a finite count; each request keeps its own deadline."""
         if not self.session or not observation.ok or observation.final["session"] != str(self.session):
             raise ProtocolError("soak requires a successful observation on this session")
         return await run_ready_soak(self, observation, samples, result, check_read=_check_ordinary_read,
-                                    sleep=self._poll_sleep, snapshot_ms=snapshot_ms, sink=sink)
+                                    sleep=self._poll_sleep, snapshot_ms=snapshot_ms, sink=sink,
+                                    poll_ms=poll_ms)
 
     def _record_counts(self, record):
         # A later snapshot in this boot cannot repair earlier lost evidence.

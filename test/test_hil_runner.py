@@ -812,15 +812,26 @@ class ScriptedSoakDevice:
 
 
 class SoakTests(unittest.IsolatedAsyncioTestCase):
-    async def soak(self, device, samples, **criteria):
+    async def soak(self, device, samples, poll_ms=None, **criteria):
         from unittest.mock import patch
         from hil_tmp11x_soak import CRITERIA, run_ready_soak
         result, rows = {}, []
         with patch("hil_tmp11x_soak.check_config", lambda word: None):
             await run_ready_soak(device, device.observation, samples, result, check_read=lambda word: None,
                                  sleep=device.sleep, snapshot_ms=5000, sink=rows.append,
-                                 criteria={**CRITERIA, **criteria})
+                                 criteria={**CRITERIA, **criteria}, poll_ms=poll_ms)
         return result, rows
+
+    async def test_poll_spacing_option(self):
+        default, _ = await self.soak(ScriptedSoakDevice(), 6)
+        dense, rows = await self.soak(ScriptedSoakDevice(), 6, poll_ms=0)
+        self.assertTrue(dense["ok"], dense.get("failure"))
+        self.assertEqual((default["poll_ms"], dense["poll_ms"]), (15.625, 0.0))
+        # Back-to-back polls are spaced by the 2 ms request time of the scripted device.
+        self.assertEqual(max(w["max_poll_gap_ms"] for w in dense["windows"]), 2)
+        self.assertGreater(dense["polls"], default["polls"])
+        with self.assertRaises(ValueError):
+            await self.soak(ScriptedSoakDevice(), 6, poll_ms=-1)
 
     async def test_contiguous_polls_count_sensor_side_unobserved_indications(self):
         result, rows = await self.soak(ScriptedSoakDevice(dropped={4, 9, 10}), 12, max_missed_fraction=0.25)
