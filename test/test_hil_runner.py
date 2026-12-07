@@ -763,5 +763,95 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
                         await session.run_job("tryfresh", 100)
 
 
+class ScriptedSoakDevice:
+    """Continuous 1 s conversions on a virtual millisecond clock; selected indications never appear."""
+
+    def __init__(self, dropped=(), period=1000, counts=2944, stall=None):
+        self.clock = 0
+        self.period = period
+        self.dropped = set(dropped)
+        self.counts = counts
+        self.stall = stall
+        self.flag = False
+        self.reads = 0
+        self.sleeps = 0
+        self.observation = type("Observation", (), {"identity": {"raw": "279"}})()
+
+    def _advance(self, ms):
+        for tick in range(self.clock + 1, self.clock + ms + 1):
+            if tick % self.period == 0:
+                self.flag = self.flag or tick // self.period not in self.dropped
+        self.clock += ms
+
+    async def sleep(self, seconds):
+        # Only the planned waits before an expected READY are longer than a poll interval.
+        self.sleeps += seconds > 0.1
+        extra = self.stall[1] if self.stall and seconds > 0.1 and self.sleeps == self.stall[0] else 0
+        self._advance(round(seconds * 1000) + extra)
+
+    async def _bounded(self, action, name):
+        return await action(name)
+
+    async def _request(self, name):
+        self._advance(2)
+        end = {"id": "279", "status": "OK", "at": str(self.clock)}
+        if name == "config":
+            self.reads += 1
+            ready, self.flag = self.flag, False
+            end.update(raw=str(0x0220 | ready << 13), ready=str(int(ready)))
+        elif name == "read":
+            self.reads += 1
+            self.flag = False
+            end.update(source="REGISTER", raw=str(self.counts), counts=str(self.counts))
+        else:
+            end["reads"] = str(self.reads)
+        return type("Reply", (), {"terminal": end})()
+
+    def _direct_observation_counts(self, end):
+        return {"reads": int(end["reads"])}
+
+
+class SoakTests(unittest.IsolatedAsyncioTestCase):
+    async def soak(self, device, samples, **criteria):
+        from unittest.mock import patch
+        from hil_tmp11x_soak import CRITERIA, run_ready_soak
+        result, rows = {}, []
+        with patch("hil_tmp11x_soak.check_config", lambda word: None):
+            await run_ready_soak(device, device.observation, samples, result, check_read=lambda word: None,
+                                 sleep=device.sleep, snapshot_ms=5000, sink=rows.append,
+                                 criteria={**CRITERIA, **criteria})
+        return result, rows
+
+    async def test_contiguous_polls_count_sensor_side_unobserved_indications(self):
+        result, rows = await self.soak(ScriptedSoakDevice(dropped={4, 9, 10}), 12, max_missed_fraction=0.25)
+        self.assertTrue(result["ok"], result.get("failure"))
+        self.assertEqual((result["missed_sensor"], result["missed_host"]), (3, 0))
+        self.assertEqual([(e["missed"], e["side"]) for e in result["missed_events"]], [(1, "sensor"), (2, "sensor")])
+        # Polling resolves each READY within a few poll periods of the conversion.
+        self.assertEqual([round(row["interval_ms"], -2) for row in rows if (row["interval_ms"] or 0) > 1500],
+                         [2000, 3000])
+        self.assertEqual(sum(w["missed_sensor"] for w in result["windows"]), 3)
+        self.assertEqual(len(result["checkpoints"]), len(result["windows"]) + 1)
+
+    async def test_unobserved_indications_are_bounded(self):
+        result, _ = await self.soak(ScriptedSoakDevice(dropped={4, 5, 6}), 8)
+        self.assertEqual(result["failure"], "READY not observed within 3.5 nominal cycles")
+        result, _ = await self.soak(ScriptedSoakDevice(dropped={4}), 8, max_missed_fraction=0.12)
+        self.assertTrue(result["ok"], result.get("failure"))
+        result, _ = await self.soak(ScriptedSoakDevice(dropped={4}), 8, max_missed_fraction=0.05)
+        self.assertEqual(result["failure"], "1 unobserved READY indications exceed 5%")
+
+    async def test_late_host_wait_is_not_attributed_to_the_sensor(self):
+        # The wait after the second sample overruns past the next conversion: one indication unread.
+        result, rows = await self.soak(ScriptedSoakDevice(stall=(2, 1100)), 6, max_missed_fraction=0.2)
+        self.assertTrue(result["ok"], result.get("failure"))
+        self.assertEqual((result["missed_sensor"], result["missed_host"]), (0, 1))
+        self.assertEqual(result["missed_events"][0]["polls"], 1)
+
+    async def test_intervals_off_the_cycle_grid_fail(self):
+        result, _ = await self.soak(ScriptedSoakDevice(stall=(2, 500)), 6)
+        self.assertIn("outside the nominal 1000 ms window", result["failure"])
+
+
 if __name__ == "__main__":
     unittest.main()

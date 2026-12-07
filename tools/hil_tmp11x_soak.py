@@ -4,16 +4,21 @@ from hil_tmp11x_observations import check_config, expect
 from hil_tmp11x_polling import elapsed_ms, nominal_cycle_ms
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 
-# Stage 41 soak acceptance. The sensor has no sequence counter: a READY interval near two
-# cycles shows that a conversion was not read, not how many were lost.
-CRITERIA = {"min_c": 0.0, "max_c": 60.0, "max_step_c": 1.0, "window_fraction": 0.35}
+# Stage 41 soak acceptance. DATA_READY is one bit and every CONFIG or TEMP read clears it;
+# TI does not specify a read that coincides with the end of a conversion. A READY interval
+# near a whole number of cycles therefore counts unobserved indications; any other interval
+# fails. Contiguous polls place an unobserved indication on the sensor side; READY on the
+# first poll after the planned wait, or a poll gap of most of a cycle, on the host side.
+CRITERIA = {"min_c": 0.0, "max_c": 60.0, "max_step_c": 1.0, "window_fraction": 0.35,
+            "max_missed_run": 2, "max_missed_fraction": 0.01}
+MAX_EVENTS = 1000
 MAX_SAMPLES = 1_000_000
 
 
 def _window(index):
     return {"index": index, "samples": 0, "polls": 0, "reads": 0, "temp_c_min": None, "temp_c_max": None,
             "temp_c_sum": 0.0, "interval_ms_min": None, "interval_ms_max": None, "max_step_c": 0.0,
-            "max_poll_gap_ms": None, "ready_on_first_poll": 0}
+            "max_poll_gap_ms": None, "ready_on_first_poll": 0, "missed_sensor": 0, "missed_host": 0}
 
 
 def _close(window):
@@ -41,7 +46,8 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
         raise ValueError("soak snapshot interval must be a positive integer")
     ident = observation.identity["raw"]
     result.update({"ok": False, "requested_samples": samples, "samples": 0, "polls": 0, "windows": [],
-                   "criteria": dict(criteria), "snapshot_ms": snapshot_ms, "checkpoints": []})
+                   "criteria": dict(criteria), "snapshot_ms": snapshot_ms, "checkpoints": [],
+                   "missed_sensor": 0, "missed_host": 0, "missed_events": []})
     reads = 0
     previous_reads = None
 
@@ -98,20 +104,27 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
     last_ready = None
     last_counts = None
     polls_since = 0
+    wait_gap = poll_gap = 0
     max_step = criteria["max_step_c"] * 128
+    tolerance = criteria["window_fraction"] * cycle + 1
+    give_up = (criteria["max_missed_run"] + 1.5) * cycle
 
     while result["samples"] < samples:
         ready = None
         while ready is None:
-            if elapsed_ms(reference, last_poll) > 2.5 * cycle:
-                result["failure"] = "READY not observed within 2.5 nominal cycles"
+            if elapsed_ms(reference, last_poll) > give_up:
+                result["failure"] = f"READY not observed within {give_up / cycle:g} nominal cycles"
                 return result
             await sleep(poll_ms / 1000)
             poll = await config()
             if poll is None:
                 return result
+            gap = elapsed_ms(last_poll, poll)
             if polls_since:
-                _fold(window, "max_poll_gap_ms", elapsed_ms(last_poll, poll), max)
+                poll_gap = max(poll_gap, gap)
+                _fold(window, "max_poll_gap_ms", gap, max)
+            else:
+                wait_gap = gap
             last_poll = poll
             polls_since += 1
             window["polls"] += 1
@@ -146,10 +159,22 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
         if interval is not None:
             _fold(window, "interval_ms_min", interval, min)
             _fold(window, "interval_ms_max", interval, max)
-            if abs(interval - cycle) > criteria["window_fraction"] * cycle + 1:
+            whole = round(interval / cycle)
+            if not 1 <= whole <= 1 + criteria["max_missed_run"] or abs(interval - whole * cycle) > tolerance:
                 result["failure"] = f"READY interval {interval} ms outside the nominal {cycle} ms window"
                 return result
-            estimate = min(max(interval, 0.8 * cycle), 1.2 * cycle)
+            if whole == 1:
+                estimate = min(max(interval, 0.8 * cycle), 1.2 * cycle)
+            else:
+                # READY on the first poll after the planned wait cannot exclude a late host wake-up.
+                side = "host" if polls_since == 1 or poll_gap >= 0.65 * cycle else "sensor"
+                result["missed_" + side] += whole - 1
+                window["missed_" + side] += whole - 1
+                if len(result["missed_events"]) < MAX_EVENTS:
+                    result["missed_events"].append({
+                        "i": row["i"], "interval_ms": interval, "missed": whole - 1, "side": side,
+                        "ready_at": row["ready_at"], "polls": polls_since, "wait_gap_ms": wait_gap,
+                        "max_poll_gap_ms": poll_gap})
         if last_counts is not None:
             step = abs(counts - last_counts)
             window["max_step_c"] = max(window["max_step_c"], step / 128)
@@ -161,6 +186,7 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
             return result
         reference = last_ready = ready
         last_counts, last_poll, polls_since = counts, temp, 0
+        wait_gap = poll_gap = 0
         if elapsed_ms(window_start, temp) >= snapshot_ms or result["samples"] == samples:
             window["reads"] = reads
             window["end_at"] = int(temp["at"])
@@ -174,5 +200,9 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
         if wait > 0:
             await sleep(wait / 1000)
     del result["open_window"]
+    missed = result["missed_sensor"] + result["missed_host"]
+    if missed > criteria["max_missed_fraction"] * (samples + missed):
+        result["failure"] = f"{missed} unobserved READY indications exceed {criteria['max_missed_fraction']:.0%}"
+        return result
     result["ok"] = True
     return result

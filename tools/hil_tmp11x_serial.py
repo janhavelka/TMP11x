@@ -407,8 +407,10 @@ def execute(args):
         plan["soak_steps"] = [
             "after a passing polling campaign take a counter snapshot and read CONFIG",
             "near each expected READY poll CONFIG; on READY read TEMP and record one sample",
-            f"stop after {args.soak_ready} samples or on a sensor status, a READY interval outside the window, "
+            f"stop after {args.soak_ready} samples or on a sensor status, a READY interval off the cycle grid, "
             "a step above 1 C or a value outside 0..60 C",
+            "count READY intervals of two or three cycles as unobserved indications (sensor or host side); "
+            "fail above 1% of expected conversions",
             f"every {args.soak_snapshot_s:g} s compare the read counter to the requested words and check zero writes",
         ]
     if args.trial_cycle is not None:
