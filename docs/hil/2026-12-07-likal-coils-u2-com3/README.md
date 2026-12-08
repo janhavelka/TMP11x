@@ -88,6 +88,8 @@ run's manifest records their SHA-256 and size.
 | [142758-d590d4b77188](142758-d590d4b77188/manifest.json) | 400 kHz | 0 | Soak NOT RUN: the polling precondition was INCONCLUSIVE. A conversion ended in the 16 ms between the TEMP read (tick 2508024) and the following CONFIG read, which therefore read Data_Ready 1 |
 | [142829-7b6e5bbdad6b](142829-7b6e5bbdad6b/manifest.json) | 400 kHz | 28,800 (8 h 12 min) | PASS: observe, poll-ready and soak. 11 unobserved READY indications on the sensor side (0.038% of 28,811 conversions), none on the host side |
 | [224049-fc1b94f08f63](224049-fc1b94f08f63/manifest.json) | 400 kHz | 900 (15 min, diagnostic), CONFIG polls back to back about 3 ms apart (`--soak-poll-ms 0`) | PASS: 8 unobserved READY indications on the sensor side (0.88% of 908 conversions) |
+| [225722-cdeaee6f63ce](225722-cdeaee6f63ce/manifest.json) | 100 kHz | 3600 (1 h), CONFIG polls about 47 ms apart (`--soak-poll-ms 44`) | PASS: observe, poll-ready and soak. 9 unobserved READY indications on the sensor side (0.25% of 3609 conversions) |
+| [235906-6e419693e55b](235906-6e419693e55b/manifest.json) | 100 kHz | 900 (15 min, diagnostic), CONFIG polls back to back about 3 ms apart | FAIL by design: 33 unobserved READY indications on the sensor side (3.5% of 933 conversions) exceed the 1% criterion |
 
 Smoke run: TEMP 23.02–23.07 °C (mean 23.05 °C), largest step between
 samples 0.016 °C, READY intervals 977–1069 ms against the 1000 ms nominal
@@ -102,6 +104,15 @@ gap 58 ms. All 50 counter checkpoints matched the requested words with zero
 data writes (88,097 pointer writes and reads at the end). This run predates
 the 1 ms host timer request, so CONFIG polls were about 46 ms apart.
 
+Diagnostic runs (runner `8af483f` files, 1 ms host timer): the 100 kHz runs
+use the c563ed1 Arduino image (BIN `d70c19e8…`, the image the board ran
+before the soak), reflashed with the 4 MB table ([logs](flash/)). The 1 h
+run read 21.16–21.20 °C with READY intervals 978–1069 ms apart from its 9
+double intervals and 8 matching counter checkpoints. In the dense runs the
+READY-to-TEMP delay was 3 ms (median); one 100 kHz interval of 3075 ms lost
+two consecutive indications. Every run ended with reads equal to pointer
+writes and zero data writes. The board was left on the c563ed1 image.
+
 ### Unobserved READY indication
 
 The first 8 h run stopped after 24 min and 1421 samples, all at
@@ -112,13 +123,88 @@ until the last one. The interval is two of the observed ~1025 ms periods, so
 the conversion cadence was unchanged. The host did not stall: the largest
 poll gap in that window was 48 ms. The last counter snapshot, about 4 min
 earlier, matched the requested words with zero writes; the run stopped
-before the next one. One indication was not observed on the sensor side. TMP117 SNOSD82D Table 7-10
-says each CONFIG or TEMP read clears Data_Ready and that the flag sets when
-TEMP updates. TI does not specify a read that coincides with the flag being
-set, and DATA_READY cannot count missed conversions. Without the ALERT pin
-in data-ready mode (not wired) or a bus trace, the cause stays open: a read
-coinciding with the set is plausible, but a conversion without an indication
-cannot be excluded.
+before the next one. TMP117 SNOSD82D Table 7-6 (p.27) says each CONFIG or
+TEMP read clears Data_Ready and that the flag sets when TEMP updates. TI
+does not specify a read that coincides with the flag being set.
+
+### Cause: a CONFIG read coinciding with the end of conversion
+
+On this TMP117AIDRVR (revision 0), a CONFIG read that coincides with the end
+of a conversion loses that conversion's indication. The read returns
+Data_Ready 0, and the flag stays clear until the next conversion ends. All
+loss rates below follow from that race. This is a fixture observation, not
+TI-specified behavior. [TI E2E thread 1019457](https://e2e.ti.com/support/sensors-group/sensors/f/sensors-forum/1019457/tmp117-data_ready-flag-cleared-incorrectly-if-data-becomes-ready-during-read-of-configuration-register)
+reports the same effect on TMP117; only its title and search excerpts were
+readable.
+
+Method: [ready_race.py](analysis/ready_race.py) reads the archived raw
+transcripts; its output is [ready_race.json](analysis/ready_race.json).
+Every observed conversion ended between the read before its READY=1 poll and
+that poll (device completion ticks, floor ms). A linear conversion grid
+fitted to the 40 such brackets on each side predicts when each unobserved
+conversion ended, within 0.1–9 ms. A read is coincident when its completion
+tick falls in that window, allowing 0.3 ms between the register sample and
+the tick. If each read can lose an end of conversion within a window w, a
+conversion is lost with probability w/g, where g is the read spacing around
+it. The table estimates w as the losses divided by the sum of 1/g.
+
+| Run | SCL | Poll spacing | Conversions | Unobserved | With a read in the predicted window | w, 95% interval |
+| --- | --- | --- | --- | --- | --- | --- |
+| 134823 | 400 kHz | 47 ms | 600 | 0 | — | 0 (0–397 µs) |
+| 135922 | 400 kHz | 47 ms | 1422 | 1 | 1 of 1 | 47 µs (1–262) |
+| 142829 | 400 kHz | 47 ms | 28,811 | 11 | 11 of 11 | 23 µs (12–41) |
+| 224049 | 400 kHz | 3 ms | 908 | 8 | 6 of 7 predicted | 25 µs (11–48) |
+| 225722 | 100 kHz | 47 ms | 3609 | 9 | 9 of 9 | 119 µs (54–225) |
+| 235906 | 100 kHz | 3 ms | 933 | 33 | 23 of 26 predicted | 110 µs (76–155) |
+
+- **Coincidence.** At 47 ms spacing, all 21 unobserved indications had a
+  CONFIG read in the predicted window. The same prediction for every tenth
+  observed conversion, with that conversion left out, overlapped its true
+  bracket in 3547 of 3549 cases. A read fell inside the predicted window for
+  9–11% of those observed conversions (264 of 2870 in run 142829). If the
+  losses were unrelated to reads, 21 of 21 would have a chance of about
+  10⁻²¹. At 3 ms spacing, a read falls in most windows anyway, so that
+  test is weak there.
+- **Poll density.** Back-to-back polls raised the loss rate from 0.039% to
+  0.88% at 400 kHz and from 0.25% to 3.5% at 100 kHz, while w stayed the
+  same at each rate. Losses independent of reads would give about 0.35 in run
+  224049 instead of 8.
+- **SCL rate.** At equal spacing, 100 kHz lost about 6 times as many
+  indications as 400 kHz. Pooled, w is 24 µs (15–37) at 400 kHz and
+  112 µs (81–152) at 100 kHz, about 10 and 11 SCL periods. The window
+  therefore scales with the bus clock and is about one byte plus ACK of the
+  read. The device apparently loads CONFIG for transmission and clears
+  Data_Ready about one byte later, and a conversion that ends in between is
+  never reported. The exact edges need a bus trace and stay unobserved.
+
+Ruled out:
+
+- **Device reset:** TEMP never read `0x8000` (−256 °C) and stayed continuous
+  across every loss.
+- **Host stall:** the polls through each loss were contiguous, at most 58 ms
+  apart.
+- **Extra or misdirected reads:** every read is one combined pointer write
+  and word read, and all counter checkpoints matched the requested words
+  with zero data writes.
+- **Serial-bus timeout:** a read takes about 0.12 ms at 400 kHz and 0.45 ms
+  at 100 kHz, against the 20–40 ms SCL-low timeout.
+- **A skipped conversion or oscillator jump:** each next READY came exactly
+  one extra period later, and the period stayed at 1024.2–1024.7 ms.
+
+| Item | TMP117 SNOSD82D | These runs |
+| --- | --- | --- |
+| Data_Ready | Set when TEMP updates at the end of conversion; cleared by every CONFIG or TEMP read (Table 7-6, p.27; section 7.4.1, p.14). A coinciding read is not specified | A coinciding read loses the indication; w about 24 µs at 400 kHz and 112 µs at 100 kHz |
+| Conversion time | 13 / 15.5 / 17.5 ms per conversion (p.6); 124 ms typical at AVG 8 (p.12); varies with temperature (Figure 6-11, p.9) | Not observable in continuous mode without the ALERT pin |
+| Cycle | CONV 4 at AVG 8: 1 s nominal, no tolerance given | 1024.2–1024.7 ms |
+| SCL and bus free time | 1–400 kHz, t(BUF) at least 1.3 µs (p.7) | 400 and 100 kHz; at least 1 ms between reads |
+| Serial-bus timeout | 20–40 ms (p.7; section 7.5.3.1.7, p.22) | About 0.12 ms (400 kHz) and 0.45 ms (100 kHz) per read |
+| Poll spacing and READY-to-TEMP delay | Not specified | Under the 15.6 ms Windows timer: polls 46 ms apart, TEMP 16 ms after READY. With the 1 ms timer: polls 47 ms or 3 ms apart, TEMP 3 ms after READY |
+
+For applications, see [conversion behavior](../../device-behavior.md). Each
+CONFIG poll near the end of a conversion risks losing its indication with
+probability w/g. One poll per nominal cycle gives about 2·10⁻⁵ per
+conversion at 400 kHz; back-to-back polls across the expected end give
+about 1% (400 kHz) to 4% (100 kHz).
 
 The first criterion required every READY interval inside the one-cycle
 window, so it would end almost any 8 h run on this sensor. From `7f610ca`

@@ -245,8 +245,20 @@ excludes further writes and conversions.
 A TMP117 user reported a conversion while CONFIG was being read. The read
 returned ready clear, the observed ALERT pin deasserted and the next poll also
 returned clear. TI recommended one-shot for capturing individual readings.
-This establishes a possible missed indication on TMP117. The bit-level
-clear edge, frequency and applicability to other parts remain unresolved.
+This establishes a possible missed indication on TMP117. On 2026-12-07 a
+read-only soak on one TMP117AIDRVR measured it. Every lost indication had a
+CONFIG read at the end of its conversion. The loss window was about 24 µs at
+400 kHz and 112 µs at 100 kHz, roughly one byte of the read. A poll within
+that window of the end of a conversion loses the indication; the loss
+probability is the window divided by the poll spacing. One poll per nominal
+cycle loses about 2·10⁻⁵ of conversions at 400 kHz, and back-to-back polls
+across the end of conversion lose 1–4%. A lost indication delays the next
+observed readiness by one cycle, so a fresh read whose window is shorter
+than two cycles can then report not-ready. Reads that follow an ALERT
+data-ready edge come after the set and avoid the race, unless delayed by
+about a cycle (an inference; the pin was not wired). The exact clear edge
+and other parts remain unresolved.
+[Fixture record](hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion)
 The report describes routing bit 2, but also gives CONFIG as `0x0040`.
 The TMP117 register map assigns DR/Alert to `0x0004`. Use the reported
 interleaving as a possible observation and the register map for encoding.
