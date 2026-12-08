@@ -271,6 +271,41 @@ use one whole-operation deadline. Each successful fresh read records the
 verified settings generation. Failed reads preserve the previous sample.
 [Polling, deadlines and precision](https://github.com/janhavelka/TMP11x/blob/main/docs/device-behavior.md#polling-and-deadlines).
 
+### Missed DATA_READY indications
+
+DATA_READY is one flag. It is set when a conversion updates TEMP, and every
+CONFIG or TEMP read clears it. TI does not specify a read that coincides with
+the set. On a TMP117AIDRVR test fixture, a CONFIG read that coincided with
+the end of a conversion returned DATA_READY 0. The flag then stayed clear
+until the next conversion ended, about one cycle later. TEMP still held the
+new result; only the indication was lost. The vulnerable window was about
+one byte of the read: 24 µs at 400 kHz and 112 µs at 100 kHz. The chance of
+losing an indication is that window divided by the CONFIG poll spacing
+around the end of a conversion.
+
+| Polling around the end of a conversion | 400 kHz | 100 kHz |
+| --- | --- | --- |
+| One CONFIG poll per nominal cycle, as continuous fresh reads do (computed) | about 2 in 100,000 conversions | about 1 in 9,000 |
+| A poll every 47 ms (measured: 8 h and 1 h soaks) | 0.04% | 0.25% |
+| Back-to-back polls about 3 ms apart (measured) | 0.9% | 3.5% |
+
+- A lost indication delays the next observed readiness by about one cycle.
+  `tryReadFresh` returns `MEASUREMENT_NOT_READY` until then, and
+  `readFreshBlocking` keeps polling. Allow an extra cycle in its deadline, or
+  retry after `MEASUREMENT_NOT_READY` or `OPERATION_TIMEOUT`.
+- Counted indications cannot count conversions, and two consecutive
+  indications can be lost.
+- To keep losses rare, poll sparsely. Avoid back-to-back CONFIG polls across
+  the expected end of a conversion. Prefer 400 kHz, whose window is about a
+  quarter of the 100 kHz one.
+- `readOneShotBlocking` polls only after the maximum conversion time, so its
+  polls follow the set.
+- With DATA_READY routed to ALERT, a TEMP read after the pin asserts follows
+  the set as well. This is an inference; the fixture's ALERT pin was not
+  wired.
+
+[Fixture measurement and analysis](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion).
+
 ## Set conversion timing
 
 After successful initialization, use `setMode`, `setCycle` and `setAveraging`

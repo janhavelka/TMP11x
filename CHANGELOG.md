@@ -2,6 +2,12 @@
 
 ## 0.1.0 development
 
+- Documented missed DATA_READY indications: on a TMP117 fixture, a CONFIG
+  read that coincides with the end of a conversion loses that indication.
+  The README gives measured loss rates by poll spacing and bus rate, and how
+  to keep them rare. The HIL runner adds a read-only READY soak with
+  unobserved-indication accounting and an external raw archive.
+
 - The HIL runner admits firmware through a checked image inventory built from
   per-build CI receipts, accepts a reviewed interpretation bound to the digest
   of an original prose grant, and adds a read-only READY polling campaign.
