@@ -34,7 +34,11 @@ struct Fixture {
         const auto elapsed = std::chrono::steady_clock::now() - f.boot;
         return f.tick + static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
       }
-      if (f.advanceClock) ++f.tick;
+      if (f.advanceClock) {
+        ++f.tick;
+        ++f.advanced;
+      }
+      f.stimulate();
       return f.tick;
     };
     if (!bus.attach(0x48, chip) || !device.bind(config).ok()) std::abort();
@@ -53,6 +57,14 @@ struct Fixture {
     p.user = this;
     p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
     return p;
+  }
+
+  // Complete one continuous conversion per elapsed stimulus period, including
+  // time that passes inside a blocking driver operation.
+  void stimulate() {
+    if (!periodUs) return;
+    const auto due = std::uint64_t{tick} * 1000u / periodUs;
+    for (; conversions < due; ++conversions) chip.addContinuousConversion(stimulusCounts);
   }
 
   void increment(std::uint32_t& value) {
@@ -98,6 +110,10 @@ struct Fixture {
   bool advanceClock = false;
   std::uint32_t shortAt = 0;
   std::optional<std::int16_t> shotCounts;
+  std::uint32_t advanced = 0;  // Milliseconds the driver's own clock reads added.
+  std::uint32_t periodUs = 0;  // Zero disables the continuous stimulus.
+  std::uint64_t conversions = 0;
+  std::int16_t stimulusCounts = -128;
   bool liveClock;
   std::chrono::steady_clock::time_point boot = std::chrono::steady_clock::now();
 };

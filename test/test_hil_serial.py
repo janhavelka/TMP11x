@@ -308,7 +308,8 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual(hashes["transcript.jsonl"], hil.digest(path.with_name("transcript.jsonl")))
                 self.assertEqual("baseline.json" in hashes, during_trial)
 
-    def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None):
+    def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
+                           bus_hz=100000, verify_scope=lambda: None):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -324,14 +325,14 @@ class SerialTests(unittest.TestCase):
             body = " ".join(tokens).encode("ascii")
             return body + b" *" + checksum(body) + b"\n"
         args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
-                               model="TMP117", address=72, timeout=3, bus_hz=100000,
+                               model="TMP117", address=72, timeout=3, bus_hz=bus_hz,
                                trial_cycle=trial_cycle, poll_ready=poll_ready, soak_ready=soak_ready,
                                soak_snapshot_s=600.0, soak_poll_ms=None)
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
         summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN", "image": {"address_mask": 1}}
-        return port, summary, hil.run_session(args, wire, summary, self.root, lambda: None)
+        return port, summary, hil.run_session(args, wire, summary, self.root, verify_scope)
 
     def test_complete_replay_keeps_host_evidence_separate(self):
         for mask, suffix in ((1, b""), (1, b"noise"), (0, b""), (2, b""), (3, b"")):
@@ -365,13 +366,107 @@ class SerialTests(unittest.TestCase):
     def test_polling_verdict_controls_following_trial(self):
         with patch.object(hil.secrets, "randbelow", return_value=54), \
                 patch("hil_tmp11x_runner.ObservationSession.run_polling_campaign",
-                      return_value={"ok": False, "failure": "INCONCLUSIVE: no READY spacing"}), \
+                      return_value={"ok": False, "failure": "device reported an impossible READY"}), \
                 patch("hil_tmp11x_trial.run_cycle_trial") as trial:
             _, summary, run = self.observation_replay(trial_cycle=3, poll_ready=True)
             self.assertFalse(asyncio.run(run))
             self.assertEqual(summary["suites"], {"observe": "PASS", "poll-ready": "FAIL"})
             self.assertEqual(summary["error"], summary["polling"]["failure"])
             trial.assert_not_called()
+
+    def test_unresolved_polling_is_not_a_device_failure(self):
+        trial = {"primary": "PASS", "restoration": "PASS"}
+        for verdict in ("INCONCLUSIVE", "NOT RUN"):
+            polling = {"ok": False, "verdict": verdict, "failure": f"{verdict}: unresolved READY spacing"}
+            with self.subTest(verdict=verdict), patch.object(hil.secrets, "randbelow", return_value=54), \
+                    patch("hil_tmp11x_runner.ObservationSession.run_polling_campaign", return_value=polling), \
+                    patch("hil_tmp11x_trial.run_cycle_trial", return_value=trial) as called:
+                _, summary, run = self.observation_replay(trial_cycle=3, poll_ready=True)
+                self.assertFalse(asyncio.run(run))
+                self.assertEqual(summary["suites"], {"observe": "PASS", "poll-ready": verdict, "volatile-cycle": "PASS"})
+                # A requested suite that could not resolve or run keeps the session from a PASS.
+                self.assertTrue(summary["inconclusive"])
+                called.assert_called_once()
+
+    def test_live_bus_rate_mismatch_stops_at_admission(self):
+        # The firmware reports 100 kHz; the run declared and admitted the 400 kHz image.
+        port, summary, run = self.observation_replay(bus_hz=400000, poll_ready=True)
+        with patch.object(hil.secrets, "randbelow", return_value=54),                 self.assertRaisesRegex(hil.ProtocolError, "declared bus speed"):
+            asyncio.run(run)
+        self.assertEqual([row.split()[3] for row in port.frames.splitlines()], [b"version", b"bus"])
+
+    def test_grant_change_between_observation_and_polling_stops_before_polling(self):
+        def withdrawn():
+            raise hil.Blocked("original fixture authorization changed during this session")
+        _, summary, run = self.observation_replay(poll_ready=True, verify_scope=withdrawn)
+        with patch.object(hil.secrets, "randbelow", return_value=54),                 patch("hil_tmp11x_runner.ObservationSession.run_polling_campaign") as polling,                 self.assertRaisesRegex(hil.Blocked, "changed during this session"):
+            asyncio.run(run)
+        polling.assert_not_called()
+        self.assertEqual(summary["suites"], {"observe": "PASS"})
+
+    def test_volatile_campaign_scope_and_selection(self):
+        self.args.campaign = ["limits"]
+        for fields in ({**FIELDS, "campaigns": "observe,volatile-cycle", "exclusive": "yes"},
+                       {**FIELDS, "campaigns": "observe,volatile"}):
+            with self.subTest(fields=fields), self.assertRaisesRegex(hil.Blocked, "volatile"):
+                hil.check_grant(grant(fields), self.args)
+        hil.check_grant(grant({**FIELDS, "campaigns": "observe,volatile", "exclusive": "yes"}), self.args)
+        # Least privilege: a class per campaign grants that campaign alone.
+        hil.check_grant(grant({**FIELDS, "campaigns": "observe,volatile-limits", "exclusive": "yes"}), self.args)
+        self.args.campaign = ["limits", "offset"]
+        with self.assertRaisesRegex(hil.Blocked, "volatile-offset"):
+            hil.check_grant(grant({**FIELDS, "campaigns": "observe,volatile-limits", "exclusive": "yes"}), self.args)
+        self.args.campaign = None
+        self.args.soak_watch = 10
+        hil.check_grant(grant(FIELDS), self.args)
+        self.args.soak_watch, self.args.soak_oneshot = None, 10
+        with self.assertRaisesRegex(hil.Blocked, "volatile"):
+            hil.check_grant(grant(FIELDS), self.args)
+        prose = b"Run volatile trials on the isolated s2 fixture at COM17, direct TMP117 at 0x48."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "volatile campaigns",
+                  "scope": {**FIELDS, "campaigns": ["observe", "volatile"], "exclusive": "yes"},
+                  "bus_hz": 100000, "poll_ready": False, "trial_cycle": None, "soak_oneshot": 10,
+                  "soak_interval_ms": 1000, "soak_window": 600}
+        self.args.campaign = ["mode", "offset"]
+        for cadence in ({"soak_interval_ms": 500}, {"soak_window": "600"}):
+            with self.subTest(cadence=cadence), self.assertRaisesRegex(hil.Blocked, "soak_"):
+                hil.check_grant(prose, self.args, json.dumps({**review, "campaign": ["mode", "offset"],
+                                                              **cadence}).encode())
+        for interpreted in (review, {**review, "campaign": ["mode"]}, {**review, "campaign": "mode,offset"}):
+            with self.subTest(interpreted=interpreted), self.assertRaisesRegex(hil.Blocked, "campaign"):
+                hil.check_grant(prose, self.args, json.dumps(interpreted).encode())
+        checked = hil.check_grant(prose, self.args, json.dumps({**review, "campaign": ["mode", "offset"]}).encode())
+        self.assertEqual(checked["campaign"], ["mode", "offset"])
+        self.assertEqual(hil.parser().parse_args(["dry-run", "--campaign", "offset,mode"]).campaign, ["mode", "offset"])
+        for bad in ("mode,mode", "reset", ""):
+            with self.subTest(bad=bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
+                hil.parser().parse_args(["dry-run", "--campaign", bad])
+
+    def test_mutating_selection_needs_volatile_image_route(self):
+        inventory = json.loads(hil.INVENTORY.read_text())
+        inventory[0]["route_classes"] = ["observe"]
+        hil.INVENTORY.write_text(json.dumps(inventory))
+        hil.accepted_image(self.args)
+        for key, value in (("campaign", ["mode"]), ("soak_oneshot", 5), ("trial_cycle", 2)):
+            with self.subTest(key=key), patch.object(self.args, key, value, create=True), \
+                    self.assertRaisesRegex(hil.Blocked, "volatile-cycle route"):
+                hil.accepted_image(self.args)
+
+    def test_campaign_dry_run_and_baseline_archive(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hil.main(["dry-run", "--campaign", "avg,limits", "--soak-oneshot", "3"]), 0)
+        plan = json.loads(out.getvalue())
+        self.assertEqual(list(plan["campaigns"]), ["avg", "limits"])
+        self.assertIn("confirm exclusive scope", plan["before_each_mutation"])
+        self.assertIn("3 samples", " ".join(plan["watch_soaks"]))
+        run = self.root / "acquisition" / "volatile"
+        run.mkdir(parents=True)
+        for name in ("summary.json", "baseline-offset.json", "transcript.jsonl"):
+            (run / name).write_bytes(b"{}\n")
+        archive = self.root / "docs" / "hil" / "volatile"
+        hil.publish(run, archive, archive_raw=True)
+        self.assertEqual(sorted(p.name for p in archive.iterdir()), ["baseline-offset.json", "manifest.json",
+                                                                     "summary.json"])
 
     def test_soak_scope_is_bound_and_blocks_before_open(self):
         prose = b"Observe the isolated s2 fixture at COM17, direct TMP117 at 0x48, and soak it."

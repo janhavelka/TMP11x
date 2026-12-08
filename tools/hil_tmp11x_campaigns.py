@@ -1,0 +1,469 @@
+"""Stage 41 volatile campaigns and finite soaks on one exclusive direct route.
+
+Each campaign runs inside a :class:`hil_tmp11x_trial.Trial`: it persists the baseline
+before the first possible write, attributes every data write to a typed command,
+verifies each step by readback and restores the stable profile it changed. A timing
+observation that the host cannot resolve is recorded as INCONCLUSIVE, not as a device
+failure.
+"""
+
+import statistics
+
+from hil_tmp11x_polling import nominal_cycle_ms
+from hil_tmp11x_protocol import ProtocolError, U32_MAX
+from hil_tmp11x_trial import AVERAGING, ContinuityLost, NotRun, Trial, TrialFailure, successful
+
+TMP116_MODELS = {"TMP116", "TMP116N"}
+CAMPAIGNS = ("mode", "avg", "limits", "offset", "recover")
+# Fields each campaign may change and therefore restores.
+FIELDS = {"mode": {"mode"}, "avg": {"mode", "cycle", "avg_code"},
+          "limits": {"alert_mode", "polarity", "pin", "low_counts", "high_counts"},
+          "offset": {"offset"}, "recover": set(), "soak-oneshot": {"mode"}}
+# SNOSD82D p.6 and SNIS236 p.7: one active conversion takes 13 to 17.5 ms.
+CONVERSION_MS = (13.0, 17.5)
+MARGIN_COUNTS = 256  # 2 C between the sensor temperature and a test limit.
+SAMPLES = (1, 8, 32, 64)
+SHOT_WRITES = 2  # Guarded shutdown boundary and trigger (src/Acquisition.cpp).
+ONESHOT_WINDOW_MAX = 60  # Shots the firmware may schedule after one host guard.
+TRANSPORT = {"I2C_ERROR", "I2C_NACK", "I2C_NACK_ADDR", "I2C_NACK_DATA", "I2C_SHORT_TRANSFER", "I2C_TIMEOUT",
+             "I2C_BUS", "IDENTITY_MISMATCH"}
+
+
+def _at(record):
+    return int(record["at"])
+
+
+def _elapsed(first, second):
+    return _ticks(_at(first), _at(second))
+
+
+def _ticks(a, b):
+    delta = (b - a) & U32_MAX
+    if delta >= 1 << 31:
+        raise ProtocolError("firmware observation clock moved backwards")
+    return delta
+
+
+def _shot_timeout(hardware):
+    # The driver waits the count-scaled maximum active time before polling.
+    return int(SAMPLES[hardware["avg_code"]] * CONVERSION_MS[1]) + 500
+
+
+def _cycle(hardware):
+    return nominal_cycle_ms((hardware["cycle"] << 7) | (hardware["avg_code"] << 5))
+
+
+def _require_continuous(baseline):
+    if baseline["hardware"]["mode"]:
+        raise NotRun("campaign needs continuous conversions; the baseline is in shutdown")
+
+
+def _limits_precheck(baseline):
+    _require_continuous(baseline)
+    if baseline["hardware"]["offset_counts"]:
+        # TI leaves the order of offset and comparator open; a calibrated part cannot place limits safely.
+        raise NotRun("nonzero hardware offset: comparator placement around TEMP is unresolved")
+
+
+def _offset_precheck(model):
+    def check(baseline):
+        if model in TMP116_MODELS:
+            raise NotRun("TMP116/N has no hardware offset register")
+        _require_continuous(baseline)
+        if baseline["hardware"]["offset_counts"] is None:
+            raise NotRun("no captured offset preimage; refusing to change calibration")
+    return check
+
+
+async def _ready(trial, limit_ms, poll_s):
+    """Return the READY poll and the tick of the read before it (None when unknown)."""
+    previous = trial.last_read_at
+    polls = await trial.wait_ready(limit_ms, poll_s=poll_s)
+    before = _at(polls[-2]) if len(polls) > 1 else previous
+    trial.last_read_at = _at(polls[-1])
+    return polls[-1], before
+
+
+async def _temperature(trial):
+    counts, temp = await trial.temperature()
+    trial.last_read_at = _at(temp)
+    return counts, temp
+
+
+async def mode_campaign(trial, shots=3):
+    """Shutdown, managed one-shots with MOD readback after each, then restoration to the baseline mode."""
+    evidence = trial.result["mode"] = {"shots": [], "mod_after_shot": []}
+    hardware = trial.baseline["hardware"]
+    if not hardware["mode"]:
+        await trial.change("mode", "shutdown", mode=1)
+    timeout = _shot_timeout(hardware)
+    for _ in range(shots):
+        response = await trial.mutate("oneshot", str(timeout), needs_write=True)
+        writes = int(response["write_attempts"])
+        if (response.get("valid"), response.get("source"), response.get("fresh")) != ("1", "ONE_SHOT", "1") \
+                or writes != SHOT_WRITES:
+            raise TrialFailure(f"one-shot lacks a fresh guarded sample with {SHOT_WRITES} attributed writes")
+        trial.shot = True  # A completed owned shot: MOD readback after it is an observation.
+        evidence["shots"].append({"counts": int(response["counts"]), "at": _at(response), "write_attempts": writes})
+        readback = await trial.snapshot()
+        evidence["mod_after_shot"].append(readback["mod_bits"])
+        trial.compare(readback, 1, dict(trial.changes, mode=1))
+    trial.result["not_run"].append("MOD readback during a shot: the CLI owns the instance for the whole "
+                                   "one-shot, so CONFIG cannot be read mid-conversion")
+
+
+async def _ready_period(trial, samples, intervals, block_ms):
+    """Bound the mean conversion time from bracketed READY ticks over several blocks."""
+    poll_s = block_ms / 50000
+    # The first indication may be stale from before the setter; it only clears the flag.
+    await _ready(trial, 3 * block_ms + 50, poll_s)
+    ready, before = await _ready(trial, 3 * block_ms + 50, poll_s)
+    readies = [(_at(ready), before)]
+    while len(readies) <= intervals:
+        ready, before = await _ready(trial, 3 * block_ms + 50, poll_s)
+        readies.append((_at(ready), before))
+    gaps = [_ticks(a[0], b[0]) for a, b in zip(readies, readies[1:])]
+    median = statistics.median(gaps)
+    # A lost indication doubles a gap; count it as two blocks.
+    blocks = sum(max(1, round(gap / median)) for gap in gaps)
+    first, last = readies[0], readies[-1]
+    # Each block ended inside (read before READY, READY poll]; floor-ms ticks add one tick.
+    low = (_ticks(first[0], last[1]) - 1) / blocks if last[1] is not None else None
+    high = (_ticks(first[1], last[0]) + 1) / blocks if first[1] is not None else None
+    bounds = [None if low is None else round(low / samples, 3), None if high is None else round(high / samples, 3)]
+    result = {"samples": samples, "indications": len(readies), "blocks": blocks, "gaps_ms": gaps,
+              "period_ms": round(_ticks(first[0], last[0]) / blocks, 3), "per_conversion_ms": bounds}
+    lo, hi = CONVERSION_MS
+    if None not in bounds and lo <= bounds[0] and bounds[1] <= hi:
+        result["verdict"] = "PASS"
+    elif None not in bounds and (bounds[1] < lo or bounds[0] > hi):
+        result["verdict"] = "FAIL"
+    else:
+        result["verdict"] = "INCONCLUSIVE"
+    return result
+
+
+async def avg_campaign(trial, intervals=(40, 12, 6, 5)):
+    """Measure active conversion time per averaging count at CONV 0 and abort a block midway."""
+    evidence = trial.result["avg"] = {"timing": [], "abort": None}
+    baseline = trial.baseline["hardware"]
+    if baseline["mode"]:
+        await trial.change("mode", "continuous", mode=0)
+    if trial.changes.get("cycle", baseline["cycle"]) != 0:
+        await trial.change("cycle", "0", cycle=0)
+    for code, count in enumerate(intervals):
+        if trial.changes.get("avg_code", baseline["avg_code"]) != code:
+            await trial.change("avg", AVERAGING[code], avg_code=code)
+        trial.last_read_at = None
+        timing = await _ready_period(trial, SAMPLES[code], count, SAMPLES[code] * CONVERSION_MS[1])
+        evidence["timing"].append(timing)
+        if timing["verdict"] == "FAIL":
+            raise TrialFailure(f"AVG {SAMPLES[code]}: {timing['per_conversion_ms']} ms per conversion outside "
+                               f"{CONVERSION_MS[0]}-{CONVERSION_MS[1]} ms")
+        if timing["verdict"] == "INCONCLUSIVE":
+            trial.result["inconclusive"].append(f"AVG {SAMPLES[code]} timing bounds {timing['per_conversion_ms']}")
+    # Abort (SNOSD82D 7.4.2): shutdown about half a block after READY at AVG 64 must publish
+    # nothing; after resume the first READY then takes a full block, not the remaining half.
+    measured = evidence["timing"][-1]["period_ms"]
+    abort = evidence["abort"] = {"block_ms": measured}
+    ready, _ = await _ready(trial, 3 * measured + 50, measured / 50000)
+    counts, _ = await _temperature(trial)
+    await trial.sleep(measured / 2000)
+    readback = await trial.change("mode", "shutdown", mode=1)
+    # The write followed the guard's identity read and preceded the readback dump.
+    phase = [_ticks(_at(ready), trial.guard_at), _ticks(_at(ready), int(readback["dump"][0]["at"]))]
+    abort.update(ready_at=_at(ready), temp_counts=counts, shutdown_phase_ms=phase)
+    polls = [await trial.config()]
+    while _elapsed(polls[0], polls[-1]) < 1.5 * measured:
+        await trial.sleep(measured / 20000)
+        polls.append(await trial.config())
+    after, _ = await _temperature(trial)
+    abort.update(polls=len(polls), watched_ms=_elapsed(polls[0], polls[-1]),
+                 ready_after_shutdown=any(p["ready"] == "1" for p in polls), temp_after=after)
+    if abort["ready_after_shutdown"] or after != counts:
+        raise TrialFailure("a partial block published DATA_READY or TEMP after shutdown")
+    resumed = await trial.change("mode", "continuous", mode=0)
+    start = (trial.guard_at, int(resumed["dump"][0]["at"]))
+    restart, _ = await _ready(trial, 3 * measured + 50, measured / 50000)
+    bounds = [_ticks(start[1], _at(restart)), _ticks(start[0], _at(restart))]
+    abort["first_block_after_resume_ms"] = bounds
+    if not (0.25 * measured < phase[0] and phase[1] < 0.75 * measured):
+        trial.result["inconclusive"].append(f"abort phase {phase} ms is not inside the middle of the block")
+    elif bounds[0] >= 0.75 * measured:
+        abort["fresh_block_after_resume"] = True
+    elif bounds[1] <= 0.75 * measured:
+        raise TrialFailure(f"the first block after resume took {bounds} ms; the aborted block continued")
+    else:
+        trial.result["inconclusive"].append(f"first block after resume {bounds} ms is unresolved")
+
+
+async def limits_campaign(trial, *, alert_wired=False):
+    """Alert latch acknowledgement and re-arm, LOW latch and therm hysteresis around the sensor temperature."""
+    evidence = trial.result["limits"] = {}
+    hardware = trial.baseline["hardware"]
+    limit = 3 * _cycle(hardware) + 100
+    await _ready(trial, limit, 0.02)
+    temp, _ = await _temperature(trial)
+    evidence["temp_counts"] = temp
+    m = MARGIN_COUNTS
+    if not -32768 + 4 * m <= temp <= 32767 - 4 * m:
+        raise TrialFailure("sensor temperature leaves no room for test limits")
+    polarity = ("low", "high")[hardware["polarity"]]
+
+    async def limits(low, high):
+        await trial.change("limits", str(low), str(high), low_counts=low, high_counts=high)
+
+    async def flags(label, high, low, *, cleared_by_read):
+        # A block ending between the two reads legitimately sets READY again; use the next block then.
+        for _ in range(3):
+            ready = (await trial.wait_ready(limit, poll_s=0.02))[-1]
+            follow = await trial.config()
+            if follow["ready"] == "0":
+                break
+        else:
+            raise TrialFailure(f"{label}: could not separate a block from its acknowledging read")
+        evidence[label] = {"ready": ready["raw"], "immediate": follow["raw"], "read_gap_ms": _elapsed(ready, follow)}
+        if (ready["high"], ready["low"]) != (str(high), str(low)):
+            raise TrialFailure(f"{label}: expected HIGH={high} LOW={low} at READY, read CONFIG {ready['raw']}")
+        expected = (0, 0) if cleared_by_read else (high, 0)
+        if (follow["high"], follow["low"]) != tuple(map(str, expected)):
+            raise TrialFailure(f"{label}: unexpected flags after the acknowledging read ({follow['raw']})")
+
+    # Alert mode: HIGH latches, a CONFIG read acknowledges it and the next conversion re-arms it.
+    if hardware["alert_mode"] or hardware["pin"]:
+        await trial.change("alert", "alert", polarity, "threshold", alert_mode=0, pin=0)
+    await limits(temp - 4 * m, temp - m)
+    await flags("alert_high", 1, 0, cleared_by_read=True)
+    await flags("alert_high_rearmed", 1, 0, cleared_by_read=True)
+    await limits(temp + m, temp + 4 * m)
+    await flags("alert_low", 0, 1, cleared_by_read=True)
+    # Therm mode: HIGH follows the comparison with hysteresis and survives CONFIG reads.
+    await limits(temp - 4 * m, temp - m)
+    await trial.change("alert", "therm", polarity, "threshold", alert_mode=1, pin=0)
+    await flags("therm_high", 1, 0, cleared_by_read=False)
+    # Inside the band HIGH keeps its level unless the guarded limit write itself clears it.
+    # TI does not specify that, so a cleared HIGH leaves hold and release undemonstrated.
+    await limits(temp - m, temp + m)
+    hold = (await trial.wait_ready(limit, poll_s=0.02))[-1]
+    evidence["therm_hysteresis_hold"] = {"ready": hold["raw"], "high": hold["high"]}
+    if hold["low"] != "0":
+        raise TrialFailure("therm mode reported LOW")
+    await limits(temp + m, temp + 4 * m)
+    if hold["high"] == "1":
+        await flags("therm_release", 0, 0, cleared_by_read=False)
+    else:
+        trial.result["inconclusive"].append("therm HIGH read 0 inside the hysteresis band after the guarded "
+                                            "limit write; hold and release are not demonstrated")
+    trial.result["not_run"].append("ALERT pin route: " + ("the CLI has no pin observation route yet" if alert_wired
+                                                          else "the fixture declares ALERT not connected"))
+
+
+async def offset_campaign(trial, delta=128):
+    """Capture the raw offset, apply a managed offset, check the TEMP shift and restore the exact word."""
+    hardware = trial.baseline["hardware"]
+    original = hardware["offset_counts"]
+    step = delta if original + delta <= 32767 else -delta
+    target = original + step
+    limit = 3 * _cycle(hardware) + 100
+    await _ready(trial, limit, 0.02)
+    before, _ = await _temperature(trial)
+    if not -32768 + 4 * delta <= before <= 32767 - 4 * delta:
+        raise TrialFailure("reported temperature leaves no headroom for the offset step")
+    await trial.change("offset", str(target), offset_counts=target, managed_offset=target)
+    # The first READY after the guarded write may belong to a block started earlier; use the next one.
+    await _ready(trial, limit, 0.02)
+    await _ready(trial, limit, 0.02)
+    after, _ = await _temperature(trial)
+    shift = after - before
+    trial.result["offset"] = {"original": original, "applied": target, "temp_before": before,
+                              "temp_after": after, "shift_counts": shift}
+    if abs(shift - step) > 16:
+        raise TrialFailure(f"TEMP moved {shift} counts for an offset change of {step}")
+
+
+async def recover_campaign(trial, *, power_cycle=False):
+    """Invalidate state without bus traffic, then recover and verify the replayed profile."""
+    evidence = trial.result["recover"] = {}
+    await trial.guard()
+    before = dict(trial.session._last_counts)
+    trial.mutation_attempted = True  # A lifecycle change: restoration must recover if later steps fail.
+    successful(await trial.request("invalidate"))
+    after = await trial.direct_counters()
+    if any(int(after[key]) != before[key] for key in ("pointer_writes", "reads", "data_writes")):
+        raise ContinuityLost("invalidate was not bus-silent")
+    health = successful(await trial.request("health"))
+    settings = successful(await trial.request("settings"))
+    evidence["after_invalidate"] = {"initialized": health["initialized"], "trust": settings["trust"]}
+    if (health["initialized"], settings["trust"]) != ("0", "UNKNOWN"):
+        raise TrialFailure("invalidate left initialization or trust in place")
+    response = await trial.mutate("recover")
+    evidence["recover_write_attempts"] = int(response["write_attempts"])
+    trial.compare(await trial.snapshot(), 1, trial.changes)
+    trial.result["not_run"].append(
+        "power loss and reconnect: " + ("the runner has no controlled power route yet" if power_cycle
+                                        else "the grant names no power-cycle method"))
+
+
+PRIMARIES = {"mode": mode_campaign, "avg": avg_campaign, "limits": limits_campaign,
+             "offset": offset_campaign, "recover": recover_campaign}
+
+
+async def run_campaign(session, name, persist_baseline, verify_scope, *, qualified_id, qualified_bus,
+                       fixture=None):
+    """Run one named campaign; NOT RUN conditions are checked before the baseline and any write.
+
+    ``fixture`` declares capabilities from the grant and wiring: ``alert_wired`` and ``power_cycle``.
+    """
+    fixture = fixture or {}
+    trial = Trial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
+                  qualified_bus=qualified_bus, name=name, fields=FIELDS[name])
+    trial.last_read_at = None
+    precheck = {"limits": _limits_precheck, "offset": _offset_precheck(session.expected.model)}.get(name)
+
+    async def primary(t):
+        if name == "limits":
+            await limits_campaign(t, alert_wired=fixture.get("alert_wired", False))
+        elif name == "recover":
+            await recover_campaign(t, power_cycle=fixture.get("power_cycle", False))
+        else:
+            await PRIMARIES[name](t)
+
+    return await trial.run(primary, precheck)
+
+
+# Finite soaks ---------------------------------------------------------------
+
+def _window(samples):
+    temps = [int(s["counts"]) / 128 for s in samples if s["status"] == "OK" and s.get("counts") not in (None, "null")]
+    steps = [abs(b - a) for a, b in zip(temps, temps[1:])]
+    return {"samples": len(samples), "ok": sum(s["status"] == "OK" for s in samples),
+            "temp_c_min": min(temps, default=None), "temp_c_max": max(temps, default=None),
+            "temp_c_mean": round(statistics.fmean(temps), 4) if temps else None,
+            "max_step_c": max(steps, default=0.0)}
+
+
+async def watch_window(session, count, interval_ms, shot_timeout=None, *, identity=None):
+    """One firmware-paced watch with a deadline per request and per sample."""
+    from hil_tmp11x_runner import WatchReply
+    options = () if shot_timeout is None else ("--oneshot", str(shot_timeout))
+    admission = (await session._bounded(session._request, "watch", str(count), str(interval_ms), *options)).terminal
+    if identity is not None and admission["id"] != identity:
+        raise ContinuityLost("watch admission target changed")
+    reply = WatchReply(admission, [], oneshot=shot_timeout is not None)
+    if admission["status"] != "OK" or admission.get("remaining") != str(count):
+        raise TrialFailure(f"watch admission returned {admission['status']}")
+    reply.counters = (await session._bounded(lambda: session._request("xfer", watch=reply))).terminal
+    if reply.counters["status"] != "OK" or session._counter_error is not None:
+        raise ProtocolError("watch counter query failed")
+    while not reply.done:
+        reply.accept_sample(await session._bounded(session._receive))
+    return reply
+
+
+async def run_watch_soak(session, count, interval_ms, result, *, window_samples=600, criteria=None, sink=None,
+                         trial=None):
+    """Finite TEMP watch, or managed one-shots when ``trial`` owns the shots, in counter windows.
+
+    Each window starts at least one interval after the previous sample, so the firmware
+    interval holds across windows; device timestamps verify it. A one-shot window is
+    guarded like any mutation, may schedule at most 60 shots and must add exactly two
+    writes per shot.
+    """
+    from hil_tmp11x_soak import CRITERIA
+    criteria = criteria or CRITERIA
+    shots = trial is not None
+    timeout = _shot_timeout(trial.baseline["hardware"]) if shots else None
+    if shots:
+        window_samples = min(window_samples, ONESHOT_WINDOW_MAX)
+    result.update(ok=False, samples=0, windows=[], checkpoints=[], interval_ms=interval_ms, oneshot=shots,
+                  window_samples=window_samples, criteria=criteria)
+    counts = None
+    if not shots:
+        previous = dict(session._last_counts) if session._last_counts is not None else None
+        start = (await session._bounded(session._request, "xfer")).terminal
+        if start["status"] != "OK" or session._counter_error is not None or session._last_counts["mux_writes"]:
+            raise ProtocolError("soak start counter snapshot failed")
+        if previous is not None and session._last_counts["data_writes"] != previous["data_writes"]:
+            raise ProtocolError("unattributed write before the TEMP watch")
+        counts = dict(session._last_counts)
+    last_temp = last_at = None
+    gaps = []
+    while result["samples"] < count:
+        n = min(window_samples, count - result["samples"])
+        if result["samples"]:
+            # The firmware spaces samples only within one watch; keep the interval across windows.
+            await session._poll_sleep(interval_ms / 1000)
+        if shots:
+            await trial.guard()
+            counts = dict(session._last_counts)
+        reply = await watch_window(session, n, interval_ms, timeout, identity=trial.identity if shots else None)
+        end = (await session._bounded(session._request, "xfer")).terminal
+        now = session._last_counts
+        if end["status"] != "OK" or session._counter_error is not None or now["mux_writes"] != counts["mux_writes"]:
+            raise ContinuityLost("window counter snapshot failed or changed route")
+        reads = now["reads"] - counts["reads"]
+        writes = now["data_writes"] - counts["data_writes"]
+        expected = SHOT_WRITES * n if shots else 0
+        window = _window(reply.samples)
+        window.update(reads=reads, data_writes=writes)
+        result["windows"].append(window)
+        result["checkpoints"].append({k: end[k] for k in ("pointer_writes", "data_writes", "reads", "mux_writes")})
+        failed = any(s["status"] != "OK" for s in reply.samples)
+        if writes != expected and not (failed and shots and writes <= expected):
+            # Writes nobody requested: no restoration may follow on this evidence.
+            raise ContinuityLost(f"window wrote {writes} words, expected {expected}")
+        if shots:
+            trial.expected_writes = now["data_writes"]
+        for sample in reply.samples:
+            if sink is not None:
+                sink({k: sample.get(k) for k in ("index", "status", "raw", "counts", "at", "fresh", "token")})
+            if sample["status"] in TRANSPORT:
+                raise ContinuityLost(f"sample {result['samples']} returned {sample['status']}")
+            if sample["status"] != "OK":
+                result["failure"] = f"sample {result['samples']} returned {sample['status']}"
+                return result
+            at = _at(sample)
+            if last_at is not None:
+                gap = _ticks(last_at, at)
+                gaps.append(gap)
+                if gap < interval_ms - 1:
+                    result["failure"] = f"sample {result['samples']} followed the previous one by {gap} ms"
+                    return result
+            last_at = at
+            temp = int(sample["counts"]) / 128
+            if not criteria["min_c"] <= temp <= criteria["max_c"]:
+                result["failure"] = f"sample {result['samples']}: {temp} C outside the plausibility range"
+                return result
+            if last_temp is not None and abs(temp - last_temp) > criteria["max_step_c"]:
+                result["failure"] = f"sample {result['samples']}: step {abs(temp - last_temp):.4f} C"
+                return result
+            last_temp = temp
+            result["samples"] += 1
+        if not shots and reads != n:
+            result["failure"] = f"window read {reads} words for {n} TEMP samples"
+            return result
+        counts = dict(now)
+    result["interval_gap_ms"] = [min(gaps, default=None), max(gaps, default=None)]
+    result["ok"] = True
+    return result
+
+
+async def run_oneshot_soak(session, count, interval_ms, persist_baseline, verify_scope, *, qualified_id,
+                           qualified_bus, window_samples=ONESHOT_WINDOW_MAX, criteria=None, sink=None):
+    """Managed one-shots at a fixed interval in desired shutdown, then restore the baseline mode."""
+    trial = Trial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
+                  qualified_bus=qualified_bus, name="soak-oneshot", fields=FIELDS["soak-oneshot"])
+
+    async def primary(t):
+        if not t.baseline["hardware"]["mode"]:
+            await t.change("mode", "shutdown", mode=1)
+        t.mutation_attempted = True
+        soak = t.result["soak"] = {}
+        await run_watch_soak(session, count, interval_ms, soak, window_samples=window_samples,
+                             criteria=criteria, sink=sink, trial=t)
+        if soak["samples"]:
+            t.shot = True  # Completed owned shots; MOD readback after them is accepted as shutdown.
+        if not soak["ok"]:
+            raise TrialFailure(soak["failure"])
+
+    return await trial.run(primary)

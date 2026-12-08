@@ -1,5 +1,7 @@
 """Bound-only CONFIG/TEMP experiments on the selected direct route."""
 
+import math
+
 from hil_tmp11x_observations import check_config, check_identity, expect
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 
@@ -20,9 +22,26 @@ def elapsed_ms(first, second):
     return delta
 
 
+def wait_margin_ms(cycle):
+    """Device ticks each clear experiment must wait: 25% beyond the nominal cycle for oscillator spread."""
+    return math.ceil(1.25 * cycle)
+
+
+def clear_experiments(initial, first, second, temp, after_temp, cycle):
+    """Separate verdicts for the CONFIG and TEMP read-to-clear experiments."""
+    margin = wait_margin_ms(cycle)
+    config = (elapsed_ms(initial, first) >= margin and elapsed_ms(first, second) < cycle
+              and (first["ready"], second["ready"]) == ("1", "0"))
+    temp_clear = (elapsed_ms(second, temp) >= margin and elapsed_ms(temp, after_temp) < cycle
+                  and after_temp["ready"] == "0")
+    return {"config_clear": "PASS" if config else "INCONCLUSIVE",
+            "temp_clear": "PASS" if temp_clear else "INCONCLUSIVE"}
+
+
 def check_clear_sequence(initial, first, second, temp, after_temp, cycle):
-    if elapsed_ms(initial, first) <= cycle or elapsed_ms(second, temp) <= cycle:
-        raise ProtocolError("firmware timestamps did not span a nominal cycle before each experiment")
+    margin = wait_margin_ms(cycle)
+    if elapsed_ms(initial, first) < margin or elapsed_ms(second, temp) < margin:
+        raise ProtocolError("firmware timestamps did not span the required wait margin before each experiment")
     if elapsed_ms(first, second) >= cycle or elapsed_ms(temp, after_temp) >= cycle:
         raise ProtocolError("read-to-clear follow-up took a nominal cycle or longer")
     if (first["ready"], second["ready"], after_temp["ready"]) != ("1", "0", "0"):
@@ -98,6 +117,7 @@ async def run_polling(session, observation, check_read, sleep):
     await checkpoint("profile")
     if stable & 0x0400:
         result["failure"] = "NOT RUN: continuous conversions unavailable in observed shutdown/one-shot mode"
+        result["verdict"] = "NOT RUN"
         return result
 
     # The waits are host-paced. Use the actual device observation ticks for comparison.
@@ -110,6 +130,7 @@ async def run_polling(session, observation, check_read, sleep):
     temp = clear["temp_after_wait"] = await word("read")
     after_temp = clear["config_after_temp"] = await word("config")
     await checkpoint("read_to_clear")
+    result["experiments"] = clear_experiments(initial, first, second, temp, after_temp, cycle)
     try:
         check_clear_sequence(initial, first, second, temp, after_temp, cycle)
     except ProtocolError as error:
@@ -131,7 +152,17 @@ async def run_polling(session, observation, check_read, sleep):
     expect(latest, valid=0, raw="null", at="null")
     await checkpoint("final")
     spacing = result["ready_spacing"] = check_ready_spacing(result["polls"], cycle)
+    result["experiments"]["ready_spacing"] = "PASS" if spacing["within_observation_window"] else "INCONCLUSIVE"
     if not spacing["within_observation_window"]:
         result.setdefault("failure", "INCONCLUSIVE: could not resolve successive READY indications at the nominal cycle")
     result["ok"] = "failure" not in result
+    result["verdict"] = verdict(result)
     return result
+
+
+def verdict(result):
+    """PASS, or INCONCLUSIVE/NOT RUN for unresolved timing or shutdown; protocol violations raise instead."""
+    if result.get("ok"):
+        return "PASS"
+    failure = result.get("failure") or ""
+    return "NOT RUN" if failure.startswith("NOT RUN") else "INCONCLUSIVE"

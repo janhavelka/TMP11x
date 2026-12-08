@@ -12,7 +12,8 @@ sys.path.insert(0, str(HERE.parent / "tools"))
 from hil_tmp11x_protocol import ProtocolError, checksum, encode_request, iter_replies
 from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read
 from hil_tmp11x_observations import check_config
-from hil_tmp11x_polling import check_clear_sequence, check_ready_spacing, elapsed_ms, nominal_cycle_ms
+from hil_tmp11x_polling import (check_clear_sequence, check_ready_spacing, clear_experiments, elapsed_ms,
+                                 nominal_cycle_ms)
 
 
 def golden(name):
@@ -139,6 +140,14 @@ class PollingTests(unittest.TestCase):
         # A fast cycle cannot be resolved when the round trip is a cycle or longer.
         with self.assertRaisesRegex(ProtocolError, "follow-up"):
             check_clear_sequence(initial, first, {**second, "at": "520"}, temp, following, 15.5)
+        # Just over one nominal cycle is not the required 25% wait margin.
+        with self.assertRaisesRegex(ProtocolError, "wait margin"):
+            check_clear_sequence(initial, {**first, "at": "360"}, {**second, "at": "370"}, temp, following, 250)
+        # Each experiment keeps its own verdict.
+        self.assertEqual(clear_experiments(initial, first, {**second, "ready": "1"}, temp, following, 250),
+                         {"config_clear": "INCONCLUSIVE", "temp_clear": "PASS"})
+        self.assertEqual(clear_experiments(initial, first, second, {**temp, "at": "700"}, following, 250),
+                         {"config_clear": "PASS", "temp_clear": "INCONCLUSIVE"})
         for ticks in ((0, 20, 40), (0, 100, 200)):
             polls = [{"at": str(t), "ready": "1"} for t in ticks]
             self.assertFalse(check_ready_spacing(polls, 15.5)["within_observation_window"])

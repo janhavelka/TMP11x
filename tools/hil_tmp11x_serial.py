@@ -26,7 +26,19 @@ from hil_tmp11x_protocol import MODELS, ProtocolError, integer
 ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
 GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campaigns")
+# Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
+# volatile (stage 41 campaigns and the one-shot soak), upload and power-cycle.
+CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover")
+# volatile covers every stage 41 campaign and the one-shot soak; volatile-<name> and
+# volatile-soak grant one of them alone.
+GRANT_CLASSES = {"observe", "volatile-cycle", "volatile", "volatile-soak", "upload", "power-cycle",
+                 *("volatile-" + name for name in CAMPAIGN_NAMES)}
+SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch")
+# Bound only when a watch soak is selected, because both have defaults.
+CADENCE = ("soak_interval_ms", "soak_window")
 LIMIT = 1024 * 1024
+CAMPAIGN_BYTES = 4 * 1024 * 1024
+WATCH_SAMPLE_BYTES = 2048
 # Raw serial bytes allowed per soak sample: about eight CONFIG polls and one TEMP read,
 # or about 120 at the densest polling.
 SOAK_SAMPLE_BYTES = 8192
@@ -66,11 +78,20 @@ def reviewed_prose_scope(raw, source, review, args):
         raise Blocked("a manual interpretation cannot override structured grant fields")
     interpreted = json.loads(review.decode("utf-8-sig"), object_pairs_hook=_unique_pairs)
     required = {"grant_sha256", "note", "scope", "bus_hz", "poll_ready", "trial_cycle"}
-    if not isinstance(interpreted, dict) or not required <= set(interpreted) <= {*required, "soak_ready"}:
+    if not isinstance(interpreted, dict) or not required <= set(interpreted) <= {*required, *SELECTIONS, *CADENCE}:
         raise Blocked("manual grant interpretation has missing or unknown fields")
-    if (args.soak_ready is not None or "soak_ready" in interpreted) and (
-            type(interpreted.get("soak_ready")) is not int or interpreted["soak_ready"] != args.soak_ready):
-        raise Blocked("reviewed grant and selected soak_ready differ")
+    watch = getattr(args, "soak_watch", None) is not None or getattr(args, "soak_oneshot", None) is not None
+    for key in CADENCE:
+        selected = getattr(args, key, None) if watch else None
+        if (selected is not None or key in interpreted) and (
+                type(interpreted.get(key)) is not type(selected) or interpreted[key] != selected):
+            raise Blocked(f"reviewed grant and selected {key} differ")
+    # Each optional selection is bound in both directions with its exact JSON type.
+    for key in SELECTIONS:
+        selected = getattr(args, key, None)
+        if (selected is not None or key in interpreted) and (
+                type(interpreted.get(key)) is not type(selected) or interpreted[key] != selected):
+            raise Blocked(f"reviewed grant and selected {key} differ")
     if interpreted["grant_sha256"] != hashlib.sha256(raw).hexdigest():
         raise Blocked("interpretation does not match the original grant digest")
     if not isinstance(interpreted["note"], str) or not interpreted["note"].strip():
@@ -117,22 +138,52 @@ def check_grant(raw, args, review=None):
             campaigns = [name.strip() for name in campaigns.split(",")]
         if not isinstance(campaigns, list) or not all(isinstance(name, str) for name in campaigns):
             raise ValueError("invalid campaign list")
-        if set(campaigns) - {"observe", "volatile-cycle", "upload", "power-cycle"}:
+        if set(campaigns) - GRANT_CLASSES:
             raise Blocked("unsupported campaign qualification or restriction in grant")
         if "observe" not in campaigns:
             raise Blocked("observation is outside the grant")
         if ("exclusive" in fields and type(fields["exclusive"]) is not bool
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
-        if args.trial_cycle is not None and ("volatile-cycle" not in campaigns
-                or not (fields.get("exclusive") is True or fields.get("exclusive") == "yes")):
+        exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        if args.trial_cycle is not None and ("volatile-cycle" not in campaigns or not exclusive):
             raise Blocked("volatile cycle and restoration require explicit exclusive fixture scope")
+        needed = ["volatile-" + name for name in getattr(args, "campaign", None) or ()]
+        if getattr(args, "soak_oneshot", None) is not None:
+            needed.append("volatile-soak")
+        for name in needed:
+            if not exclusive or ("volatile" not in campaigns and name not in campaigns):
+                raise Blocked(f"{name} and its restoration require the volatile or {name} class and exclusive scope")
         evidence["scope"] = {**fields, "address": address, "campaigns": campaigns}
         return evidence
     except Blocked:
         raise
     except (ValueError, TypeError, RecursionError) as error:
         raise Blocked(f"cannot validate grant fields (see --grant-interpretation for prose): {error}") from error
+
+
+def reduce_verdict(summary):
+    """FAIL over BLOCKED over INCONCLUSIVE; PASS only when run_session confirmed it."""
+    verdicts = summary["suites"].values()
+    if "FAIL" in verdicts:
+        return "FAIL"
+    if "BLOCKED" in verdicts:
+        return "BLOCKED"
+    return "INCONCLUSIVE" if summary.get("inconclusive") or "INCONCLUSIVE" in verdicts else "FAIL"
+
+
+def mutating(args):
+    """Whether the selection may write volatile sensor registers."""
+    return (args.trial_cycle is not None or bool(getattr(args, "campaign", None))
+            or getattr(args, "soak_oneshot", None) is not None)
+
+
+def campaign_list(text):
+    names = [name.strip() for name in text.split(",")]
+    if not names or any(name not in CAMPAIGN_NAMES for name in names) or len(set(names)) != len(names):
+        raise argparse.ArgumentTypeError("expected distinct names from " + ",".join(CAMPAIGN_NAMES))
+    # Run in the stage 41 order regardless of the order given.
+    return [name for name in CAMPAIGN_NAMES if name in names]
 
 
 def grant_bytes(path, stream=None, *, label="original fixture grant"):
@@ -301,29 +352,63 @@ async def run_session(args, wire, summary, run, verify_scope):
         }
     summary["primary"] = "PASS" if result.ok else "FAIL"
     summary["suites"]["observe"] = summary["primary"]
+    suites = summary["suites"]
+
+    def proceed():
+        # Unresolved timing or a NOT RUN experiment is not a device failure.
+        return not any(verdict in ("FAIL", "BLOCKED") for verdict in suites.values())
+
+    fixture = {"alert_wired": args.alert.strip().lower() not in ("not connected", "open", "none", "nc")
+               if isinstance(getattr(args, "alert", None), str) else False,
+               "power_cycle": "power-cycle" in (summary.get("grant_interpretation") or {}).get("scope", {}).get(
+                   "campaigns", [])}
+
+    def sink_to(name):
+        samples = (run / name).open("x", encoding="ascii", newline="\n")
+        def sink(row):
+            samples.write(json.dumps(row, sort_keys=True) + "\n")
+            samples.flush()
+        return samples, sink
+
+    def record_mutation(suite, outcome):
+        summary["primary"] = outcome["primary"]
+        restored = outcome["restoration"]
+        summary["restorations"][suite] = restored
+        if outcome["primary"] in ("NOT RUN", "BLOCKED") and restored == "NOT RUN":
+            suites[suite] = outcome["primary"]
+        elif outcome["primary"] == "PASS" and restored == "PASS":
+            # A measured step the host could not resolve keeps the suite from a PASS.
+            suites[suite] = "INCONCLUSIVE" if outcome.get("inconclusive") else "PASS"
+        else:
+            suites[suite] = "FAIL"
+        if outcome.get("primary_error") or outcome.get("restoration_error"):
+            summary["error"] = outcome.get("restoration_error") or outcome["primary_error"]
+
+    summary.setdefault("restorations", {})
     if result.ok and args.poll_ready:
         summary["active_suite"] = "poll-ready"
         verify_scope()
         polling = await session.run_polling_campaign(result)
         summary["polling"] = polling
-        summary["suites"]["poll-ready"] = summary["primary"] = "PASS" if polling["ok"] else "FAIL"
+        suites["poll-ready"] = summary["primary"] = polling.get("verdict", "PASS" if polling["ok"] else "FAIL")
         if not polling["ok"]:
             summary["error"] = polling["failure"]
-    if summary["primary"] == "PASS" and args.soak_ready is not None:
+    # The READY soak depends on a resolved polling campaign; later independent suites do not.
+    if proceed() and args.soak_ready is not None and suites.get("poll-ready") == "PASS":
         summary["active_suite"] = "soak-ready"
         verify_scope()
         soak = summary["soak"] = {}
-        with (run / "soak.jsonl").open("x", encoding="ascii", newline="\n") as samples:
-            def sink(row):
-                samples.write(json.dumps(row, sort_keys=True) + "\n")
-                samples.flush()
+        samples, sink = sink_to("soak.jsonl")
+        with samples:
             await session.run_soak_campaign(result, args.soak_ready, soak,
                                             snapshot_ms=round(args.soak_snapshot_s * 1000), sink=sink,
                                             poll_ms=args.soak_poll_ms)
-        summary["suites"]["soak-ready"] = summary["primary"] = "PASS" if soak["ok"] else "FAIL"
+        failure = soak.get("failure") or ""
+        suites["soak-ready"] = summary["primary"] = (
+            "PASS" if soak["ok"] else "NOT RUN" if failure.startswith("NOT RUN") else "FAIL")
         if not soak["ok"]:
             summary["error"] = soak["failure"]
-    if summary["primary"] == "PASS" and args.trial_cycle is not None:
+    if proceed() and args.trial_cycle is not None:
         summary["active_suite"] = "volatile-cycle"
         from hil_tmp11x_trial import run_cycle_trial
         def persist(baseline):
@@ -331,20 +416,62 @@ async def run_session(args, wire, summary, run, verify_scope):
         trial = await run_cycle_trial(session, args.trial_cycle, persist, verify_scope,
                                       qualified_id=result.identity, qualified_bus=bus)
         summary["trial"] = trial
-        summary["primary"] = trial["primary"]
-        summary["restoration"] = trial["restoration"]
-        summary["suites"]["volatile-cycle"] = trial["primary"]
-        if trial["primary"] == "PASS" and trial["restoration"] != "PASS":
-            summary["suites"]["volatile-cycle"] = "FAIL"
+        record_mutation("volatile-cycle", trial)
+    from hil_tmp11x_campaigns import run_campaign, run_oneshot_soak, run_watch_soak
+    for name in getattr(args, "campaign", None) or ():
+        if not proceed():
+            break
+        suite = summary["active_suite"] = "volatile-" + name
+        verify_scope()
+        def persist(baseline, name=name):
+            write_json(run / f"baseline-{name}.json", baseline)
+        outcome = await run_campaign(session, name, persist, verify_scope,
+                                     qualified_id=result.identity, qualified_bus=bus, fixture=fixture)
+        summary.setdefault("campaigns", {})[name] = outcome
+        record_mutation(suite, outcome)
+    if proceed() and getattr(args, "soak_watch", None) is not None:
+        summary["active_suite"] = "soak-watch"
+        verify_scope()
+        watch = summary["soak_watch"] = {}
+        samples, sink = sink_to("soak-watch.jsonl")
+        with samples:
+            await run_watch_soak(session, args.soak_watch, args.soak_interval_ms, watch,
+                                 window_samples=args.soak_window, sink=sink)
+        suites["soak-watch"] = summary["primary"] = "PASS" if watch["ok"] else "FAIL"
+        if not watch["ok"]:
+            summary["error"] = watch["failure"]
+    if proceed() and getattr(args, "soak_oneshot", None) is not None:
+        summary["active_suite"] = "soak-oneshot"
+        verify_scope()
+        def persist(baseline):
+            write_json(run / "baseline-soak-oneshot.json", baseline)
+        samples, sink = sink_to("soak-oneshot.jsonl")
+        with samples:
+            outcome = await run_oneshot_soak(session, args.soak_oneshot, args.soak_interval_ms, persist,
+                                             verify_scope, qualified_id=result.identity, qualified_bus=bus,
+                                             window_samples=args.soak_window, sink=sink)
+        summary["soak_oneshot"] = outcome
+        record_mutation("soak-oneshot", outcome)
     # Capture any unsolicited bytes already queued at the final terminal boundary.
     pending = wire.port.read(1024)
     if pending:
         wire.record("rx", pending)
     if wire.input or pending:
-        summary["suites"][summary["active_suite"]] = summary["primary"] = "FAIL"
+        suites[summary["active_suite"]] = summary["primary"] = "FAIL"
         raise ProtocolError("unexpected trailing serial bytes")
-    expected_restore = "PASS" if args.trial_cycle is not None else "NOT RUN"
-    return summary["primary"] == "PASS" and summary["restoration"] == expected_restore
+    restorations = list(summary["restorations"].values())
+    summary["restoration"] = (next((r for r in restorations if r not in ("PASS", "NOT RUN")), None)
+                              or ("PASS" if "PASS" in restorations else "NOT RUN"))
+    # A requested suite that stayed unresolved or NOT RUN keeps the run from a PASS without failing it.
+    requested = {"observe", "poll-ready" if args.poll_ready else None,
+                 "soak-ready" if args.soak_ready is not None else None,
+                 "volatile-cycle" if args.trial_cycle is not None else None,
+                 *("volatile-" + name for name in getattr(args, "campaign", None) or ()),
+                 "soak-watch" if getattr(args, "soak_watch", None) is not None else None,
+                 "soak-oneshot" if getattr(args, "soak_oneshot", None) is not None else None} - {None}
+    if proceed() and any(suites.get(name, "NOT RUN") in ("INCONCLUSIVE", "NOT RUN") for name in requested):
+        summary["inconclusive"] = True
+    return proceed() and not summary.get("inconclusive") and summary["restoration"] in ("PASS", "NOT RUN")
 
 
 def publish(run, manifest_dir, *, archive_raw=False):
@@ -358,7 +485,7 @@ def publish(run, manifest_dir, *, archive_raw=False):
     external = {}
     for path in sorted(run.iterdir()):
         archived = manifest_dir / path.name
-        if archive_raw and path.name not in {"summary.json", "baseline.json"}:
+        if archive_raw and not (path.name == "summary.json" or path.name.startswith("baseline")):
             external[path.name] = {"sha256": digest(path), "bytes": path.stat().st_size}
             continue
         if not colocated:
@@ -373,6 +500,21 @@ def publish(run, manifest_dir, *, archive_raw=False):
     if archive_raw:
         manifest["external"] = external
     write_json(manifest_dir / "manifest.json", manifest)
+
+
+CAMPAIGN_PLAN = {
+    "mode": ["shutdown", "three managed one-shots with readback of MOD after each", "restore the baseline mode"],
+    "avg": ["CONV 0, then measure READY periods at AVG 1, 8, 32 and 64 against 13-17.5 ms per conversion",
+            "at AVG 64 write shutdown right after READY: no READY and an unchanged TEMP for 1.5 blocks",
+            "resume and time the first full block", "restore averaging, cycle and mode"],
+    "limits": ["read TEMP; alert mode: HIGH latch, acknowledging CONFIG read and re-arm; LOW latch",
+               "therm mode: HIGH set, kept by CONFIG reads, hysteresis band and release",
+               "restore limits and comparator in the order that keeps therm limits ordered"],
+    "offset": ["capture the raw offset preimage or refuse", "apply a managed +1 C offset and check the TEMP shift",
+               "restore the exact raw word through the guarded offset path, then release management"],
+    "recover": ["invalidate (bus-silent): initialization and trust cleared",
+                "recover: replay the owned profile and verify readback; power loss stays NOT RUN"],
+}
 
 
 def parser():
@@ -408,6 +550,16 @@ def parser():
                    help="soak counter snapshot and aggregate window in seconds (default 600)")
     p.add_argument("--soak-poll-ms", type=float, metavar="MS",
                    help="host sleep between soak CONFIG polls (default cycle/64, at least 5 ms; 0 polls back to back)")
+    p.add_argument("--campaign", type=campaign_list, metavar="NAMES",
+                   help="stage 41 volatile campaigns, comma-separated from " + ",".join(CAMPAIGN_NAMES)
+                        + "; each restores its baseline before the next")
+    p.add_argument("--soak-watch", type=int, metavar="N", help="read-only firmware-paced TEMP watch of N samples")
+    p.add_argument("--soak-oneshot", type=int, metavar="N",
+                   help="N managed one-shots in desired shutdown, then restore the baseline mode (volatile)")
+    p.add_argument("--soak-interval-ms", type=int, default=1000, metavar="MS",
+                   help="watch and one-shot soak interval in milliseconds (default 1000)")
+    p.add_argument("--soak-window", type=int, default=600, metavar="N",
+                   help="samples per watch window and counter snapshot (default 600)")
     p.add_argument("--archive-raw", action="store_true",
                    help="keep the transcript and samples in --output outside the repository; "
                         "commit only the summary and a manifest with their digests")
@@ -421,7 +573,8 @@ def execute(args):
         commands.extend((command, "xfer"))
     plan = {"commands": commands, "trial_cycle": args.trial_cycle,
             "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
-            "restoration_scope": "cycle and prior stable settings" if args.trial_cycle is not None else "none"}
+            "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
+                                 if mutating(args) else "none"}
     if args.poll_ready:
         plan["polling_steps"] = [
             "confirm bound-only state, continuous mode and observed conversion cycle",
@@ -441,6 +594,20 @@ def execute(args):
             "fail above 1% of expected conversions",
             f"every {args.soak_snapshot_s:g} s compare the read counter to the requested words and check zero writes",
         ]
+    if args.campaign:
+        plan["campaigns"] = {name: CAMPAIGN_PLAN[name] for name in args.campaign}
+    if args.soak_watch is not None or args.soak_oneshot is not None:
+        plan["watch_soaks"] = [
+            f"read-only TEMP watch: {args.soak_watch} samples" if args.soak_watch is not None else None,
+            f"managed one-shots in desired shutdown: {args.soak_oneshot} samples, then restore the baseline mode"
+            if args.soak_oneshot is not None else None,
+            f"interval {args.soak_interval_ms} ms; counter snapshot every {args.soak_window} samples; "
+            "fail on a sensor status, a step above 1 C, a value outside 0..60 C or unattributed writes",
+        ]
+        plan["watch_soaks"] = [step for step in plan["watch_soaks"] if step]
+    if mutating(args):
+        plan["before_each_mutation"] = ["verify original grant", "version", "bus", "xfer", "identity", "xfer",
+                                        "confirm exclusive scope"]
     if args.trial_cycle is not None:
         plan["volatile_steps"] = [
             "confirm the observation boot, firmware, bus and compatible identity",
@@ -452,8 +619,6 @@ def execute(args):
             "account for data-write attempts at each mutation and reject changes between mutations",
             "read back original hardware, desired ownership and initialization state, then verify final counters",
         ]
-        plan["before_each_mutation"] = ["verify original grant", "version", "bus", "xfer", "identity", "xfer",
-                                        "confirm exclusive scope"]
     if args.mode == "dry-run":
         print(json.dumps({"mode": "dry-run", "physical": "NOT RUN", "model": args.model,
                           "address": args.address, "port": args.port, **plan}))
@@ -474,6 +639,11 @@ def execute(args):
             raise Blocked("--soak-snapshot-s must be at least one second")
         if args.soak_poll_ms is not None and not (math.isfinite(args.soak_poll_ms) and 0 <= args.soak_poll_ms <= 1000):
             raise Blocked("--soak-poll-ms must be 0 through 1000")
+    for key in ("soak_watch", "soak_oneshot"):
+        if getattr(args, key) is not None and not 1 <= getattr(args, key) <= 1_000_000:
+            raise Blocked(f"--{key.replace('_', '-')} must be 1 through 1000000")
+    if not 1 <= args.soak_interval_ms <= 0x7fffffff or not 1 <= args.soak_window <= 65535:
+        raise Blocked("--soak-interval-ms must be positive and --soak-window 1 through 65535")
     if args.archive_raw and args.output.resolve().is_relative_to(ROOT):
         raise Blocked("--archive-raw needs an --output directory outside the repository")
     original = grant_bytes(args.grant)
@@ -496,9 +666,12 @@ def execute(args):
     rows = ["R%02d" % n for n in range(1, 18)
             if not (n == 14 and args.model not in {"TMP116", "TMP116N"}
                     or n in (15, 16) and args.model in {"TMP116", "TMP116N"})]
+    suites = {"observe": "NOT RUN", "poll-ready": "NOT RUN", "soak-ready": "NOT RUN", "volatile-cycle": "NOT RUN"}
+    suites.update({"volatile-" + name: "NOT RUN" for name in args.campaign or ()})
+    suites.update({name: "NOT RUN" for name in ("soak-watch", "soak-oneshot")
+                   if getattr(args, name.replace("-", "_")) is not None})
     summary = {"physical": "BLOCKED", "primary": "NOT RUN", "restoration": "NOT RUN", "mode": "serial",
-               "suites": {"observe": "NOT RUN", "poll-ready": "NOT RUN", "soak-ready": "NOT RUN",
-                          "volatile-cycle": "NOT RUN"},
+               "suites": suites,
                "utc": now.isoformat(), "runner_revision": revision, "python": sys.version,
                "platform": platform.platform(), "handoff_sha256": digest(HANDOFF),
                "protocol_sha256": digest(ROOT / "docs/cli-protocol.md"), "image": image,
@@ -519,20 +692,30 @@ def execute(args):
             with host_timer_resolution(summary), open_port(args) as port:
                 summary["physical"] = "FAIL"
                 per_sample = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
-                wire = SerialWire(port, transcript, LIMIT + (args.soak_ready or 0) * per_sample)
+                budget = (LIMIT + (args.soak_ready or 0) * per_sample + len(args.campaign or ()) * CAMPAIGN_BYTES
+                          + ((args.soak_watch or 0) + (args.soak_oneshot or 0)) * WATCH_SAMPLE_BYTES
+                          + (CAMPAIGN_BYTES if args.soak_oneshot is not None else 0))
+                wire = SerialWire(port, transcript, budget)
                 ok = asyncio.run(run_session(args, wire, summary, run, verify_scope))
-                summary["physical"] = "PASS" if ok else "FAIL"
+                summary["physical"] = "PASS" if ok else reduce_verdict(summary)
     except (OSError, ValueError, asyncio.TimeoutError, KeyboardInterrupt) as error:
         summary["error"] = str(error) or type(error).__name__
         if wire is not None:
-            summary["physical"] = "FAIL"
             summary["continuity"] = "unconfirmed after interrupted session"
             active = summary.get("active_suite", "observe")
-            summary["suites"][active] = summary["primary"] = "FAIL"
+            # A withdrawn or changed authorization blocks the suite; anything else fails it.
+            summary["suites"][active] = summary["primary"] = "BLOCKED" if isinstance(error, Blocked) else "FAIL"
+            summary["physical"] = reduce_verdict(summary)
+            restorations = list(summary.get("restorations", {}).values())
+            if restorations:
+                summary["restoration"] = next((r for r in restorations if r not in ("PASS", "NOT RUN")), None) \
+                    or ("PASS" if "PASS" in restorations else "NOT RUN")
             if active == "soak-ready" and "soak" in summary:
                 # Sensor statuses end the soak inside the campaign; this is the host side.
                 summary["soak"]["loss"] = "host link or protocol: " + summary["error"]
-            if active == "volatile-cycle" and "trial" not in summary and (run / "baseline.json").exists():
+            baseline = {"volatile-cycle": "baseline.json", "soak-oneshot": "baseline-soak-oneshot.json"}.get(
+                active, "baseline-" + active.removeprefix("volatile-") + ".json")
+            if active not in summary.get("restorations", {}) and (run / baseline).exists():
                 # The first mutation may already have reached this target.
                 summary["restoration"] = "BLOCKED"
     summary.pop("active_suite", None)
@@ -551,7 +734,7 @@ def execute(args):
         return 1 if wire else 2
     print(json.dumps({"physical": summary["physical"], "summary": str(run / "summary.json"),
                       "reason": summary.get("error")}))
-    return {"PASS": 0, "FAIL": 1, "BLOCKED": 2}[summary["physical"]]
+    return {"PASS": 0, "FAIL": 1, "BLOCKED": 2, "INCONCLUSIVE": 3}[summary["physical"]]
 
 
 def main(argv):

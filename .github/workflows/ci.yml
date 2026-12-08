@@ -107,15 +107,19 @@ jobs:
             python -m pip install "cmake==$HOST_CMAKE_VERSION"
             python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)' >> "$GITHUB_PATH"
           fi
-      - name: Link CLI at default and boundary bus rates
+      - name: Link CLI at default, boundary and 400 kHz bench bus rates
         if: matrix.profile != 'package'
         run: |
-          for variant in default boundary; do
+          for variant in default boundary bench; do
             export PLATFORMIO_BUILD_DIR="$PWD/build/ci-arduino/$variant"
             bus_hz=100000
             address=0x48
             second=0
-            if [[ "$variant" == boundary ]]; then
+            if [[ "$variant" == bench ]]; then
+              # The owner's main rate for direct 0x4B sensor heads.
+              bus_hz=400000
+              address=0x4B
+            elif [[ "$variant" == boundary ]]; then
               if [[ "$PROFILE" == esp32s2 ]]; then
                 bus_hz=39063
                 address=0x4B

@@ -670,7 +670,8 @@ class _ClockedFixtureInput:
 
 
 @asynccontextmanager
-async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None):
+async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
+                           stimulus_period_us=None):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if not live_clock:
@@ -679,6 +680,8 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
         options += ["--stimulus", stimulus]
     if short_at is not None:
         options += ["--short-at", str(short_at)]
+    if stimulus_period_us is not None:
+        options += ["--stimulus-period-us", str(stimulus_period_us)]
     process = await asyncio.create_subprocess_exec(
         executable, *options, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         limit=1023,

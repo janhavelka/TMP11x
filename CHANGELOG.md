@@ -2,6 +2,12 @@
 
 ## 0.1.0 development
 
+- The HIL runner adds stage 41 volatile campaigns (mode and one-shot, averaging
+  timing and abort, alert latches and therm hysteresis, offset capture and
+  restore, invalidate and recover) and finite watch and one-shot soaks, each
+  with a persisted baseline, write attribution and verified restoration.
+  Polling reports PASS, INCONCLUSIVE or NOT RUN per experiment.
+
 - Documented missed DATA_READY indications: on a TMP117 fixture, a CONFIG
   read that coincides with the end of a conversion loses that indication.
   The README gives measured loss rates by poll spacing and bus rate, and how

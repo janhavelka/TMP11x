@@ -1,6 +1,7 @@
 #include "Fixture.h"
 
 #include <algorithm>
+#include <iterator>
 #include <charconv>
 #include <cstdio>
 #include <random>
@@ -119,6 +120,7 @@ int main(int argc, char** argv) {
   std::uint32_t shortAt = 0;
   bool live = true;
   std::string_view stimulus;
+  std::uint32_t periodUs = 250000;
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
     if (key == "--clock" && i + 1 < argc && std::string_view(argv[i + 1]) == "fixed") {
@@ -133,8 +135,9 @@ int main(int argc, char** argv) {
     if (i + 1 >= argc ||
         !((key == "--session" && positiveDecimal(argv[i + 1], session)) ||
           (key == "--short-at" && positiveDecimal(argv[i + 1], shortAt)) ||
+          (key == "--stimulus-period-us" && positiveDecimal(argv[i + 1], periodUs)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US]\n", stderr);
       return 2;
     }
   }
@@ -152,13 +155,19 @@ int main(int argc, char** argv) {
   fixture.shortAt = shortAt;
   fixture.shotCounts = -128;
   // The host supplies a virtual millisecond clock before each input frame in
-  // this fixture-only mode. Conversions occur on its fixed 250 ms grid, AVG=1.
-  constexpr std::uint32_t period = 250;
-  std::uint32_t sampleNumber = 0, timestamp = 0;
+  // this fixture-only mode. One conversion completes per stimulus period
+  // (default 250 ms), and CONFIG starts at AVG=1 with the matching CONV code
+  // (CONV 2 when no code matches). Averaging blocks span several periods.
+  constexpr std::uint32_t nominalUs[] = {15500, 125000, 250000, 500000, 1000000, 4000000, 8000000, 16000000};
+  const auto match = std::find(std::begin(nominalUs), std::end(nominalUs), periodUs);
+  const auto conv = match == std::end(nominalUs) ? 2u : static_cast<unsigned>(match - std::begin(nominalUs));
+  std::uint32_t timestamp = 0;
   unsigned clockBytes = 0;
   if (timedInput) {
-    fixture.chip.words[1] = 2u << 7;
+    fixture.chip.words[1] = static_cast<std::uint16_t>(conv << 7);
     fixture.chip.words[7] = 0;
+    fixture.periodUs = periodUs;
+    fixture.advanceClock = true;
   } else if (stimulus == "shutdown") {
     fixture.chip.words[1] = 1u << 10;
   }
@@ -177,11 +186,10 @@ int main(int argc, char** argv) {
     while (timedInput && next < count && clockBytes < 4) {
       timestamp |= std::uint32_t{input[next++]} << (8 * clockBytes++);
       if (clockBytes == 4) {
-        fixture.tick = timestamp;
-        if (timestamp / period > sampleNumber) {
-          fixture.chip.addContinuousConversion(-128);
-          sampleNumber = timestamp / period;
-        }
+        // Device time is host time plus the time blocking operations spent
+        // reading the clock, so it stays monotonic and never absorbs host sleeps.
+        fixture.tick = timestamp + fixture.advanced;
+        fixture.stimulate();
       }
     }
     if (next < count) {
@@ -197,6 +205,12 @@ int main(int argc, char** argv) {
       }
     }
     if (!eof) cli.service();
+    // An idle turn sleeps about one host timer tick, while each service advances
+    // the virtual clock by about 1 ms. Run extra owner turns when idle in that
+    // mode, as a firmware loop would, so jobs and watches keep progressing.
+    for (unsigned turn = 0; timedInput && next == count && turn < 15 && !eof && !cli.pending(); ++turn) {
+      cli.service();
+    }
     if (!flush(cli)) return 1;
     fixture.bus.trace.clear();
   }
