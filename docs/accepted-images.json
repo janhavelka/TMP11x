@@ -463,5 +463,155 @@
       "observe",
       "volatile-cycle"
     ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s2",
+    "protocol": 1,
+    "elf_sha256": "ec5330112aceb258df5e9c8b69a46f93a7746c050f3749c2a2763d44dc0e7657",
+    "bin_sha256": "4453dc55ed029f61af6da7b5ca948a531a2f079aca7d969db1e4d08d7fd9e268",
+    "backend": "Arduino",
+    "profile": "bench",
+    "bus_hz": 400000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s2",
+    "protocol": 1,
+    "elf_sha256": "82da230700e4866d8ba8146d26b7da794636dc7a8493b7bf2f70326936960141",
+    "bin_sha256": "a3a83bd53682d45381aaa9321da1183f1c9b71bb0fb9a2fb255d877ddd4a2c1a",
+    "backend": "Arduino",
+    "profile": "boundary",
+    "bus_hz": 39063,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s2",
+    "protocol": 1,
+    "elf_sha256": "a811db60d9348f0fa5ffe0a11b4f397ebf78a537ac2d0d40ab86216430c126c9",
+    "bin_sha256": "532e1078f4942821eabb582752aee5aed5ee8505a1cf4a9299c976eb414f2f8a",
+    "backend": "Arduino",
+    "profile": "default",
+    "bus_hz": 100000,
+    "address_mask": 1,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s3",
+    "protocol": 1,
+    "elf_sha256": "30c3cd31893fda2d2f601953597f64107c3b9fa6e6a5f0c0b31c044fc3c8dc86",
+    "bin_sha256": "3c142f8ba744e981151c402c952061214e33aad4e9f0a9a74e9ea5723d648ab6",
+    "backend": "Arduino",
+    "profile": "bench",
+    "bus_hz": 400000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s3",
+    "protocol": 1,
+    "elf_sha256": "05f4f35fb1e2547b012db534f327f7b61983f7e12cef9c319d265e6fd84708a1",
+    "bin_sha256": "5359c36ec233f876c210132a927179a475c8bfe10096be715fb1eac9153abfb4",
+    "backend": "Arduino",
+    "profile": "boundary",
+    "bus_hz": 1000,
+    "address_mask": 3,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s3",
+    "protocol": 1,
+    "elf_sha256": "93c8d830ab4ddef3874a90b01d3a1ccb4d0c80b782e882b1425cd49775192fc0",
+    "bin_sha256": "995fede37fa3819297f0810a62e3c2d8f2d4e489bc5db72ae21383bf9fae7227",
+    "backend": "Arduino",
+    "profile": "default",
+    "bus_hz": 100000,
+    "address_mask": 1,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s2",
+    "protocol": 1,
+    "elf_sha256": "e25fd52fffda1b1e638654959ef12900ccc563f1c472d952b7df43017ed6b059",
+    "bin_sha256": "8c87d8142df6454b4bc4df54a1f9fdaf8e966d46c1738c3f208c729395806c3b",
+    "backend": "IDF",
+    "profile": "address",
+    "bus_hz": 100000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s2",
+    "protocol": 1,
+    "elf_sha256": "2ef0ba58e29441a8d0551cda56db27c68bb89ac6d12ddb8c880bd48bc429a3d7",
+    "bin_sha256": "82c1d962143b32da55ed533ad8e25f97350cecf154a797e4a1ae7a3a5893de38",
+    "backend": "IDF",
+    "profile": "basic",
+    "bus_hz": 100000,
+    "address_mask": 1,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s3",
+    "protocol": 1,
+    "elf_sha256": "42fd2a740da62b28c1ca6203430dbb2fb1945bd235d127f4d877d743af2ec028",
+    "bin_sha256": "6cbd0c23c7491c5a39b7d059ab7ebb4a7a7b776dec553d257139931ad3275269",
+    "backend": "IDF",
+    "profile": "basic",
+    "bus_hz": 100000,
+    "address_mask": 1,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
+  },
+  {
+    "source": "35af3ec392790083417c39d9cd6c12bea9f93874",
+    "target": "esp32s3",
+    "protocol": 1,
+    "elf_sha256": "760db186723bdbb6c432f76c7cdea755428353af1c2abcac3565f08de3112fbf",
+    "bin_sha256": "3e3aba4ddad3b4a1f1850af9b802c29271977638fa0d5171707d28e30c56341a",
+    "backend": "IDF",
+    "profile": "two-address",
+    "bus_hz": 100000,
+    "address_mask": 3,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ]
   }
 ]

@@ -13,7 +13,7 @@ Input was `3aa7883690d6` on `main`, equal to `origin/main`. The owner granted vo
 | Polling verdicts | PASS, INCONCLUSIVE or NOT RUN with separate `config_clear`, `temp_clear` and `ready_spacing` verdicts; each clear experiment needs a 1.25-cycle wait margin in device ticks. |
 | Host fixture | `--stimulus-period-us` with the matching CONV code; the virtual clock includes time spent in blocking operations, and idle turns service the owner loop. |
 | Regressions | Live bus-rate mismatch at admission; grant change between observation and polling. |
-| CI | A `bench` link variant (400 kHz, `0x4B`) for both S2 and S3 so later sources can be admitted at the owner's main rate. |
+| CI | A `bench` link variant (400 kHz, `0x4B`) for both S2 and S3 so later sources can be admitted at the owner's main rate, and the receipts of the current workflow imported into the inventory. |
 | Documentation | [Testing](../testing.md#stage-41-volatile-campaigns-and-finite-soaks), the [stage 41 recipe](../prompts/41_hil-volatile-soak.md), the mixed-grant rule. |
 
 Protocol-v1 images carry every volatile setter route under the `volatile-cycle` route class, because all v1 CLI images share `examples/common/CliOperations.cpp`. Each mutating selection requires that class. Stage 61 owns per-profile route classes.
@@ -54,10 +54,8 @@ Windows 11, Python 3.12.10, GCC 15.1.0 (MinGW), CMake Release build in `build/ho
 | `python -B test/test_hil_runner.py`, `python -B test/test_hil_trial.py <fixture>`, `python -B test/test_hil_fixture.py <fixture>` | 43 tests, 6 trial tests and the fixture suite passed. |
 | `python -B scripts/check_promptset.py`, `git diff --check` | Passed. |
 
-Remote CI is not dispatched in this stage (COMMON). The `bench` variant runs in the automatic workflow on push; importing its receipts into the inventory follows once that run passes. Until then stage 41 uses the inventory's 400 kHz S3 image from `74fb5da` and the 100 kHz image from `c563ed1`, whose CLI code equals the current source.
+Remote CI was not dispatched deliberately (COMMON). The automatic push run 48059959365 on `35af3ec` passed all eight jobs, including the new `bench` links. Its ten CLI receipts (six Arduino, four IDF) matched the build definitions and were imported with `tools/check_firmware_image.py --from-receipt`, which rechecked each ELF, BIN, map and source stamp. The inventory now holds 41 images. [Hosted images at 35af3ec](../firmware-cli-handoff.md#hosted-images-at-35af3ec)
 
-## Open items
+## Acceptance
 
-- Receipt import from the first CI run with the `bench` variant.
-- NOT RUN without new capability: MOD during a shot, the ALERT pin route, power loss and reconnect.
-- The physical campaigns belong to stage 41.
+**COMPLETE** at `35af3ec` plus the receipt import. Remaining rows without a route stay NOT RUN: MOD during a shot, the ALERT pin route, power loss and reconnect. Stage 41 runs the campaigns on hardware.

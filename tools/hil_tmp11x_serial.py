@@ -504,9 +504,9 @@ def publish(run, manifest_dir, *, archive_raw=False):
 
 CAMPAIGN_PLAN = {
     "mode": ["shutdown", "three managed one-shots with readback of MOD after each", "restore the baseline mode"],
-    "avg": ["CONV 0, then measure READY periods at AVG 1, 8, 32 and 64 against 13-17.5 ms per conversion",
-            "at AVG 64 write shutdown right after READY: no READY and an unchanged TEMP for 1.5 blocks",
-            "resume and time the first full block", "restore averaging, cycle and mode"],
+    "avg": ["CONV 0, then bound the conversion time at AVG 1, 8, 32 and 64 against 13-17.5 ms per conversion",
+            "at AVG 64 write shutdown half a block after READY: no READY and an unchanged TEMP for 1.5 blocks",
+            "resume: the first block must be a full one", "restore averaging, cycle and mode"],
     "limits": ["read TEMP; alert mode: HIGH latch, acknowledging CONFIG read and re-arm; LOW latch",
                "therm mode: HIGH set, kept by CONFIG reads, hysteresis band and release",
                "restore limits and comparator in the order that keeps therm limits ordered"],

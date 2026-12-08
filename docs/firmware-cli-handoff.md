@@ -10,7 +10,7 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Accepted firmware builds
 
-The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The [Arduino S3 bench image](#arduino-s3-bench-image-at-c563ed1) and its [400 kHz variant](#arduino-s3-400-khz-bench-image-at-74fb5da) were added on 2026-12-07. The minimal and P4 applications have separate compatibility receipts.
+The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The [Arduino S3 bench image](#arduino-s3-bench-image-at-c563ed1) and its [400 kHz variant](#arduino-s3-400-khz-bench-image-at-74fb5da) were added on 2026-12-07. The [hosted images at 35af3ec](#hosted-images-at-35af3ec) followed on 2026-12-08 and include CI's 400 kHz `0x4B` bench profile. The minimal and P4 applications have separate compatibility receipts.
 
 CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions to produce the same receipt. For example, the stage 40 native profile uses the following arguments.
 
@@ -195,3 +195,24 @@ five target jobs uploaded the corresponding ELF, BIN and map files.
 | IDF P4 unconfigured | `cc0e9935cecb3801abe53099b1b261ca10c154ea1c08c51eccdfaf9979cf0674` | `74314fa3142077535939afefaa5ec80a7020a06d457cc570e856cdaf69e25a82` |
 | IDF P4 direct TMP117 | `0da9402cfddb8dc54dc56d91ae8bbb2d7b1f75ad3847e30f5628fe3c10db40cc` | `4570612f0b0782a1d66f6e9ac60dab6bb12c0101a485a26fe8f8b7367b13c371` |
 | IDF P4 routed TMP117 and TMP102 | `6b540059368555495f102c77b29c7c7fe215f8422ce029a8f74955653172c472` | `d4365c06fb51b1e8e510574349d32f90e92608bf52f1277942005a1a5b0496a1` |
+
+### Hosted images at 35af3ec
+
+The stage 67 push run built each profile from
+`35af3ec392790083417c39d9cd6c12bea9f93874`, including the new Arduino `bench`
+variant (400 kHz, `0x4B`) for S2 and S3. Its ten receipts matched the build
+definitions and were imported with the checker, which rechecked the ELF, BIN,
+map and source stamp. [Stage 67 report](reports/prompt_67.md)
+
+| Hosted profile | Bus | Mask | ELF SHA-256 | BIN SHA-256 |
+| --- | --- | --- | --- | --- |
+| Arduino S2 bench, 400 kHz at 0x4B | 400000 | 8 | `ec5330112aceb258df5e9c8b69a46f93a7746c050f3749c2a2763d44dc0e7657` | `4453dc55ed029f61af6da7b5ca948a531a2f079aca7d969db1e4d08d7fd9e268` |
+| Arduino S2 boundary | 39063 | 8 | `82da230700e4866d8ba8146d26b7da794636dc7a8493b7bf2f70326936960141` | `a3a83bd53682d45381aaa9321da1183f1c9b71bb0fb9a2fb255d877ddd4a2c1a` |
+| Arduino S2 default | 100000 | 1 | `a811db60d9348f0fa5ffe0a11b4f397ebf78a537ac2d0d40ab86216430c126c9` | `532e1078f4942821eabb582752aee5aed5ee8505a1cf4a9299c976eb414f2f8a` |
+| Arduino S3 bench, 400 kHz at 0x4B | 400000 | 8 | `30c3cd31893fda2d2f601953597f64107c3b9fa6e6a5f0c0b31c044fc3c8dc86` | `3c142f8ba744e981151c402c952061214e33aad4e9f0a9a74e9ea5723d648ab6` |
+| Arduino S3 boundary | 1000 | 3 | `05f4f35fb1e2547b012db534f327f7b61983f7e12cef9c319d265e6fd84708a1` | `5359c36ec233f876c210132a927179a475c8bfe10096be715fb1eac9153abfb4` |
+| Arduino S3 default | 100000 | 1 | `93c8d830ab4ddef3874a90b01d3a1ccb4d0c80b782e882b1425cd49775192fc0` | `995fede37fa3819297f0810a62e3c2d8f2d4e489bc5db72ae21383bf9fae7227` |
+| IDF S2 address 0x4B | 100000 | 8 | `e25fd52fffda1b1e638654959ef12900ccc563f1c472d952b7df43017ed6b059` | `8c87d8142df6454b4bc4df54a1f9fdaf8e966d46c1738c3f208c729395806c3b` |
+| IDF S2 basic | 100000 | 1 | `2ef0ba58e29441a8d0551cda56db27c68bb89ac6d12ddb8c880bd48bc429a3d7` | `82c1d962143b32da55ed533ad8e25f97350cecf154a797e4a1ae7a3a5893de38` |
+| IDF S3 basic | 100000 | 1 | `42fd2a740da62b28c1ca6203430dbb2fb1945bd235d127f4d877d743af2ec028` | `6cbd0c23c7491c5a39b7d059ab7ebb4a7a7b776dec553d257139931ad3275269` |
+| IDF S3 two addresses | 100000 | 3 | `760db186723bdbb6c432f76c7cdea755428353af1c2abcac3565f08de3112fbf` | `3e3aba4ddad3b4a1f1850af9b802c29271977638fa0d5171707d28e30c56341a` |
