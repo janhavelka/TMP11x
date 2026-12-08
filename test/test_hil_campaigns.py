@@ -22,9 +22,9 @@ FIXTURE_CRITERIA = {"min_c": -10.0, "max_c": 60.0, "max_step_c": 1.0}
 
 class CampaignTests(unittest.TestCase):
     async def campaign(self, name, *, model="TMP117", fault=None, begin=True, soak=None, setup=(), window=2,
-                       interval=100):
+                       interval=100, fixture=None, reset_image=None):
         async with compiled_fixture(self.executable, model, LIBRARY, stimulus="continuous",
-                                    stimulus_period_us=15500) as session:
+                                    stimulus_period_us=15500, reset_image=reset_image) as session:
             await session.connect()
             if begin:
                 # Bring the fixture's power-on words and the desired profile into agreement.
@@ -86,7 +86,7 @@ class CampaignTests(unittest.TestCase):
                                                     criteria=FIXTURE_CRITERIA)
                 else:
                     result = await run_campaign(session, name, persist, scope, qualified_id=identity,
-                                                qualified_bus=bus)
+                                                qualified_bus=bus, fixture=fixture)
                 if path.exists():
                     self.assertEqual(json.loads(path.read_text()), result["baseline"])
                 return result, commands
@@ -141,6 +141,9 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual(int(limits["alert_high"]["immediate"]) & 0xe000, 0)
         self.assertEqual(int(limits["therm_high"]["immediate"]) & 0xe000, 0x8000)
         self.assertIn("therm_hysteresis_hold", limits)
+        # Polarity and DATA_READY routing are register settings here; their pin level stays NOT RUN.
+        self.assertEqual([(r["polarity"], r["pin"], r["config"] & 0x1c) for r in limits["routing"]],
+                         [(1, 0, 0x08), (0, 1, 0x04), (1, 1, 0x0c)])
         # Ordered default limits are restored before the comparator leaves therm mode.
         restore = [step["command"] for step in result["restore_steps"]]
         self.assertEqual(restore, ["limits -32768 24576", "alert alert low threshold"])
@@ -237,6 +240,26 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "PASS"), result)
         self.assertEqual([step["command"] for step in result["restore_steps"]], ["recover"])
         self.assertTrue(result["restoration_readback"]["initialized"])
+
+    def test_addressed_reset_reloads_the_power_on_image(self):
+        defaults = {"mode": 0, "cycle": 4, "avg_code": 1, "alert_mode": 0, "polarity": 0, "pin": 0,
+                    "low_counts": -32768, "high_counts": 24576, "offset_counts": 0}
+        result, commands = asyncio.run(self.campaign("reset", reset_image="defaults",
+                                                     fixture={"reset_image": defaults}))
+        self.assertRestored(result)
+        reset = result["reset"]
+        self.assertEqual((reset["write_attempts"], reset["initialized_after"], reset["hardware_after"]),
+                         (1, 0, defaults))
+        self.assertEqual(reset["status"], "CONFIG_MISMATCH")
+        self.assertEqual([step["command"] for step in result["restore_steps"]], ["recover", "alert alert low threshold"])
+        # Without a reload the registers keep the changed routing: a device failure.
+        result, _ = asyncio.run(self.campaign("reset", fixture={"reset_image": defaults}))
+        self.assertEqual(result["primary"], "FAIL", result)
+        self.assertIn("power-on image", result["primary_error"])
+        for model, image in (("TMP116N", defaults), ("TMP117", dict(defaults, cycle=5))):
+            result, commands = asyncio.run(self.campaign("reset", model=model, fixture={"reset_image": image}))
+            self.assertEqual(result["primary"], "NOT RUN", result)
+            self.assertFalse(any(c.split()[0] in MUTATIONS for c in commands))
 
     def test_inverted_alert_limits_restore_comparator_first(self):
         result, _ = asyncio.run(self.campaign("limits", setup=(("limits", "2000", "1000"),)))

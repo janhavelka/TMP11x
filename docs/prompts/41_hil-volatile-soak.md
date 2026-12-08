@@ -20,7 +20,7 @@ Revisit TMP11x EEPROM protection and TI power-up busy behavior, TMP1x2 full HIL 
   For a directly authorized session, use the [serial acquisition arguments](../testing.md#serial-acquisition-and-dry-run)
   with `--poll-ready`. Retain the CONFIG/TEMP read order, READY spacings, final zero-write counter snapshot and grant digest.
   The existing `--trial-cycle <0-7>` route requires separate exclusive volatile and restoration scope.
-  Stage 67's entry points are `--campaign mode,avg,limits,offset,recover`, `--soak-watch <N>` and
+  Stage 67's entry points are `--campaign mode,avg,limits,offset,recover,reset`, `--soak-watch <N>` and
   `--soak-oneshot <N>` with `--soak-interval-ms` and `--soak-window`, each under the grant classes in
   [testing](../testing.md#stage-41-volatile-campaigns-and-finite-soaks). MOD during a shot, the ALERT pin
   route and power loss have no entry point and stay NOT RUN; do not use a bench driver.

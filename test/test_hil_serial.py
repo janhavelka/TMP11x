@@ -438,7 +438,7 @@ class SerialTests(unittest.TestCase):
         checked = hil.check_grant(prose, self.args, json.dumps({**review, "campaign": ["mode", "offset"]}).encode())
         self.assertEqual(checked["campaign"], ["mode", "offset"])
         self.assertEqual(hil.parser().parse_args(["dry-run", "--campaign", "offset,mode"]).campaign, ["mode", "offset"])
-        for bad in ("mode,mode", "reset", ""):
+        for bad in ("mode,mode", "power", ""):
             with self.subTest(bad=bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 hil.parser().parse_args(["dry-run", "--campaign", bad])
 

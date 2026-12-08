@@ -121,6 +121,7 @@ int main(int argc, char** argv) {
   bool live = true;
   std::string_view stimulus;
   std::uint32_t periodUs = 250000;
+  bool defaultsOnReset = false;
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
     if (key == "--clock" && i + 1 < argc && std::string_view(argv[i + 1]) == "fixed") {
@@ -136,8 +137,9 @@ int main(int argc, char** argv) {
         !((key == "--session" && positiveDecimal(argv[i + 1], session)) ||
           (key == "--short-at" && positiveDecimal(argv[i + 1], shortAt)) ||
           (key == "--stimulus-period-us" && positiveDecimal(argv[i + 1], periodUs)) ||
+          (key == "--reset-image" && std::string_view(argv[i + 1]) == "defaults" && (defaultsOnReset = true)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--reset-image defaults]\n", stderr);
       return 2;
     }
   }
@@ -170,6 +172,15 @@ int main(int argc, char** argv) {
     fixture.advanceClock = true;
   } else if (stimulus == "shutdown") {
     fixture.chip.words[1] = 1u << 10;
+  }
+  if (defaultsOnReset) {
+    // An addressed reset reloads the factory profile: continuous 1 s cycle, AVG 8, default limits, zero offset.
+    auto image = fixture.chip.words;
+    image[1] = 0x0220;
+    image[2] = 0x6000;
+    image[3] = 0x8000;
+    image[7] = 0;
+    fixture.resetImage = image;
   }
   tmp11x_cli::Cli cli(fixture.device, fixture.platform(session));
   if (!flush(cli)) return 1;

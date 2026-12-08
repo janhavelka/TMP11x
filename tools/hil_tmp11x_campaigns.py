@@ -14,11 +14,12 @@ from hil_tmp11x_protocol import ProtocolError, U32_MAX
 from hil_tmp11x_trial import AVERAGING, ContinuityLost, NotRun, Trial, TrialFailure, successful
 
 TMP116_MODELS = {"TMP116", "TMP116N"}
-CAMPAIGNS = ("mode", "avg", "limits", "offset", "recover")
+CAMPAIGNS = ("mode", "avg", "limits", "offset", "recover", "reset")
 # Fields each campaign may change and therefore restores.
 FIELDS = {"mode": {"mode"}, "avg": {"mode", "cycle", "avg_code"},
           "limits": {"alert_mode", "polarity", "pin", "low_counts", "high_counts"},
-          "offset": {"offset"}, "recover": set(), "soak-oneshot": {"mode"}}
+          "offset": {"offset"}, "recover": set(), "reset": {"alert_mode", "polarity", "pin"},
+          "soak-oneshot": {"mode"}}
 # SNOSD82D p.6 and SNIS236 p.7: one active conversion takes 13 to 17.5 ms.
 CONVERSION_MS = (13.0, 17.5)
 MARGIN_COUNTS = 256  # 2 C between the sensor temperature and a test limit.
@@ -254,8 +255,15 @@ async def limits_campaign(trial, *, alert_wired=False):
     else:
         trial.result["inconclusive"].append("therm HIGH read 0 inside the hysteresis band after the guarded "
                                             "limit write; hold and release are not demonstrated")
-    trial.result["not_run"].append("ALERT pin route: " + ("the CLI has no pin observation route yet" if alert_wired
-                                                          else "the fixture declares ALERT not connected"))
+    # Polarity and DATA_READY routing as register settings; their pin effect needs a wired ALERT.
+    routing = evidence["routing"] = []
+    for pol, pin in ((1, 0), (0, 1), (1, 1)):
+        readback = await trial.change("alert", "alert", ("low", "high")[pol], ("threshold", "ready")[pin],
+                                      alert_mode=0, polarity=pol, pin=pin)
+        config = next(int(row["raw"]) for row in readback["dump"] if row["reg"] == "CONFIG")
+        routing.append({"polarity": pol, "pin": pin, "config": config})
+    trial.result["not_run"].append("ALERT pin level: " + ("the CLI has no pin observation route yet" if alert_wired
+                                                        else "the fixture declares ALERT not connected"))
 
 
 async def offset_campaign(trial, delta=128):
@@ -304,6 +312,49 @@ async def recover_campaign(trial, *, power_cycle=False):
                                         else "the grant names no power-cycle method"))
 
 
+def _reset_precheck(model, reset_image):
+    def check(baseline):
+        if model in TMP116_MODELS:
+            raise NotRun("TMP116/N has no addressed soft reset")
+        if reset_image is None or reset_image != baseline["hardware"]:
+            raise NotRun("the reload target is unknown: the session's first registers differ from the baseline")
+    return check
+
+
+async def reset_campaign(trial, *, reset_image):
+    """Change the comparator routing, send the typed addressed reset and verify the power-on reload."""
+    evidence = trial.result["reset"] = {}
+    hardware = trial.baseline["hardware"]
+    pol, pin = 1 - hardware["polarity"], 1 - hardware["pin"]
+    await trial.change("alert", "alert", ("low", "high")[pol], ("threshold", "ready")[pin],
+                       alert_mode=0, polarity=pol, pin=pin)
+    before = await trial.guard()
+    trial.mutation_attempted = True
+    reply = await trial.request("reset")
+    response = reply.terminal
+    if response["id"] != trial.identity:
+        raise ContinuityLost("reset reply target changed")
+    after = await trial.direct_counters(after_write=True)
+    writes = int(after["data_writes"]) - before
+    if response.get("write_attempts") != str(writes) or writes != 1:
+        raise ContinuityLost("reset write attempts are not attributed to the reset command")
+    if response["status"] not in ("OK", "CONFIG_MISMATCH"):
+        successful(reply)
+    readback = await trial.snapshot()
+    evidence.update(status=response["status"], write_attempts=writes, trust_after=response.get("profile_trust"),
+                    initialized_after=readback["initialized"], hardware_after=readback["hardware"],
+                    eeprom_ul=next(int(row["raw"]) for row in readback["dump"] if row["reg"] == "EEPROM_UL"))
+    if readback["hardware"] != reset_image:
+        raise TrialFailure("registers after the addressed reset differ from the power-on image")
+    # The driver reports CONFIG_MISMATCH when the reloaded registers differ from the desired profile,
+    # which this campaign arranged on purpose.
+    if response["status"] != "CONFIG_MISMATCH":
+        raise TrialFailure("reset did not report the deliberate difference from the desired profile")
+    # The reloaded hardware differs from the desired routing, so the driver must report it as drift.
+    if readback["initialized"] or readback["trust"] != "DIRTY":
+        raise TrialFailure("the driver kept initialization or did not mark the reloaded profile as drift")
+
+
 PRIMARIES = {"mode": mode_campaign, "avg": avg_campaign, "limits": limits_campaign,
              "offset": offset_campaign, "recover": recover_campaign}
 
@@ -312,16 +363,20 @@ async def run_campaign(session, name, persist_baseline, verify_scope, *, qualifi
                        fixture=None):
     """Run one named campaign; NOT RUN conditions are checked before the baseline and any write.
 
-    ``fixture`` declares capabilities from the grant and wiring: ``alert_wired`` and ``power_cycle``.
+    ``fixture`` declares capabilities from the grant and wiring: ``alert_wired`` and ``power_cycle``, and
+    ``reset_image``, the hardware profile observed before any write in this session.
     """
     fixture = fixture or {}
     trial = Trial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
                   qualified_bus=qualified_bus, name=name, fields=FIELDS[name])
     trial.last_read_at = None
-    precheck = {"limits": _limits_precheck, "offset": _offset_precheck(session.expected.model)}.get(name)
+    precheck = {"limits": _limits_precheck, "offset": _offset_precheck(session.expected.model),
+                "reset": _reset_precheck(session.expected.model, fixture.get("reset_image"))}.get(name)
 
     async def primary(t):
-        if name == "limits":
+        if name == "reset":
+            await reset_campaign(t, reset_image=fixture["reset_image"])
+        elif name == "limits":
             await limits_campaign(t, alert_wired=fixture.get("alert_wired", False))
         elif name == "recover":
             await recover_campaign(t, power_cycle=fixture.get("power_cycle", False))

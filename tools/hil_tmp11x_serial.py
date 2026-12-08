@@ -28,7 +28,7 @@ HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
 GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campaigns")
 # Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
 # volatile (stage 41 campaigns and the one-shot soak), upload and power-cycle.
-CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover")
+CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset")
 # volatile covers every stage 41 campaign and the one-shot soak; volatile-<name> and
 # volatile-soak grant one of them alone.
 GRANT_CLASSES = {"observe", "volatile-cycle", "volatile", "volatile-soak", "upload", "power-cycle",
@@ -358,10 +358,20 @@ async def run_session(args, wire, summary, run, verify_scope):
         # Unresolved timing or a NOT RUN experiment is not a device failure.
         return not any(verdict in ("FAIL", "BLOCKED") for verdict in suites.values())
 
+    reset_image = None
+    if result.ok:
+        # The bound-only observation precedes every write: the reset campaign's reload target.
+        from hil_tmp11x_trial import _profile
+        try:
+            reset_image = _profile(result.registers, args.model, result.identity["raw"])
+        except ValueError:
+            reset_image = None
+
     fixture = {"alert_wired": args.alert.strip().lower() not in ("not connected", "open", "none", "nc")
                if isinstance(getattr(args, "alert", None), str) else False,
                "power_cycle": "power-cycle" in (summary.get("grant_interpretation") or {}).get("scope", {}).get(
-                   "campaigns", [])}
+                   "campaigns", []),
+               "reset_image": reset_image}
 
     def sink_to(name):
         samples = (run / name).open("x", encoding="ascii", newline="\n")
@@ -512,6 +522,9 @@ CAMPAIGN_PLAN = {
                "restore limits and comparator in the order that keeps therm limits ordered"],
     "offset": ["capture the raw offset preimage or refuse", "apply a managed +1 C offset and check the TEMP shift",
                "restore the exact raw word through the guarded offset path, then release management"],
+    "reset": ["change polarity and pin routing so the reload is visible",
+              "typed addressed reset with one attributed write; registers must equal the session's first readout",
+              "initialization and trust cleared; recover, then restore the comparator"],
     "recover": ["invalidate (bus-silent): initialization and trust cleared",
                 "recover: replay the owned profile and verify readback; power loss stays NOT RUN"],
 }
