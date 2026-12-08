@@ -14,11 +14,11 @@ from hil_tmp11x_protocol import ProtocolError, U32_MAX
 from hil_tmp11x_trial import AVERAGING, ContinuityLost, NotRun, Trial, TrialFailure, successful
 
 TMP116_MODELS = {"TMP116", "TMP116N"}
-CAMPAIGNS = ("mode", "avg", "limits", "offset", "recover", "reset")
+CAMPAIGNS = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # Fields each campaign may change and therefore restores.
 FIELDS = {"mode": {"mode"}, "avg": {"mode", "cycle", "avg_code"},
           "limits": {"alert_mode", "polarity", "pin", "low_counts", "high_counts"},
-          "offset": {"offset"}, "recover": set(), "reset": {"alert_mode", "polarity", "pin"},
+          "offset": {"offset"}, "recover": set(), "reset": {"alert_mode", "polarity", "pin"}, "jobs": {"mode"},
           "soak-oneshot": {"mode"}}
 # SNOSD82D p.6 and SNIS236 p.7: one active conversion takes 13 to 17.5 ms.
 CONVERSION_MS = (13.0, 17.5)
@@ -355,8 +355,140 @@ async def reset_campaign(trial, *, reset_image):
         raise TrialFailure("the driver kept initialization or did not mark the reloaded profile as drift")
 
 
+def _profile_args(desired):
+    return (("continuous", "shutdown")[desired["mode"]], str(desired["cycle"]), AVERAGING[desired["avg_code"]],
+            str(desired["low_counts"]), str(desired["high_counts"]), ("alert", "therm")[desired["alert_mode"]],
+            ("low", "high")[desired["polarity"]], ("threshold", "ready")[desired["pin"]],
+            "unmanaged" if desired["managed_offset"] is None else str(desired["managed_offset"]))
+
+
+async def _job(trial, kind, timeout_ms, *profile, cancel=False):
+    """Run one cooperative job under owner polling and attribute its writes; return the operation record."""
+    from hil_tmp11x_runner import JOB_KINDS, _check_operation_evidence
+    before = await trial.guard()
+    trial.mutation_attempted = True
+    successful(await trial.request("job", "auto", "0" if cancel else "1"))
+    admission = successful(await trial.request("job", "start", kind, str(timeout_ms), *profile))
+    token = admission["token"]
+    if (admission.get("kind"), admission.get("read_kind")) != JOB_KINDS[kind]:
+        raise TrialFailure(f"job {kind} admitted as {admission.get('kind')}/{admission.get('read_kind')}")
+    if cancel:
+        control = (await trial.request("job", "cancel")).terminal
+        if (control["status"], control.get("token")) != ("CANCELLED", token):
+            raise TrialFailure("cancel did not identify the admitted job")
+    else:
+        # A job ends by its own deadline; allow that plus host latency before giving up.
+        for _ in range(timeout_ms // 20 + 250):
+            state = successful(await trial.request("jobs"))
+            if state.get("token") != token:
+                raise TrialFailure("a different job owns the instance")
+            if state["state"] != "ACTIVE":
+                break
+            await trial.sleep(0.02)
+        else:
+            raise TrialFailure(f"job {kind} stayed active past its deadline")
+    taken = await trial.request("job", "result", token)
+    successful(taken)
+    if len(taken.rows) != 1:
+        raise TrialFailure("job result lacks its operation record")
+    op = taken.rows[0]
+    if (op.get("token"), op.get("kind"), op.get("read_kind")) != (token, *JOB_KINDS[kind]):
+        raise TrialFailure("operation record does not match the admitted job")
+    _check_operation_evidence(op, JOB_KINDS[kind][1])
+    successful(await trial.request("job", "auto", "1"))
+    after = await trial.direct_counters(after_write=True)
+    delta = int(after["data_writes"]) - before
+    if (delta > 0) != (op["write_possible"] == "1"):
+        raise ContinuityLost(f"job {kind}: {delta} counted writes against write_possible={op['write_possible']}")
+    return {"status": op["op_status"], "callbacks": int(op["callbacks"]), "writes": delta,
+            "valid": op["valid"], "fresh": op.get("fresh"), "counts": op.get("counts")}
+
+
+async def jobs_campaign(trial):
+    """Synchronous fresh reads, every cooperative job kind, cancellation and a stopped watch."""
+    evidence = trial.result["jobs"] = {}
+    hardware = trial.baseline["hardware"]
+    cycle = _cycle(hardware)
+    timeout = int(3 * cycle) + 500
+    attempts = 0
+    while True:
+        attempts += 1
+        reply = await trial.request("read", "--fresh")
+        end = reply.terminal
+        if end["status"] == "OK":
+            if (end.get("source"), end.get("fresh")) != ("CONTINUOUS_FRESH", "1"):
+                raise TrialFailure("read --fresh returned a sample without fresh evidence")
+            break
+        if end["status"] != "MEASUREMENT_NOT_READY":
+            successful(reply)
+        if attempts > 3 * cycle / 50 + 5:
+            raise TrialFailure("read --fresh found no new conversion within three cycles")
+        await trial.sleep(0.05)
+    evidence["read_fresh"] = {"attempts": attempts, "counts": int(end["counts"])}
+    for kind in ("read", "tryfresh"):
+        evidence[kind] = await _job(trial, kind, timeout)
+        if evidence[kind]["status"] != "OK" or evidence[kind]["valid"] != "1":
+            raise TrialFailure(f"job {kind} returned {evidence[kind]['status']}")
+    evidence["cancel"] = await _job(trial, "tryfresh", timeout, cancel=True)
+    if evidence["cancel"]["status"] != "CANCELLED" or evidence["cancel"]["writes"]:
+        raise TrialFailure("cancelled job reported a result or a write")
+    desired = trial.baseline["desired"]
+    for kind, profile in (("recover", ()), ("configure", _profile_args(desired)), ("init", ())):
+        evidence[kind] = await _job(trial, kind, timeout, *profile)
+        if evidence[kind]["status"] != "OK":
+            raise TrialFailure(f"job {kind} returned {evidence[kind]['status']}")
+        trial.compare(await trial.snapshot(), 1, trial.changes)
+    if not hardware["mode"]:
+        await trial.change("mode", "shutdown", mode=1)
+    evidence["oneshot"] = await _job(trial, "oneshot", _shot_timeout(hardware) + 1000)
+    if (evidence["oneshot"]["status"], evidence["oneshot"]["fresh"]) != ("OK", "1") \
+            or evidence["oneshot"]["writes"] != SHOT_WRITES:
+        raise TrialFailure("one-shot job lacks a fresh sample with two writes")
+    trial.shot = True
+    await trial.guard()
+    watch = await trial.session.run_watch(5, 200, stop_after_samples=2)
+    if watch.stop is None or watch.stop.terminal["status"] != "OK" or len(watch.samples) < 2:
+        raise TrialFailure("stopped watch lacks its samples or stop record")
+    evidence["stopped_watch"] = {"samples": len(watch.samples), "write_possible": watch.stop.terminal["write_possible"]}
+    await trial.direct_counters()
+
+
+async def run_absent_campaign(session):
+    """Address an empty bus address: every sensor transfer must fail visibly with no data write."""
+    from hil_tmp11x_runner import TRANSPORT_ERRORS
+    result = {"ok": False, "commands": {}}
+
+    async def request(*command):
+        return (await session._bounded(session._request, *command)).terminal
+
+    start = await request("xfer")
+    counts = session._direct_observation_counts(start)
+    attempts = 0
+    for command in ("identity", "config", "read"):
+        end = await request(command)
+        result["commands"][command] = end["status"]
+        if end["status"] not in TRANSPORT_ERRORS:
+            result["failure"] = f"{command} returned {end['status']} from an empty address"
+            return result
+        attempts += 1
+    begin = await request("begin")
+    result["commands"]["begin"] = begin["status"]
+    if begin["status"] == "OK" or begin.get("write_attempts") not in ("0", None):
+        result["failure"] = f"begin returned {begin['status']} with {begin.get('write_attempts')} write attempts"
+        return result
+    health = result["health"] = await request("health")
+    final = await request("xfer")
+    now = session._direct_observation_counts(final)
+    result["reads"] = now["reads"] - counts["reads"]
+    if result["reads"] < attempts or now["data_writes"] or health.get("online") != "0" or health.get("failures") == "0":
+        result["failure"] = "counters or health do not show the failed attempts"
+        return result
+    result["ok"] = True
+    return result
+
+
 PRIMARIES = {"mode": mode_campaign, "avg": avg_campaign, "limits": limits_campaign,
-             "offset": offset_campaign, "recover": recover_campaign}
+             "offset": offset_campaign, "recover": recover_campaign, "jobs": jobs_campaign}
 
 
 async def run_campaign(session, name, persist_baseline, verify_scope, *, qualified_id, qualified_bus,

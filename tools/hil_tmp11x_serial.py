@@ -28,12 +28,12 @@ HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
 GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campaigns")
 # Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
 # volatile (stage 41 campaigns and the one-shot soak), upload and power-cycle.
-CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset")
+CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # volatile covers every stage 41 campaign and the one-shot soak; volatile-<name> and
 # volatile-soak grant one of them alone.
 GRANT_CLASSES = {"observe", "volatile-cycle", "volatile", "volatile-soak", "upload", "power-cycle",
                  *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch")
+SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch", "expect_absent")
 # Bound only when a watch soak is selected, because both have defaults.
 CADENCE = ("soak_interval_ms", "soak_window")
 LIMIT = 1024 * 1024
@@ -89,6 +89,8 @@ def reviewed_prose_scope(raw, source, review, args):
     # Each optional selection is bound in both directions with its exact JSON type.
     for key in SELECTIONS:
         selected = getattr(args, key, None)
+        if selected is False:
+            selected = None  # An unset flag needs no interpretation field.
         if (selected is not None or key in interpreted) and (
                 type(interpreted.get(key)) is not type(selected) or interpreted[key] != selected):
             raise Blocked(f"reviewed grant and selected {key} differ")
@@ -337,6 +339,16 @@ async def run_session(args, wire, summary, run, verify_scope):
         raise ProtocolError("firmware did not confirm declared bus speed")
     if integer(bus, "authorized_mask", 0, 15) != summary["image"]["address_mask"]:
         raise ProtocolError("firmware address mask differs from the accepted image profile")
+    if getattr(args, "expect_absent", False):
+        # Negative test: the selected address holds no device on this bus.
+        from hil_tmp11x_campaigns import run_absent_campaign
+        summary["active_suite"] = "absent"
+        verify_scope()
+        absent = summary["absent"] = await run_absent_campaign(session)
+        summary["suites"]["absent"] = summary["primary"] = "PASS" if absent["ok"] else "FAIL"
+        if not absent["ok"]:
+            summary["error"] = absent["failure"]
+        return absent["ok"]
     result = await session.run_observation_campaign()
     summary["observation"] = asdict(result)
     if result.ok:
@@ -525,6 +537,9 @@ CAMPAIGN_PLAN = {
     "reset": ["change polarity and pin routing so the reload is visible",
               "typed addressed reset with one attributed write; registers must equal the session's first readout",
               "initialization and trust cleared; recover, then restore the comparator"],
+    "jobs": ["read --fresh until a new conversion", "jobs read and tryfresh under owner polling",
+             "cancel a tryfresh job before its first transfer", "jobs recover, configure (same profile) and init",
+             "one-shot job in desired shutdown", "TEMP watch stopped after two samples", "restore the baseline mode"],
     "recover": ["invalidate (bus-silent): initialization and trust cleared",
                 "recover: replay the owned profile and verify readback; power loss stays NOT RUN"],
 }
@@ -567,6 +582,8 @@ def parser():
                    help="stage 41 volatile campaigns, comma-separated from " + ",".join(CAMPAIGN_NAMES)
                         + "; each restores its baseline before the next")
     p.add_argument("--soak-watch", type=int, metavar="N", help="read-only firmware-paced TEMP watch of N samples")
+    p.add_argument("--expect-absent", action="store_true",
+                   help="negative test at an address with no device: every transfer must fail with no data write")
     p.add_argument("--soak-oneshot", type=int, metavar="N",
                    help="N managed one-shots in desired shutdown, then restore the baseline mode (volatile)")
     p.add_argument("--soak-interval-ms", type=int, default=1000, metavar="MS",
@@ -652,6 +669,9 @@ def execute(args):
             raise Blocked("--soak-snapshot-s must be at least one second")
         if args.soak_poll_ms is not None and not (math.isfinite(args.soak_poll_ms) and 0 <= args.soak_poll_ms <= 1000):
             raise Blocked("--soak-poll-ms must be 0 through 1000")
+    if args.expect_absent and (args.poll_ready or mutating(args) or args.soak_watch is not None
+                               or args.soak_ready is not None):
+        raise Blocked("--expect-absent runs alone")
     for key in ("soak_watch", "soak_oneshot"):
         if getattr(args, key) is not None and not 1 <= getattr(args, key) <= 1_000_000:
             raise Blocked(f"--{key.replace('_', '-')} must be 1 through 1000000")
@@ -683,6 +703,8 @@ def execute(args):
     suites.update({"volatile-" + name: "NOT RUN" for name in args.campaign or ()})
     suites.update({name: "NOT RUN" for name in ("soak-watch", "soak-oneshot")
                    if getattr(args, name.replace("-", "_")) is not None})
+    if args.expect_absent:
+        suites = {"absent": "NOT RUN"}
     summary = {"physical": "BLOCKED", "primary": "NOT RUN", "restoration": "NOT RUN", "mode": "serial",
                "suites": suites,
                "utc": now.isoformat(), "runner_revision": revision, "python": sys.version,

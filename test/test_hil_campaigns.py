@@ -11,7 +11,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import hil_tmp11x_trial
-from hil_tmp11x_campaigns import run_campaign, run_oneshot_soak, run_watch_soak
+from hil_tmp11x_campaigns import run_absent_campaign, run_campaign, run_oneshot_soak, run_watch_soak
 from hil_tmp11x_protocol import ProtocolError
 from hil_tmp11x_runner import compiled_fixture
 
@@ -260,6 +260,37 @@ class CampaignTests(unittest.TestCase):
             result, commands = asyncio.run(self.campaign("reset", model=model, fixture={"reset_image": image}))
             self.assertEqual(result["primary"], "NOT RUN", result)
             self.assertFalse(any(c.split()[0] in MUTATIONS for c in commands))
+
+    def test_jobs_fresh_reads_and_stopped_watch(self):
+        result, commands = asyncio.run(self.campaign("jobs"))
+        self.assertRestored(result)
+        jobs = result["jobs"]
+        self.assertGreaterEqual(jobs["read_fresh"]["attempts"], 1)
+        for kind in ("read", "tryfresh", "recover", "configure", "init"):
+            self.assertEqual(jobs[kind]["status"], "OK", kind)
+        self.assertEqual((jobs["read"]["writes"], jobs["tryfresh"]["writes"], jobs["tryfresh"]["fresh"]), (0, 0, "1"))
+        self.assertEqual((jobs["cancel"]["status"], jobs["cancel"]["writes"], jobs["cancel"]["callbacks"]),
+                         ("CANCELLED", 0, 0))
+        self.assertEqual((jobs["oneshot"]["writes"], jobs["oneshot"]["fresh"]), (2, "1"))
+        self.assertEqual(jobs["stopped_watch"]["samples"], 2)
+        self.assertIn("job cancel", commands)
+        self.assertEqual(commands[-1], "xfer")
+
+    def test_empty_address_fails_visibly_without_writes(self):
+        async def run():
+            async with compiled_fixture(self.executable, "TMP117", LIBRARY, live_clock=True, absent=True) as session:
+                await session.connect()
+                return await run_absent_campaign(session)
+        result = asyncio.run(run())
+        self.assertTrue(result["ok"], result)
+        self.assertEqual(set(result["commands"].values()), {"I2C_NACK_ADDR"})
+        self.assertGreaterEqual(result["reads"], 3)
+        # With a device present the same suite fails: identity succeeds.
+        async def present():
+            async with compiled_fixture(self.executable, "TMP117", LIBRARY, live_clock=True) as session:
+                await session.connect()
+                return await run_absent_campaign(session)
+        self.assertFalse(asyncio.run(present())["ok"])
 
     def test_inverted_alert_limits_restore_comparator_first(self):
         result, _ = asyncio.run(self.campaign("limits", setup=(("limits", "2000", "1000"),)))

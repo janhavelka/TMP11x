@@ -76,6 +76,7 @@ struct Fixture {
                               std::uint32_t timeout, void* user) {
     auto& f = *static_cast<Fixture*>(user);
     f.increment(f.counts.dataWrites);
+    if (f.absent) return TMP11x::Status::Error(TMP11x::Err::I2C_NACK_ADDR, "No device at address");
     auto status = TMP11x::test::FakeTmp11xBus::write(addr, tx, length, timeout, &f.bus);
     if (status.ok() && length == 3 && tx[0] == 1 && f.resetImage &&
         ((tx[1] << 8 | tx[2]) & 0xF803) == 0x0002) {
@@ -97,6 +98,7 @@ struct Fixture {
     auto& f = *static_cast<Fixture*>(user);
     f.increment(f.counts.pointerWrites);
     f.increment(f.counts.reads);
+    if (f.absent) return TMP11x::Status::Error(TMP11x::Err::I2C_NACK_ADDR, "No device at address");
     if (f.shortAt && f.counts.reads == f.shortAt) {
       TMP11x::test::TransferOutcome fault{};
       fault.receivedBytes = 1;
@@ -116,6 +118,7 @@ struct Fixture {
   std::uint32_t shortAt = 0;
   std::optional<std::int16_t> shotCounts;
   std::optional<TMP11x::test::FakeTmp11xDevice::RegisterWords> resetImage;
+  bool absent = false;  // No device answers at the bound address.
   std::uint32_t advanced = 0;  // Milliseconds the driver's own clock reads added.
   std::uint32_t periodUs = 0;  // Zero disables the continuous stimulus.
   std::uint64_t conversions = 0;

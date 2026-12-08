@@ -442,6 +442,25 @@ class SerialTests(unittest.TestCase):
             with self.subTest(bad=bad), contextlib.redirect_stderr(io.StringIO()), self.assertRaises(SystemExit):
                 hil.parser().parse_args(["dry-run", "--campaign", bad])
 
+    def test_expect_absent_runs_alone_and_is_bound(self):
+        with patch.object(hil, "open_port", side_effect=AssertionError) as open_port:
+            for options in (["--expect-absent", "--poll-ready"], ["--expect-absent", "--campaign", "jobs"],
+                            ["--expect-absent", "--soak-watch", "5"]):
+                with self.subTest(options=options), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main(self.argv + options), 2)
+                self.assertIn("alone", json.loads(out.getvalue())["reason"])
+            open_port.assert_not_called()
+        prose = b"Check that the empty address 0x48 on the isolated s2 fixture at COM17 fails cleanly."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "negative test", "scope": FIELDS,
+                  "bus_hz": 100000, "poll_ready": False, "trial_cycle": None}
+        self.args.expect_absent = True
+        with self.assertRaisesRegex(hil.Blocked, "expect_absent"):
+            hil.check_grant(prose, self.args, json.dumps(review).encode())
+        hil.check_grant(prose, self.args, json.dumps({**review, "expect_absent": True}).encode())
+        self.args.expect_absent = False
+        # An unset flag needs no interpretation field.
+        hil.check_grant(prose, self.args, json.dumps(review).encode())
+
     def test_mutating_selection_needs_volatile_image_route(self):
         inventory = json.loads(hil.INVENTORY.read_text())
         inventory[0]["route_classes"] = ["observe"]

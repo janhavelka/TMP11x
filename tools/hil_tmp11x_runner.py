@@ -671,7 +671,7 @@ class _ClockedFixtureInput:
 
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
-                           stimulus_period_us=None, reset_image=None):
+                           stimulus_period_us=None, reset_image=None, absent=False):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if not live_clock:
@@ -684,6 +684,8 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
         options += ["--stimulus-period-us", str(stimulus_period_us)]
     if reset_image is not None:
         options += ["--reset-image", reset_image]
+    if absent:
+        options += ["--absent", "1"]
     process = await asyncio.create_subprocess_exec(
         executable, *options, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
         limit=1023,

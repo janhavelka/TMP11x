@@ -122,6 +122,7 @@ int main(int argc, char** argv) {
   std::string_view stimulus;
   std::uint32_t periodUs = 250000;
   bool defaultsOnReset = false;
+  unsigned absent = 0;
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
     if (key == "--clock" && i + 1 < argc && std::string_view(argv[i + 1]) == "fixed") {
@@ -136,10 +137,11 @@ int main(int argc, char** argv) {
     if (i + 1 >= argc ||
         !((key == "--session" && positiveDecimal(argv[i + 1], session)) ||
           (key == "--short-at" && positiveDecimal(argv[i + 1], shortAt)) ||
+          (key == "--absent" && positiveDecimal(argv[i + 1], absent)) ||
           (key == "--stimulus-period-us" && positiveDecimal(argv[i + 1], periodUs)) ||
           (key == "--reset-image" && std::string_view(argv[i + 1]) == "defaults" && (defaultsOnReset = true)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--reset-image defaults]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--reset-image defaults] [--absent 1]\n", stderr);
       return 2;
     }
   }
@@ -155,6 +157,7 @@ int main(int argc, char** argv) {
   const bool timedInput = stimulus == "continuous";
   cli_test::Fixture fixture(model, live && !timedInput);
   fixture.shortAt = shortAt;
+  fixture.absent = absent != 0;
   fixture.shotCounts = -128;
   // The host supplies a virtual millisecond clock before each input frame in
   // this fixture-only mode. One conversion completes per stimulus period
