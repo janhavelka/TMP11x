@@ -220,3 +220,21 @@ map and source stamp. [Stage 67 report](reports/prompt_67.md)
 | IDF S2 basic | 100000 | 1 | `2ef0ba58e29441a8d0551cda56db27c68bb89ac6d12ddb8c880bd48bc429a3d7` | `82c1d962143b32da55ed533ad8e25f97350cecf154a797e4a1ae7a3a5893de38` |
 | IDF S3 basic | 100000 | 1 | `42fd2a740da62b28c1ca6203430dbb2fb1945bd235d127f4d877d743af2ec028` | `6cbd0c23c7491c5a39b7d059ab7ebb4a7a7b776dec553d257139931ad3275269` |
 | IDF S3 two addresses | 100000 | 3 | `760db186723bdbb6c432f76c7cdea755428353af1c2abcac3565f08de3112fbf` | `3e3aba4ddad3b4a1f1850af9b802c29271977638fa0d5171707d28e30c56341a` |
+
+### Hosted S3 images at d104df5
+
+The push run for `d104df5c18831a90094e581f376ba1ff88ac5a18` added the native IDF S3
+`address` and `bench` profiles for direct 0x4B heads. Its seven S3 receipts were
+imported with the checker. A CI IDF artifact holds the application only; flash it at
+0x10000 with the ESP-IDF 5.5.5 bootloader at 0x0 and the default partition table at
+0x8000 from a local build of the same example, such as the stage 40 build.
+
+| Hosted profile | Bus | Mask | ELF SHA-256 | BIN SHA-256 |
+| --- | --- | --- | --- | --- |
+| Arduino S3 bench, 400 kHz at 0x4B | 400000 | 8 | `ab806313df9c74199cfa02cf3ee0dbf83fcce6ea08533ccee43857575d0beaba` | `d5983db3bc856696e8f1aacfceaf082278bf1536ab1eea31362652e5fcc817ae` |
+| Arduino S3 boundary | 1000 | 3 | `2d7e3bd2a3e69600fd15e4ddc67c655ea36a30826b1dee32f7d8adbfa076a62d` | `1b77fcd8fa427271801c55dbb41754106bc9bbfacf636826c1da1ca66b00ec8e` |
+| Arduino S3 default | 100000 | 1 | `3fe29aee077f448e822db9b2c6f684a6501ca408dc860148f23104cefdedde75` | `ab1357f67ae23bb34a0deda551c7a1e057d2b1a24aff2efb8f7334e00f1e9bec` |
+| IDF S3 address, 0x4B at 100 kHz | 100000 | 8 | `be4cd2a5c332cbc3cf7e17aaa9f1b976061161333d99e83e7fb8b0f1570ff6ea` | `ede42ae0e20c8a0beed20d7a3548c1474babb560d88a33c7f54a9c9e61dcdf21` |
+| IDF S3 basic | 100000 | 1 | `de171e2358f5d3cdbe9e39d85e49f5722607284440fe158393dae081e794207f` | `7431673df174c794d0607f04fea32ff471b2c265125101cde0fddfdf0ea94455` |
+| IDF S3 bench, 0x4B at 400 kHz | 400000 | 8 | `acafdff23ca27c7a2931030f1df10fc89dd13e38078ad04ead14c4931de23a46` | `78921fd1b71850500c9074ebd40cf9f78a0064def9d98c2c31612f384e59241b` |
+| IDF S3 two addresses | 100000 | 3 | `4e18e09bcc003e9818dcb788dae50ba8f53b1ac2ca5fa43f4d426545e3b91daa` | `d072f0f321b5216388ba4e500f0505fb277c33d6f34fd808ce4e8f0536e86feb` |
