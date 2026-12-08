@@ -1,0 +1,183 @@
+{
+  "applicable_rows": [
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12",
+    "R13",
+    "R15",
+    "R16",
+    "R17",
+    "F01",
+    "F03",
+    "F11",
+    "F13",
+    "F15"
+  ],
+  "continuity": "unconfirmed after interrupted session",
+  "control_lines": {
+    "dtr_requested": false,
+    "reset_command": false,
+    "reset_on_open": "unmeasured; OS or USB adapter may pulse control lines",
+    "rts_requested": false
+  },
+  "counts": {
+    "lines_read": 1,
+    "requests_sent": 1,
+    "suites_attempted": 1,
+    "suites_passed": 0
+  },
+  "error": "invalid reply checksum",
+  "fixture": {
+    "add0": "SCL",
+    "address": 75,
+    "alert": "not connected",
+    "baud": 115200,
+    "build": "4de308a511779fc65fcb8d7d75681c405c714ccf0396229354b1d29af15f4f1b",
+    "bus_hz": 400000,
+    "firmware": "74fb5da31678670fb233028673e6d16ceedc74a4",
+    "fixture": "likal-coils-u2-com3",
+    "library": "0.1.0",
+    "model": "TMP117",
+    "package": "WSON DRV (owner-confirmed TMP117AIDRVR)",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "port": "COM3",
+    "route": "direct",
+    "supply": "3.3 V operator-confirmed, not measured",
+    "target": "esp32s3",
+    "timeout": 60.0
+  },
+  "grant_interpretation": {
+    "bus_hz": 400000,
+    "campaign": [
+      "limits",
+      "reset"
+    ],
+    "grant_sha256": "21b82b6cc5a584bf81b5a7adaf356cba493b025129d1e57c53b8396ecdf0b372",
+    "method": "reviewed-prose",
+    "note": "Original: the owner's visible message of 2026-12-08 'you have my permission for volatile writes (and also for all others too if these are not tested) / No alert and no other hardware at the bench, defer these', answering the request for volatile writes on the COM3 board: the owner-confirmed TMP117AIDRVR at 0x4B on the direct bus with peers 0x2A, 0x3C, 0x50, 0x51 and 0x54, CONFIG/limit/offset writes restored to the power-on values, at 400 kHz (main rate) and 100 kHz, never above. The stage 40 restrictions stay: COM3 only, only address 0x4B, no general call, no EEPROM write. Nonvolatile and bus-wide classes are not exercised; this runner has no route for them. Exclusive: no other bus master, and the LDC161x session confirmed it does not use COM3. ALERT is not wired and other models are deferred by the owner. Selected: read-only observation, then the volatile campaigns limits (now including the alert polarity and DATA_READY routing registers) and reset (one typed addressed soft reset on TMP117 at 0x4B, not a general call), each restored before the next. The owner's 'all others too if these are not tested' covers the addressed reset.",
+    "poll_ready": false,
+    "scope": {
+      "address": 75,
+      "campaigns": [
+        "observe",
+        "volatile-cycle",
+        "volatile"
+      ],
+      "exclusive": "yes",
+      "fixture": "likal-coils-u2-com3",
+      "model": "TMP117",
+      "peers": "0x2A,0x3C,0x50,0x51,0x54",
+      "port": "COM3",
+      "route": "direct"
+    },
+    "trial_cycle": null
+  },
+  "grant_sha256": "21b82b6cc5a584bf81b5a7adaf356cba493b025129d1e57c53b8396ecdf0b372",
+  "grant_source": "C:/Users/Honza/AppData/Local/Temp/claude/ef8a537db4d69bde/1be14c64-5371-4428-9019-a5aad9643d3d/scratchpad/stage41-grant.txt",
+  "handoff_sha256": "b0855042dcc27cd98ba99552f563d70b5b0d136c599a0ed89aae50225bf272ae",
+  "host_timer_resolution_ms": 1,
+  "image": {
+    "address_mask": 8,
+    "backend": "Arduino",
+    "bin_sha256": "75f1c20087a42afe4d260bc4ed0d106ddce4241a9cc025629a99e84c5a21db32",
+    "bus_hz": 400000,
+    "elf_sha256": "4de308a511779fc65fcb8d7d75681c405c714ccf0396229354b1d29af15f4f1b",
+    "inventory_sha256": "8180216f28398c5ba408f96299a017579ded35455a8f59f2d439154484f8b0d1",
+    "path": "C:\\Users\\Honza\\Documents\\Projects\\TMP11x\\build\\hil1207\\arduino-s3-4b-400k\\esp32s3dev\\firmware.bin",
+    "profile": "address",
+    "protocol": 1,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ],
+    "source": "74fb5da31678670fb233028673e6d16ceedc74a4",
+    "target": "esp32s3"
+  },
+  "mode": "serial",
+  "physical": "FAIL",
+  "plan": {
+    "before_each_mutation": [
+      "verify original grant",
+      "version",
+      "bus",
+      "xfer",
+      "identity",
+      "xfer",
+      "confirm exclusive scope"
+    ],
+    "campaigns": {
+      "limits": [
+        "read TEMP; alert mode: HIGH latch, acknowledging CONFIG read and re-arm; LOW latch",
+        "therm mode: HIGH set, kept by CONFIG reads, hysteresis band and release",
+        "restore limits and comparator in the order that keeps therm limits ordered"
+      ],
+      "reset": [
+        "change polarity and pin routing so the reload is visible",
+        "typed addressed reset with one attributed write; registers must equal the session's first readout",
+        "initialization and trust cleared; recover, then restore the comparator"
+      ]
+    },
+    "commands": [
+      "version (bootstrap)",
+      "bus",
+      "version",
+      "xfer",
+      "identity",
+      "xfer",
+      "caps",
+      "xfer",
+      "config",
+      "xfer",
+      "read",
+      "xfer",
+      "eeprom",
+      "xfer",
+      "dump",
+      "xfer"
+    ],
+    "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
+    "restoration_scope": "the stable settings each volatile suite changes, then prior initialization",
+    "trial_cycle": null
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "primary": "FAIL",
+  "protocol_sha256": "18d646f885362d425e030b773cb748349a408cf636a77064b5dba36e3f5dbdb1",
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "restoration": "NOT RUN",
+  "runner_files_sha256": {
+    "hil_tmp11x_campaigns.py": "c721443ab6eef033df46391ccc9a1958b7799872fa0413e6abd00461c21cc4a9",
+    "hil_tmp11x_images.py": "6bad5d4d02eec0d6c31b2fbe5a2935a1001f5125a5abd130a0407d4ffbe7fa9b",
+    "hil_tmp11x_observations.py": "82f09d2ef5a36a1e45baaf0706c9ab9482029507663f216ff51578f7fe6d8561",
+    "hil_tmp11x_polling.py": "efcf5bbeee64b9f671f9b3825677318b83072548bda4b526ddbb9ba5bef8d901",
+    "hil_tmp11x_protocol.py": "ceec974d3154e50cc9493ea3036c6261bdcaac75d49802442fb613855f48783a",
+    "hil_tmp11x_runner.py": "376d25b08cae620a56ae6aa71621a65c42ab52012f4482e0373f9f731f9680fb",
+    "hil_tmp11x_serial.py": "6eaa9f64c7a094aca726eb3874050fc708fc4082e76841ff04ced8a76a936a3e",
+    "hil_tmp11x_soak.py": "15c82dbfce63dee37f13c7b32fb3cda051b4c71befddd876124fdbebd1aa53ed",
+    "hil_tmp11x_trial.py": "5b6402476cf1f52547b23ca1a6992e4d658f8159a71a699921435db8e7874fc0"
+  },
+  "runner_revision": "aa4ac77777a2b0e9e521235ad92fe9dbc91ddc90",
+  "suites": {
+    "observe": "FAIL",
+    "poll-ready": "NOT RUN",
+    "soak-ready": "NOT RUN",
+    "volatile-cycle": "NOT RUN",
+    "volatile-limits": "NOT RUN",
+    "volatile-reset": "NOT RUN"
+  },
+  "unresolved": [
+    "F08 word coherence",
+    "F09 latch and re-arm",
+    "F10 saturation and comparator ordering",
+    "averaging timing; observations describe sequential register reads"
+  ],
+  "utc": "2026-12-08T13:49:53.124753+00:00"
+}

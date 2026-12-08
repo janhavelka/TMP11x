@@ -84,6 +84,13 @@ about one byte (24 µs at 400 kHz, 112 µs at 100 kHz) contains the end of a
 conversion returns Data_Ready 0 and leaves the indication lost. Other parts
 and the exact edge are unverified.
 [Record](../hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion)
+Further fixture observations on that part (2026-12-08, 400 and 100 kHz):
+conversion time 15.6–16.2 ms per conversion at AVG 1–64; shutdown in the
+middle of an AVG 64 block published no READY and kept TEMP, and the next
+block after resume was a full one; CONFIG reads MOD=11 after a completed
+one-shot; therm HIGH survived the guarded limit write inside the hysteresis
+band; the addressed reset reloaded the power-on registers with EEPROM_UL
+locked. [Record](../hil/2026-12-08-likal-coils-u2-com3/README.md)
 
 ## EEPROM and identity constraints
 

@@ -1,0 +1,15 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-stage41-20261208\\2026-12-08-likal-coils-u2-com3\\134901-c617155765f7",
+  "artifact_location": ".",
+  "external": {
+    "transcript.jsonl": {
+      "bytes": 433317,
+      "sha256": "ea1eca8d1a5ded7c4ca7e3f17455e85d2150445961d5108a8ead88137e1d4931"
+    }
+  },
+  "sha256": {
+    "baseline-limits.json": "56022d70364c4dbec33a9804ea1c4520c40e78ffd38762f22806180bcc970626",
+    "baseline-reset.json": "11262e4a7f281303f03fa5ab74c3fb802ecd9d87da4e194670d33175fa0f2940",
+    "summary.json": "b4c9afde49c0b51e813a70b5bab6bd7b5a494588a43f32ff71cd603ca08698a7"
+  }
+}

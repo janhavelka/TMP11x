@@ -1,0 +1,28 @@
+{
+  "grant_sha256": "21b82b6cc5a584bf81b5a7adaf356cba493b025129d1e57c53b8396ecdf0b372",
+  "note": "Original: the owner's visible message of 2026-12-08 'you have my permission for volatile writes (and also for all others too if these are not tested) / No alert and no other hardware at the bench, defer these', answering the request for volatile writes on the COM3 board: the owner-confirmed TMP117AIDRVR at 0x4B on the direct bus with peers 0x2A, 0x3C, 0x50, 0x51 and 0x54, CONFIG/limit/offset writes restored to the power-on values, at 400 kHz (main rate) and 100 kHz, never above. The stage 40 restrictions stay: COM3 only, only address 0x4B, no general call, no EEPROM write. Nonvolatile and bus-wide classes are not exercised; this runner has no route for them. Exclusive: no other bus master, and the LDC161x session confirmed it does not use COM3. ALERT is not wired and other models are deferred by the owner. Selected: read-only observation and polling, the cycle trial and the volatile campaigns mode, avg, limits, offset and recover, each restored before the next.",
+  "scope": {
+    "fixture": "likal-coils-u2-com3",
+    "port": "COM3",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "campaigns": [
+      "observe",
+      "volatile-cycle",
+      "volatile"
+    ],
+    "exclusive": "yes"
+  },
+  "poll_ready": true,
+  "trial_cycle": 5,
+  "campaign": [
+    "mode",
+    "avg",
+    "limits",
+    "offset",
+    "recover"
+  ],
+  "bus_hz": 100000
+}
