@@ -17,12 +17,13 @@ def main():
     build = root / "build/ci-idf"
     idf = Path(os.environ["IDF_PATH"]) / "tools/idf.py"
 
-    def link(app, profile, binary, *definitions, address=0x48, second=False):
+    def link(app, profile, binary, *definitions, address=0x48, second=False, scl_hz=100000):
         project = root / "examples/esp_idf" / app
         out = build / f"{args.target}-{profile}"
         command = [sys.executable, idf, "-C", project, "-B", out, "-D", f"IDF_TARGET={args.target}"]
         if app == "basic":
-            definitions = (*definitions, f"TMP11X_ADDRESS=0x{address:02X}", f"TMP11X_SECOND_SENSOR={int(second)}")
+            definitions = (*definitions, f"TMP11X_ADDRESS=0x{address:02X}", f"TMP11X_SECOND_SENSOR={int(second)}",
+                           f"TMP11X_SCL_HZ={scl_hz}")
         for definition in definitions:
             command.extend(["-D", definition])
         subprocess.run([*command, "build"], check=True)
@@ -31,7 +32,7 @@ def main():
         if app == "basic":
             mask = 1 << (address - 0x48) | int(second) << 1
             check.extend(["--cli", "--backend", "IDF", "--profile", profile, "--address-mask", str(mask),
-                          "--bus-hz", "100000", "--record", out / "image-receipt.json"])
+                          "--bus-hz", str(scl_hz), "--record", out / "image-receipt.json"])
         subprocess.run(check, check=True)
 
     if args.target != "esp32p4":
@@ -41,6 +42,9 @@ def main():
             link("basic", "address", "tmp11x_observation", address=0x4B)
         if args.target == "esp32s3":
             link("basic", "two-address", "tmp11x_observation", second=True)
+            # Direct 0x4B sensor heads at 100 kHz and at the owner's 400 kHz main rate.
+            link("basic", "address", "tmp11x_observation", address=0x4B)
+            link("basic", "bench", "tmp11x_observation", address=0x4B, scl_hz=400000)
         return
 
     link("p4", "default", "tmp11x_p4_shared_bus")

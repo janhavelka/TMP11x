@@ -63,6 +63,10 @@ $out = Join-Path $PWD 'build/p40/basic-esp32s3-4b'
 C:/esp/idf.cmd 5.5.5 --ccache -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 -D TMP11X_SECOND_SENSOR=0 -D TMP11X_ADDRESS=0x4B build
 ```
 
+Since 2026-12-08 the IDF example also takes `-D TMP11X_SCL_HZ=<Hz>` (1000
+through 400000, default 100000). CI links the S3 `address` (0x4B, 100 kHz)
+and `bench` (0x4B, 400 kHz) profiles with `scripts/ci_idf.py`.
+
 ## Arduino S3 bench image at c563ed1
 
 On 2026-12-07 the Arduino S3 CLI was linked from clean source
