@@ -316,7 +316,8 @@ class Trial:
         self.compare(readback, self.baseline["initialized"], {})
         self.result["restoration"] = "PASS"
 
-    async def _execute(self, primary, precheck):
+    async def capture(self, precheck=None):
+        """Capture, check and persist the baseline before any write; return it."""
         result = self.result
         await self.guard()
         # src/OperationBudget.h allows 3 ms after a complete compatible ID
@@ -341,6 +342,11 @@ class Trial:
             self.persist_baseline(result["baseline"])
         except OSError as error:
             raise TrialFailure(f"baseline persistence failed: {error}") from error
+        return baseline
+
+    async def _execute(self, primary, precheck):
+        result = self.result
+        baseline = await self.capture(precheck)
         try:
             if not baseline["initialized"]:
                 await self.mutate("begin")

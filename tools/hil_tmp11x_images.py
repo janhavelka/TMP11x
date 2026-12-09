@@ -116,7 +116,7 @@ def accepted_image(args, inventory=INVENTORY):
         raise ValueError("source, target, bus rate, route or address differs from the accepted image")
     # Protocol-v1 images carry every volatile setter route under the volatile-cycle class.
     mutating = (args.trial_cycle is not None or getattr(args, "campaign", None)
-                or getattr(args, "soak_oneshot", None) is not None)
+                or getattr(args, "soak_oneshot", None) is not None or getattr(args, "reboot_recovery", False))
     if mutating and "volatile-cycle" not in row["route_classes"]:
         raise ValueError("volatile-cycle route is outside the accepted image")
     image = args.image.read_bytes()

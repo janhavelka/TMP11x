@@ -12,9 +12,9 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import hil_tmp11x_trial
 from hil_tmp11x_campaigns import (period_bounds, run_absent_campaign, run_campaign, run_oneshot_soak,
-                                  run_watch_soak)
+                                  run_reboot_recovery, run_watch_soak)
 from hil_tmp11x_protocol import ProtocolError
-from hil_tmp11x_runner import compiled_fixture
+from hil_tmp11x_runner import FixtureSession, compiled_fixture
 
 LIBRARY = json.loads((ROOT / "library.json").read_text())["version"]
 MUTATIONS = {"begin", "end", "mode", "cycle", "avg", "limits", "alert", "offset", "oneshot", "recover", "watch"}
@@ -298,6 +298,54 @@ class CampaignTests(unittest.TestCase):
         self.assertRestored(result)
         self.assertEqual([step["command"] for step in result["restore_steps"]],
                          ["alert alert low threshold", "limits 2000 1000"])
+
+
+class RebootRecoveryTests(unittest.TestCase):
+    async def recover(self, fault=None):
+        async with compiled_fixture(CampaignTests.executable, "TMP117", LIBRARY, stimulus="continuous",
+                                    stimulus_period_us=15500) as session:
+            await session.connect()
+            self.assertEqual((await session._bounded(session._request, "begin")).terminal["status"], "OK")
+            bus = (await session.observe("bus")).terminal
+            identity = (await session.observe("identity")).terminal
+            await session._bounded(session._request, "xfer")
+            persisted = []
+
+            async def reconnect():
+                if fault == "no_port":
+                    raise OSError("the serial port did not return after the reboot")
+                # Emulate the lost MCU state on the same pipes: bound-only with default settings.
+                for command in (("end",), ("bind", "TMP117", "0x48")):
+                    reply = await session._bounded(session._request, *command)
+                    self.assertEqual(reply.terminal["status"], "OK", command)
+                if fault == "changed":
+                    other = await session._bounded(session._request, "begin")
+                    self.assertEqual(other.terminal["status"], "OK")
+                fresh = FixtureSession(session.reader, session.writer, session.expected)
+                fresh._poll_sleep = session._poll_sleep
+                await fresh.connect(bootstrap_id=12345)
+                return fresh
+
+            return await run_reboot_recovery(session, reconnect, persisted.append, lambda: None,
+                                             qualified_id=identity, qualified_bus=bus, require_new_boot=False), persisted
+
+    def test_volatile_state_survives_and_begin_restores(self):
+        result, persisted = asyncio.run(self.recover())
+        self.assertEqual((result["primary"], result["restoration"]), ("PASS", "PASS"), result)
+        reboot = result["reboot"]
+        self.assertEqual((reboot["changed_cycle"], reboot["hardware_after_reboot"]["cycle"]), (5, 5))
+        self.assertEqual(reboot["initialized_after_reboot"], 0)
+        self.assertGreater(reboot["begin_write_attempts"], 0)
+        self.assertEqual(len(persisted), 1)
+
+    def test_lost_port_or_changed_state_is_reported(self):
+        result, _ = asyncio.run(self.recover("no_port"))
+        self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"), result)
+        self.assertTrue(result["continuity_lost"])
+        # Initialization after the reboot rewrote the cycle: the retention check fails.
+        result, _ = asyncio.run(self.recover("changed"))
+        self.assertEqual(result["restoration"], "FAIL", result)
+        self.assertIn("volatile setting", result["restoration_error"])
 
 
 class PeriodBoundTests(unittest.TestCase):

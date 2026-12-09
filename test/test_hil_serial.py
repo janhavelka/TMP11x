@@ -309,7 +309,7 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual("baseline.json" in hashes, during_trial)
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
-                           bus_hz=100000, verify_scope=lambda: None):
+                           bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -327,7 +327,8 @@ class SerialTests(unittest.TestCase):
         args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
                                model="TMP117", address=72, timeout=3, bus_hz=bus_hz,
                                trial_cycle=trial_cycle, poll_ready=poll_ready, soak_ready=soak_ready,
-                               soak_snapshot_s=600.0, soak_poll_ms=None)
+                               soak_snapshot_s=600.0, soak_poll_ms=None, campaign=campaign, repeat=repeat,
+                               alert="open")
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
@@ -460,6 +461,49 @@ class SerialTests(unittest.TestCase):
         self.args.expect_absent = False
         # An unset flag needs no interpretation field.
         hil.check_grant(prose, self.args, json.dumps(review).encode())
+
+    def test_repeat_and_reboot_selections_are_bound(self):
+        self.args.campaign, self.args.repeat = ["mode"], 3
+        fields = {**FIELDS, "campaigns": "observe,volatile", "exclusive": "yes"}
+        hil.check_grant(grant(fields), self.args)
+        prose = b"Repeat the mode campaign on the isolated s2 fixture at COM17, TMP117 at 0x48."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "endurance", "bus_hz": 100000,
+                  "scope": {**FIELDS, "campaigns": ["observe", "volatile"], "exclusive": "yes"},
+                  "poll_ready": False, "trial_cycle": None, "campaign": ["mode"]}
+        with self.assertRaisesRegex(hil.Blocked, "repeat"):
+            hil.check_grant(prose, self.args, json.dumps(review).encode())
+        hil.check_grant(prose, self.args, json.dumps({**review, "repeat": 3}).encode())
+        self.args.repeat = 1
+        hil.check_grant(prose, self.args, json.dumps(review).encode())
+        self.args.campaign, self.args.reboot_recovery, self.args.reboot_command = None, True, "reset COM17"
+        with self.assertRaisesRegex(hil.Blocked, "volatile-reboot"):
+            hil.check_grant(grant({**FIELDS, "campaigns": "observe,volatile-limits", "exclusive": "yes"}), self.args)
+        hil.check_grant(grant({**FIELDS, "campaigns": "observe,volatile-reboot", "exclusive": "yes"}), self.args)
+        with patch.object(hil, "open_port", side_effect=AssertionError):
+            for options in (["--reboot-recovery"], ["--reboot-command", "x"], ["--repeat", "2"],
+                            ["--campaign", "mode", "--repeat", "0"]):
+                with self.subTest(options=options), contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main(self.argv + options), 2)
+                self.assertEqual(json.loads(out.getvalue())["physical"], "BLOCKED")
+
+    def test_repeat_runs_each_campaign_every_iteration(self):
+        outcome = {"primary": "PASS", "restoration": "PASS", "inconclusive": []}
+        calls = []
+
+        async def campaign(session, name, persist, scope, **kwargs):
+            calls.append(name)
+            persist({"campaign": name})
+            return dict(outcome)
+        with patch.object(hil.secrets, "randbelow", return_value=54), \
+                patch("hil_tmp11x_campaigns.run_campaign", campaign):
+            _, summary, run = self.observation_replay(campaign=["mode", "offset"], repeat=3)
+            self.assertTrue(asyncio.run(run))
+        self.assertEqual(calls, ["mode", "offset"] * 3)
+        self.assertEqual(summary["repeat"], {"iterations": 3, "verdicts": {"mode": ["PASS"] * 3,
+                                                                           "offset": ["PASS"] * 3}})
+        self.assertTrue((self.root / "baseline-mode.json").is_file())
+        rows = (self.root / "repeat-baselines.jsonl").read_text().splitlines()
+        self.assertEqual([json.loads(r)["iteration"] for r in rows], [2, 2, 3, 3])
 
     def test_mutating_selection_needs_volatile_image_route(self):
         inventory = json.loads(hil.INVENTORY.read_text())

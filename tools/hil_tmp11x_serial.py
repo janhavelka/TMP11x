@@ -11,6 +11,7 @@ from pathlib import Path
 import platform
 import re
 import secrets
+import shlex
 import shutil
 import subprocess
 import sys
@@ -31,9 +32,10 @@ GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campai
 CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # volatile covers every stage 41 campaign and the one-shot soak; volatile-<name> and
 # volatile-soak grant one of them alone.
-GRANT_CLASSES = {"observe", "volatile-cycle", "volatile", "volatile-soak", "upload", "power-cycle",
+GRANT_CLASSES = {"observe", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "upload", "power-cycle",
                  *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch", "expect_absent")
+SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch", "expect_absent", "repeat", "reboot_recovery",
+              "reboot_command")
 # Bound only when a watch soak is selected, because both have defaults.
 CADENCE = ("soak_interval_ms", "soak_window")
 LIMIT = 1024 * 1024
@@ -89,8 +91,8 @@ def reviewed_prose_scope(raw, source, review, args):
     # Each optional selection is bound in both directions with its exact JSON type.
     for key in SELECTIONS:
         selected = getattr(args, key, None)
-        if selected is False:
-            selected = None  # An unset flag needs no interpretation field.
+        if selected is False or (key == "repeat" and selected == 1):
+            selected = None  # An unset flag or a single pass needs no interpretation field.
         if (selected is not None or key in interpreted) and (
                 type(interpreted.get(key)) is not type(selected) or interpreted[key] != selected):
             raise Blocked(f"reviewed grant and selected {key} differ")
@@ -153,6 +155,8 @@ def check_grant(raw, args, review=None):
         needed = ["volatile-" + name for name in getattr(args, "campaign", None) or ()]
         if getattr(args, "soak_oneshot", None) is not None:
             needed.append("volatile-soak")
+        if getattr(args, "reboot_recovery", False):
+            needed.append("volatile-reboot")
         for name in needed:
             if not exclusive or ("volatile" not in campaigns and name not in campaigns):
                 raise Blocked(f"{name} and its restoration require the volatile or {name} class and exclusive scope")
@@ -177,7 +181,7 @@ def reduce_verdict(summary):
 def mutating(args):
     """Whether the selection may write volatile sensor registers."""
     return (args.trial_cycle is not None or bool(getattr(args, "campaign", None))
-            or getattr(args, "soak_oneshot", None) is not None)
+            or getattr(args, "soak_oneshot", None) is not None or bool(getattr(args, "reboot_recovery", False)))
 
 
 def campaign_list(text):
@@ -440,17 +444,33 @@ async def run_session(args, wire, summary, run, verify_scope):
         summary["trial"] = trial
         record_mutation("volatile-cycle", trial)
     from hil_tmp11x_campaigns import run_campaign, run_oneshot_soak, run_watch_soak
-    for name in getattr(args, "campaign", None) or ():
+    repeat = getattr(args, "repeat", 1) or 1
+    for iteration in range(1, repeat + 1):
+        for name in getattr(args, "campaign", None) or ():
+            if not proceed():
+                break
+            suite = summary["active_suite"] = "volatile-" + name
+            verify_scope()
+            def persist(baseline, name=name, iteration=iteration):
+                if iteration == 1:
+                    write_json(run / f"baseline-{name}.json", baseline)
+                else:
+                    # Later iterations append to one external, synced record per run.
+                    with (run / "repeat-baselines.jsonl").open("a", encoding="utf-8", newline="\n") as out:
+                        out.write(json.dumps({"iteration": iteration, "campaign": name, "baseline": baseline},
+                                             sort_keys=True) + "\n")
+                        out.flush()
+                        os.fsync(out.fileno())
+            outcome = await run_campaign(session, name, persist, verify_scope,
+                                         qualified_id=result.identity, qualified_bus=bus, fixture=fixture)
+            summary.setdefault("campaigns", {})[name] = outcome
+            record_mutation(suite, outcome)
+            if repeat > 1:
+                history = summary.setdefault("repeat", {"iterations": 0, "verdicts": {}})
+                history["verdicts"].setdefault(name, []).append(suites[suite])
+                history["iterations"] = iteration
         if not proceed():
             break
-        suite = summary["active_suite"] = "volatile-" + name
-        verify_scope()
-        def persist(baseline, name=name):
-            write_json(run / f"baseline-{name}.json", baseline)
-        outcome = await run_campaign(session, name, persist, verify_scope,
-                                     qualified_id=result.identity, qualified_bus=bus, fixture=fixture)
-        summary.setdefault("campaigns", {})[name] = outcome
-        record_mutation(suite, outcome)
     if proceed() and getattr(args, "soak_watch", None) is not None:
         summary["active_suite"] = "soak-watch"
         verify_scope()
@@ -474,6 +494,49 @@ async def run_session(args, wire, summary, run, verify_scope):
                                              window_samples=args.soak_window, sink=sink)
         summary["soak_oneshot"] = outcome
         record_mutation("soak-oneshot", outcome)
+    if proceed() and getattr(args, "reboot_recovery", False):
+        summary["active_suite"] = "reboot"
+        verify_scope()
+        from hil_tmp11x_campaigns import run_reboot_recovery
+        from hil_tmp11x_runner import ObservationSession
+
+        async def reconnect():
+            # Reboot the MCU with the sensor powered, then join the new boot on the same journal.
+            transport = summary.setdefault("reboot_transport", {"command": args.reboot_command})
+            wire.port.close()
+            done = await asyncio.to_thread(subprocess.run, shlex.split(args.reboot_command), capture_output=True,
+                                           text=True, timeout=120)
+            transport["command_exit"] = done.returncode
+            if done.returncode:
+                raise OSError(f"reboot command exited {done.returncode}")
+            for _ in range(60):
+                await asyncio.sleep(1)
+                try:
+                    port = open_port(args)
+                    break
+                except (OSError, ValueError):
+                    continue
+            else:
+                raise OSError("the serial port did not return after the reboot")
+            wire.port = port
+            wire.input.clear()
+            # Boot output queued before this open is journaled but not parsed.
+            await asyncio.sleep(1)
+            queued = port.read(4096)
+            if queued:
+                wire.record("rx_preamble", queued)
+            transport["preamble_bytes"] = len(queued)
+            fresh = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=wire.limit)
+            await fresh.connect(bootstrap_id=1 + secrets.randbelow(0xffffffff))
+            transport["new_session"] = fresh.session
+            return fresh
+
+        def persist(baseline):
+            write_json(run / "baseline-reboot.json", baseline)
+        outcome = await run_reboot_recovery(session, reconnect, persist, verify_scope,
+                                            qualified_id=result.identity, qualified_bus=bus)
+        summary["reboot"] = outcome
+        record_mutation("reboot", outcome)
     # Capture any unsolicited bytes already queued at the final terminal boundary.
     pending = wire.port.read(1024)
     if pending:
@@ -490,7 +553,8 @@ async def run_session(args, wire, summary, run, verify_scope):
                  "volatile-cycle" if args.trial_cycle is not None else None,
                  *("volatile-" + name for name in getattr(args, "campaign", None) or ()),
                  "soak-watch" if getattr(args, "soak_watch", None) is not None else None,
-                 "soak-oneshot" if getattr(args, "soak_oneshot", None) is not None else None} - {None}
+                 "soak-oneshot" if getattr(args, "soak_oneshot", None) is not None else None,
+                 "reboot" if getattr(args, "reboot_recovery", False) else None} - {None}
     if proceed() and any(suites.get(name, "NOT RUN") in ("INCONCLUSIVE", "NOT RUN") for name in requested):
         summary["inconclusive"] = True
     return proceed() and not summary.get("inconclusive") and summary["restoration"] in ("PASS", "NOT RUN")
@@ -540,6 +604,10 @@ CAMPAIGN_PLAN = {
     "jobs": ["read --fresh until a new conversion", "jobs read and tryfresh under owner polling",
              "cancel a tryfresh job before its first transfer", "jobs recover, configure (same profile) and init",
              "one-shot job in desired shutdown", "TEMP watch stopped after two samples", "restore the baseline mode"],
+    "reboot": ["change the cycle under a persisted baseline", "close the port and run --reboot-command",
+               "reopen, join the new boot: no write since boot, same ID and EEPROM words, the changed cycle "
+               "still in hardware, bound-only with the default desired profile",
+               "begin restores the owned profile; end if the baseline was bound-only"],
     "recover": ["invalidate (bus-silent): initialization and trust cleared",
                 "recover: replay the owned profile and verify readback; power loss stays NOT RUN"],
 }
@@ -590,6 +658,13 @@ def parser():
                    help="watch and one-shot soak interval in milliseconds (default 1000)")
     p.add_argument("--soak-window", type=int, default=600, metavar="N",
                    help="samples per watch window and counter snapshot (default 600)")
+    p.add_argument("--reboot-recovery", action="store_true",
+                   help="change the cycle, reboot the MCU with --reboot-command while the sensor stays powered, "
+                        "then reconnect, check retention and restore with begin")
+    p.add_argument("--reboot-command", metavar="CMD",
+                   help="command that resets the MCU through this port, for example an esptool read_mac call")
+    p.add_argument("--repeat", type=int, default=1, metavar="N",
+                   help="run the --campaign list N times in order (endurance; each campaign restores every time)")
     p.add_argument("--archive-raw", action="store_true",
                    help="keep the transcript and samples in --output outside the repository; "
                         "commit only the summary and a manifest with their digests")
@@ -626,6 +701,8 @@ def execute(args):
         ]
     if args.campaign:
         plan["campaigns"] = {name: CAMPAIGN_PLAN[name] for name in args.campaign}
+    if args.reboot_recovery:
+        plan["reboot_steps"] = CAMPAIGN_PLAN["reboot"]
     if args.soak_watch is not None or args.soak_oneshot is not None:
         plan["watch_soaks"] = [
             f"read-only TEMP watch: {args.soak_watch} samples" if args.soak_watch is not None else None,
@@ -669,6 +746,10 @@ def execute(args):
             raise Blocked("--soak-snapshot-s must be at least one second")
         if args.soak_poll_ms is not None and not (math.isfinite(args.soak_poll_ms) and 0 <= args.soak_poll_ms <= 1000):
             raise Blocked("--soak-poll-ms must be 0 through 1000")
+    if args.reboot_recovery != bool(args.reboot_command):
+        raise Blocked("--reboot-recovery and --reboot-command go together")
+    if not 1 <= args.repeat <= 1000 or (args.repeat > 1 and not args.campaign):
+        raise Blocked("--repeat must be 1 through 1000 and needs --campaign")
     if args.expect_absent and (args.poll_ready or mutating(args) or args.soak_watch is not None
                                or args.soak_ready is not None):
         raise Blocked("--expect-absent runs alone")
@@ -703,6 +784,8 @@ def execute(args):
     suites.update({"volatile-" + name: "NOT RUN" for name in args.campaign or ()})
     suites.update({name: "NOT RUN" for name in ("soak-watch", "soak-oneshot")
                    if getattr(args, name.replace("-", "_")) is not None})
+    if args.reboot_recovery:
+        suites["reboot"] = "NOT RUN"
     if args.expect_absent:
         suites = {"absent": "NOT RUN"}
     summary = {"physical": "BLOCKED", "primary": "NOT RUN", "restoration": "NOT RUN", "mode": "serial",
@@ -727,11 +810,16 @@ def execute(args):
             with host_timer_resolution(summary), open_port(args) as port:
                 summary["physical"] = "FAIL"
                 per_sample = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
-                budget = (LIMIT + (args.soak_ready or 0) * per_sample + len(args.campaign or ()) * CAMPAIGN_BYTES
+                budget = (LIMIT + (args.soak_ready or 0) * per_sample
+                          + len(args.campaign or ()) * args.repeat * CAMPAIGN_BYTES
                           + ((args.soak_watch or 0) + (args.soak_oneshot or 0)) * WATCH_SAMPLE_BYTES
                           + (CAMPAIGN_BYTES if args.soak_oneshot is not None else 0))
-                wire = SerialWire(port, transcript, budget)
-                ok = asyncio.run(run_session(args, wire, summary, run, verify_scope))
+                wire = SerialWire(port, transcript, budget + (CAMPAIGN_BYTES if args.reboot_recovery else 0))
+                try:
+                    ok = asyncio.run(run_session(args, wire, summary, run, verify_scope))
+                finally:
+                    if wire.port is not port:
+                        wire.port.close()
                 summary["physical"] = "PASS" if ok else reduce_verdict(summary)
     except (OSError, ValueError, asyncio.TimeoutError, KeyboardInterrupt) as error:
         summary["error"] = str(error) or type(error).__name__

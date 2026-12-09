@@ -7,6 +7,7 @@ observation that the host cannot resolve is recorded as INCONCLUSIVE, not as a d
 failure.
 """
 
+import asyncio
 import statistics
 
 from hil_tmp11x_polling import nominal_cycle_ms
@@ -697,3 +698,90 @@ async def run_oneshot_soak(session, count, interval_ms, persist_baseline, verify
             raise TrialFailure(soak["failure"])
 
     return await trial.run(primary)
+
+
+# MCU reboot recovery ---------------------------------------------------------
+
+async def run_reboot_recovery(session, reconnect, persist_baseline, verify_scope, *, qualified_id, qualified_bus,
+                              require_new_boot=True):
+    """Change the cycle, reboot the MCU with the sensor powered, then reconnect and recover.
+
+    ``reconnect`` reboots the MCU and returns a connected session of the new boot. The new
+    boot must start bound-only with no write, see the same unit with the volatile change
+    still in hardware, and restore the owned profile with ``begin``. A complete firmware
+    reboot starts a new binding and clock epoch, so no proof carries across it.
+    """
+    trial = Trial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
+                  qualified_bus=qualified_bus, name="reboot", fields={"cycle"})
+    result = trial.result
+    evidence = result["reboot"] = {}
+    try:
+        baseline = await trial.capture()
+        code = 5 if baseline["hardware"]["cycle"] != 5 else 3
+        if not baseline["initialized"]:
+            await trial.mutate("begin")
+            trial.initialized = 1
+            trial.compare(await trial.snapshot(), 1, {})
+        await trial.change("cycle", str(code), cycle=code)
+        evidence["changed_cycle"] = code
+    except NotRun as error:
+        result.update(primary="NOT RUN", primary_error=str(error))
+        return result
+    except (ContinuityLost, ProtocolError, TrialFailure, ValueError, OSError, asyncio.TimeoutError) as error:
+        if not trial.mutation_attempted:
+            result.update(primary="BLOCKED", primary_error=str(error) or type(error).__name__)
+            return result
+        return await _restore_in_boot(trial, error)
+    shadows = {row["reg"]: row["raw"] for row in baseline["dump"] if row["reg"].startswith("EEPROM")}
+    trial.restoring = True
+    try:
+        fresh = await reconnect()
+        if require_new_boot and fresh.session == session.session:
+            raise ContinuityLost("the MCU did not start a new boot")
+        start = (await fresh._bounded(fresh._request, "xfer")).terminal
+        if require_new_boot and fresh._direct_observation_counts(start)["data_writes"]:
+            raise ContinuityLost("the new boot wrote before the runner asked it to")
+        bus = (await fresh._bounded(fresh._request, "bus")).terminal
+        identity = successful(await fresh._bounded(fresh._request, "identity"))
+        if identity["raw"] != trial.identity:
+            raise ContinuityLost("a different device answered after the reboot")
+        after = Trial(fresh, lambda _: None, verify_scope, qualified_id=identity, qualified_bus=bus,
+                      name="reboot-recover", fields={"cycle"})
+        after.baseline, after.initialized, after.restoring = baseline, 1, True
+        seen = await after.snapshot()
+        evidence.update(new_boot=fresh.session != session.session, hardware_after_reboot=seen["hardware"],
+                        initialized_after_reboot=seen["initialized"], trust_after_reboot=seen["trust"])
+        if {row["reg"]: row["raw"] for row in seen["dump"] if row["reg"].startswith("EEPROM")} != shadows:
+            raise ContinuityLost("EEPROM words changed: not the same unit")
+        if seen["hardware"] != dict(baseline["hardware"], cycle=code):
+            raise TrialFailure("the sensor did not keep its volatile setting across the MCU reboot")
+        if seen["initialized"] or seen["desired"] != baseline["desired"]:
+            raise TrialFailure("the new boot did not start bound-only with the default desired profile")
+        response = await after.mutate("begin", needs_write=True)
+        evidence["begin_write_attempts"] = int(response["write_attempts"])
+        after.compare(await after.snapshot(), 1, {})
+        if not baseline["initialized"]:
+            await after.mutate("end")
+            after.result["restoration_readback"] = readback = await after.snapshot()
+            after.compare(readback, 0, {})
+        result.update(primary="PASS", restoration="PASS")
+    except (ContinuityLost, ProtocolError, asyncio.TimeoutError, OSError) as error:
+        result.update(primary="FAIL", restoration="BLOCKED", restoration_error=str(error) or type(error).__name__,
+                      continuity_lost=True)
+    except (TrialFailure, ValueError) as error:
+        result.update(primary="FAIL", restoration="FAIL", restoration_error=str(error))
+    return result
+
+
+async def _restore_in_boot(trial, error):
+    """A failure before the reboot is restored in the same boot like any campaign."""
+    result = trial.result
+    result.update(primary="FAIL", primary_error=str(error) or type(error).__name__)
+    if isinstance(error, (ContinuityLost, ProtocolError, OSError)):
+        result.update(restoration="BLOCKED", continuity_lost=True)
+        return result
+    try:
+        await trial.restore()
+    except (ContinuityLost, ProtocolError, asyncio.TimeoutError, OSError, TrialFailure, ValueError) as failure:
+        result.update(restoration="FAIL", restoration_error=str(failure))
+    return result
