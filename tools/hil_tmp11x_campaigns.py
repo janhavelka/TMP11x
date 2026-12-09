@@ -83,6 +83,7 @@ async def _ready(trial, limit_ms, poll_s):
     polls = await trial.wait_ready(limit_ms, poll_s=poll_s)
     before = _at(polls[-2]) if len(polls) > 1 else previous
     trial.last_read_at = _at(polls[-1])
+    trial.last_wait_polls = len(polls)
     return polls[-1], before
 
 
@@ -114,47 +115,53 @@ async def mode_campaign(trial, shots=3):
                                    "one-shot, so CONFIG cannot be read mid-conversion")
 
 
-LATENCY_MS = 1  # A read samples the register up to this long before its completion tick.
+LATENCY_MS = 2  # A read samples the register at most this long before its completion tick.
 
 
 def period_bounds(readies, samples):
     """Bound the conversion period from READY brackets on a common grid.
 
-    Each block ended inside (read before READY, READY poll] on floor-ms ticks, widened by
-    the read latency. A period P is feasible when one grid t0 + n*P puts every bracketed
-    end inside its bracket. Block counts are assigned in order, each the smallest that
-    fits, so wide brackets cannot miscount them, and at most 10% of blocks may be
-    unobserved. The scan spans 0.75*13 to 1.5*17.5 ms per conversion, which excludes the
-    half-period alias. Coarse polling widens the feasible set instead of failing.
+    ``readies`` holds (READY poll tick, tick of the read before it). Each block ended inside
+    (read before - latency, READY poll + 1 tick]. A period P is feasible when some block
+    count assignment, increasing with at most 10% of blocks unobserved, puts one grid
+    t0 + n*P inside every bracket; a depth-first search tries every admissible count. The
+    scan spans 0.75*13 to 1.5*17.5 ms per conversion (excluding the half-period alias) and
+    the result is widened outward by one scan step. Ticks are unwrapped from the first READY.
     """
-    usable = [(at, before - LATENCY_MS) for at, before in readies if before is not None]
+    usable = [(at, before) for at, before in readies if before is not None]
     if len(usable) < 3:
         return None
-    max_skips = max(1, (len(usable) - 1) // 10)
+    origin = usable[0][0]
+
+    def offset(tick):  # Signed 32-bit distance from the first READY poll.
+        delta = (tick - origin) & U32_MAX
+        return delta - (1 << 32) if delta >= 1 << 31 else delta
+
+    brackets = [(offset(before) - LATENCY_MS, offset(at) + 1) for at, before in usable]
+    max_skips = (len(brackets) - 1) // 10
     low, high = 0.75 * CONVERSION_MS[0] * samples, 1.5 * CONVERSION_MS[1] * samples
     step = low * 1e-4
+
+    def fits(period):
+        def search(index, n_prev, lo, hi, skips):
+            if index == len(brackets):
+                return True
+            left, right = brackets[index]
+            for n in range(n_prev + 1, n_prev + 2 + max_skips - skips):
+                l, h = max(lo, left - n * period), min(hi, right - n * period)
+                if l < h and search(index + 1, n, l, h, skips + n - n_prev - 1):
+                    return True
+            return False
+        left, right = brackets[0]
+        return search(1, 0, left, right, 0)
+
     feasible = []
     period = low
     while period <= high:
-        at0, before0 = usable[0]
-        lo, hi = before0, at0 + 1
-        n_prev = skips = 0
-        for at, before in usable[1:]:
-            n = n_prev + 1
-            while skips + (n - n_prev - 1) <= max_skips:
-                l, h = max(lo, before - n * period), min(hi, at + 1 - n * period)
-                if l < h:
-                    break
-                n += 1
-            else:
-                break
-            lo, hi = l, h
-            skips += n - n_prev - 1
-            n_prev = n
-        else:
+        if fits(period):
             feasible.append(period)
         period += step
-    return (min(feasible), max(feasible)) if feasible else None
+    return (min(feasible) - step, max(feasible) + step) if feasible else None
 
 
 async def _ready_period(trial, samples, intervals, block_ms):
@@ -162,25 +169,29 @@ async def _ready_period(trial, samples, intervals, block_ms):
     poll_s = block_ms / 50000
     # The first indication may be stale from before the setter; it only clears the flag.
     await _ready(trial, 3 * block_ms + 50, poll_s)
-    readies = []
+    readies, cleared = [], 0
     while len(readies) <= intervals:
         ready, before = await _ready(trial, 3 * block_ms + 50, poll_s)
         readies.append((_at(ready), before))
+        cleared += trial.last_wait_polls > 1
     gaps = [_ticks(a[0], b[0]) for a, b in zip(readies, readies[1:])]
     widths = [_ticks(before, at) for at, before in readies if before is not None]
     found = period_bounds(readies, samples)
-    bounds = None if found is None else [round(found[0] / samples, 3), round(found[1] / samples, 3)]
-    result = {"samples": samples, "indications": len(readies), "gaps_ms": gaps,
-              "bracket_ms": [min(widths, default=None), max(widths, default=None)], "per_conversion_ms": bounds}
     lo, hi = CONVERSION_MS
-    if bounds is not None and lo <= bounds[0] and bounds[1] <= hi:
+    per = None if found is None else (found[0] / samples, found[1] / samples)
+    result = {"samples": samples, "indications": len(readies), "gaps_ms": gaps, "cleared_brackets": cleared,
+              "bracket_ms": [min(widths, default=None), max(widths, default=None)],
+              "per_conversion_ms": None if per is None else [round(per[0], 3), round(per[1], 3)],
+              "period_bounds_ms": None if found is None else [found[0], found[1]]}
+    # A READY seen on every poll cannot separate one block from two: require brackets that
+    # start with a cleared poll for at least half of the indications.
+    if per is not None and cleared * 2 >= len(readies) and lo <= per[0] and per[1] <= hi:
         result["verdict"] = "PASS"
-    elif bounds is not None and (bounds[1] < lo or bounds[0] > hi):
+    elif per is not None and cleared * 2 >= len(readies) and (per[1] < lo or per[0] > hi):
         result["verdict"] = "FAIL"
     else:
-        # No consistent grid, or bounds straddling a limit: the host could not resolve it.
         result["verdict"] = "INCONCLUSIVE"
-    result["period_ms"] = None if bounds is None else round((found[0] + found[1]) / 2, 3)
+    result["period_ms"] = None if found is None else round((found[0] + found[1]) / 2, 3)
     return result
 
 
@@ -205,8 +216,10 @@ async def avg_campaign(trial, intervals=(40, 12, 6, 5)):
             trial.result["inconclusive"].append(f"AVG {SAMPLES[code]} timing bounds {timing['per_conversion_ms']}")
     # Abort (SNOSD82D 7.4.2): shutdown about half a block after READY at AVG 64 must publish
     # nothing; after resume the first READY then takes a full block, not the remaining half.
-    measured = evidence["timing"][-1]["period_ms"] or 64 * 15.5
-    abort = evidence["abort"] = {"block_ms": measured}
+    last = evidence["timing"][-1]
+    bounds_ms = last["period_bounds_ms"] if last["verdict"] == "PASS" else None
+    measured = last["period_ms"] or 64 * 15.5  # Scheduling only; conclusions need bounds_ms.
+    abort = evidence["abort"] = {"block_ms": measured, "block_bounds_ms": bounds_ms}
     ready, _ = await _ready(trial, 3 * measured + 50, measured / 50000)
     counts, _ = await _temperature(trial)
     await trial.sleep(measured / 2000)
@@ -225,14 +238,18 @@ async def avg_campaign(trial, intervals=(40, 12, 6, 5)):
         raise TrialFailure("a partial block published DATA_READY or TEMP after shutdown")
     resumed = await trial.change("mode", "continuous", mode=0)
     start = (trial.guard_at, int(resumed["dump"][0]["at"]))
-    restart, _ = await _ready(trial, 3 * measured + 50, measured / 50000)
-    bounds = [_ticks(start[1], _at(restart)), _ticks(start[0], _at(restart))]
+    restart, before = await _ready(trial, 3 * measured + 50, measured / 50000)
+    # The first block ended inside (read before READY, READY poll]; resume lies in start.
+    lower = _ticks(start[1], before) - LATENCY_MS if before is not None else 0
+    bounds = [max(0, lower), _ticks(start[0], _at(restart)) + 1]
     abort["first_block_after_resume_ms"] = bounds
-    if not (0.25 * measured < phase[0] and phase[1] < 0.75 * measured):
+    if bounds_ms is None:
+        trial.result["inconclusive"].append("abort phase not resolved: AVG 64 period bounds unavailable")
+    elif not (0.25 * bounds_ms[1] < phase[0] and phase[1] < 0.75 * bounds_ms[0]):
         trial.result["inconclusive"].append(f"abort phase {phase} ms is not inside the middle of the block")
-    elif bounds[0] >= 0.75 * measured:
+    elif bounds[0] >= 0.75 * bounds_ms[1]:
         abort["fresh_block_after_resume"] = True
-    elif bounds[1] <= 0.75 * measured:
+    elif bounds[1] <= 0.75 * bounds_ms[0]:
         raise TrialFailure(f"the first block after resume took {bounds} ms; the aborted block continued")
     else:
         trial.result["inconclusive"].append(f"first block after resume {bounds} ms is unresolved")
@@ -402,32 +419,48 @@ def _profile_args(desired):
             "unmanaged" if desired["managed_offset"] is None else str(desired["managed_offset"]))
 
 
-async def _job(trial, kind, timeout_ms, *profile, cancel=False):
-    """Run one cooperative job under owner polling and attribute its writes; return the operation record."""
-    from hil_tmp11x_runner import JOB_KINDS, _check_operation_evidence
+# Data writes per job on these profiles: none for reads and cancellation before a transfer,
+# the guarded shutdown and trigger for a one-shot. Lifecycle jobs write the whole owned profile.
+JOB_WRITES = {"read": 0, "tryfresh": 0, "oneshot": SHOT_WRITES}
+
+
+async def _job(trial, kind, timeout_ms, *profile, cancel=False, writes=None):
+    """Run one cooperative job under owner polling and attribute its writes; return a summary.
+
+    ``writes`` is the exact expected data-write count; lifecycle jobs pass the count their
+    synchronous command reported on this profile. A mismatch is lost attribution and blocks
+    any restoration write.
+    """
+    from hil_tmp11x_runner import JOB_KINDS, TRANSPORT_ERRORS, _check_operation_evidence
     before = await trial.guard()
+    counters = dict(trial.session._last_counts)
     trial.mutation_attempted = True
+    initial = successful(await trial.request("job", "auto"))["auto"]
     successful(await trial.request("job", "auto", "0" if cancel else "1"))
     admission = successful(await trial.request("job", "start", kind, str(timeout_ms), *profile))
     token = admission["token"]
-    if (admission.get("kind"), admission.get("read_kind")) != JOB_KINDS[kind]:
-        raise TrialFailure(f"job {kind} admitted as {admission.get('kind')}/{admission.get('read_kind')}")
-    if cancel:
-        control = (await trial.request("job", "cancel")).terminal
-        if (control["status"], control.get("token")) != ("CANCELLED", token):
-            raise TrialFailure("cancel did not identify the admitted job")
-    else:
-        # A job ends by its own deadline; allow that plus host latency before giving up.
-        for _ in range(timeout_ms // 20 + 250):
-            state = successful(await trial.request("jobs"))
-            if state.get("token") != token:
-                raise TrialFailure("a different job owns the instance")
-            if state["state"] != "ACTIVE":
-                break
-            await trial.sleep(0.02)
+    try:
+        if (admission.get("kind"), admission.get("read_kind")) != JOB_KINDS[kind]:
+            raise TrialFailure(f"job {kind} admitted as {admission.get('kind')}/{admission.get('read_kind')}")
+        if cancel:
+            control = (await trial.request("job", "cancel")).terminal
+            if (control["status"], control.get("token")) != ("CANCELLED", token):
+                raise TrialFailure("cancel did not identify the admitted job")
         else:
-            raise TrialFailure(f"job {kind} stayed active past its deadline")
-    taken = await trial.request("job", "result", token)
+            # A job ends by its own deadline; allow that plus host latency before giving up.
+            for _ in range(timeout_ms // 20 + 250):
+                state = successful(await trial.request("jobs"))
+                if state.get("token") != token:
+                    raise TrialFailure("a different job owns the instance")
+                if state["state"] != "ACTIVE":
+                    break
+                await trial.sleep(0.02)
+            else:
+                raise TrialFailure(f"job {kind} stayed active past its deadline")
+    finally:
+        # Consume the result so the slot is free whatever happened, then restore owner polling.
+        taken = await trial.request("job", "result", token)
+        successful(await trial.request("job", "auto", initial))
     successful(taken)
     if len(taken.rows) != 1:
         raise TrialFailure("job result lacks its operation record")
@@ -435,13 +468,19 @@ async def _job(trial, kind, timeout_ms, *profile, cancel=False):
     if (op.get("token"), op.get("kind"), op.get("read_kind")) != (token, *JOB_KINDS[kind]):
         raise TrialFailure("operation record does not match the admitted job")
     _check_operation_evidence(op, JOB_KINDS[kind][1])
-    successful(await trial.request("job", "auto", "1"))
-    after = await trial.direct_counters(after_write=True)
-    delta = int(after["data_writes"]) - before
-    if (delta > 0) != (op["write_possible"] == "1"):
-        raise ContinuityLost(f"job {kind}: {delta} counted writes against write_possible={op['write_possible']}")
+    if op["op_status"] in TRANSPORT_ERRORS or op.get("last_physical_status") in TRANSPORT_ERRORS:
+        raise ContinuityLost(f"job {kind} ended with a transport fault")
+    end = await trial.request("xfer")
+    successful(end)
+    now = trial.session._last_counts
+    delta = now["data_writes"] - before
+    expected = 0 if cancel else (writes if writes is not None else JOB_WRITES.get(kind))
+    if expected is None or delta != expected or (delta > 0) != (op["write_possible"] == "1"):
+        raise ContinuityLost(f"job {kind}: {delta} counted writes, expected {expected}")
+    trial.expected_writes = now["data_writes"]
     return {"status": op["op_status"], "callbacks": int(op["callbacks"]), "writes": delta,
-            "valid": op["valid"], "fresh": op.get("fresh"), "counts": op.get("counts")}
+            "reads": now["reads"] - counters["reads"], "valid": op["valid"], "fresh": op.get("fresh"),
+            "counts": op.get("counts")}
 
 
 async def jobs_campaign(trial):
@@ -470,63 +509,70 @@ async def jobs_campaign(trial):
         if evidence[kind]["status"] != "OK" or evidence[kind]["valid"] != "1":
             raise TrialFailure(f"job {kind} returned {evidence[kind]['status']}")
     evidence["cancel"] = await _job(trial, "tryfresh", timeout, cancel=True)
-    if evidence["cancel"]["status"] != "CANCELLED" or evidence["cancel"]["writes"]:
-        raise TrialFailure("cancelled job reported a result or a write")
+    cancel = evidence["cancel"]
+    if cancel["status"] != "CANCELLED" or cancel["writes"] or cancel["callbacks"] or cancel["reads"]:
+        # Counted from after the guard: a job cancelled before its first poll touches nothing.
+        raise TrialFailure("cancellation before the first poll reached the bus or reported a result")
+    # The synchronous recover on this profile gives the exact write count of a full profile replay.
+    replay = int((await trial.mutate("recover"))["write_attempts"])
+    trial.compare(await trial.snapshot(), 1, trial.changes)
     desired = trial.baseline["desired"]
     for kind, profile in (("recover", ()), ("configure", _profile_args(desired)), ("init", ())):
-        evidence[kind] = await _job(trial, kind, timeout, *profile)
+        evidence[kind] = await _job(trial, kind, timeout, *profile, writes=replay)
         if evidence[kind]["status"] != "OK":
             raise TrialFailure(f"job {kind} returned {evidence[kind]['status']}")
         trial.compare(await trial.snapshot(), 1, trial.changes)
     if not hardware["mode"]:
         await trial.change("mode", "shutdown", mode=1)
     evidence["oneshot"] = await _job(trial, "oneshot", _shot_timeout(hardware) + 1000)
-    if (evidence["oneshot"]["status"], evidence["oneshot"]["fresh"]) != ("OK", "1") \
-            or evidence["oneshot"]["writes"] != SHOT_WRITES:
-        raise TrialFailure("one-shot job lacks a fresh sample with two writes")
+    if (evidence["oneshot"]["status"], evidence["oneshot"]["fresh"]) != ("OK", "1"):
+        raise TrialFailure("one-shot job lacks a fresh sample")
     trial.shot = True
     await trial.guard()
     watch = await trial.session.run_watch(5, 200, stop_after_samples=2)
-    if watch.stop is None or watch.stop.terminal["status"] != "OK" or len(watch.samples) < 2:
-        raise TrialFailure("stopped watch lacks its samples or stop record")
-    evidence["stopped_watch"] = {"samples": len(watch.samples), "write_possible": watch.stop.terminal["write_possible"]}
+    stop = watch.stop.terminal if watch.stop is not None else {}
+    if (stop.get("status"), stop.get("active")) != ("OK", "1") or len(watch.samples) < 2 \
+            or any(s["status"] != "OK" for s in watch.samples) or watch.done:
+        raise TrialFailure("the watch was not stopped while active after two good samples")
+    evidence["stopped_watch"] = {"samples": len(watch.samples), "write_possible": stop["write_possible"]}
     await trial.direct_counters()
 
 
 async def run_absent_campaign(session):
-    """Address an empty bus address: every sensor transfer must fail visibly with no data write."""
+    """Address an empty bus address with read-only commands: each must fail visibly with no write.
+
+    An adapter may dispatch the first transfer and then refuse later ones locally with
+    I2C_BUS until the application recovers the bus. Each command is bracketed by counters.
+    """
     from hil_tmp11x_runner import TRANSPORT_ERRORS
-    result = {"ok": False, "commands": {}}
+    result = {"ok": False, "commands": {}, "reads": {}}
 
     async def request(*command):
         return (await session._bounded(session._request, *command)).terminal
 
     start = await request("xfer")
     counts = session._direct_observation_counts(start)
-    attempts = 0
+    health = await request("health")
+    failures = int(health.get("failures", "0"))
+    previous = counts
     for command in ("identity", "config", "read"):
         end = await request(command)
-        result["commands"][command] = end["status"]
-        if end["status"] not in TRANSPORT_ERRORS:
-            result["failure"] = f"{command} returned {end['status']} from an empty address"
+        now = session._direct_observation_counts(await request("xfer"))
+        reads = now["reads"] - previous["reads"]
+        result["commands"][command], result["reads"][command] = end["status"], reads
+        if end["status"] not in TRANSPORT_ERRORS or reads > 1 or now["data_writes"]:
+            result["failure"] = f"{command} returned {end['status']} with {reads} reads from an empty address"
             return result
-        attempts += 1
-    begin = await request("begin")
-    result["commands"]["begin"] = begin["status"]
-    if begin["status"] == "OK" or begin.get("write_attempts") not in ("0", None):
-        result["failure"] = f"begin returned {begin['status']} with {begin.get('write_attempts')} write attempts"
+        if command != "identity" and reads == 0 and end["status"] != "I2C_BUS":
+            result["failure"] = f"{command} failed locally with {end['status']} instead of a retired bus"
+            return result
+        previous = now
+    if result["reads"]["identity"] != 1:
+        result["failure"] = "the first transfer never reached the bus"
         return result
-    health = result["health"] = await request("health")
-    final = await request("xfer")
-    now = session._direct_observation_counts(final)
-    # At least the first attempt reaches the bus. An adapter may then latch the fault and
-    # refuse later transfers locally (I2C_BUS) until the application recovers the bus.
-    result["reads"] = now["reads"] - counts["reads"]
-    # identity, config, read and begin each make at most one attempt before failing.
-    result["bus_attempts"] = f"{result['reads']} of {attempts + 1} commands"
-    if not 1 <= result["reads"] <= attempts + 1 or now["data_writes"] or health.get("online") != "0"             or health.get("failures") in (None, "0"):
-        result["failure"] = "counters or health do not show the failed attempts"
-        return result
+    # Bound-only register diagnostics are health-neutral; record health for the evidence.
+    result["health"] = await request("health")
+    result["health_failures_before"] = failures
     result["ok"] = True
     return result
 
@@ -546,7 +592,7 @@ async def run_campaign(session, name, persist_baseline, verify_scope, *, qualifi
     trial = Trial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
                   qualified_bus=qualified_bus, name=name, fields=FIELDS[name])
     trial.last_read_at = None
-    precheck = {"limits": _limits_precheck, "offset": _offset_precheck(session.expected.model),
+    precheck = {"limits": _limits_precheck, "jobs": _require_continuous, "offset": _offset_precheck(session.expected.model),
                 "reset": _reset_precheck(session.expected.model, fixture.get("reset_image"))}.get(name)
 
     async def primary(t):
@@ -706,22 +752,27 @@ async def run_reboot_recovery(session, reconnect, persist_baseline, verify_scope
                               require_new_boot=True):
     """Change the cycle, reboot the MCU with the sensor powered, then reconnect and recover.
 
-    ``reconnect`` reboots the MCU and returns a connected session of the new boot. The new
-    boot must start bound-only with no write, see the same unit with the volatile change
-    still in hardware, and restore the owned profile with ``begin``. A complete firmware
-    reboot starts a new binding and clock epoch, so no proof carries across it.
+    ``reconnect`` reboots the MCU and returns a connected session of the new boot. The
+    baseline must be bound-only, so the new boot's default desired profile restores it. The
+    new boot must report the original bus, no write since boot, the same ID and EEPROM
+    words, unknown trust and the volatile change still in hardware (the primary result);
+    ``begin`` then restores the owned profile (the restoration result).
     """
     trial = Trial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
                   qualified_bus=qualified_bus, name="reboot", fields={"cycle"})
     result = trial.result
     evidence = result["reboot"] = {}
+
+    def bound_only(baseline):
+        if baseline["initialized"]:
+            raise NotRun("the baseline must be bound-only so the new boot's defaults can restore it")
+
     try:
-        baseline = await trial.capture()
+        baseline = await trial.capture(bound_only)
         code = 5 if baseline["hardware"]["cycle"] != 5 else 3
-        if not baseline["initialized"]:
-            await trial.mutate("begin")
-            trial.initialized = 1
-            trial.compare(await trial.snapshot(), 1, {})
+        await trial.mutate("begin")
+        trial.initialized = 1
+        trial.compare(await trial.snapshot(), 1, {})
         await trial.change("cycle", str(code), cycle=code)
         evidence["changed_cycle"] = code
     except NotRun as error:
@@ -734,6 +785,7 @@ async def run_reboot_recovery(session, reconnect, persist_baseline, verify_scope
         return await _restore_in_boot(trial, error)
     shadows = {row["reg"]: row["raw"] for row in baseline["dump"] if row["reg"].startswith("EEPROM")}
     trial.restoring = True
+    retention = None
     try:
         fresh = await reconnect()
         if require_new_boot and fresh.session == session.session:
@@ -742,6 +794,8 @@ async def run_reboot_recovery(session, reconnect, persist_baseline, verify_scope
         if require_new_boot and fresh._direct_observation_counts(start)["data_writes"]:
             raise ContinuityLost("the new boot wrote before the runner asked it to")
         bus = (await fresh._bounded(fresh._request, "bus")).terminal
+        if (bus.get("bus_hz"), bus.get("authorized_mask")) != (qualified_bus["bus_hz"], qualified_bus["authorized_mask"]):
+            raise ContinuityLost("the new boot declares a different bus")
         identity = successful(await fresh._bounded(fresh._request, "identity"))
         if identity["raw"] != trial.identity:
             raise ContinuityLost("a different device answered after the reboot")
@@ -753,23 +807,28 @@ async def run_reboot_recovery(session, reconnect, persist_baseline, verify_scope
                         initialized_after_reboot=seen["initialized"], trust_after_reboot=seen["trust"])
         if {row["reg"]: row["raw"] for row in seen["dump"] if row["reg"].startswith("EEPROM")} != shadows:
             raise ContinuityLost("EEPROM words changed: not the same unit")
-        if seen["hardware"] != dict(baseline["hardware"], cycle=code):
-            raise TrialFailure("the sensor did not keep its volatile setting across the MCU reboot")
-        if seen["initialized"] or seen["desired"] != baseline["desired"]:
+        if seen["initialized"] or seen["trust"] != "UNKNOWN" or seen["desired"] != baseline["desired"]:
             raise TrialFailure("the new boot did not start bound-only with the default desired profile")
-        response = await after.mutate("begin", needs_write=True)
+        retention = seen["hardware"] == dict(baseline["hardware"], cycle=code)
+        result["primary"] = "PASS" if retention else "FAIL"
+        if not retention:
+            result["primary_error"] = "the sensor did not keep its volatile setting across the MCU reboot"
+        response = await after.mutate("begin", needs_write=seen["hardware"] != baseline["hardware"])
         evidence["begin_write_attempts"] = int(response["write_attempts"])
         after.compare(await after.snapshot(), 1, {})
-        if not baseline["initialized"]:
-            await after.mutate("end")
-            after.result["restoration_readback"] = readback = await after.snapshot()
-            after.compare(readback, 0, {})
-        result.update(primary="PASS", restoration="PASS")
+        await after.mutate("end")
+        result["restoration_readback"] = readback = await after.snapshot()
+        after.compare(readback, 0, {})
+        result["restoration"] = "PASS"
     except (ContinuityLost, ProtocolError, asyncio.TimeoutError, OSError) as error:
-        result.update(primary="FAIL", restoration="BLOCKED", restoration_error=str(error) or type(error).__name__,
+        result.update(restoration="BLOCKED", restoration_error=str(error) or type(error).__name__,
                       continuity_lost=True)
+        if retention is None:
+            result["primary"] = "FAIL"
     except (TrialFailure, ValueError) as error:
-        result.update(primary="FAIL", restoration="FAIL", restoration_error=str(error))
+        result.update(restoration="FAIL", restoration_error=str(error))
+        if retention is None:
+            result["primary"] = "FAIL"
     return result
 
 

@@ -465,7 +465,9 @@ class SerialTests(unittest.TestCase):
     def test_repeat_and_reboot_selections_are_bound(self):
         self.args.campaign, self.args.repeat = ["mode"], 3
         fields = {**FIELDS, "campaigns": "observe,volatile", "exclusive": "yes"}
-        hil.check_grant(grant(fields), self.args)
+        # A structured grant cannot bind the count, so endurance needs a reviewed interpretation.
+        with self.assertRaisesRegex(hil.Blocked, "reviewed interpretation"):
+            hil.check_grant(grant(fields), self.args)
         prose = b"Repeat the mode campaign on the isolated s2 fixture at COM17, TMP117 at 0x48."
         review = {"grant_sha256": sha256(prose).hexdigest(), "note": "endurance", "bus_hz": 100000,
                   "scope": {**FIELDS, "campaigns": ["observe", "volatile"], "exclusive": "yes"},
@@ -476,9 +478,18 @@ class SerialTests(unittest.TestCase):
         self.args.repeat = 1
         hil.check_grant(prose, self.args, json.dumps(review).encode())
         self.args.campaign, self.args.reboot_recovery, self.args.reboot_command = None, True, "reset COM17"
+        with self.assertRaisesRegex(hil.Blocked, "reviewed interpretation"):
+            hil.check_grant(grant({**FIELDS, "campaigns": "observe,volatile-reboot", "exclusive": "yes"}), self.args)
+        reboot = {**review, "campaign": None, "reboot_recovery": True, "reboot_command": "reset COM17",
+                  "scope": {**FIELDS, "campaigns": ["observe", "volatile-limits"], "exclusive": "yes"}}
+        del reboot["campaign"]
         with self.assertRaisesRegex(hil.Blocked, "volatile-reboot"):
-            hil.check_grant(grant({**FIELDS, "campaigns": "observe,volatile-limits", "exclusive": "yes"}), self.args)
-        hil.check_grant(grant({**FIELDS, "campaigns": "observe,volatile-reboot", "exclusive": "yes"}), self.args)
+            hil.check_grant(prose, self.args, json.dumps(reboot).encode())
+        for changed in ({"reboot_command": "reset COM18"}, {"reboot_command": None}):
+            with self.subTest(changed=changed), self.assertRaisesRegex(hil.Blocked, "reboot_command"):
+                hil.check_grant(prose, self.args, json.dumps({**reboot, **changed}).encode())
+        hil.check_grant(prose, self.args, json.dumps({**reboot, "scope": {**reboot["scope"], "campaigns": [
+            "observe", "volatile-reboot"]}}).encode())
         with patch.object(hil, "open_port", side_effect=AssertionError):
             for options in (["--reboot-recovery"], ["--reboot-command", "x"], ["--repeat", "2"],
                             ["--campaign", "mode", "--repeat", "0"]):
@@ -504,6 +515,20 @@ class SerialTests(unittest.TestCase):
         self.assertTrue((self.root / "baseline-mode.json").is_file())
         rows = (self.root / "repeat-baselines.jsonl").read_text().splitlines()
         self.assertEqual([json.loads(r)["iteration"] for r in rows], [2, 2, 3, 3])
+
+    def test_repeat_keeps_the_worst_iteration_verdict(self):
+        outcomes = iter([{"primary": "PASS", "restoration": "PASS", "inconclusive": ["AVG 1 timing"]},
+                         {"primary": "PASS", "restoration": "PASS", "inconclusive": []}])
+
+        async def campaign(session, name, persist, scope, **kwargs):
+            persist({"campaign": name})
+            return next(outcomes)
+        with patch.object(hil.secrets, "randbelow", return_value=54),                 patch("hil_tmp11x_campaigns.run_campaign", campaign):
+            _, summary, run = self.observation_replay(campaign=["avg"], repeat=2)
+            self.assertFalse(asyncio.run(run))
+        self.assertEqual(summary["repeat"]["verdicts"]["avg"], ["INCONCLUSIVE", "PASS"])
+        self.assertEqual(summary["suites"]["volatile-avg"], "INCONCLUSIVE")
+        self.assertTrue(summary["inconclusive"])
 
     def test_mutating_selection_needs_volatile_image_route(self):
         inventory = json.loads(hil.INVENTORY.read_text())

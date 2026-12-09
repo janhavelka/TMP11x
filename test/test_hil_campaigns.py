@@ -285,7 +285,7 @@ class CampaignTests(unittest.TestCase):
         result = asyncio.run(run())
         self.assertTrue(result["ok"], result)
         self.assertEqual(set(result["commands"].values()), {"I2C_NACK_ADDR"})
-        self.assertGreaterEqual(result["reads"], 3)
+        self.assertEqual(result["reads"], {"identity": 1, "config": 1, "read": 1})
         # With a device present the same suite fails: identity succeeds.
         async def present():
             async with compiled_fixture(self.executable, "TMP117", LIBRARY, live_clock=True) as session:
@@ -305,7 +305,9 @@ class RebootRecoveryTests(unittest.TestCase):
         async with compiled_fixture(CampaignTests.executable, "TMP117", LIBRARY, stimulus="continuous",
                                     stimulus_period_us=15500) as session:
             await session.connect()
-            self.assertEqual((await session._bounded(session._request, "begin")).terminal["status"], "OK")
+            # Align the fixture's words with the default profile, then start bound-only like a fresh boot.
+            for command in ("begin", "end"):
+                self.assertEqual((await session._bounded(session._request, command)).terminal["status"], "OK")
             bus = (await session.observe("bus")).terminal
             identity = (await session.observe("identity")).terminal
             await session._bounded(session._request, "xfer")
@@ -337,15 +339,16 @@ class RebootRecoveryTests(unittest.TestCase):
         self.assertEqual(reboot["initialized_after_reboot"], 0)
         self.assertGreater(reboot["begin_write_attempts"], 0)
         self.assertEqual(len(persisted), 1)
+        self.assertEqual(result["restoration_readback"]["initialized"], 0)
 
     def test_lost_port_or_changed_state_is_reported(self):
         result, _ = asyncio.run(self.recover("no_port"))
         self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"), result)
         self.assertTrue(result["continuity_lost"])
-        # Initialization after the reboot rewrote the cycle: the retention check fails.
+        # Initialization after the reboot rewrote the cycle: the new boot is not bound-only.
         result, _ = asyncio.run(self.recover("changed"))
-        self.assertEqual(result["restoration"], "FAIL", result)
-        self.assertIn("volatile setting", result["restoration_error"])
+        self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "FAIL"), result)
+        self.assertIn("bound-only", result["restoration_error"])
 
 
 class PeriodBoundTests(unittest.TestCase):

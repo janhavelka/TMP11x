@@ -38,6 +38,7 @@ SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch", "expect_ab
               "reboot_command")
 # Bound only when a watch soak is selected, because both have defaults.
 CADENCE = ("soak_interval_ms", "soak_window")
+SEVERITY = ("PASS", "NOT RUN", "INCONCLUSIVE", "BLOCKED", "FAIL")
 LIMIT = 1024 * 1024
 CAMPAIGN_BYTES = 4 * 1024 * 1024
 WATCH_SAMPLE_BYTES = 2048
@@ -150,6 +151,9 @@ def check_grant(raw, args, review=None):
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        if review is None and (getattr(args, "repeat", 1) > 1 or getattr(args, "reboot_recovery", False)):
+            raise Blocked("--repeat and --reboot-recovery need a reviewed interpretation that binds the count "
+                          "and the reset command")
         if args.trial_cycle is not None and ("volatile-cycle" not in campaigns or not exclusive):
             raise Blocked("volatile cycle and restoration require explicit exclusive fixture scope")
         needed = ["volatile-" + name for name in getattr(args, "campaign", None) or ()]
@@ -352,6 +356,12 @@ async def run_session(args, wire, summary, run, verify_scope):
         summary["suites"]["absent"] = summary["primary"] = "PASS" if absent["ok"] else "FAIL"
         if not absent["ok"]:
             summary["error"] = absent["failure"]
+        pending = wire.port.read(1024)
+        if pending:
+            wire.record("rx", pending)
+        if wire.input or pending:
+            summary["suites"]["absent"] = summary["primary"] = "FAIL"
+            raise ProtocolError("unexpected trailing serial bytes")
         return absent["ok"]
     result = await session.run_observation_campaign()
     summary["observation"] = asdict(result)
@@ -451,6 +461,8 @@ async def run_session(args, wire, summary, run, verify_scope):
                 break
             suite = summary["active_suite"] = "volatile-" + name
             verify_scope()
+            # This attempt's restoration is unverified until it completes.
+            summary["restorations"].pop(suite, None)
             def persist(baseline, name=name, iteration=iteration):
                 if iteration == 1:
                     write_json(run / f"baseline-{name}.json", baseline)
@@ -469,6 +481,8 @@ async def run_session(args, wire, summary, run, verify_scope):
                 history = summary.setdefault("repeat", {"iterations": 0, "verdicts": {}})
                 history["verdicts"].setdefault(name, []).append(suites[suite])
                 history["iterations"] = iteration
+                # The suite keeps the worst verdict of all its iterations.
+                suites[suite] = max(history["verdicts"][name], key=SEVERITY.index)
         if not proceed():
             break
     if proceed() and getattr(args, "soak_watch", None) is not None:
@@ -503,12 +517,23 @@ async def run_session(args, wire, summary, run, verify_scope):
         async def reconnect():
             # Reboot the MCU with the sensor powered, then join the new boot on the same journal.
             transport = summary.setdefault("reboot_transport", {"command": args.reboot_command})
+            verify_scope()
+            pending = wire.port.read(1024)
+            if pending:
+                wire.record("rx", pending)
+            if wire.input or pending:
+                raise ProtocolError("unexpected serial bytes before the reboot")
             wire.port.close()
-            done = await asyncio.to_thread(subprocess.run, shlex.split(args.reboot_command), capture_output=True,
-                                           text=True, timeout=120)
+            summary["control_lines"]["reset_command"] = True
+            try:
+                done = await asyncio.to_thread(subprocess.run, shlex.split(args.reboot_command), capture_output=True,
+                                               text=True, timeout=120)
+            except (subprocess.SubprocessError, OSError) as error:
+                raise OSError(f"reboot command failed: {error}") from error
             transport["command_exit"] = done.returncode
             if done.returncode:
                 raise OSError(f"reboot command exited {done.returncode}")
+            verify_scope()
             for _ in range(60):
                 await asyncio.sleep(1)
                 try:
@@ -520,9 +545,17 @@ async def run_session(args, wire, summary, run, verify_scope):
                 raise OSError("the serial port did not return after the reboot")
             wire.port = port
             wire.input.clear()
-            # Boot output queued before this open is journaled but not parsed.
-            await asyncio.sleep(1)
-            queued = port.read(4096)
+            # Boot output queued before this open is journaled but not parsed; drain until quiet.
+            queued, quiet = b"", 0
+            for _ in range(50):
+                await asyncio.sleep(0.1)
+                chunk = port.read(4096)
+                queued += chunk
+                quiet = 0 if chunk else quiet + 1
+                if quiet >= 5:
+                    break
+            else:
+                raise OSError("boot output did not settle after the reboot")
             if queued:
                 wire.record("rx_preamble", queued)
             transport["preamble_bytes"] = len(queued)
@@ -538,6 +571,8 @@ async def run_session(args, wire, summary, run, verify_scope):
         summary["reboot"] = outcome
         record_mutation("reboot", outcome)
     # Capture any unsolicited bytes already queued at the final terminal boundary.
+    if not getattr(wire.port, "is_open", True):
+        raise OSError(summary.get("error") or "the serial port closed during the session")
     pending = wire.port.read(1024)
     if pending:
         wire.record("rx", pending)
@@ -702,7 +737,12 @@ def execute(args):
     if args.campaign:
         plan["campaigns"] = {name: CAMPAIGN_PLAN[name] for name in args.campaign}
     if args.reboot_recovery:
-        plan["reboot_steps"] = CAMPAIGN_PLAN["reboot"]
+        plan["reboot_steps"] = CAMPAIGN_PLAN["reboot"] + [f"reset command: {args.reboot_command}"]
+    if args.repeat > 1:
+        plan["repeat"] = f"run the campaign list {args.repeat} times; each campaign restores every time"
+    if args.expect_absent:
+        plan["commands"] = ["version (bootstrap)", "bus", "xfer", "health", "identity", "xfer", "config", "xfer",
+                            "read", "xfer", "health"]
     if args.soak_watch is not None or args.soak_oneshot is not None:
         plan["watch_soaks"] = [
             f"read-only TEMP watch: {args.soak_watch} samples" if args.soak_watch is not None else None,
@@ -748,6 +788,12 @@ def execute(args):
             raise Blocked("--soak-poll-ms must be 0 through 1000")
     if args.reboot_recovery != bool(args.reboot_command):
         raise Blocked("--reboot-recovery and --reboot-command go together")
+    if args.reboot_recovery:
+        try:
+            if not shlex.split(args.reboot_command):
+                raise ValueError("empty")
+        except ValueError as error:
+            raise Blocked(f"--reboot-command is not a usable argument vector: {error}") from error
     if not 1 <= args.repeat <= 1000 or (args.repeat > 1 and not args.campaign):
         raise Blocked("--repeat must be 1 through 1000 and needs --campaign")
     if args.expect_absent and (args.poll_ready or mutating(args) or args.soak_watch is not None
