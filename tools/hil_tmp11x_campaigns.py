@@ -113,39 +113,45 @@ async def mode_campaign(trial, shots=3):
                                    "one-shot, so CONFIG cannot be read mid-conversion")
 
 
+LATENCY_MS = 1  # A read samples the register up to this long before its completion tick.
+
+
 def period_bounds(readies, samples):
     """Bound the conversion period from READY brackets on a common grid.
 
-    Each block ended inside (read before READY, READY poll] on floor-ms ticks. A period P is
-    feasible when one grid t0 + n*P puts every bracketed end inside its bracket. The scan
-    spans 0.75*13 to 1.5*17.5 ms per conversion, which excludes the half-period alias.
-    Coarse polling widens the feasible set instead of miscounting blocks.
+    Each block ended inside (read before READY, READY poll] on floor-ms ticks, widened by
+    the read latency. A period P is feasible when one grid t0 + n*P puts every bracketed
+    end inside its bracket. Block counts are assigned in order, each the smallest that
+    fits, so wide brackets cannot miscount them, and at most 10% of blocks may be
+    unobserved. The scan spans 0.75*13 to 1.5*17.5 ms per conversion, which excludes the
+    half-period alias. Coarse polling widens the feasible set instead of failing.
     """
-    usable = [(at, before) for at, before in readies if before is not None]
+    usable = [(at, before - LATENCY_MS) for at, before in readies if before is not None]
     if len(usable) < 3:
         return None
-    first = usable[0][0]
-    # Unobserved indications are rare (a few percent); a fit needing many skipped blocks is
-    # an alias of a multiple of the true period.
     max_skips = max(1, (len(usable) - 1) // 10)
     low, high = 0.75 * CONVERSION_MS[0] * samples, 1.5 * CONVERSION_MS[1] * samples
     step = low * 1e-4
     feasible = []
     period = low
     while period <= high:
-        lo, hi = -float("inf"), float("inf")
-        counts = []
-        for at, before in usable:
-            n = round((at - first) / period)
-            counts.append(n)
-            lo = max(lo, before - n * period)
-            hi = min(hi, at + 1 - n * period)
-            if lo >= hi:
+        at0, before0 = usable[0]
+        lo, hi = before0, at0 + 1
+        n_prev = skips = 0
+        for at, before in usable[1:]:
+            n = n_prev + 1
+            while skips + (n - n_prev - 1) <= max_skips:
+                l, h = max(lo, before - n * period), min(hi, at + 1 - n * period)
+                if l < h:
+                    break
+                n += 1
+            else:
                 break
+            lo, hi = l, h
+            skips += n - n_prev - 1
+            n_prev = n
         else:
-            distinct = all(b > a for a, b in zip(counts, counts[1:]))
-            if distinct and counts[-1] - (len(usable) - 1) <= max_skips:
-                feasible.append(period)
+            feasible.append(period)
         period += step
     return (min(feasible), max(feasible)) if feasible else None
 
