@@ -518,8 +518,12 @@ async def run_absent_campaign(session):
     health = result["health"] = await request("health")
     final = await request("xfer")
     now = session._direct_observation_counts(final)
+    # At least the first attempt reaches the bus. An adapter may then latch the fault and
+    # refuse later transfers locally (I2C_BUS) until the application recovers the bus.
     result["reads"] = now["reads"] - counts["reads"]
-    if result["reads"] < attempts or now["data_writes"] or health.get("online") != "0" or health.get("failures") == "0":
+    # identity, config, read and begin each make at most one attempt before failing.
+    result["bus_attempts"] = f"{result['reads']} of {attempts + 1} commands"
+    if not 1 <= result["reads"] <= attempts + 1 or now["data_writes"] or health.get("online") != "0"             or health.get("failures") in (None, "0"):
         result["failure"] = "counters or health do not show the failed attempts"
         return result
     result["ok"] = True
