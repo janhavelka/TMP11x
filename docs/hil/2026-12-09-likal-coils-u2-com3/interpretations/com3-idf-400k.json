@@ -1,0 +1,34 @@
+{
+  "grant_sha256": "fe38a946e9c1f9d7a9ec0c59cbffed1c5985d326495c07fe0073a14e256974bc",
+  "note": "Original: the owner's visible message of 2026-12-08 'ok regarding the com ports and ldc1614 - after the ldc1614 tests finish you can finish all the remaining tests for this concrete hardware setup - you can also use both ports. Btw also test the idf version'. It extends the owner's earlier 2026-12-08 volatile grant ('you have my permission for volatile writes (and also for all others too if these are not tested) / No alert and no other hardware at the bench, defer these') to both Likal-coils ESP32-S3 boards, COM3 and COM18, after the LDC161x session released them. Each board carries its own TMP117 at 0x4B on a direct bus with the LDC1614 at 0x2A and passive peers 0x3C, 0x50, 0x51 and 0x54, none of which is addressed. Restrictions kept: 400 kHz or below, no general call, no EEPROM write, no other address except an explicit negative test at an empty address in 0x48-0x4A. Volatile writes are restored to the power-on profile. Exclusive: the LDC161x session confirmed the boards free; one runner per port. Selected for this run: {\"campaign\": [\"mode\", \"avg\", \"limits\", \"offset\", \"recover\", \"reset\", \"jobs\"], \"poll_ready\": true, \"soak_interval_ms\": 1000, \"soak_oneshot\": 600, \"soak_ready\": 600, \"soak_window\": 60, \"trial_cycle\": 5}",
+  "scope": {
+    "fixture": "likal-coils-u2-com3",
+    "port": "COM3",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "campaigns": [
+      "observe",
+      "volatile-cycle",
+      "volatile"
+    ],
+    "exclusive": "yes"
+  },
+  "bus_hz": 400000,
+  "poll_ready": true,
+  "trial_cycle": 5,
+  "campaign": [
+    "mode",
+    "avg",
+    "limits",
+    "offset",
+    "recover",
+    "reset",
+    "jobs"
+  ],
+  "soak_ready": 600,
+  "soak_oneshot": 600,
+  "soak_interval_ms": 1000,
+  "soak_window": 60
+}

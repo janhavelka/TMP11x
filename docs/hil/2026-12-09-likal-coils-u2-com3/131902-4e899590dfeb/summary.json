@@ -1,0 +1,203 @@
+{
+  "absent": {
+    "commands": {
+      "begin": "I2C_BUS",
+      "config": "I2C_BUS",
+      "identity": "I2C_ERROR",
+      "read": "I2C_BUS"
+    },
+    "failure": "counters or health do not show the failed attempts",
+    "health": {
+      "addr": "72",
+      "cmd": "health",
+      "detail": "0",
+      "error_at": "10563",
+      "failures": "1",
+      "id": "null",
+      "index": "0",
+      "initialized": "0",
+      "last_detail": "0",
+      "last_error": "I2C_BUS",
+      "model": "TMP117",
+      "online": "0",
+      "req": "7",
+      "rows": "0",
+      "seq": "9",
+      "session": "10166015721729950825",
+      "state": "2",
+      "status": "OK",
+      "streak": "1",
+      "success_at": "null",
+      "successes": "0",
+      "type": "end"
+    },
+    "ok": false,
+    "reads": 1
+  },
+  "applicable_rows": [
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12",
+    "R13",
+    "R15",
+    "R16",
+    "R17",
+    "F01",
+    "F03",
+    "F11",
+    "F13",
+    "F15"
+  ],
+  "bus": {
+    "addr": "72",
+    "authorized_mask": "1",
+    "bus_hz": "100000",
+    "cmd": "bus",
+    "detail": "0",
+    "id": "null",
+    "index": "0",
+    "model": "TMP117",
+    "req": "1",
+    "rows": "0",
+    "seq": "3",
+    "session": "10166015721729950825",
+    "status": "OK",
+    "type": "end"
+  },
+  "control_lines": {
+    "dtr_requested": false,
+    "reset_command": false,
+    "reset_on_open": "unmeasured; OS or USB adapter may pulse control lines",
+    "rts_requested": false
+  },
+  "counts": {
+    "lines_read": 9,
+    "requests_sent": 9,
+    "suites_attempted": 1,
+    "suites_passed": 0
+  },
+  "error": "counters or health do not show the failed attempts",
+  "fixture": {
+    "add0": "SCL",
+    "address": 72,
+    "alert": "not connected",
+    "baud": 115200,
+    "build": "de171e2358f5d3cdbe9e39d85e49f5722607284440fe158393dae081e794207f",
+    "bus_hz": 100000,
+    "firmware": "d104df5c18831a90094e581f376ba1ff88ac5a18",
+    "fixture": "likal-coils-u2-com3",
+    "library": "0.1.0",
+    "model": "TMP117",
+    "package": "WSON DRV (owner-confirmed TMP117AIDRVR)",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "port": "COM3",
+    "route": "direct",
+    "supply": "3.3 V operator-confirmed, not measured",
+    "target": "esp32s3",
+    "timeout": 60.0
+  },
+  "grant_interpretation": {
+    "bus_hz": 100000,
+    "expect_absent": true,
+    "grant_sha256": "fe38a946e9c1f9d7a9ec0c59cbffed1c5985d326495c07fe0073a14e256974bc",
+    "method": "reviewed-prose",
+    "note": "Original: the owner's visible message of 2026-12-08 'ok regarding the com ports and ldc1614 - after the ldc1614 tests finish you can finish all the remaining tests for this concrete hardware setup - you can also use both ports. Btw also test the idf version'. It extends the owner's earlier 2026-12-08 volatile grant ('you have my permission for volatile writes (and also for all others too if these are not tested) / No alert and no other hardware at the bench, defer these') to both Likal-coils ESP32-S3 boards, COM3 and COM18, after the LDC161x session released them. Each board carries its own TMP117 at 0x4B on a direct bus with the LDC1614 at 0x2A and passive peers 0x3C, 0x50, 0x51 and 0x54, none of which is addressed. Restrictions kept: 400 kHz or below, no general call, no EEPROM write, no other address except an explicit negative test at an empty address in 0x48-0x4A. Volatile writes are restored to the power-on profile. Exclusive: the LDC161x session confirmed the boards free; one runner per port. Selected for this run: {\"expect_absent\": true}",
+    "poll_ready": false,
+    "scope": {
+      "address": 72,
+      "campaigns": [
+        "observe"
+      ],
+      "exclusive": "yes",
+      "fixture": "likal-coils-u2-com3",
+      "model": "TMP117",
+      "peers": "0x2A,0x3C,0x50,0x51,0x54",
+      "port": "COM3",
+      "route": "direct"
+    },
+    "trial_cycle": null
+  },
+  "grant_sha256": "fe38a946e9c1f9d7a9ec0c59cbffed1c5985d326495c07fe0073a14e256974bc",
+  "grant_source": "C:/Users/Honza/AppData/Local/Temp/claude/ef8a537db4d69bde/1be14c64-5371-4428-9019-a5aad9643d3d/scratchpad/remaining-grant.txt",
+  "handoff_sha256": "4e87ab13f1178255d6cd174c99043cd470755705372b656b6f414690ebd94a93",
+  "host_timer_resolution_ms": 1,
+  "image": {
+    "address_mask": 1,
+    "backend": "IDF",
+    "bin_sha256": "7431673df174c794d0607f04fea32ff471b2c265125101cde0fddfdf0ea94455",
+    "bus_hz": 100000,
+    "elf_sha256": "de171e2358f5d3cdbe9e39d85e49f5722607284440fe158393dae081e794207f",
+    "inventory_sha256": "8263482316a2d6b88fa83a4523c52f7d007f5ffb118b09cd42ea4ae3f2bb6bd2",
+    "path": "C:\\Users\\Honza\\Documents\\Projects\\TMP11x\\build\\ci-d104df5\\idf-esp32s3-d104df5c18831a90094e581f376ba1ff88ac5a18\\esp32s3-basic\\tmp11x_observation.bin",
+    "profile": "basic",
+    "protocol": 1,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ],
+    "source": "d104df5c18831a90094e581f376ba1ff88ac5a18",
+    "target": "esp32s3"
+  },
+  "mode": "serial",
+  "physical": "FAIL",
+  "plan": {
+    "commands": [
+      "version (bootstrap)",
+      "bus",
+      "version",
+      "xfer",
+      "identity",
+      "xfer",
+      "caps",
+      "xfer",
+      "config",
+      "xfer",
+      "read",
+      "xfer",
+      "eeprom",
+      "xfer",
+      "dump",
+      "xfer"
+    ],
+    "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
+    "restoration_scope": "none",
+    "trial_cycle": null
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "primary": "FAIL",
+  "protocol_sha256": "18d646f885362d425e030b773cb748349a408cf636a77064b5dba36e3f5dbdb1",
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "restoration": "NOT RUN",
+  "runner_files_sha256": {
+    "hil_tmp11x_campaigns.py": "1ed8f3eceabb06d915d756da714c5878c4ba87d7e4569428039416985532580f",
+    "hil_tmp11x_images.py": "6bad5d4d02eec0d6c31b2fbe5a2935a1001f5125a5abd130a0407d4ffbe7fa9b",
+    "hil_tmp11x_observations.py": "82f09d2ef5a36a1e45baaf0706c9ab9482029507663f216ff51578f7fe6d8561",
+    "hil_tmp11x_polling.py": "efcf5bbeee64b9f671f9b3825677318b83072548bda4b526ddbb9ba5bef8d901",
+    "hil_tmp11x_protocol.py": "ceec974d3154e50cc9493ea3036c6261bdcaac75d49802442fb613855f48783a",
+    "hil_tmp11x_runner.py": "1dec942d9f1b6c2ce3426b7370fccbf3736f1a79114bbe5cc4e7e70d6331ad02",
+    "hil_tmp11x_serial.py": "a2d930bd06c0f6750402f6bf91ce851e8e0f695a21bed7098f40c1d27567ae54",
+    "hil_tmp11x_soak.py": "15c82dbfce63dee37f13c7b32fb3cda051b4c71befddd876124fdbebd1aa53ed",
+    "hil_tmp11x_trial.py": "5b6402476cf1f52547b23ca1a6992e4d658f8159a71a699921435db8e7874fc0"
+  },
+  "runner_revision": "fca8790a8da7d5037a4f1af4870a9f349c5b0cc9",
+  "session": 10166015721729950825,
+  "suites": {
+    "absent": "FAIL"
+  },
+  "unresolved": [
+    "F08 word coherence",
+    "F09 latch and re-arm",
+    "F10 saturation and comparator ordering",
+    "averaging timing; observations describe sequential register reads"
+  ],
+  "utc": "2026-12-09T13:19:02.891564+00:00"
+}

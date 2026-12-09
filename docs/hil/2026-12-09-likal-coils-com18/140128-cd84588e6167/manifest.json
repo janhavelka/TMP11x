@@ -1,0 +1,30 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-remaining-20261208\\2026-12-09-likal-coils-com18\\140128-cd84588e6167",
+  "artifact_location": ".",
+  "external": {
+    "soak-oneshot.jsonl": {
+      "bytes": 66714,
+      "sha256": "d27e9a50dcf6544728e620e940386677ae97718421007b044dfdb098e7b92e99"
+    },
+    "soak.jsonl": {
+      "bytes": 66930,
+      "sha256": "62a94695c9b550d734466d5dacb53d0db5522c0aca6e6aaa299287195e1c7c58"
+    },
+    "transcript.jsonl": {
+      "bytes": 7344595,
+      "sha256": "c56ea691e806319a3a57306f6475557db06bab457c20f7e7c5bb0986de5b98ae"
+    }
+  },
+  "sha256": {
+    "baseline-avg.json": "e5218b41def7a1cfcfe64331eb763dcc0cede1b149030e0676fcc6fc98c7f786",
+    "baseline-jobs.json": "8fd5d840318a75e91f1f4a134709961785a1cc203c74e56f6bd459cedf5707c5",
+    "baseline-limits.json": "f721f321cd8261acb8f1dbe900f6a535590a7eaf017ef240be7b30f73c10e351",
+    "baseline-mode.json": "cac0a642ce22d853464f561b2cb59999e6df965ee8b19442a44580f1110a18f6",
+    "baseline-offset.json": "a3a6e40f7a5a3f02523072ea2526115f8a49dd1b066111b43e55abc20e319e19",
+    "baseline-recover.json": "3c156077a057ba75b2a4d24138982a80d099afb842d15fbddc4b05fa88ccb77f",
+    "baseline-reset.json": "51092f48b5083be782e96a8f6daf4581b32115ca87155b705f92b52dda579cef",
+    "baseline-soak-oneshot.json": "bd6497531fb51fcf7afe4f3563acef7c6fc78affd1ca476fb6241d7b7cfd3271",
+    "baseline.json": "7f70833be4bce577d08689256d975cf1047d9fdeb2c9f2de8e9bb0fea6bc077c",
+    "summary.json": "a8d96ec9f6ac4776d78086339984d02ccec9df493e8fe2698f7bac1e5b8db859"
+  }
+}

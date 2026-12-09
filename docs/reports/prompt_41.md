@@ -39,11 +39,28 @@ writes since boot, and two attempts while the board boot-looped after a
 merged flash replaced the 4 MB partition table. All passing runs restored
 their changes and the restoration was verified by readback.
 
+## Follow-up on 2026-12-09
+
+Under the owner's message extending the work to both boards and the IDF
+version, the native IDF image passed every campaign at 400 and 100 kHz on the
+COM3 unit, with a 600-sample READY soak and a 600-shot one-shot soak at
+400 kHz. A second TMP117 on COM18 passed every campaign on the Arduino image
+at 400 kHz and on the IDF image at 400 kHz, the jobs campaign and a 1 h
+one-shot soak at 100 kHz, and watch, READY and one-shot soaks. New jobs
+coverage: `read --fresh`, every cooperative job kind, cancellation and a
+stopped watch. At an empty address both adapters failed the first transfer
+visibly (IDF `I2C_ERROR`, Arduino `I2C_SHORT_TRANSFER`), then latched the
+fault with `I2C_BUS` and wrote nothing. Two runner defects found on hardware
+were fixed: the averaging estimator aliased at the IDF console's coarser
+polling, and the empty-address criterion ignored the adapters' fault latch.
+[COM3 record](../hil/2026-12-09-likal-coils-u2-com3/README.md) ·
+[COM18 record](../hil/2026-12-09-likal-coils-com18/README.md)
+
 ## Remaining evidence
 
 NOT RUN: the ALERT pin level and electrical routing (not wired), MOD during an
 active one-shot (no CLI route), power loss and reconnect (no power method),
-other models (no hardware). The owner deferred the ALERT wiring and other
+other models (no hardware). Two TMP117 units have now been qualified. The owner deferred the ALERT wiring and other
 hardware. Nonvolatile and bus-wide operations belong to stages 57–61 and 64.
 The stage 34–36 adapter timing gates stay NOT RUN without a logic analyzer.
 
