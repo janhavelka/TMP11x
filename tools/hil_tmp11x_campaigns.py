@@ -113,34 +113,67 @@ async def mode_campaign(trial, shots=3):
                                    "one-shot, so CONFIG cannot be read mid-conversion")
 
 
+def period_bounds(readies, samples):
+    """Bound the conversion period from READY brackets on a common grid.
+
+    Each block ended inside (read before READY, READY poll] on floor-ms ticks. A period P is
+    feasible when one grid t0 + n*P puts every bracketed end inside its bracket. The scan
+    spans 0.75*13 to 1.5*17.5 ms per conversion, which excludes the half-period alias.
+    Coarse polling widens the feasible set instead of miscounting blocks.
+    """
+    usable = [(at, before) for at, before in readies if before is not None]
+    if len(usable) < 3:
+        return None
+    first = usable[0][0]
+    # Unobserved indications are rare (a few percent); a fit needing many skipped blocks is
+    # an alias of a multiple of the true period.
+    max_skips = max(1, (len(usable) - 1) // 10)
+    low, high = 0.75 * CONVERSION_MS[0] * samples, 1.5 * CONVERSION_MS[1] * samples
+    step = low * 1e-4
+    feasible = []
+    period = low
+    while period <= high:
+        lo, hi = -float("inf"), float("inf")
+        counts = []
+        for at, before in usable:
+            n = round((at - first) / period)
+            counts.append(n)
+            lo = max(lo, before - n * period)
+            hi = min(hi, at + 1 - n * period)
+            if lo >= hi:
+                break
+        else:
+            distinct = all(b > a for a, b in zip(counts, counts[1:]))
+            if distinct and counts[-1] - (len(usable) - 1) <= max_skips:
+                feasible.append(period)
+        period += step
+    return (min(feasible), max(feasible)) if feasible else None
+
+
 async def _ready_period(trial, samples, intervals, block_ms):
     """Bound the mean conversion time from bracketed READY ticks over several blocks."""
     poll_s = block_ms / 50000
     # The first indication may be stale from before the setter; it only clears the flag.
     await _ready(trial, 3 * block_ms + 50, poll_s)
-    ready, before = await _ready(trial, 3 * block_ms + 50, poll_s)
-    readies = [(_at(ready), before)]
+    readies = []
     while len(readies) <= intervals:
         ready, before = await _ready(trial, 3 * block_ms + 50, poll_s)
         readies.append((_at(ready), before))
     gaps = [_ticks(a[0], b[0]) for a, b in zip(readies, readies[1:])]
-    median = statistics.median(gaps)
-    # A lost indication doubles a gap; count it as two blocks.
-    blocks = sum(max(1, round(gap / median)) for gap in gaps)
-    first, last = readies[0], readies[-1]
-    # Each block ended inside (read before READY, READY poll]; floor-ms ticks add one tick.
-    low = (_ticks(first[0], last[1]) - 1) / blocks if last[1] is not None else None
-    high = (_ticks(first[1], last[0]) + 1) / blocks if first[1] is not None else None
-    bounds = [None if low is None else round(low / samples, 3), None if high is None else round(high / samples, 3)]
-    result = {"samples": samples, "indications": len(readies), "blocks": blocks, "gaps_ms": gaps,
-              "period_ms": round(_ticks(first[0], last[0]) / blocks, 3), "per_conversion_ms": bounds}
+    widths = [_ticks(before, at) for at, before in readies if before is not None]
+    found = period_bounds(readies, samples)
+    bounds = None if found is None else [round(found[0] / samples, 3), round(found[1] / samples, 3)]
+    result = {"samples": samples, "indications": len(readies), "gaps_ms": gaps,
+              "bracket_ms": [min(widths, default=None), max(widths, default=None)], "per_conversion_ms": bounds}
     lo, hi = CONVERSION_MS
-    if None not in bounds and lo <= bounds[0] and bounds[1] <= hi:
+    if bounds is not None and lo <= bounds[0] and bounds[1] <= hi:
         result["verdict"] = "PASS"
-    elif None not in bounds and (bounds[1] < lo or bounds[0] > hi):
+    elif bounds is not None and (bounds[1] < lo or bounds[0] > hi):
         result["verdict"] = "FAIL"
     else:
+        # No consistent grid, or bounds straddling a limit: the host could not resolve it.
         result["verdict"] = "INCONCLUSIVE"
+    result["period_ms"] = None if bounds is None else round((found[0] + found[1]) / 2, 3)
     return result
 
 
@@ -165,7 +198,7 @@ async def avg_campaign(trial, intervals=(40, 12, 6, 5)):
             trial.result["inconclusive"].append(f"AVG {SAMPLES[code]} timing bounds {timing['per_conversion_ms']}")
     # Abort (SNOSD82D 7.4.2): shutdown about half a block after READY at AVG 64 must publish
     # nothing; after resume the first READY then takes a full block, not the remaining half.
-    measured = evidence["timing"][-1]["period_ms"]
+    measured = evidence["timing"][-1]["period_ms"] or 64 * 15.5
     abort = evidence["abort"] = {"block_ms": measured}
     ready, _ = await _ready(trial, 3 * measured + 50, measured / 50000)
     counts, _ = await _temperature(trial)

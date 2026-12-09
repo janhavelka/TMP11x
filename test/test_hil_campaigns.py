@@ -11,7 +11,8 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import hil_tmp11x_trial
-from hil_tmp11x_campaigns import run_absent_campaign, run_campaign, run_oneshot_soak, run_watch_soak
+from hil_tmp11x_campaigns import (period_bounds, run_absent_campaign, run_campaign, run_oneshot_soak,
+                                  run_watch_soak)
 from hil_tmp11x_protocol import ProtocolError
 from hil_tmp11x_runner import compiled_fixture
 
@@ -297,6 +298,32 @@ class CampaignTests(unittest.TestCase):
         self.assertRestored(result)
         self.assertEqual([step["command"] for step in result["restore_steps"]],
                          ["alert alert low threshold", "limits 2000 1000"])
+
+
+class PeriodBoundTests(unittest.TestCase):
+    def brackets(self, period, poll, count, phase=0.3):
+        """Simulate READY polls every ``poll`` ms against blocks every ``period`` ms."""
+        readies, t, last = [], phase, None
+        ends = [k * period for k in range(1, count + 1)]
+        for end in ends:
+            while t < end:
+                last, t = t, t + poll
+            readies.append((int(t), int(last) if last is not None else None))
+        return readies
+
+    def test_coarse_polling_cannot_alias_the_period(self):
+        # 10.5 ms polls against 16 ms blocks alternate 10/21 ms gaps, as on the IDF console.
+        found = period_bounds(self.brackets(16.0, 10.5, 41), 1)
+        self.assertIsNotNone(found)
+        self.assertLessEqual(found[0], 16.0)
+        self.assertGreaterEqual(found[1], 16.0)
+        self.assertLess(found[1] - found[0], 1.0)
+
+    def test_fine_polling_gives_tight_bounds(self):
+        found = period_bounds(self.brackets(15.8, 2.5, 41), 1)
+        self.assertLess(found[1] - found[0], 0.2)
+        found = period_bounds(self.brackets(1004.0, 20.0, 6), 64)
+        self.assertTrue(found[0] <= 1004.0 <= found[1])
 
 
 class PollingVerdictTests(unittest.TestCase):
