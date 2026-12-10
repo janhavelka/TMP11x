@@ -244,9 +244,24 @@ imported with the checker. A CI IDF artifact holds the application only; flash i
 The CI `address` (100 kHz) and `bench` (400 kHz) profiles target the single
 direct `0x4B` device on the 4 MiB ESP32-S3 fixture. Both backends produce
 an application receipt with `observe`, `volatile-cycle` and `trace`.
-The 48 historical rows qualify their original routes. The four stage 69
-builds still await exact-commit CI, archive verification and receipt import.
-[Stage 69 report](reports/prompt_69.md)
+CI built and checked all four flash sets from
+`47de01bbf27e56115a9bc16c66d6ec6cc711f695`. The following hashes identify the
+`flash-set.json` files printed by the successful link jobs. Archive
+verification and inventory import are pending. The inventory currently holds
+48 historical rows. [Arduino S3 job](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/job/149511825534) · [ESP-IDF S3 job](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/job/149511825574)
+
+| Backend | Direct 0x4B profile | CI manifest SHA-256 |
+| --- | --- | --- |
+| Arduino | `address`, 100 kHz | `979a50deb4554c3bf5b15b9dd0e954a753dbce8ee6e63a2ea6c48901c39ace51` |
+| Arduino | `bench`, 400 kHz | `b557f5e2c2a32691f7608b099ca6c18d623781fe2db7b81be80de35b3b9eea0d` |
+| IDF | `address`, 100 kHz | `bb29fcff3f8d08c1b4616745b37d074fddeb4478196de52bfc4c7bd16f8035fe` |
+| IDF | `bench`, 400 kHz | `10c17015ae24a8dfe8a94d16eb930087932cead9cb6d1baeef24985fdd6c40f8` |
+
+GitHub lists the Arduino ZIP SHA-256 as `f9a4f43ffdfcae9947a05b8e46ff7ca6aca7fc8047d68d2e4cf27199d372b520`
+and the IDF ZIP SHA-256 as `2bc48d3eef4c65ed1166921338eb1d1d0620290370e8ca37b085c621cdc5c012`. Both expire
+on 2026-12-17 at approximately 21:06–21:08 UTC.
+[Arduino artifact 16454359616](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/artifacts/16454359616) and
+[IDF artifact 16455153822](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/artifacts/16455153822)
 
 | Backend | Bootloader | Partition table | Boot selection | Application |
 | --- | --- | --- | --- | --- |
@@ -265,9 +280,8 @@ at `C:\Users\Honza\agent-loop-logs\TMP11x\firmware\stage69\<built-sha>\<backend>
 For each retained directory, run the following command and match its printed
 digest to the exact-SHA CI job. The checker recomputes the digests from the
 archived bytes. Import the verified application using the existing
-`check_firmware_image.py --from-receipt` procedure. Record the CI run,
-four manifest digests, archive location and subsequent inventory-import
-revision here when available.
+`check_firmware_image.py --from-receipt` procedure. Record the verified
+archive location and subsequent inventory-import commit here.
 
 ```text
 python -B tools/check_fixture_flash.py <profile-directory> <Arduino|IDF> <address|bench> <built-sha>

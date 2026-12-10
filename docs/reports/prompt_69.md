@@ -1,8 +1,9 @@
 # Stage 69 — Firmware-timed DATA_READY trace
 
 **PARTIAL, phase b, 2026-12-10.** The stock runner completed the 20-repetition
-primary rehearsal over pipes with a synthetic S3 IDF receipt. Qualification
-and import of the four hosted images remain open.
+primary rehearsal over pipes with a synthetic S3 IDF receipt. CI qualified
+all four S3 flash sets at `47de01b`. The durable archive, inventory import
+and rehearsal with the imported IDF application remain open.
 
 ## Inputs and source audit
 
@@ -145,14 +146,36 @@ after completion.
 | `scripts/pio.cmd --version`; S3 fixture environment | Managed Core 6.2.0 resolved the configuration. The local Arduino link was blocked by sandbox access to `C:\pio\platforms.lock`. |
 | `python -B scripts/check_references.py`, `python -B scripts/check_promptset.py` | 14 pinned PDF hashes and the 70-stage promptset passed. |
 
+## Exact-commit CI and archive status
+
+The wrapper tested the pending source over `ae09b58` (48/48,
+receipt `20261210-220229-native-45708`). All 32 requested paths matched
+the resulting commit `47de01bbf27e56115a9bc16c66d6ec6cc711f695`.
+The wrapper committed at 22:03:34 Prague time and verified upstream equality
+at 22:03:38. The push workflow passed all eight jobs. GCC 13 and Clang 18
+each passed seven individually selected suites and the remaining 41 tests.
+PlatformIO passed S2, S3 and package jobs. ESP-IDF 5.5.5 passed S2, S3 and
+P4 jobs. [CI run 48647021973](https://github.com/janhavelka/TMP11x/actions/runs/48647021973)
+
+Both S3 jobs checked the direct `0x4B` flash sets at 100 and 400 kHz.
+The firmware handoff records the four job-reported manifest digests,
+two artifact IDs and ZIP hashes. The GitHub connector retrieved both ZIPs
+as file references. The PC sandbox denied outbound connections to GitHub
+and to the connector's file hosts. The workspace and fixture archive had no
+local copies of those manifests. [Firmware handoff](../firmware-cli-handoff.md#stage-69-trace-images)
+
+`python -B tools/test_check_firmware_image.py -q` passed all six checks.
+The inventory validator read 48 historical rows. The image selector
+accepted the archived IDF `d104df5` 400 kHz application for observation
+and raised `TraceUnavailable` for the guarded sweep. The pipe rehearsal
+with the hosted stage 69 application awaits receipt import.
+
 ## Remaining phase b work
 
-Verify the wrapper commit and test receipt for this slice. Check its
-exact push workflow to terminal status. Verify all four S3 0x4B
-flash sets at 100/400 kHz, retain them in the named archive, and import
-their application receipts. Run the stock primary rehearsal with
-`--closure-bin` pointing to the imported 400 kHz IDF BIN. Record
-the hosted build SHA, manifest digests, archive location and subsequent
-import commit in the [firmware handoff](../firmware-cli-handoff.md#stage-69-trace-images).
-Then hand off c for independent integrated review. Stage 70 owns
-physical timing.
+Retrieve the two ZIPs from run 48647021973 into the workspace. Check the
+four extracted profiles, copy them into the named archive and repeat the
+flash-set checks there against the recorded CI hashes. Import the four
+receipts, then run `TraceSweep.test_primary_closure` with `--closure-bin`
+pointing to the retained 400 kHz IDF application. Record the archive,
+rehearsal and resulting import commit before handing off phase c for
+independent integrated review. Stage 70 owns physical timing.
