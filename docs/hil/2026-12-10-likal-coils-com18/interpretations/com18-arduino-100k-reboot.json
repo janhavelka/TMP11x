@@ -1,0 +1,23 @@
+{
+  "grant_sha256": "3f9cfc795a6699f3806b49f8eba9cc45c8c5992a00de9dce41db64234d9d2d16",
+  "note": "Original: the owner's visible message of 2026-12-09 'ok, do the rest of unattended testing, use both com ports, you can do the small runner changes and everything else you need / You can start now, You can use subagents', following the list of remaining unattended tests (long IDF and second-unit soaks, a long one-shot and watch soak, the COM18 100 kHz campaigns, endurance loops and MCU reboot recovery). Like the 2026-12-08 message 'you can finish all the remaining tests for this concrete hardware setup - you can also use both ports', it extends the owner's earlier 2026-12-08 volatile grant ('you have my permission for volatile writes (and also for all others too if these are not tested) / No alert and no other hardware at the bench, defer these') to both Likal-coils ESP32-S3 boards, COM3 and COM18, after the LDC161x session released them. Each board carries its own TMP117 at 0x4B on a direct bus with the LDC1614 at 0x2A and passive peers 0x3C, 0x50, 0x51 and 0x54, none of which is addressed. Restrictions kept: 400 kHz or below, no general call, no EEPROM write, no other address except an explicit negative test at an empty address in 0x48-0x4A. Volatile writes are restored to the power-on profile. Exclusive: the LDC161x session confirmed the boards free; one runner per port. Selected for this run: {\"reboot_command\": \"C:/esp/v5.5.5/tools/python_env/idf5.5_py3.12_env/Scripts/python.exe -m esptool --chip esp32s3 -p COM18 --before default_reset --after watchdog_reset read_mac\", \"reboot_recovery\": true}",
+  "scope": {
+    "fixture": "likal-coils-com18",
+    "port": "COM18",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "campaigns": [
+      "observe",
+      "volatile-cycle",
+      "volatile"
+    ],
+    "exclusive": "yes"
+  },
+  "bus_hz": 100000,
+  "poll_ready": false,
+  "trial_cycle": null,
+  "reboot_recovery": true,
+  "reboot_command": "C:/esp/v5.5.5/tools/python_env/idf5.5_py3.12_env/Scripts/python.exe -m esptool --chip esp32s3 -p COM18 --before default_reset --after watchdog_reset read_mac"
+}

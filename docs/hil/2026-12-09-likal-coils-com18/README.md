@@ -49,3 +49,9 @@ The second unit matches the first within the measured bounds, which supports
 the [stage 41 observations](../2026-12-08-likal-coils-u2-com3/README.md#results):
 15.6–16.2 ms per conversion, MOD=11 after a completed one-shot, a discarded
 block on shutdown and the reset reload.
+
+## Unattended runs
+
+Runs 170353, 170420 and 170540 started the unattended series under the owner's
+later message of 2026-12-09. They are recorded with the runs of 2026-12-10 in
+the [unattended record](../2026-12-10-likal-coils-com18/README.md).

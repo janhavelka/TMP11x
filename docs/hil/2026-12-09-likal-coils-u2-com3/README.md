@@ -86,3 +86,9 @@ counters. Physical verification of those per-command counts remains open.
 
 The ALERT pin, MOD during a shot, power loss and other models, as in the
 [stage 41 record](../2026-12-08-likal-coils-u2-com3/README.md#still-not-run).
+
+## Unattended runs
+
+Runs 170328 and 170418 started the unattended series under the owner's later
+message of 2026-12-09. They are recorded with the runs of 2026-12-10 in the
+[unattended record](../2026-12-10-likal-coils-u2-com3/README.md).

@@ -1,0 +1,50 @@
+{
+  "port": "COM18",
+  "firmware": "c563ed15ecf951bccac42f7f1358d84db7b95a64",
+  "baseline": "C:/Users/Honza/Documents/Projects/_archive/TMP11x-unattended-20261209/2026-12-10-likal-coils-com18/093250-bef95f806322/baseline-reboot.json",
+  "steps": [
+    {
+      "command": "begin",
+      "write_attempts": 4
+    },
+    {
+      "command": "end"
+    }
+  ],
+  "host_timer_resolution_ms": 1,
+  "session": 14677031334183999045,
+  "before": {
+    "hardware": {
+      "mode": 0,
+      "cycle": 5,
+      "avg_code": 1,
+      "alert_mode": 0,
+      "polarity": 0,
+      "pin": 0,
+      "low_counts": -32768,
+      "high_counts": 24576,
+      "offset_counts": 0
+    },
+    "initialized": 0,
+    "trust": "UNKNOWN"
+  },
+  "differs": [
+    "cycle"
+  ],
+  "after": {
+    "hardware": {
+      "mode": 0,
+      "cycle": 4,
+      "avg_code": 1,
+      "alert_mode": 0,
+      "polarity": 0,
+      "pin": 0,
+      "low_counts": -32768,
+      "high_counts": 24576,
+      "offset_counts": 0
+    },
+    "initialized": 0,
+    "trust": "UNKNOWN"
+  },
+  "restoration": "PASS"
+}

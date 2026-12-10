@@ -57,6 +57,34 @@ polling, and the empty-address criterion ignored the adapters' fault latch.
 [COM3 record](../hil/2026-12-09-likal-coils-u2-com3/README.md) ·
 [COM18 record](../hil/2026-12-09-likal-coils-com18/README.md)
 
+## Unattended series, 2026-12-09 and 2026-12-10
+
+Under the owner's message to finish the unattended testing on both boards:
+
+- 8 h READY soaks: IDF on COM3 missed 32 of 28800 indications, Arduino on
+  COM18 missed 35. Neither wrote.
+- 8 h watch soak, Arduino on COM18: 28800 samples, no write.
+- 8 h one-shot soak, IDF on COM3: 28800 shots with exactly two writes each.
+- The second unit's campaigns at 100 kHz on both stacks.
+- 20 iterations of all seven campaigns on each board.
+- MCU reboot recovery: on COM3 with IDF at 400 kHz, on COM18 with Arduino at
+  400 and 100 kHz.
+
+Every restoration passed. The sensor kept CYCLE 5 across a watchdog reset of
+the MCU, and the new boot started bound-only with unknown trust and no write.
+Averaging timing at AVG 1 was INCONCLUSIVE in every COM3 iteration. The IDF
+console's 10–12 ms polls against 16 ms blocks fit 14.6–16.2 ms within the
+estimator's allowance for unobserved indications. On COM18 one of 20
+iterations was INCONCLUSIVE, for a reason that runner revision did not keep.
+
+One runner defect was found and fixed in `79b3a7f`. esptool exits 1 after a
+successful watchdog reset because the USB-Serial/JTAG port vanishes. The
+runner stopped on that exit status and left the COM18 sensor at CYCLE 5. A
+guarded `begin`/`end` restored it. The exit status is now recorded only, and
+repeat runs record why each iteration that did not pass differed.
+[COM3 unattended record](../hil/2026-12-10-likal-coils-u2-com3/README.md) ·
+[COM18 unattended record](../hil/2026-12-10-likal-coils-com18/README.md)
+
 ## Remaining evidence
 
 NOT RUN: the ALERT pin level and electrical routing (not wired), MOD during an

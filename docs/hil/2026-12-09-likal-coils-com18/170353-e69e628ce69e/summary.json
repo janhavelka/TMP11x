@@ -1,0 +1,238 @@
+{
+  "applicable_rows": [
+    "R01",
+    "R02",
+    "R03",
+    "R04",
+    "R05",
+    "R06",
+    "R07",
+    "R08",
+    "R09",
+    "R10",
+    "R11",
+    "R12",
+    "R13",
+    "R15",
+    "R16",
+    "R17",
+    "F01",
+    "F03",
+    "F11",
+    "F13",
+    "F15"
+  ],
+  "continuity": "unconfirmed after interrupted session",
+  "control_lines": {
+    "dtr_requested": false,
+    "reset_command": false,
+    "reset_on_open": "unmeasured; OS or USB adapter may pulse control lines",
+    "rts_requested": false
+  },
+  "counts": {
+    "lines_read": 1,
+    "requests_sent": 1,
+    "suites_attempted": 1,
+    "suites_passed": 0
+  },
+  "error": "unknown or mismatched firmware",
+  "fixture": {
+    "add0": "SCL",
+    "address": 75,
+    "alert": "not connected",
+    "baud": 115200,
+    "build": "a7e5a38f562bcbd9cd29a7f4678466bed5fd9bd7da73850ce8aa3295434924df",
+    "bus_hz": 100000,
+    "firmware": "c563ed15ecf951bccac42f7f1358d84db7b95a64",
+    "fixture": "likal-coils-com18",
+    "library": "0.1.0",
+    "model": "TMP117",
+    "package": "WSON DRV (second Likal-coils head; marking not verified, ID 0x0117)",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "port": "COM18",
+    "route": "direct",
+    "supply": "3.3 V operator-confirmed, not measured",
+    "target": "esp32s3",
+    "timeout": 60.0
+  },
+  "grant_interpretation": {
+    "bus_hz": 100000,
+    "campaign": [
+      "mode",
+      "avg",
+      "limits",
+      "offset",
+      "recover",
+      "reset",
+      "jobs"
+    ],
+    "grant_sha256": "3f9cfc795a6699f3806b49f8eba9cc45c8c5992a00de9dce41db64234d9d2d16",
+    "method": "reviewed-prose",
+    "note": "Original: the owner's visible message of 2026-12-09 'ok, do the rest of unattended testing, use both com ports, you can do the small runner changes and everything else you need / You can start now, You can use subagents', following the list of remaining unattended tests (long IDF and second-unit soaks, a long one-shot and watch soak, the COM18 100 kHz campaigns, endurance loops and MCU reboot recovery). Like the 2026-12-08 message 'you can finish all the remaining tests for this concrete hardware setup - you can also use both ports', it extends the owner's earlier 2026-12-08 volatile grant ('you have my permission for volatile writes (and also for all others too if these are not tested) / No alert and no other hardware at the bench, defer these') to both Likal-coils ESP32-S3 boards, COM3 and COM18, after the LDC161x session released them. Each board carries its own TMP117 at 0x4B on a direct bus with the LDC1614 at 0x2A and passive peers 0x3C, 0x50, 0x51 and 0x54, none of which is addressed. Restrictions kept: 400 kHz or below, no general call, no EEPROM write, no other address except an explicit negative test at an empty address in 0x48-0x4A. Volatile writes are restored to the power-on profile. Exclusive: the LDC161x session confirmed the boards free; one runner per port. Selected for this run: {\"campaign\": [\"mode\", \"avg\", \"limits\", \"offset\", \"recover\", \"reset\", \"jobs\"], \"poll_ready\": true, \"trial_cycle\": 5}",
+    "poll_ready": true,
+    "scope": {
+      "address": 75,
+      "campaigns": [
+        "observe",
+        "volatile-cycle",
+        "volatile"
+      ],
+      "exclusive": "yes",
+      "fixture": "likal-coils-com18",
+      "model": "TMP117",
+      "peers": "0x2A,0x3C,0x50,0x51,0x54",
+      "port": "COM18",
+      "route": "direct"
+    },
+    "trial_cycle": 5
+  },
+  "grant_sha256": "3f9cfc795a6699f3806b49f8eba9cc45c8c5992a00de9dce41db64234d9d2d16",
+  "grant_source": "C:/Users/Honza/AppData/Local/Temp/claude/ef8a537db4d69bde/1be14c64-5371-4428-9019-a5aad9643d3d/scratchpad/unattended-grant.txt",
+  "handoff_sha256": "4e87ab13f1178255d6cd174c99043cd470755705372b656b6f414690ebd94a93",
+  "host_timer_resolution_ms": 1,
+  "image": {
+    "address_mask": 8,
+    "backend": "Arduino",
+    "bin_sha256": "d70c19e886939707bc5f928c4d0e528b3d79a389d6034e45f09ee43c4350e89f",
+    "bus_hz": 100000,
+    "elf_sha256": "a7e5a38f562bcbd9cd29a7f4678466bed5fd9bd7da73850ce8aa3295434924df",
+    "inventory_sha256": "8263482316a2d6b88fa83a4523c52f7d007f5ffb118b09cd42ea4ae3f2bb6bd2",
+    "path": "C:\\Users\\Honza\\Documents\\Projects\\TMP11x\\build\\hil1207\\arduino-s3-4b\\esp32s3dev\\firmware.bin",
+    "profile": "address",
+    "protocol": 1,
+    "route_classes": [
+      "observe",
+      "volatile-cycle"
+    ],
+    "source": "c563ed15ecf951bccac42f7f1358d84db7b95a64",
+    "target": "esp32s3"
+  },
+  "mode": "serial",
+  "physical": "FAIL",
+  "plan": {
+    "before_each_mutation": [
+      "verify original grant",
+      "version",
+      "bus",
+      "xfer",
+      "identity",
+      "xfer",
+      "confirm exclusive scope"
+    ],
+    "campaigns": {
+      "avg": [
+        "CONV 0, then bound the conversion time at AVG 1, 8, 32 and 64 against 13-17.5 ms per conversion",
+        "at AVG 64 write shutdown half a block after READY: no READY and an unchanged TEMP for 1.5 blocks",
+        "resume: the first block must be a full one",
+        "restore averaging, cycle and mode"
+      ],
+      "jobs": [
+        "read --fresh until a new conversion",
+        "jobs read and tryfresh under owner polling",
+        "cancel a tryfresh job before its first transfer",
+        "jobs recover, configure (same profile) and init",
+        "one-shot job in desired shutdown",
+        "TEMP watch stopped after two samples",
+        "restore the baseline mode"
+      ],
+      "limits": [
+        "read TEMP; alert mode: HIGH latch, acknowledging CONFIG read and re-arm; LOW latch",
+        "therm mode: HIGH set, kept by CONFIG reads, hysteresis band and release",
+        "restore limits and comparator in the order that keeps therm limits ordered"
+      ],
+      "mode": [
+        "shutdown",
+        "three managed one-shots with readback of MOD after each",
+        "restore the baseline mode"
+      ],
+      "offset": [
+        "capture the raw offset preimage or refuse",
+        "apply a managed +1 C offset and check the TEMP shift",
+        "restore the exact raw word through the guarded offset path, then release management"
+      ],
+      "recover": [
+        "invalidate (bus-silent): initialization and trust cleared",
+        "recover: replay the owned profile and verify readback; power loss stays NOT RUN"
+      ],
+      "reset": [
+        "change polarity and pin routing so the reload is visible",
+        "typed addressed reset with one attributed write; registers must equal the session's first readout",
+        "initialization and trust cleared; recover, then restore the comparator"
+      ]
+    },
+    "commands": [
+      "version (bootstrap)",
+      "bus",
+      "version",
+      "xfer",
+      "identity",
+      "xfer",
+      "caps",
+      "xfer",
+      "config",
+      "xfer",
+      "read",
+      "xfer",
+      "eeprom",
+      "xfer",
+      "dump",
+      "xfer"
+    ],
+    "polling_steps": [
+      "confirm bound-only state, continuous mode and observed conversion cycle",
+      "after more than one cycle read CONFIG twice, then wait again and read TEMP followed by CONFIG",
+      "poll CONFIG for READY and read TEMP on each indication; compare spacing to the observed profile",
+      "check passive latest and compare transfer counters for zero data writes"
+    ],
+    "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
+    "restoration_scope": "the stable settings each volatile suite changes, then prior initialization",
+    "trial_cycle": 5,
+    "volatile_steps": [
+      "confirm the observation boot, firmware, bus and compatible identity",
+      "dump, settings and health: verify stable hardware and desired profile",
+      "persist baseline.json before the first possible write",
+      "if bound-only: begin and verify the unchanged baseline by readback",
+      "cycle 5 and read back hardware and desired profile",
+      "if changed: cycle <original>, then end if initialized by trial",
+      "account for data-write attempts at each mutation and reject changes between mutations",
+      "read back original hardware, desired ownership and initialization state, then verify final counters"
+    ]
+  },
+  "platform": "Windows-11-10.0.26300-SP0",
+  "primary": "FAIL",
+  "protocol_sha256": "18d646f885362d425e030b773cb748349a408cf636a77064b5dba36e3f5dbdb1",
+  "python": "3.12.10 (tags/v3.12.10:0cc8128, Apr  8 2025, 12:21:36) [MSC v.1943 64 bit (AMD64)]",
+  "restoration": "NOT RUN",
+  "runner_files_sha256": {
+    "hil_tmp11x_campaigns.py": "7a325bd9c8ff05d2e998bb864b61ddd2e14c8e9bbbbb774a06a93dc26a0ab110",
+    "hil_tmp11x_images.py": "6bad5d4d02eec0d6c31b2fbe5a2935a1001f5125a5abd130a0407d4ffbe7fa9b",
+    "hil_tmp11x_observations.py": "82f09d2ef5a36a1e45baaf0706c9ab9482029507663f216ff51578f7fe6d8561",
+    "hil_tmp11x_polling.py": "efcf5bbeee64b9f671f9b3825677318b83072548bda4b526ddbb9ba5bef8d901",
+    "hil_tmp11x_protocol.py": "ceec974d3154e50cc9493ea3036c6261bdcaac75d49802442fb613855f48783a",
+    "hil_tmp11x_runner.py": "1dec942d9f1b6c2ce3426b7370fccbf3736f1a79114bbe5cc4e7e70d6331ad02",
+    "hil_tmp11x_serial.py": "a2d930bd06c0f6750402f6bf91ce851e8e0f695a21bed7098f40c1d27567ae54",
+    "hil_tmp11x_soak.py": "15c82dbfce63dee37f13c7b32fb3cda051b4c71befddd876124fdbebd1aa53ed",
+    "hil_tmp11x_trial.py": "5b6402476cf1f52547b23ca1a6992e4d658f8159a71a699921435db8e7874fc0"
+  },
+  "runner_revision": "4a5b092f1259bcefdeafc12426c3af776678c683",
+  "suites": {
+    "observe": "FAIL",
+    "poll-ready": "NOT RUN",
+    "soak-ready": "NOT RUN",
+    "volatile-avg": "NOT RUN",
+    "volatile-cycle": "NOT RUN",
+    "volatile-jobs": "NOT RUN",
+    "volatile-limits": "NOT RUN",
+    "volatile-mode": "NOT RUN",
+    "volatile-offset": "NOT RUN",
+    "volatile-recover": "NOT RUN",
+    "volatile-reset": "NOT RUN"
+  },
+  "unresolved": [
+    "F08 word coherence",
+    "F09 latch and re-arm",
+    "F10 saturation and comparator ordering",
+    "averaging timing; observations describe sequential register reads"
+  ],
+  "utc": "2026-12-09T17:03:53.122816+00:00"
+}
