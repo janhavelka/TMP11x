@@ -1,0 +1,2 @@
+# The S3 sensor fixture has 4 MB embedded flash.
+CONFIG_ESPTOOLPY_FLASHSIZE_4MB=y

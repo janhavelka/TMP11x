@@ -241,8 +241,34 @@ imported with the checker. A CI IDF artifact holds the application only; flash i
 
 ### Stage 69 trace images
 
-Stage 69 adds the `trace` route class to newly generated receipts. Historical
-receipts qualify their original routes. Trace qualification on both S3
-backends at 0x4B and 100/400 kHz awaits the clean-source CI build, receipt
-import and durable archive of the matching bootloader and partition layout.
+The CI `address` (100 kHz) and `bench` (400 kHz) profiles target the single
+direct `0x4B` device on the 4 MiB ESP32-S3 fixture. Both backends produce
+an application receipt with `observe`, `volatile-cycle` and `trace`.
+The 48 historical rows qualify their original routes. The four stage 69
+builds still await exact-commit CI, archive verification and receipt import.
 [Stage 69 report](reports/prompt_69.md)
+
+| Backend | Bootloader | Partition table | Boot selection | Application |
+| --- | --- | --- | --- | --- |
+| Arduino, `esp32s3fixture` | `0x0 bootloader.bin` | `0x8000 partitions.bin` (Arduino `default.csv`) | `0xE000 boot_app0.bin` | `0x10000 firmware.bin` |
+| ESP-IDF 5.5.5 | `0x0 bootloader/bootloader.bin` | `0x8000 partition_table/partition-table.bin` (IDF single factory app) | Factory slot | `0x10000 tmp11x_observation.bin` |
+
+CI checks the linked app, bootloader headers, exact partition table and app
+slot capacity. It compares all four Arduino pieces to the generated factory
+image and verifies the native offsets and settings against `flasher_args.json`.
+Each profile's `flash-set.json` records the build SHA, bus rate, addresses,
+flash offsets and the size and SHA-256 of every file, including the ELF, map
+and application receipt. The CI log prints the manifest digest.
+
+Retain the complete four verified profile directories in the fixture archive
+at `C:\Users\Honza\agent-loop-logs\TMP11x\firmware\stage69\<built-sha>\<backend>\<profile>\`.
+For each retained directory, run the following command and match its printed
+digest to the exact-SHA CI job. The checker recomputes the digests from the
+archived bytes. Import the verified application using the existing
+`check_firmware_image.py --from-receipt` procedure. Record the CI run,
+four manifest digests, archive location and subsequent inventory-import
+revision here when available.
+
+```text
+python -B tools/check_fixture_flash.py <profile-directory> <Arduino|IDF> <address|bench> <built-sha>
+```

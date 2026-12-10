@@ -1,8 +1,8 @@
 # Stage 69 — Firmware-timed DATA_READY trace
 
-**PARTIAL, phase b, 2026-12-10.** The firmware, page reader and period fit
-run together on the deterministic fixture. The physical runner selections,
-stage 70 rehearsal and qualified images remain open.
+**PARTIAL, phase b, 2026-12-10.** The stock runner completed the 20-repetition
+primary rehearsal over pipes with a synthetic S3 IDF receipt. Qualification
+and import of the four hosted images remain open.
 
 ## Inputs and source audit
 
@@ -88,21 +88,71 @@ The wrapper owns the full native build and test receipt for this edit
 checkpoint. The unrelated `idf_component.yml` edit and its `.orig` remain
 outside the request. This stage opened no physical port.
 
+## Stock runner and image build checkpoint
+
+The 33 paths in the previous commit request match the diff from
+`3ed40c1` to `ae09b58e91c29fd879fc4820d9ae58484ad33b4b`. The wrapper
+tested the pending changes on the parent (47/47 native, receipt
+`20261210-212937-native-54476`), committed them at 21:30:35 Prague time
+and verified upstream equality at 21:30:38. This continuation uses
+`ae09b58` as its input.
+
+The guarded avg campaign and both sweep forms use the same capture
+executor and exact fit. The full dry-run plan binds the capture count,
+forecast exposure, poll and byte budgets, model, image, bus, caps,
+clock limit and seeded starting offsets. Guarded sweeps use a distinct
+baseline for the qualification and each subsequent repetition. The
+bind-only path checks the continuous 1 s / AVG 8 profile and zero writes.
+Hashed evidence preserves the immutable publication, independent transfer
+counters and restoration readback for each repetition. [Operator commands](../testing.md#ready-trace-and-restoration-evidence)
+
+The primary rehearsal used the stock serial entry point, 0x4B, 400 kHz,
+a synthetic S3 IDF receipt and the compiled fixture's ideal 15.5 ms
+stimulus. The plan froze 1 ms slots, 789 polls per capture, a 798 ms
+deadline, 750–1250 µs allowed spacing, zero skipped slots and a 10 µs
+maximum clock quantum. One schedule qualification and all 20 independent
+repetitions passed, with 50–51 usable brackets per capture, 16,569
+CONFIG polls, zero capture data writes and 21 verified restorations.
+The acquisition and hashed review copy are under
+`C:\Users\Honza\agent-loop-logs\TMP11x\rehearsals\20261210-214203-final\test_primary_closure`,
+run `205900-f5214679471d`. Manifest SHA-256
+`af29b7dd500d0a306dcc10bff82333324eb12cf5a0be166a211a9f1fa1fc4150`.
+The fixture emulates the boot announcement. No physical port opened.
+
+A read-only reviewer identified three failure paths. A structured
+`trace_plan` field could pass the prose detector. A contradictory
+transfer delta could reach a restoring setter. A delayed or destructive
+resume readback could make a later READY look like a fresh first block.
+The runner now rejects the mixed grant, retains the contradictory
+publication and holds further writes, and reports unresolved resume
+timing when a missed first indication remains feasible. An unwritten
+trial closes through read-only verification.
+
+The faster fixture owner exposed a race in the cancellation regression.
+The host sometimes sent `stop` after the final poll. The cancellation
+stimulus now queues both timestamped commands in one pipe write and
+verifies both terminals. The six-model CLI suite separately covers stop
+after completion.
+
+| Focused working-tree check | Result |
+| --- | --- |
+| MinGW GCC 15.1.0, `g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -Iinclude -Iexamples/common test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp examples/common/*.cpp build/host/libTMP11x.a -o build/p69/closure-fixture.exe` | Linked the deterministic 0x4B / 400 kHz profile and ordinary fixture. |
+| `python -B test/test_hil_trace_sweep.py build/p69/closure-fixture.exe` with `--evidence-dir` pointing to the rehearsal archive | Six tests passed, including guarded and bind-only sweeps, guarded AVG 1/8/32/64 with independent abort, incomplete repetitions, receipt and grant refusals, and an open restoration hold. |
+| `python -B test/test_hil_campaigns.py build/p69/closure-fixture.exe -q`, `python -B test/test_hil_fixture.py build/p69/closure-fixture.exe`, `python -B test/test_hil_trial.py build/p69/closure-fixture.exe -q` | 36 campaign cases, six-model fixture suite and 8 trial cases passed. |
+| `python -B test/test_hil_serial.py -q`, `python -B test/test_hil_runner.py -q`, `python -B test/cli/test_golden.py build/p69/closure-fixture.exe` | 34 serial cases, 43 runner cases and golden transcripts passed. |
+| `python -B tools/test_check_firmware_image.py -q` | Six checks passed, including altered bootloader, partition, app, map, manifest and boot metadata. |
+| ESP-IDF 5.5.5, S3 single-address build, 100/400 kHz | Local links passed with the 4 MiB layout. Logs in `build/p69/idf-fixture-link-retry.log` and `build/p69/idf-fixture-bench.log`. |
+| `scripts/pio.cmd --version`; S3 fixture environment | Managed Core 6.2.0 resolved the configuration. The local Arduino link was blocked by sandbox access to `C:\pio\platforms.lock`. |
+| `python -B scripts/check_references.py`, `python -B scripts/check_promptset.py` | 14 pinned PDF hashes and the 70-stage promptset passed. |
+
 ## Remaining phase b work
 
-1. Connect the validated page reader and estimator to the stock guarded
-   averaging campaign and both sweep forms. Bind target, image classes,
-   live capability, clock, profile, interval, exposure, repetitions, phase,
-   deadline, poll and byte budgets to the reviewed interpretation and
-   dry-run plan. Keep raw evidence and hashes. Refuse before mutation on
-   disagreement and retain partial captures without console fallback.
-2. Release the AVG 64 trace, then obtain a fresh cleared-to-READY bracket
-   for the abort anchor. Widen the phase by its uncertainty before assigning
-   an abort verdict. Rehearse stage 70's primary closure through the stock
-   entry point, including repeated independent trials and restoration.
-3. Qualify 0x4B S3 Arduino and IDF images at 100 and 400 kHz. Preserve each
-   application with its matching bootloader, partition arrangement and
-   digests. Verify exact-commit CI, import receipts and record the durable
-   location and distinct built/import revisions. Phase c reviews the
-   integrated artifacts, followed by phase d acceptance. Physical timing
-   belongs to stage 70.
+Verify the wrapper commit and test receipt for this slice. Check its
+exact push workflow to terminal status. Verify all four S3 0x4B
+flash sets at 100/400 kHz, retain them in the named archive, and import
+their application receipts. Run the stock primary rehearsal with
+`--closure-bin` pointing to the imported 400 kHz IDF BIN. Record
+the hosted build SHA, manifest digests, archive location and subsequent
+import commit in the [firmware handoff](../firmware-cli-handoff.md#stage-69-trace-images).
+Then hand off c for independent integrated review. Stage 70 owns
+physical timing.

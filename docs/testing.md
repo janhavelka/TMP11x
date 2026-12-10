@@ -356,6 +356,55 @@ per-conversion estimate gives different verdicts on TMP116 and TMP117.
 The [wire contract](cli-protocol.md#firmware-timed-ready-trace) describes the
 read-to-clear effects, session clock, window selection and page validation.
 
+Use the same model, address, bus, target, firmware revision, ELF digest,
+request timeout and trace options in the dry run and the acquisition. This
+example prints the primary closure plan offline. For a particular build add
+its `--target`, `--firmware`, `--build` and `--timeout` to the dry run.
+
+```text
+python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B --bus-hz 400000 --trace-sweep guarded --trace-intervals-us 1000 --repeat 20 --trace-seed 69
+```
+
+| Selection | Profile and read effects | Required fixture classes |
+| --- | --- | --- |
+| `--campaign avg --avg-timing trace` | Measure CONV 0 at AVG 1, 8, 32 and 64. After AVG 64 release, obtain a new cleared-to-READY bracket before the guarded shutdown test. The result records cadence and abort verdicts separately. Each campaign restores its baseline. | `observe`, `trace`, exclusive `volatile-avg` or `volatile` |
+| `--trace-sweep guarded` | Each qualification and repetition captures its own baseline, selects continuous AVG 1 / CONV 0, and verifies restoration. | `observe`, `trace`, exclusive `volatile-trace` or `volatile` |
+| `--trace-sweep bind-only` | Verify continuous CONV 4 / AVG 8 and bound-only ownership before and after each capture. The 1 s profile includes standby. A resolved fit reports cycle cadence. | `observe`, `trace` |
+
+For a sweep, `--trace-intervals-us` is a comma-separated list and
+`--trace-exposure-us` is the minimum scheduled first-to-last start span per
+cell. The runner rounds up to whole intervals. For guarded averaging, the
+four intervals are in AVG order and the exposure scales with the block time.
+The dry run's `trace_plan` includes the integer poll counts, MCU deadlines,
+schedule and clock limits, window positions, period domains, missing-count
+allowance, byte limits and seeded start offsets for every repetition.
+Offsets are requested host waits. Actual conversion phase is unknown.
+
+Include that exact JSON object as `trace_plan` in the reviewed prose
+interpretation, or in a JSON original that explicitly grants the plan.
+A reviewed interpretation also binds `repeat` for multiple repetitions
+and `campaign` for guarded averaging. The selected image needs the trace
+class, the corresponding live capability and a qualifying MCU clock.
+Writing routes additionally require the image's `volatile-cycle` class.
+Historical images without trace report NOT RUN before the port opens.
+
+Each sweep interval has one preliminary schedule qualification followed by
+the requested independent repetitions. Compare the number of completed,
+qualified repetitions with the frozen plan. An incomplete repetition keeps
+the cell unresolved unless a complete repetition fails the timing criterion.
+The interpreter retains partial captures and checks the published transfer
+deltas against independent counter reads. A contradiction in write counts
+or profile attribution holds further writes. The manifest hashes the raw
+serial transcript and per-capture evidence. For guarded averaging there is
+one evidence file per campaign iteration. With `--archive-raw`, these files
+stay in the acquisition directory.
+
+`hil_runner_trace_sweep` runs the stock serial entry point over pipes using
+a synthetic image receipt. To exercise the imported S3 IDF 400 kHz BIN,
+run `python -B test/test_hil_trace_sweep.py <fixture-executable> --closure-bin <application.bin> TraceSweep.test_primary_closure`.
+The receipt, BIN, live announcement and counters go through the stock checks.
+The compiled host fixture supplies the boot announcement and ADC stimulus.
+
 Before a stock serial mutation, the runner looks for an open baseline for
 the fixture or port in the acquisition directory and the repository HIL
 archive. Each new mutation campaign persists its baseline before dispatch

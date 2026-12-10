@@ -77,7 +77,7 @@ void service(tmp11x_cli::Cli& cli, cli_test::Fixture& fixture) {
   const auto wait = cli.traceWaitUs();
   if (wait && !fixture.liveClock) {
     fixture.advanceUs(*wait);
-    fixture.traceReadUs = 450;  // 45 clocks on the fixture's 100 kHz bus.
+    fixture.traceReadUs = (45000000u + fixture.busHz - 1) / fixture.busHz;
   }
   cli.service();
   fixture.traceReadUs = 0;
@@ -97,7 +97,7 @@ bool flush(tmp11x_cli::Cli& cli, cli_test::Fixture& fixture) {
 
 // Keep stdin open between requests. A bounded idle turn services the driver
 // even when the pipe client is waiting for watch output or a job deadline.
-int receive(std::uint8_t* bytes, unsigned capacity, bool& eof) {
+int receive(std::uint8_t* bytes, unsigned capacity, bool& eof, bool waitForInput) {
 #ifdef _WIN32
   const auto handle = GetStdHandle(STD_INPUT_HANDLE);
   if (GetFileType(handle) == FILE_TYPE_PIPE) {
@@ -107,7 +107,7 @@ int receive(std::uint8_t* bytes, unsigned capacity, bool& eof) {
       return eof ? 0 : -1;
     }
     if (!available) {
-      std::this_thread::sleep_for(std::chrono::milliseconds(1));
+      if (waitForInput) std::this_thread::sleep_for(std::chrono::milliseconds(1));
       return 0;
     }
     if (available < capacity) capacity = static_cast<unsigned>(available);
@@ -115,7 +115,7 @@ int receive(std::uint8_t* bytes, unsigned capacity, bool& eof) {
   const auto n = _read(_fileno(stdin), bytes, capacity);
 #else
   pollfd input{STDIN_FILENO, POLLIN, 0};
-  const auto ready = poll(&input, 1, 1);
+  const auto ready = poll(&input, 1, waitForInput ? 1 : 0);
   if (ready == 0 || (ready < 0 && errno == EINTR)) return 0;
   if (ready < 0) return -1;
   const auto n = ::read(STDIN_FILENO, bytes, capacity);
@@ -134,9 +134,17 @@ int main(int argc, char** argv) {
   std::string_view stimulus;
   std::uint32_t periodUs = 250000;
   bool defaultsOnReset = false;
+  bool closureProfile = false;
+  const char* imageRevision = "host-fixture";
+  const char* imageElf = "scripted";
   unsigned absent = 0;
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
+    if ((key == "--image-revision" || key == "--image-elf") && i + 1 < argc) {
+      if (key == "--image-revision") imageRevision = argv[i + 1];
+      else imageElf = argv[i + 1];
+      continue;
+    }
     if (key == "--clock" && i + 1 < argc && std::string_view(argv[i + 1]) == "fixed") {
       live = false;
       continue;
@@ -151,9 +159,10 @@ int main(int argc, char** argv) {
           (key == "--short-at" && positiveDecimal(argv[i + 1], shortAt)) ||
           (key == "--absent" && positiveDecimal(argv[i + 1], absent)) ||
           (key == "--stimulus-period-us" && positiveDecimal(argv[i + 1], periodUs)) ||
+          (key == "--profile" && std::string_view(argv[i + 1]) == "closure" && (closureProfile = true)) ||
           (key == "--reset-image" && std::string_view(argv[i + 1]) == "defaults" && (defaultsOnReset = true)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--reset-image defaults] [--absent 1]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] [--reset-image defaults] [--absent 1]\n", stderr);
       return 2;
     }
   }
@@ -166,8 +175,8 @@ int main(int argc, char** argv) {
   if (_setmode(_fileno(stdin), _O_BINARY) < 0 || _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
 #endif
   if (!openOutput()) return 1;
-  const bool timedInput = stimulus == "continuous";
-  cli_test::Fixture fixture(model, live && !timedInput);
+  const bool timedInput = closureProfile || stimulus == "continuous";
+  cli_test::Fixture fixture(model, live && !timedInput, closureProfile ? 0x4B : 0x48);
   fixture.shortAt = shortAt;
   fixture.absent = absent != 0;
   fixture.shotCounts = -128;
@@ -197,14 +206,30 @@ int main(int argc, char** argv) {
     image[7] = 0;
     fixture.resetImage = image;
   }
-  tmp11x_cli::Cli cli(fixture.device, fixture.platform(session));
+  if (closureProfile) {
+    fixture.busHz = 400000;
+    fixture.profileCadence = true;
+    fixture.periodUs = 15500;
+    fixture.chip.words[1] = 0x0220;
+    fixture.chip.words[2] = 0x6000;
+    fixture.chip.words[3] = 0x8000;
+  }
+  auto platform = fixture.platform(session);
+  if (closureProfile) {
+    // The test transport emulates the selected image's boot announcement.
+    platform.firmware = imageRevision;
+    platform.build = imageElf;
+    platform.target = "esp32s3";
+  }
+  tmp11x_cli::Cli cli(fixture.device, platform);
   if (!flush(cli, fixture)) return 1;
   std::uint8_t input[64];
   std::size_t next = 0, count = 0;
   bool eof = false;
   while (!eof) {
     if (next == count) {
-      const auto n = receive(input, sizeof(input), eof);
+      // A fixed-clock capture already has a scheduled owner turn to service.
+      const auto n = receive(input, sizeof(input), eof, fixture.liveClock || !cli.traceWaitUs());
       if (n < 0) return 1;
       next = 0;
       count = static_cast<std::size_t>(n);

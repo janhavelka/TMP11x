@@ -96,6 +96,12 @@ def decode_trace(status, pages, rows):
             raise ProtocolError("invalid trace read outcome")
         detail = integer(row, "read_detail", -(1 << 31), (1 << 31) - 1)
         raw = integer(row, "raw", 0, 65535) if read_status == "OK" else None
+        if raw is not None:
+            mask = 0x2000 if raw & 0x10 else 0xe000
+            if value(row, "cleared") != mask:
+                raise ProtocolError("incorrect CONFIG clear mask in trace")
+        elif value(row, "possible_cleared") != 0xe000:
+            raise ProtocolError("failed CONFIG read lacks its possible clear mask")
         if read_status != "OK" and (index != polls - 1 or read_status != status):
             raise ProtocolError("failed CONFIG read did not end capture")
         retain(index, start, end, raw, read_status)

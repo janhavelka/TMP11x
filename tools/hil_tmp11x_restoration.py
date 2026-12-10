@@ -188,7 +188,8 @@ async def restore(session, bus, record, verify_scope, *, witnessed=False):
     identity = successful(await session.observe("identity"))
     if identity["raw"] != baseline["id"]:
         raise ValueError("identity differs from the held baseline")
-    fields = set() if witnessed else {**FIELDS, "cycle": {"cycle"}, "reboot": {"cycle"}}[
+    fields = set() if witnessed else {**FIELDS, "cycle": {"cycle"}, "reboot": {"cycle"},
+                                      "trace-sweep": {"mode", "cycle", "avg_code"}}[
         record["suite"].removeprefix("volatile-")]
     trial = Trial(session, None, verify_scope, qualified_id=identity, qualified_bus=bus, name="restore", fields=fields)
     trial.baseline = baseline

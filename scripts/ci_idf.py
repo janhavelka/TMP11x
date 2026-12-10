@@ -21,6 +21,10 @@ def main():
         project = root / "examples/esp_idf" / app
         out = build / f"{args.target}-{profile}"
         command = [sys.executable, idf, "-C", project, "-B", out, "-D", f"IDF_TARGET={args.target}"]
+        fixture = args.target == "esp32s3" and app == "basic" and profile in ("address", "bench")
+        if fixture:
+            defaults = f"{project.as_posix()}/sdkconfig.defaults;{project.as_posix()}/sdkconfig.fixture"
+            definitions = (*definitions, f"SDKCONFIG_DEFAULTS={defaults}")
         if app == "basic":
             definitions = (*definitions, f"TMP11X_ADDRESS=0x{address:02X}", f"TMP11X_SECOND_SENSOR={int(second)}",
                            f"TMP11X_SCL_HZ={scl_hz}")
@@ -34,6 +38,9 @@ def main():
             check.extend(["--cli", "--backend", "IDF", "--profile", profile, "--address-mask", str(mask),
                           "--bus-hz", str(scl_hz), "--record", out / "image-receipt.json"])
         subprocess.run(check, check=True)
+        if fixture:
+            subprocess.run([sys.executable, "tools/check_fixture_flash.py", out, "IDF",
+                            profile, args.revision, "--record"], check=True)
 
     if args.target != "esp32p4":
         link("minimal", "minimal", "tmp11x_minimal")

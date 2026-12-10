@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+from dataclasses import asdict
 from pathlib import Path
 import sys
 
@@ -10,8 +11,9 @@ sys.path.insert(0, str(ROOT / "tools"))
 from hil_tmp11x_protocol import MODELS, ProtocolError
 from hil_tmp11x_runner import _check_ordinary_read, compiled_fixture
 from hil_tmp11x_soak import CRITERIA, run_ready_soak
-from hil_tmp11x_trace import TraceLimits, estimate_trace
-from hil_tmp11x_trace_pages import decode_trace, read_trace_pages
+from hil_tmp11x_trace import TraceLimits
+from hil_tmp11x_trace_capture import capture_trace
+from hil_tmp11x_trace_pages import decode_trace
 
 
 async def exchange(executable, model, library, short_read=False):
@@ -56,32 +58,39 @@ async def trace_trial(executable, library):
         caps = (await session.observe("caps")).terminal
         assert caps["trace"] == caps["clock_us"] == "1"
         count, deadline = 690, 710000
-        admitted = await session._bounded(session._request, "trace-ready", str(count), "1000", str(deadline))
-        token = int(admitted.terminal["trace_req"])
-        assert admitted.terminal["status"] == "OK" and token == int(admitted.terminal["req"])
-        while True:
-            publication = await read_trace_pages(session, session.session, token, identity)
-            if publication is not None:
-                break
-            await asyncio.sleep(.025)
         limits = TraceLimits(interval_us=1000, min_spacing_us=1000, max_spacing_us=1000, max_read_us=450,
                              max_clock_us=1, max_skipped_slots=0, min_brackets=41, max_missing=4,
                              period_domain_us=(9750, 26250), requested_polls=count, deadline_us=deadline)
-        result = estimate_trace("TMP117", 1, publication["summary"], publication["ready"],
-                                pages=publication["pages"], xfer_delta=publication["xfer_delta"], limits=limits)
+        cell = dict(samples=1, cycle=0, capture_byte_limit=131072, polls=count, interval_us=1000,
+                    start_offset_us=1300, deadline_us=deadline, bus_hz=100000, limits=asdict(limits))
+        result = await capture_trace(session, cell, identity=identity, expected_config=0, verify_scope=lambda: True)
+        assert result["capture_complete"] and result["schedule_qualified"] and result["capture_bytes"] <= 131072
+        assert result["admission"]["trace_req"] == result["admission"]["req"]
         assert result["verdict"] == "PASS" and result["usable_brackets"] >= 41, result
-        assert len(publication["windows"]) == 32
-        rows = publication["rows"]
-        for damaged in (rows[:-1], [*rows[:-1], rows[-2]],
+        rows = result["publication"]
+        assert sum(r["kind"] == "window" for r in rows) == 32
+        for damaged in (rows[:-1], [*rows[:-1], rows[-2]], [*rows[:-1], {**rows[-1], "cleared": "0"}],
                         [rows[0], {**rows[1], "max_read_us": "449"}, *rows[2:]]):
             try:
-                decode_trace("OK", len(publication["pages"]), damaged)
+                decode_trace("OK", len(result["pages"]), damaged)
             except ProtocolError:
                 pass
             else:
                 raise AssertionError("accepted incomplete or conflicting trace")
-        assert (await session._bounded(session._request, "trace-release", str(token))).terminal["status"] == "OK"
-        assert (await session.observe("xfer")).terminal["reads"] == str(count + 1)
+        assert result["release"]["status"] == "OK"
+        assert result["xfer_delta"] == result["published_xfer_delta"] == dict(
+            reads=count, pointer_writes=count, mux_writes=0, data_writes=0, saturated=False)
+        assert (await session.observe("xfer")).terminal["reads"] == str(count + 3)
+
+    async with compiled_fixture(executable, "TMP117", library, stimulus="continuous", stimulus_period_us=15500,
+                                short_at=4) as session:
+        await session.connect()
+        identity = (await session.observe("identity")).terminal["raw"]
+        partial = await capture_trace(session, cell, identity=identity, expected_config=0, verify_scope=lambda: True)
+        assert partial["reason"] == "partial_capture" and not partial["capture_complete"]
+        assert not partial["schedule_qualified"] and partial["capture_status"] == "I2C_SHORT_TRANSFER"
+        assert partial["xfer_delta"]["reads"] == 2 and partial["release"]["status"] == "OK"
+        assert partial["publication"][3]["possible_cleared"] == "57344"
 
 
 async def polling_trial(executable, library):

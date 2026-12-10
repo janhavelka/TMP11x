@@ -177,6 +177,18 @@ def _read_error(summary, ready):
     return False
 
 
+def schedule_qualified(summary, limits):
+    """Check clock and achieved schedule independently of observed READY frequency."""
+    return (summary.interval_us == limits.interval_us and summary.interval_us > 0
+            and summary.deadline_us == limits.deadline_us and summary.deadline_us > 0
+            and 0 < summary.clock_resolution_us <= limits.max_clock_us
+            and 0 <= summary.skipped_slots <= limits.max_skipped_slots
+            and 0 <= summary.max_read_us <= limits.max_read_us
+            and 0 <= limits.min_spacing_us <= summary.min_spacing_us <= summary.max_spacing_us
+            and summary.max_spacing_us <= limits.max_spacing_us
+            and summary.max_spacing_us <= summary.max_gap_us <= summary.max_spacing_us + summary.max_read_us)
+
+
 def estimate_trace(model, samples, summary, ready, *, pages, xfer_delta, limits, cycle=0, search_budget=20000):
     """Estimate a constant block period conditional on the declared domain and skip cap.
 
@@ -211,14 +223,7 @@ def estimate_trace(model, samples, summary, ready, *, pages, xfer_delta, limits,
                 "saturated": False}
     if any(xfer_delta.get(k) != v for k, v in expected.items()):
         return inconclusive("inconsistent_transfer_counts")
-    if (limits.interval_us != summary.interval_us or summary.interval_us <= 0
-            or summary.deadline_us != limits.deadline_us or summary.deadline_us <= 0
-            or not 0 < summary.clock_resolution_us <= limits.max_clock_us
-            or not 0 <= summary.skipped_slots <= limits.max_skipped_slots
-            or not 0 <= summary.max_read_us <= limits.max_read_us
-            or not 0 <= limits.min_spacing_us <= summary.min_spacing_us <= summary.max_spacing_us
-            or summary.max_spacing_us > limits.max_spacing_us
-            or not summary.max_spacing_us <= summary.max_gap_us <= summary.max_spacing_us + summary.max_read_us):
+    if not schedule_qualified(summary, limits):
         return inconclusive("schedule_quality")
     if _read_error(summary, ready):
         return inconclusive("inconsistent_read_times")

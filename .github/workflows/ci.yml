@@ -107,17 +107,22 @@ jobs:
             python -m pip install "cmake==$HOST_CMAKE_VERSION"
             python -c 'import cmake; print(cmake.CMAKE_BIN_DIR)' >> "$GITHUB_PATH"
           fi
-      - name: Link CLI at default, boundary and 400 kHz bench bus rates
+      - name: Link CLI and qualify the 4 MB S3 fixture profiles
         if: matrix.profile != 'package'
         run: |
-          for variant in default boundary bench; do
+          variants=(default boundary bench)
+          if [[ "$PROFILE" == esp32s3 ]]; then variants+=(address); fi
+          for variant in "${variants[@]}"; do
             export PLATFORMIO_BUILD_DIR="$PWD/build/ci-arduino/$variant"
             bus_hz=100000
             address=0x48
             second=0
+            environment="${PROFILE}dev"
             if [[ "$variant" == bench ]]; then
               # The owner's main rate for direct 0x4B sensor heads.
               bus_hz=400000
+              address=0x4B
+            elif [[ "$variant" == address ]]; then
               address=0x4B
             elif [[ "$variant" == boundary ]]; then
               if [[ "$PROFILE" == esp32s2 ]]; then
@@ -128,12 +133,19 @@ jobs:
                 second=1
               fi
             fi
+            if [[ "$PROFILE" == esp32s3 && "$address" == 0x4B ]]; then
+              environment=esp32s3fixture
+            fi
             export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=$bus_hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
-            pio run -e "${PROFILE}dev" -j 4
-            out="$PLATFORMIO_BUILD_DIR/${PROFILE}dev"
+            pio run -e "$environment" -j 4
+            out="$PLATFORMIO_BUILD_DIR/$environment"
             python tools/check_firmware_image.py "$out/firmware.bin" --cli --target "$PROFILE" --revision "$GITHUB_SHA" \
               --backend Arduino --profile "$variant" --bus-hz "$bus_hz" --address-mask "$((1 << (address - 0x48) | second << 1))" \
               --record "$out/image-receipt.json"
+            if [[ "$environment" == esp32s3fixture ]]; then
+              cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$out/"
+              python tools/check_fixture_flash.py "$out" Arduino "$variant" "$GITHUB_SHA" --record
+            fi
           done
           pio pkg list -e "${PROFILE}dev"
       - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4.6.2
@@ -145,6 +157,8 @@ jobs:
             build/ci-arduino/*/*/firmware.elf
             build/ci-arduino/*/*/firmware.map
             build/ci-arduino/*/*/image-receipt.json
+            build/ci-arduino/*/esp32s3fixture/*.bin
+            build/ci-arduino/*/esp32s3fixture/flash-set.json
           retention-days: 7
           if-no-files-found: error
       - name: Qualify the packed source and relocated installation
@@ -191,5 +205,12 @@ jobs:
             build/ci-idf/*/tmp11x_*.elf
             build/ci-idf/*/tmp11x_*.map
             build/ci-idf/*/image-receipt.json
+            build/ci-idf/esp32s3-*/flash-set.json
+            build/ci-idf/esp32s3-address/bootloader/bootloader.bin
+            build/ci-idf/esp32s3-address/partition_table/partition-table.bin
+            build/ci-idf/esp32s3-address/flasher_args.json
+            build/ci-idf/esp32s3-bench/bootloader/bootloader.bin
+            build/ci-idf/esp32s3-bench/partition_table/partition-table.bin
+            build/ci-idf/esp32s3-bench/flasher_args.json
           retention-days: 7
           if-no-files-found: error

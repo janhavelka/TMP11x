@@ -9,10 +9,13 @@ failure.
 
 import asyncio
 import statistics
+from fractions import Fraction
 
 from hil_tmp11x_polling import nominal_cycle_ms
-from hil_tmp11x_protocol import ProtocolError, U32_MAX
+from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 from hil_tmp11x_trace import conversion_criterion_us
+from hil_tmp11x_trace_plan import ABORT_CONFIG_POLLS
+from hil_tmp11x_trace_capture import capture_trace
 from hil_tmp11x_trial import AVERAGING, ContinuityLost, NotRun, Trial, TrialFailure, successful
 
 TMP116_MODELS = {"TMP116", "TMP116N"}
@@ -199,9 +202,9 @@ async def _ready_period(trial, samples, intervals, block_ms):
     return result
 
 
-async def avg_campaign(trial, intervals=(40, 12, 6, 5)):
+async def avg_campaign(trial, intervals=(40, 12, 6, 5), *, trace_cells=None):
     """Measure active conversion time per averaging count at CONV 0 and abort a block midway."""
-    evidence = trial.result["avg"] = {"timing": [], "abort": None}
+    evidence = trial.result["avg"] = {"timing": [], "abort": {"verdict": "NOT RUN", "reason": "AVG 64 pending"}}
     baseline = trial.baseline["hardware"]
     if baseline["mode"]:
         await trial.change("mode", "continuous", mode=0)
@@ -211,52 +214,136 @@ async def avg_campaign(trial, intervals=(40, 12, 6, 5)):
         if trial.changes.get("avg_code", baseline["avg_code"]) != code:
             await trial.change("avg", AVERAGING[code], avg_code=code)
         trial.last_read_at = None
-        timing = await _ready_period(trial, SAMPLES[code], count, SAMPLES[code] * BLOCK_BUDGET_PER_SAMPLE_MS)
+        if trace_cells is None:
+            timing = await _ready_period(trial, SAMPLES[code], count, SAMPLES[code] * BLOCK_BUDGET_PER_SAMPLE_MS)
+        else:
+            config = (code << 5 | baseline["alert_mode"] << 4 | baseline["polarity"] << 3 | baseline["pin"] << 2)
+            timing = await capture_trace(trial.session, trace_cells[code], identity=trial.identity,
+                                         expected_config=config, verify_scope=trial.scope)
         evidence["timing"].append(timing)
+        if timing.get("continuity_lost"):
+            evidence["abort"] = {"verdict": "NOT RUN", "reason": timing["reason"]}
+            trial.result.update(restoration="BLOCKED", restoration_error=timing["reason"])
+            raise ContinuityLost(f"trace lost target or counter attribution: {timing['reason']}")
         if timing["verdict"] == "FAIL":
-            raise TrialFailure(f"AVG {SAMPLES[code]}: {timing['per_conversion_ms']} ms per conversion outside "
-                               f"{timing['derived_per_sample_criterion_ms']} ms")
+            evidence["abort"] = {"verdict": "NOT RUN", "reason": f"AVG {SAMPLES[code]} cadence failed"}
+            if trace_cells is not None and not trial.mutation_attempted:
+                await trial.verify_unchanged()
+            raise TrialFailure(f"AVG {SAMPLES[code]} cadence outside its model criterion ({timing['method']})")
         if timing["verdict"] == "INCONCLUSIVE":
-            trial.result["inconclusive"].append(f"AVG {SAMPLES[code]} timing bounds {timing['per_conversion_ms']}")
-    # Abort (SNOSD82D 7.4.2): shutdown about half a block after READY at AVG 64 must publish
-    # nothing; after resume the first READY then takes a full block, not the remaining half.
+            reason = timing.get("reason", timing.get("per_conversion_ms"))
+            trial.result["inconclusive"].append(f"AVG {SAMPLES[code]} timing unresolved: {reason}")
+            if trace_cells is not None and not timing["capture_complete"]:
+                evidence["abort"] = {"verdict": "NOT RUN", "reason": "incomplete_trace"}
+                if not trial.mutation_attempted:
+                    await trial.verify_unchanged()
+                return
+
     last = evidence["timing"][-1]
-    bounds_ms = last["period_bounds_ms"] if last["verdict"] == "PASS" else None
-    measured = last["period_ms"] or 64 * 15.5  # Scheduling only; conclusions need bounds_ms.
-    abort = evidence["abort"] = {"block_ms": measured, "block_bounds_ms": bounds_ms}
-    ready, _ = await _ready(trial, 3 * measured + 50, measured / 50000)
+    if trace_cells is not None:
+        bounds_ms = ([float(Fraction(t) / 1000) for t in last["block_period_intervals_us"][0]]
+                     if last["verdict"] == "PASS" else None)
+    else:
+        bounds_ms = last["period_bounds_ms"] if last["verdict"] == "PASS" else None
+    abort = evidence["abort"] = await _avg_abort(trial, bounds_ms)
+    if abort["verdict"] == "INCONCLUSIVE":
+        trial.result["inconclusive"].append(abort["reason"])
+    elif abort["verdict"] == "FAIL":
+        raise TrialFailure(abort["reason"])
+
+
+async def _avg_abort(trial, bounds_ms):
+    """Anchor shutdown to a new cleared-to-READY transition after publication and release."""
+    measured = sum(bounds_ms) / 2 if bounds_ms else 64 * 15.5
+    abort = {"block_ms": measured, "block_bounds_ms": bounds_ms, "verdict": "INCONCLUSIVE"}
+    if bounds_ms is None:
+        return dict(abort, reason="AVG 64 period bounds unavailable")
+    first = before_clear = await trial.config()
+    prior = await trial.config()
+    # The first READY can have been latched throughout a delayed publication.
+    # Only an observed clear immediately before READY bounds the new edge.
+    for _ in range(ABORT_CONFIG_POLLS["anchor"] - 2):
+        await trial.sleep(measured / 50000)
+        ready = await trial.config()
+        if _elapsed(first, ready) > 3 * measured + 50:
+            return dict(abort, reason="no cleared-to-READY phase anchor")
+        if prior["ready"] == "0" and ready["ready"] == "1":
+            break
+        before_clear, prior = prior, ready
+    else:
+        return dict(abort, reason="no cleared-to-READY phase anchor")
+    abort["anchor"] = {"first_at": _at(first), "first_ready": int(first["ready"]), "clear_at": _at(prior),
+                       "before_clear_at": _at(before_clear), "ready_at": _at(ready), "tick_quantum_ms": 1,
+                       "width_ms": _elapsed(before_clear, ready) + 1}
     counts, _ = await _temperature(trial)
     await trial.sleep(measured / 2000)
     readback = await trial.change("mode", "shutdown", mode=1)
     # The write followed the guard's identity read and preceded the readback dump.
-    phase = [_ticks(_at(ready), trial.guard_at), _ticks(_at(ready), int(readback["dump"][0]["at"]))]
+    # Onset lies in [tick before the cleared read, READY tick + 1]. Shutdown
+    # lies between the guard tick and the first subsequent dump tick + 1.
+    phase = [max(0, _ticks(_at(ready), trial.guard_at) - 1),
+             _ticks(_at(before_clear), int(readback["dump"][0]["at"])) + 1]
     abort.update(ready_at=_at(ready), temp_counts=counts, shutdown_phase_ms=phase)
+    if not (0.25 * bounds_ms[1] < phase[0] and phase[1] < 0.75 * bounds_ms[0]):
+        return dict(abort, reason=f"abort phase {phase} ms is not inside the middle of the block")
     polls = [await trial.config()]
     while _elapsed(polls[0], polls[-1]) < 1.5 * measured:
+        if len(polls) >= ABORT_CONFIG_POLLS["shutdown"]:
+            return dict(abort, polls=len(polls), watched_ms=_elapsed(polls[0], polls[-1]),
+                        reason="shutdown observation did not reach its duration within the poll budget")
         await trial.sleep(measured / 20000)
         polls.append(await trial.config())
     after, _ = await _temperature(trial)
     abort.update(polls=len(polls), watched_ms=_elapsed(polls[0], polls[-1]),
                  ready_after_shutdown=any(p["ready"] == "1" for p in polls), temp_after=after)
     if abort["ready_after_shutdown"] or after != counts:
-        raise TrialFailure("a partial block published DATA_READY or TEMP after shutdown")
+        return dict(abort, verdict="FAIL", reason="a partial block published DATA_READY or TEMP after shutdown")
     resumed = await trial.change("mode", "continuous", mode=0)
     start = (trial.guard_at, int(resumed["dump"][0]["at"]))
-    restart, before = await _ready(trial, 3 * measured + 50, measured / 50000)
-    # The first block ended inside (read before READY, READY poll]; resume lies in start.
-    lower = _ticks(start[1], before) - LATENCY_MS if before is not None else 0
-    bounds = [max(0, lower), _ticks(start[0], _at(restart)) + 1]
-    abort["first_block_after_resume_ms"] = bounds
-    if bounds_ms is None:
-        trial.result["inconclusive"].append("abort phase not resolved: AVG 64 period bounds unavailable")
-    elif not (0.25 * bounds_ms[1] < phase[0] and phase[1] < 0.75 * bounds_ms[0]):
-        trial.result["inconclusive"].append(f"abort phase {phase} ms is not inside the middle of the block")
-    elif bounds[0] >= 0.75 * bounds_ms[1]:
-        abort["fresh_block_after_resume"] = True
-    elif bounds[1] <= 0.75 * bounds_ms[0]:
-        raise TrialFailure(f"the first block after resume took {bounds} ms; the aborted block continued")
+    # The setter and its verification can consume READY before the host's
+    # first CONFIG poll. Even the shortest retained partial block requires
+    # block_min - phase_max more time under the continuation hypothesis.
+    # Keep a late verification inconclusive, including a TEMP that may have
+    # swallowed the first indication without exposing its previous value.
+    resume_config = next(row for row in resumed["dump"] if row["reg"] == "CONFIG")
+    destructive = [row for row in resumed["dump"] if row["reg"] in ("CONFIG", "TEMP")]
+    blind_ms = max(_ticks(start[0], _at(row)) for row in destructive) + 1
+    abort["resume_readback_window_ms"] = blind_ms
+    if int(resume_config["raw"]) & 0x2000 or blind_ms >= bounds_ms[0] - phase[1]:
+        return dict(abort, reason="resume readback could have consumed the first READY")
+    polls = []
+    for _ in range(ABORT_CONFIG_POLLS["resume"]):
+        polls.append(await trial.config())
+        if _ticks(start[0], _at(polls[-1])) > 3 * measured + 50:
+            return dict(abort, reason="first READY after resume was not resolved before cutoff")
+        if polls[-1]["ready"] == "1":
+            break
+        await trial.sleep(measured / 50000)
     else:
-        trial.result["inconclusive"].append(f"first block after resume {bounds} ms is unresolved")
+        return dict(abort, reason="first READY after resume was not resolved within the poll budget")
+    # Use the completion before the last cleared poll to bound its start.
+    # A first READY without such a lower bound can only give an upper limit.
+    lower = _ticks(start[1], _at(polls[-3])) - 1 if len(polls) >= 3 else 0
+    bounds = [max(0, lower), _ticks(start[0], _at(polls[-1])) + 1]
+    abort["first_block_after_resume_ms"] = bounds
+    # A fresh block completes near one period after resume. Under partial
+    # continuation the first edge occurs in [P_min-phase_max,P_max-phase_min].
+    # A lost first indication puts the next at least one full period later.
+    # A late indication can therefore support neither a first-block PASS nor
+    # an early-publication FAIL.
+    partial_lo, partial_hi = bounds_ms[0] - phase[1], bounds_ms[1] - phase[0]
+    fresh_possible = bounds[0] <= bounds_ms[1] and bounds[1] >= bounds_ms[0]
+    partial_possible = bounds[0] <= partial_hi and bounds[1] >= partial_lo
+    later_possible = bounds[1] >= partial_lo + bounds_ms[0]
+    abort["resume_interpretations"] = {"fresh_first": fresh_possible, "partial_first": partial_possible,
+                                        "later_indication_possible": later_possible}
+    if fresh_possible and not (partial_possible or later_possible):
+        return dict(abort, verdict="PASS", fresh_block_after_resume=True)
+    if partial_possible and not (fresh_possible or later_possible):
+        return dict(abort, verdict="FAIL", reason=f"the first block after resume took {bounds} ms")
+    if later_possible:
+        return dict(abort, reason="an earlier READY after resume could have been missed or coalesced")
+    return dict(abort, reason=f"first block after resume {bounds} ms is unresolved")
 
 
 async def limits_campaign(trial, *, alert_wired=False):
@@ -586,7 +673,7 @@ PRIMARIES = {"mode": mode_campaign, "avg": avg_campaign, "limits": limits_campai
 
 
 async def run_campaign(session, name, persist_baseline, verify_scope, *, qualified_id, qualified_bus,
-                       fixture=None):
+                       fixture=None, trace_cells=None):
     """Run one named campaign; NOT RUN conditions are checked before the baseline and any write.
 
     ``fixture`` declares capabilities from the grant and wiring: ``alert_wired`` and ``power_cycle``, and
@@ -596,6 +683,15 @@ async def run_campaign(session, name, persist_baseline, verify_scope, *, qualifi
     trial = Trial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
                   qualified_bus=qualified_bus, name=name, fields=FIELDS[name])
     trial.last_read_at = None
+    if trace_cells is not None:
+        if name != "avg" or [(c["samples"], c["cycle"]) for c in trace_cells] != [(n, 0) for n in SAMPLES]:
+            raise ValueError("the guarded trace avg campaign requires the four CONV 000 cells in AVG order")
+        caps = await trial.observe("caps")
+        if (caps.get("trace") != "1" or not all(c["bus_hz"] == trial.bus[0]
+                and 0 < integer(caps, "clock_us", 0, U32_MAX) <= min(c["interval_us"], c["limits"]["max_clock_us"])
+                for c in trace_cells)):
+            trial.result["primary_error"] = "trace capability, clock or rate differs from the averaging plan"
+            return trial.result
     precheck = {"limits": _limits_precheck, "jobs": _require_continuous, "offset": _offset_precheck(session.expected.model),
                 "reset": _reset_precheck(session.expected.model, fixture.get("reset_image"))}.get(name)
 
@@ -606,6 +702,8 @@ async def run_campaign(session, name, persist_baseline, verify_scope, *, qualifi
             await limits_campaign(t, alert_wired=fixture.get("alert_wired", False))
         elif name == "recover":
             await recover_campaign(t, power_cycle=fixture.get("power_cycle", False))
+        elif trace_cells is not None:
+            await avg_campaign(t, trace_cells=trace_cells)
         else:
             await PRIMARIES[name](t)
 

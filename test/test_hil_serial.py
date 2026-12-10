@@ -117,6 +117,7 @@ class SerialTests(unittest.TestCase):
             self.assertEqual(check(annotated, {**review, "grant_sha256": sha256(annotated).hexdigest()})["scope"],
                              check(prose, review)["scope"])
         for source, changed in (
+            (b"trace_plan=bind-only\n" + prose, {**review, "grant_sha256": sha256(b"trace_plan=bind-only\n" + prose).hexdigest()}),
             (prose + b" Stop.", review),
             (prose, {**review, "bus_hz": 400000}),
             (prose, {**review, "poll_ready": True}),
@@ -403,7 +404,7 @@ class SerialTests(unittest.TestCase):
         self.assertEqual(hil.restoration.outstanding(archive, self.root / "other", unit, "unit"), [])
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
-                           bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1):
+                           bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1, trace_caps=None):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -415,6 +416,10 @@ class SerialTests(unittest.TestCase):
             tokens[2] = "seq=" + str(int(tokens[2][4:]) + 2)
             tokens[3] = "req=" + str(int(tokens[3][4:]) + 1)
         records[1][-1] = "last_req=2"
+        if trace_caps is not None:
+            caps = next(row for row in records if "cmd=caps" in row)
+            caps[:] = [field for field in caps if not field.startswith(("trace=", "clock_us="))]
+            caps.extend(trace_caps)
         def frame(tokens):
             body = " ".join(tokens).encode("ascii")
             return body + b" *" + checksum(body) + b"\n"
@@ -427,7 +432,21 @@ class SerialTests(unittest.TestCase):
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
         summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN", "image": {"address_mask": 1}}
+        if trace_caps is not None:
+            args.trace_sweep = "guarded"
+            args.trace_plan = {"cells": [{"limits": {"max_clock_us": 10}, "interval_us": 1000}]}
+            summary["image"]["route_classes"] = ["observe", "volatile-cycle", "trace"]
         return port, summary, hil.run_session(args, wire, summary, self.root, verify_scope)
+
+    def test_trace_clock_and_capability_refuse_before_write(self):
+        for caps in ([], ["trace=0", "clock_us=1"], ["trace=1", "clock_us=0"], ["trace=1", "clock_us=11"]):
+            with self.subTest(caps=caps), patch.object(hil.secrets, "randbelow", return_value=54):
+                port, _, run = self.observation_replay(trace_caps=caps)
+                with self.assertRaisesRegex(hil.Blocked, "trace clock"):
+                    asyncio.run(run)
+                commands = {row.split()[3] for row in bytes(port.frames).splitlines()}
+                self.assertLessEqual(commands, {b"version", b"bus", b"caps", b"identity", b"config",
+                                                b"read", b"eeprom", b"dump", b"xfer"})
 
     def test_complete_replay_keeps_host_evidence_separate(self):
         for mask, suffix in ((1, b""), (1, b"noise"), (0, b""), (2, b""), (3, b"")):

@@ -252,6 +252,20 @@ class Trial:
             polls.append(await self.config())
         return polls
 
+    async def verify_unchanged(self):
+        """Close a persisted but unwritten trial through read-only verification."""
+        if self.mutation_attempted:
+            raise TrialFailure("read-only closure requires an unwritten trial")
+        self.restoring = True
+        self.result["restoration"] = "BLOCKED"
+        try:
+            await self.guard()
+            readback = await self.snapshot()
+            self.compare(readback, self.baseline["initialized"], {})
+        except TrialFailure as error:
+            raise ContinuityLost(f"cannot verify unwritten baseline: {error}") from error
+        self.result.update(restoration="PASS", restoration_readback=readback)
+
     async def restore(self):
         """Return every changed field to the baseline through typed guarded setters."""
         self.restoring = True

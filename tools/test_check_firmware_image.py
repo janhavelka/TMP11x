@@ -4,6 +4,7 @@
 import hashlib
 import json
 from pathlib import Path
+import struct
 import subprocess
 import sys
 import tempfile
@@ -13,6 +14,25 @@ import unittest
 from hil_tmp11x_images import INVENTORY, accepted_image, load_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
+
+
+def fixture_application(elf, revision):
+    payload = bytearray(256)
+    payload[:4] = b"\xe9\x01\x02\x2f"  # S3, DIO, 4 MiB at 80 MHz
+    payload[12], payload[23] = 9, 1
+    payload[32:36] = bytes.fromhex("3254cdab")
+    payload[0xb0:0xd0] = hashlib.sha256(elf).digest()
+    payload.extend(revision.encode() + b"\0route_may_clear\0ready_at_admission\0write_attempts\0")
+    legacy = payload + hashlib.sha256(payload).digest()
+    payload.extend(b"trace-ready\0trace-page\0trace-release\0max_separation_us\0")
+    return legacy, payload, payload + hashlib.sha256(payload).digest()
+
+
+def fixture_table(entries):
+    rows = b"".join(struct.pack("<HBBII16sI", 0x50aa, kind, sub, start, size, name, 0)
+                    for kind, sub, start, size, name in entries)
+    trailer = b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(rows).digest()
+    return (rows + trailer).ljust(0xc00, b"\xff")
 
 
 class FirmwareImageTests(unittest.TestCase):
@@ -38,14 +58,7 @@ class FirmwareImageTests(unittest.TestCase):
             inventory = out / "accepted-images.json"
             revision = "a" * 40
             elf = b"\x7fELFcli"
-            payload = bytearray(256)
-            payload[0], payload[12], payload[23] = 0xe9, 9, 1
-            payload[32:36] = bytes.fromhex("3254cdab")
-            payload[0xb0:0xd0] = hashlib.sha256(elf).digest()
-            payload.extend(revision.encode() + b"\0route_may_clear\0ready_at_admission\0write_attempts\0")
-            legacy = payload + hashlib.sha256(payload).digest()
-            payload.extend(b"trace-ready\0trace-page\0trace-release\0max_separation_us\0")
-            binary = payload + hashlib.sha256(payload).digest()
+            legacy, payload, binary = fixture_application(elf, revision)
             image.write_bytes(binary)
             image.with_suffix(".elf").write_bytes(elf)
             image.with_suffix(".map").write_text("cli link")
@@ -81,12 +94,14 @@ class FirmwareImageTests(unittest.TestCase):
             image.write_bytes(binary)
             original = inventory.read_bytes()
             # A second receipt cannot assign another route class to the same image.
-            limited = {**row, "route_classes": ["observe"]}
+            limited = {**row, "route_classes": ["observe", "trace"]}
             receipt.write_text(json.dumps([limited]))
             self.assertNotEqual(subprocess.run(import_cmd, capture_output=True).returncode, 0)
             self.assertEqual(inventory.read_bytes(), original)
             with self.assertRaisesRegex(ValueError, "volatile-cycle"):
                 accepted_image(SimpleNamespace(**{**vars(args), "trial_cycle": 2}), receipt)
+            with self.assertRaisesRegex(ValueError, "volatile-cycle"):
+                accepted_image(SimpleNamespace(**{**vars(args), "trace_sweep": "guarded"}), receipt)
             receipt.write_text(json.dumps([{**row, "bin_sha256": "0" * 64}]))
             self.assertNotEqual(subprocess.run(import_cmd, capture_output=True).returncode, 0)
             image.write_bytes(b"other image")
@@ -99,6 +114,92 @@ class FirmwareImageTests(unittest.TestCase):
             receipt.write_text(json.dumps([{**row, "bin_sha256": hashlib.sha256(mixed).hexdigest()}]))
             with self.assertRaisesRegex(ValueError, "linked ELF"):
                 accepted_image(args, receipt)
+
+    def test_archived_idf_flash_set(self):
+        revision = "a" * 40
+        elf = b"\x7fELFcli"
+        _, _, app = fixture_application(elf, revision)
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            out = Path(directory)
+            (out / "bootloader").mkdir()
+            (out / "partition_table").mkdir()
+            header = app[:24] + b"fixture bootloader"
+            boot = out / "bootloader/bootloader.bin"
+            boot.write_bytes(header + hashlib.sha256(header).digest())
+            # IDF 5.5.5 partitions_singleapp.csv as serialized by gen_esp32part.py.
+            table = out / "partition_table/partition-table.bin"
+            table.write_bytes(fixture_table([(1, 2, 0x9000, 0x6000, b"nvs"), (1, 1, 0xf000, 0x1000, b"phy_init"),
+                                             (0, 0, 0x10000, 0x100000, b"factory")]))
+            app_name = "tmp11x_observation"
+            (out / (app_name + ".bin")).write_bytes(app)
+            (out / (app_name + ".elf")).write_bytes(elf)
+            (out / (app_name + ".map")).write_bytes(b"map")
+            flash = {"flash_files": {"0x0": "bootloader/bootloader.bin", "0x8000": "partition_table/partition-table.bin",
+                                     "0x10000": app_name + ".bin"},
+                     "flash_settings": {"flash_mode": "dio", "flash_size": "4MB", "flash_freq": "80m"},
+                     "write_flash_args": ["--flash_mode", "dio", "--flash_size", "4MB", "--flash_freq", "80m"],
+                     "extra_esptool_args": {"chip": "esp32s3"}}
+            (out / "flasher_args.json").write_text(json.dumps(flash))
+            subprocess.run([sys.executable, "-B", ROOT / "tools/check_firmware_image.py", out / (app_name + ".bin"),
+                            "--target", "esp32s3", "--revision", revision, "--cli", "--record", out / "image-receipt.json",
+                            "--profile", "address", "--backend", "IDF", "--address-mask", "8", "--bus-hz", "100000"],
+                           check=True, capture_output=True)
+            check = [sys.executable, "-B", ROOT / "tools/check_fixture_flash.py", out, "IDF", "address", revision]
+            subprocess.run([*check, "--record"], check=True, capture_output=True)
+            subprocess.run(check, check=True, capture_output=True)
+            self.assertNotEqual(subprocess.run([*check[:-2], "bench", revision], capture_output=True).returncode, 0)
+            for path, replacement, message in ((boot, boot.read_bytes()[:-1], b"bootloader"),
+                                               (table, bytes(0xc00), b"partition table"),
+                                               (out / (app_name + ".map"), b"foreign map", b"differs from its manifest"),
+                                               (out / "flasher_args.json", b"{}", b"flasher arguments")):
+                with self.subTest(path=path):
+                    saved = path.read_bytes()
+                    path.write_bytes(replacement)
+                    result = subprocess.run(check, capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(message, result.stderr)
+                    path.write_bytes(saved)
+
+    def test_arduino_fixture_flash_set(self):
+        from check_fixture_flash import describe
+
+        revision = "a" * 40
+        elf = b"\x7fELFcli"
+        _, _, app = fixture_application(elf, revision)
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            out = Path(directory)
+            header = app[:24] + b"fixture bootloader"
+            loader = header + hashlib.sha256(header).digest()
+            table = fixture_table([(1, 2, 0x9000, 0x5000, b"nvs"), (1, 0, 0xe000, 0x2000, b"otadata"),
+                                   (0, 16, 0x10000, 0x140000, b"app0"), (0, 17, 0x150000, 0x140000, b"app1"),
+                                   (1, 130, 0x290000, 0x160000, b"spiffs"), (1, 3, 0x3f0000, 0x10000, b"coredump")])
+            # First-slot OTA selection and CRC emitted by the pinned Arduino package.
+            ota = bytearray(b"\xff" * 8192)
+            ota[:4], ota[28:32], ota[4096:4100] = (1).to_bytes(4, "little"), bytes.fromhex("9a984347"), bytes(4)
+            merged = bytearray(b"\xff" * (0x10000 + len(app)))
+            for name, offset, data in (("bootloader.bin", 0, loader), ("partitions.bin", 0x8000, table),
+                                       ("boot_app0.bin", 0xe000, ota), ("firmware.bin", 0x10000, app)):
+                (out / name).write_bytes(data)
+                merged[offset:offset + len(data)] = data
+            (out / "firmware.factory.bin").write_bytes(merged)
+            (out / "firmware.elf").write_bytes(elf)
+            (out / "firmware.map").write_bytes(b"map")
+            subprocess.run([sys.executable, "-B", ROOT / "tools/check_firmware_image.py", out / "firmware.bin",
+                            "--target", "esp32s3", "--revision", revision, "--cli", "--record", out / "image-receipt.json",
+                            "--profile", "bench", "--backend", "Arduino", "--address-mask", "8", "--bus-hz", "400000"],
+                           check=True, capture_output=True)
+            self.assertEqual(describe(out, "Arduino", "bench", revision)["files"]["boot_app0.bin"]["offset"], "0xe000")
+            merged[0xc000] = 0  # Unexpected bytes between the table and OTA data.
+            (out / "firmware.factory.bin").write_bytes(merged)
+            with self.assertRaisesRegex(ValueError, "factory image"):
+                describe(out, "Arduino", "bench", revision)
+            (out / "boot_app0.bin").write_bytes(bytes(8192))
+            with self.assertRaisesRegex(ValueError, "OTA boot data"):
+                describe(out, "Arduino", "bench", revision)
 
     def test_malformed_inventory(self):
         row = load_inventory(INVENTORY)[0]

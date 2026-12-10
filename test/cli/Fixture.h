@@ -12,7 +12,8 @@ namespace cli_test {
 // The host application owns the emulated bus and clock just as the firmware
 // owns its adapter. Counters survive trace clearing and include failed calls.
 struct Fixture {
-  explicit Fixture(TMP11x::Model model = TMP11x::Model::TMP117, bool live = false)
+  explicit Fixture(TMP11x::Model model = TMP11x::Model::TMP117, bool live = false,
+                   std::uint8_t address = 0x48)
       : chip(model), liveClock(live) {
     chip.words[0] = 0xff80;  // A synthetic -1 C sample.
     chip.words[1] = 0xe000;  // HIGH, LOW and READY in alert mode.
@@ -23,7 +24,7 @@ struct Fixture {
     chip.words[15] = model == TMP11x::Model::TMP116 || model == TMP11x::Model::TMP116N
         ? 0x1116 : 0x0117;
     config.model = model;
-    config.i2cAddress = 0x48;
+    config.i2cAddress = address;
     config.i2cUser = this;
     config.i2cWrite = write;
     config.i2cWriteRead = read;
@@ -41,7 +42,7 @@ struct Fixture {
       f.stimulate();
       return f.tick;
     };
-    if (!bus.attach(0x48, chip) || !device.bind(config).ok()) std::abort();
+    if (!bus.attach(address, chip) || !device.bind(config).ok()) std::abort();
   }
 
   tmp11x_cli::Platform platform(std::uint64_t session) {
@@ -50,10 +51,9 @@ struct Fixture {
     p.firmware = "host-fixture";
     p.build = "scripted";
     p.target = "native";
-    p.busHz = 100000;
+    p.busHz = busHz;
     p.discoveryBinding = &config;
-    p.discoverMask = 1;  // Only 0x48 is authorized in this simulated setup.
-    p.bindMask = 1;
+    p.bindMask = p.discoverMask = 1u << (config.i2cAddress - 0x48);
     p.user = this;
     p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
     p.resolutionUs = 1;
@@ -72,6 +72,18 @@ struct Fixture {
   // time that passes inside a blocking driver operation.
   void stimulate() {
     if (!periodUs) return;
+    if (profileCadence) {
+      // The bench rehearsal supplies an ideal 1 s cycle (AVG 8) and a 15.5 ms
+      // conversion stimulus at CONV 0. No physical clock accuracy is implied.
+      const auto now = std::uint64_t{tick} * 1000u + subtickUs;
+      const std::uint32_t interval = (chip.words[1] & 0x03e0) == 0x0220 ? 125000u : periodUs;
+      while (lastStimulusUs + interval <= now) {
+        lastStimulusUs += interval;
+        chip.addContinuousConversion(stimulusCounts);
+        ++conversions;
+      }
+      return;
+    }
     const auto due = (std::uint64_t{tick} * 1000u + subtickUs) / periodUs;
     for (; conversions < due; ++conversions) chip.addContinuousConversion(stimulusCounts);
   }
@@ -149,6 +161,9 @@ struct Fixture {
   bool absent = false;  // No device answers at the bound address.
   std::uint32_t advanced = 0;  // Milliseconds the driver's own clock reads added.
   std::uint32_t periodUs = 0;  // Zero disables the continuous stimulus.
+  std::uint32_t busHz = 100000;
+  bool profileCadence = false;
+  std::uint64_t lastStimulusUs = 0;
   std::uint64_t conversions = 0;
   std::uint64_t loseSet = 0;
   std::int16_t stimulusCounts = -128;

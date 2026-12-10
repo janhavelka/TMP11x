@@ -138,3 +138,10 @@ are available.
 | `last` | The last attempted poll, including an over-deadline read or transfer failure. Absent for an empty capture. |
 | `ready` | READY poll index, raw CONFIG, start and completion. For index greater than zero, `prev_start_us`, `prev_end_us` and `prev_raw` describe the immediately preceding poll. A READY at index zero has no onset bracket. The 97th indication terminates with WORK_LIMIT, 96 retained brackets and the final read. |
 | `window` | Every attempted poll in the first eight slots of four windows starting at slots 0, S, 2S and 3S. S is `max(8, ceil(N/4))`. The start time selects the window independently of READY. Time outside the windows is censored. Skipped slots contain no observation. |
+
+The stock runner checks CONFIG immediately before capture and after release.
+Its bracketing `xfer` queries exclude those two flag-consuming reads.
+Published capture deltas must agree with the independent counters and show
+one pointer write and read per poll with zero sensor data or mux writes.
+Guarded trial setters and restoration carry their own write attribution.
+[Dry-run plans and evidence](testing.md#ready-trace-and-restoration-evidence)

@@ -45,6 +45,12 @@ completed reads. Parsing it after publication discards the held result and
 returns its original capture status. The owner processes input before its
 next service step. [Trace wire contract](../cli-protocol.md#firmware-timed-ready-trace)
 
+For stock runner traces, match the capture count, schedule, bus, clock and
+traffic budgets against the reviewed plan. Confirm the image class and live
+capability before guarded settings changes. Archive the publication and the
+independently scoped transfer counts. Re-establish the AVG 64 abort phase
+from a fresh cleared-to-READY bracket after release. [Runner selections](../testing.md#ready-trace-and-restoration-evidence)
+
 Register-read-only means no data-register writes, not no side effects: pointer
 writes select the register and CONFIG/TEMP reads can consume flags. Bind a
 read-only session without `begin`/recovery/configuration writes, including at

@@ -5,20 +5,21 @@ import json
 import sys
 import tempfile
 import unittest
-from dataclasses import replace
+from dataclasses import asdict, replace
 from fractions import Fraction
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import AsyncMock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import hil_tmp11x_trial
-from hil_tmp11x_campaigns import (_ready_period, period_bounds, run_absent_campaign, run_campaign, run_oneshot_soak,
+from hil_tmp11x_campaigns import (_avg_abort, _ready_period, period_bounds, run_absent_campaign, run_campaign, run_oneshot_soak,
                                   run_reboot_recovery, run_watch_soak)
-from hil_tmp11x_protocol import MODELS, ProtocolError
+from hil_tmp11x_protocol import MODELS, ProtocolError, encode_request
 from hil_tmp11x_runner import FixtureSession, compiled_fixture
 from hil_tmp11x_trace import ReadyRead, TraceLimits, TraceSummary, estimate_trace, fit_periods
+from hil_tmp11x_trace_capture import capture_trace
 
 LIBRARY = json.loads((ROOT / "library.json").read_text())["version"]
 MUTATIONS = {"begin", "end", "mode", "cycle", "avg", "limits", "alert", "offset", "oneshot", "recover", "watch"}
@@ -27,7 +28,7 @@ FIXTURE_CRITERIA = {"min_c": -10.0, "max_c": 60.0, "max_step_c": 1.0}
 
 class CampaignTests(unittest.TestCase):
     async def campaign(self, name, *, model="TMP117", fault=None, begin=True, soak=None, setup=(), window=2,
-                       interval=100, fixture=None, reset_image=None):
+                       interval=100, fixture=None, reset_image=None, trace_cells=None):
         async with compiled_fixture(self.executable, model, LIBRARY, stimulus="continuous",
                                     stimulus_period_us=15500, reset_image=reset_image) as session:
             await session.connect()
@@ -41,6 +42,26 @@ class CampaignTests(unittest.TestCase):
             identity = (await session.observe("identity")).terminal
             commands = []
             original = session._request
+            if fault in ("cancel_trace", "unwritten_drift"):
+                # Put the two virtual-time frames in the same pipe write. The
+                # independent owner can otherwise finish before Python wakes.
+                clock = session.writer
+                send = clock.write
+                queued_stop = None
+
+                def queue_cancellation(frame):
+                    nonlocal queued_stop
+                    if b" trace-ready " in frame:
+                        token = int(frame.split()[2])
+                        queued_stop = encode_request(session.session, token + 1, "stop")
+                        clock.pipe.write(clock.timed_frame(frame) + clock.timed_frame(queued_stop))
+                    elif queued_stop is not None:
+                        self.assertEqual(frame, queued_stop)
+                        queued_stop = None  # The normal request now consumes its queued terminal.
+                    else:
+                        send(frame)
+
+                clock.write = queue_cancellation
             scope_ok = True
             with tempfile.TemporaryDirectory() as directory:
                 path = Path(directory) / "baseline.json"
@@ -79,6 +100,18 @@ class CampaignTests(unittest.TestCase):
                     reply = await original(command, *args, **kwargs)
                     if fault == "partial" and commands[-1] == "offset unmanaged":
                         reply.terminal["status"] = "CONFIG_MISMATCH"
+                    if fault == "no_trace" and command == "caps":
+                        reply.terminal["trace"] = "0"
+                    if fault == "extra_trace_read" and command == "trace-page":
+                        for row in reply.rows:
+                            if row["kind"] == "transfers":
+                                row["reads"] = str(int(row["reads"]) + 1)
+                    if fault in ("cancel_trace", "unwritten_drift") and command == "trace-ready":
+                        stopped = await original("stop")
+                        self.assertEqual(stopped.terminal["capture_status"], "CANCELLED")
+                    if fault == "unwritten_drift" and command == "settings" and any(
+                            cmd.startswith("trace-release ") for cmd in commands):
+                        reply.terminal["polarity"] = str(1 - int(reply.terminal["polarity"]))
                     return reply
 
                 session._request = capture
@@ -91,7 +124,7 @@ class CampaignTests(unittest.TestCase):
                                                     criteria=FIXTURE_CRITERIA)
                 else:
                     result = await run_campaign(session, name, persist, scope, qualified_id=identity,
-                                                qualified_bus=bus, fixture=fixture)
+                                                qualified_bus=bus, fixture=fixture, trace_cells=trace_cells)
                 if path.exists():
                     self.assertEqual(json.loads(path.read_text()), result["baseline"])
                 return result, commands
@@ -130,6 +163,113 @@ class CampaignTests(unittest.TestCase):
         self.assertTrue(abort["fresh_block_after_resume"], abort)
         self.assertEqual(result["inconclusive"], [])
         self.assertEqual(commands.count("avg 8"), 2)
+
+    def trace_avg_cells(self):
+        cells = []
+        for samples in (1, 8, 32, 64):
+            interval, count = 1000 * samples, 180
+            deadline = (count + 1) * interval
+            limits = TraceLimits(interval, interval, 450, 1, 0, 7, 1, (samples * 9750, samples * 26250),
+                                 count, deadline, interval)
+            cells.append(dict(samples=samples, cycle=0, polls=count, interval_us=interval, deadline_us=deadline,
+                              capture_byte_limit=131072, bus_hz=100000, start_offset_us=2500, limits=asdict(limits)))
+        return cells
+
+    def test_trace_avg_releases_before_fresh_abort_anchor(self):
+        cells = self.trace_avg_cells()
+
+        async def late_publication(session, cell, **options):
+            measured = await capture_trace(session, cell, **options)
+            if cell["samples"] == 64:
+                # The last boundary read has already consumed READY. Emulate a
+                # delayed return from the publication that latches a new READY.
+                await session._poll_sleep(2.5)
+            return measured
+
+        with patch("hil_tmp11x_campaigns.capture_trace", late_publication):
+            result, commands = asyncio.run(self.campaign("avg", trace_cells=cells))
+        self.assertRestored(result)
+        for timing in result["avg"]["timing"]:
+            self.assertTrue(timing["capture_complete"] and timing["schedule_qualified"])
+            self.assertEqual((timing["method"], timing["verdict"]), ("firmware-trace", "PASS"))
+            self.assertEqual(timing["xfer_delta"]["data_writes"], 0)
+        anchor = result["avg"]["abort"]["anchor"]
+        self.assertEqual(anchor["first_ready"], 1)
+        self.assertLess(anchor["first_at"], anchor["clear_at"])
+        self.assertLess(anchor["clear_at"], anchor["ready_at"])
+        self.assertEqual(anchor["width_ms"], anchor["ready_at"] - anchor["before_clear_at"] + 1)
+        self.assertEqual(result["avg"]["abort"]["verdict"], "PASS")
+        self.assertEqual(sum(cmd.startswith("trace-release ") for cmd in commands), 4)
+
+    def test_cancelled_trace_avg_restores_without_retry_or_abort(self):
+        result, commands = asyncio.run(self.campaign("avg", fault="cancel_trace", trace_cells=self.trace_avg_cells()))
+        self.assertRestored(result)
+        self.assertTrue(result["inconclusive"])
+        self.assertEqual(result["avg"]["timing"][0]["reason"], "partial_capture")
+        self.assertEqual(result["avg"]["abort"]["verdict"], "NOT RUN")
+        self.assertEqual(sum(cmd.startswith("trace-ready ") for cmd in commands), 1)
+
+        # Already at the reviewed profile: a failed measurement closes the
+        # unchanged preimage by readback without making any setter call.
+        result, commands = asyncio.run(self.campaign("avg", setup=[("cycle", "0"), ("avg", "1")],
+                                                    fault="cancel_trace", trace_cells=self.trace_avg_cells()))
+        self.assertRestored(result)
+        self.assertFalse(any(c.split()[0] in MUTATIONS for c in commands))
+
+    def test_trace_contradictory_counts_hold_the_preimage(self):
+        result, commands = asyncio.run(self.campaign("avg", fault="extra_trace_read", trace_cells=self.trace_avg_cells()))
+        self.assertTrue(result["continuity_lost"])
+        self.assertEqual(result["restoration"], "BLOCKED")
+        trace = result["avg"]["timing"][0]
+        self.assertEqual(trace["reason"], "inconsistent_transfer_counts")
+        self.assertNotEqual(trace["xfer_delta"]["reads"], trace["published_xfer_delta"]["reads"])
+        self.assertTrue(trace["publication"])
+        released = next(i for i, c in enumerate(commands) if c.startswith("trace-release "))
+        self.assertFalse(any(c.split()[0] in MUTATIONS for c in commands[released:]))
+        self.assertEqual(result["restore_steps"], [])
+        result, commands = asyncio.run(self.campaign("avg", setup=[("cycle", "0"), ("avg", "1")],
+                                                    fault="unwritten_drift", trace_cells=self.trace_avg_cells()))
+        self.assertEqual(result["restoration"], "BLOCKED")
+        self.assertIn("cannot verify unwritten baseline", result["restoration_error"])
+        self.assertFalse(any(c.split()[0] in MUTATIONS for c in commands))
+
+    def test_abort_rejects_midpoint_with_unresolved_anchor_width(self):
+        trial = SimpleNamespace(guard_at=1150, sleep=AsyncMock(), temperature=AsyncMock(return_value=(0, {"at": "655"})),
+                                change=AsyncMock(return_value={"dump": [{"at": "1180"}]}),
+                                config=AsyncMock(side_effect=[{"at": "100", "ready": "1"}, {"at": "500", "ready": "0"},
+                                                              {"at": "650", "ready": "1"}]))
+        abort = asyncio.run(_avg_abort(trial, [990, 994]))
+        self.assertEqual(abort["verdict"], "INCONCLUSIVE")
+        # Taking the READY tick as the onset would place the setter 500–530 ms into this block.
+        self.assertEqual(abort["shutdown_phase_ms"], [499, 1081])
+        self.assertNotIn("ready_after_shutdown", abort)
+
+    def test_abort_censored_first_ready_after_resume(self):
+        for config_at, raw, expected in ((2615, 0, "resume readback could have consumed the first READY"),
+                                         (2122, 0x2000, "resume readback could have consumed the first READY"),
+                                         (2122, 0, "an earlier READY after resume could have been missed or coalesced")):
+            trial = SimpleNamespace(sleep=AsyncMock(), temperature=AsyncMock(return_value=(123, {"at": "31"})),
+                                    config=AsyncMock(side_effect=[{"at": str(t), "ready": str(r)} for t, r in
+                                                                  [(10, 1), (11, 0), (30, 1), (533, 0), (2100, 0),
+                                                                   (3590, 0), (3600, 0), (3610, 1)]]))
+
+            async def change(command, selection, **changes):
+                if selection == "shutdown":
+                    trial.guard_at = 530
+                    return {"dump": [{"at": "532"}]}
+                trial.guard_at = 2110
+                return {"dump": [{"reg": "DEVICE_ID", "at": "2120"}, {"reg": "TEMP", "at": "2121"},
+                                 {"reg": "CONFIG", "at": str(config_at), "raw": str(raw)}]}
+
+            trial.change = change
+            abort = asyncio.run(_avg_abort(trial, [990, 994]))
+            self.assertEqual((abort["verdict"], abort["reason"]), ("INCONCLUSIVE", expected))
+
+    def test_trace_avg_capability_refusal_is_bus_silent(self):
+        result, commands = asyncio.run(self.campaign("avg", begin=False, fault="no_trace",
+                                                    trace_cells=self.trace_avg_cells()))
+        self.assertEqual((result["primary"], result["restoration"]), ("BLOCKED", "NOT RUN"))
+        self.assertEqual(commands, ["caps"])
 
     def test_alert_latches_and_therm_hysteresis(self):
         result, commands = asyncio.run(self.campaign("limits"))

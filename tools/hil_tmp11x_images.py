@@ -108,6 +108,17 @@ def append_record(path, row):
         lock.unlink()
 
 
+class TraceUnavailable(ValueError):
+    """The selected historical image has no verified trace route."""
+
+
+def mutating(args):
+    """Classify possible sensor writes for both image and restoration admission."""
+    return bool(args.trial_cycle is not None or getattr(args, "campaign", None) or getattr(args, "restore_baseline", None)
+                or getattr(args, "soak_oneshot", None) is not None or getattr(args, "reboot_recovery", False)
+                or getattr(args, "trace_sweep", None) == "guarded")
+
+
 def accepted_image(args, inventory=INVENTORY):
     raw = inventory.read_bytes()
     rows = _parse_inventory(raw)
@@ -119,12 +130,12 @@ def accepted_image(args, inventory=INVENTORY):
             or args.route != "direct"):
         raise ValueError("source, target, bus rate, route or address differs from the accepted image")
     # Protocol-v1 images carry every volatile setter route under the volatile-cycle class.
-    mutating = (args.trial_cycle is not None or getattr(args, "campaign", None) or getattr(args, "restore_baseline", None)
-                or getattr(args, "soak_oneshot", None) is not None or getattr(args, "reboot_recovery", False))
-    if mutating and "volatile-cycle" not in row["route_classes"]:
-        raise ValueError("volatile-cycle route is outside the accepted image")
     image = args.image.read_bytes()
     if hashlib.sha256(image).hexdigest() != row["bin_sha256"]:
         raise ValueError("selected application BIN SHA-256 differs from the accepted image")
     verify_bin(image, row["target"], row["source"], row["elf_sha256"], cli=True, trace="trace" in row["route_classes"])
+    if (getattr(args, "trace_sweep", None) or getattr(args, "avg_timing", None) == "trace") and "trace" not in row["route_classes"]:
+        raise TraceUnavailable("the selected image has no qualified trace route")
+    if mutating(args) and "volatile-cycle" not in row["route_classes"]:
+        raise ValueError("volatile-cycle route is outside the accepted image")
     return {**row, "inventory_sha256": hashlib.sha256(raw).hexdigest(), "path": str(args.image.resolve())}

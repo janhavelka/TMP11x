@@ -661,9 +661,12 @@ class _ClockedFixtureInput:
     async def sleep(self, seconds):
         self.tick_ms += math.ceil(seconds * 1000)
 
-    def write(self, data):
+    def timed_frame(self, data):
         self.tick_ms += 1
-        self.pipe.write(self.tick_ms.to_bytes(4, "little") + data)
+        return self.tick_ms.to_bytes(4, "little") + data
+
+    def write(self, data):
+        self.pipe.write(self.timed_frame(data))
 
     async def drain(self):
         await self.pipe.drain()

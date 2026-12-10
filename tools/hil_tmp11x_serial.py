@@ -20,8 +20,9 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from hil_tmp11x_images import INVENTORY, accepted_image as match_image
+from hil_tmp11x_images import INVENTORY, TraceUnavailable, accepted_image as match_image, mutating
 from hil_tmp11x_protocol import MODELS, ProtocolError, integer
+from hil_tmp11x_trace_plan import build_trace_plan, capture_cell
 import hil_tmp11x_restoration as restoration
 
 
@@ -33,7 +34,7 @@ GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campai
 CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # volatile covers every stage 41 campaign and the one-shot soak; volatile-<name> and
 # volatile-soak grant one of them alone.
-GRANT_CLASSES = {"observe", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
+GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  *("volatile-" + name for name in CAMPAIGN_NAMES)}
 SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch", "expect_absent", "repeat", "reboot_recovery",
               "reboot_command", "restore_baseline", "restore_witness")
@@ -63,7 +64,7 @@ def _unique_pairs(pairs):
 
 
 def reviewed_prose_scope(raw, source, review, args):
-    scope_keys = {*GRANT_FIELDS, "exclusive"}
+    scope_keys = {*GRANT_FIELDS, "exclusive", "trace_plan"}
     structured = False
     for line in source.splitlines():
         key, separator, _ = line.partition("=")
@@ -82,8 +83,9 @@ def reviewed_prose_scope(raw, source, review, args):
         raise Blocked("a manual interpretation cannot override structured grant fields")
     interpreted = json.loads(review.decode("utf-8-sig"), object_pairs_hook=_unique_pairs)
     required = {"grant_sha256", "note", "scope", "bus_hz", "poll_ready", "trial_cycle"}
-    if not isinstance(interpreted, dict) or not required <= set(interpreted) <= {*required, *SELECTIONS, *CADENCE}:
+    if not isinstance(interpreted, dict) or not required <= set(interpreted) <= {*required, *SELECTIONS, *CADENCE, "trace_plan"}:
         raise Blocked("manual grant interpretation has missing or unknown fields")
+    check_trace_plan(interpreted, args)
     watch = getattr(args, "soak_watch", None) is not None or getattr(args, "soak_oneshot", None) is not None
     for key in CADENCE:
         selected = getattr(args, key, None) if watch else None
@@ -109,6 +111,16 @@ def reviewed_prose_scope(raw, source, review, args):
     return interpreted
 
 
+def check_trace_plan(fields, args):
+    selected = getattr(args, "trace_plan", None)
+    if selected is None and (getattr(args, "trace_sweep", None) or getattr(args, "avg_timing", None) == "trace"):
+        raise Blocked("the trace selection has no frozen plan")
+    if selected is not None or "trace_plan" in fields:
+        # JSON encoding distinguishes nested integers and booleans during the comparison.
+        if selected is None or json.dumps(fields.get("trace_plan"), sort_keys=True) != json.dumps(selected, sort_keys=True):
+            raise Blocked("authorized trace_plan differs from the frozen selection")
+
+
 def check_grant(raw, args, review=None):
     """Match the original authorization or a digest-bound interpretation of prose."""
     try:
@@ -126,8 +138,13 @@ def check_grant(raw, args, review=None):
             fields = _unique_pairs(tuple(part.strip() for part in line.split("=", 1))
                                    for line in source.splitlines() if line.strip())
             evidence = {"method": "key-value"}
-        if not isinstance(fields, dict) or set(fields) - {*GRANT_FIELDS, "exclusive"}:
+        scope_fields = {*GRANT_FIELDS, "exclusive"}
+        if review is None:
+            scope_fields.add("trace_plan")
+        if not isinstance(fields, dict) or set(fields) - scope_fields:
             raise ValueError("unrecognized fields")
+        if review is None:
+            check_trace_plan(fields, args)
         for key in GRANT_FIELDS:
             if key not in fields:
                 raise ValueError(f"missing {key}")
@@ -148,6 +165,8 @@ def check_grant(raw, args, review=None):
             raise Blocked("unsupported campaign qualification or restriction in grant")
         if "observe" not in campaigns:
             raise Blocked("observation is outside the grant")
+        if getattr(args, "trace_plan", None) and "trace" not in campaigns:
+            raise Blocked("firmware trace polling is outside the grant")
         if ("exclusive" in fields and type(fields["exclusive"]) is not bool
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
@@ -155,12 +174,16 @@ def check_grant(raw, args, review=None):
         if getattr(args, "restore_baseline", None) and (
                 review is None or not exclusive or "volatile-restore" not in campaigns):
             raise Blocked("restoration requires an exclusive reviewed interpretation naming the baseline and volatile-restore")
-        if review is None and (getattr(args, "repeat", 1) > 1 or getattr(args, "reboot_recovery", False)):
+        frozen_repeat = getattr(args, "trace_plan", None) and (getattr(args, "trace_sweep", None)
+                                                               or getattr(args, "campaign", None) == ["avg"])
+        if review is None and ((getattr(args, "repeat", 1) > 1 and not frozen_repeat) or getattr(args, "reboot_recovery", False)):
             raise Blocked("--repeat and --reboot-recovery need a reviewed interpretation that binds the count "
                           "and the reset command")
         if args.trial_cycle is not None and ("volatile-cycle" not in campaigns or not exclusive):
             raise Blocked("volatile cycle and restoration require explicit exclusive fixture scope")
         needed = ["volatile-" + name for name in getattr(args, "campaign", None) or ()]
+        if getattr(args, "trace_sweep", None) == "guarded":
+            needed.append("volatile-trace")
         if getattr(args, "soak_oneshot", None) is not None:
             needed.append("volatile-soak")
         if getattr(args, "reboot_recovery", False):
@@ -184,12 +207,6 @@ def reduce_verdict(summary):
     if "BLOCKED" in verdicts:
         return "BLOCKED"
     return "INCONCLUSIVE" if summary.get("inconclusive") or "INCONCLUSIVE" in verdicts else "FAIL"
-
-
-def mutating(args):
-    """Whether the selection may write volatile sensor registers."""
-    return (args.trial_cycle is not None or bool(getattr(args, "campaign", None)) or bool(getattr(args, "restore_baseline", None))
-            or getattr(args, "soak_oneshot", None) is not None or bool(getattr(args, "reboot_recovery", False)))
 
 
 def campaign_list(text):
@@ -225,6 +242,8 @@ def digest(path):
 def accepted_image(args):
     try:
         return match_image(args, INVENTORY)
+    except TraceUnavailable:
+        raise
     except (OSError, ValueError) as error:
         raise Blocked(str(error)) from error
 
@@ -339,6 +358,75 @@ def open_port(args):
     return port
 
 
+async def run_sweep(session, plan, observation, bus, as_found, summary, run, verify_scope, disposition):
+    from hil_tmp11x_trace_sweep import sweep_trial
+
+    guarded = plan["selection"] == "guarded"
+    suite = summary["active_suite"] = "trace-sweep"
+    results = summary["trace_sweep"] = []
+    summary["suites"][suite] = "INCONCLUSIVE"
+    for cell_index, template in enumerate(plan["cells"]):
+        cell_result = {"interval_us": template["interval_us"], "requested_repetitions": plan["repetitions"],
+                       "repetitions": [], "verdict": "INCONCLUSIVE"}
+        results.append(cell_result)
+        for repetition in range(plan["repetitions"] + 1):
+            verify_scope()
+            cell = capture_cell(template, repetition)
+            label = f"trace-{cell_index}-{repetition}"
+
+            def persist(baseline):
+                write_json(run / f"baseline-{label}.json", baseline)
+                if disposition:
+                    disposition.begin(suite, repetition, baseline, session._last_counts["data_writes"])
+                    session.restoration_checkpoint = disposition.checkpoint
+                summary["restorations"][suite] = "BLOCKED"
+
+            try:
+                outcome = await sweep_trial(session, cell, guarded, persist, verify_scope, identity=observation.identity,
+                                            bus=bus, as_found=as_found)
+            except (OSError, ValueError, asyncio.TimeoutError, KeyboardInterrupt) as error:
+                interrupted = {"capture_complete": False, "verdict": "INCONCLUSIVE", "repetition": repetition,
+                               "reason": str(error) or type(error).__name__, "start_offset_us": cell["start_offset_us"]}
+                if repetition:
+                    cell_result["repetitions"].append(interrupted)
+                else:
+                    cell_result["qualification"] = {**interrupted, "schedule_qualified": False}
+                raise
+            if disposition:
+                disposition.finish(outcome)
+                if disposition.record and disposition.record["status"] == "OPEN" and outcome["restoration"] == "NOT RUN":
+                    outcome.update(restoration="BLOCKED", restoration_error="persisted preimage has no verified close")
+            if guarded:
+                summary["restorations"][suite] = outcome["restoration"]
+            trace = outcome.get("trace", {})
+            path = run / f"{label}.json"
+            write_json(path, {"cell": cell, "repetition": repetition, "outcome": outcome})
+            verified = not guarded or outcome["restoration"] == "PASS"
+            complete = bool(verified and outcome["primary"] == "PASS" and trace.get("capture_complete"))
+            verdict = trace.get("verdict", "INCONCLUSIVE") if complete else "INCONCLUSIVE"
+            if not guarded and complete and trace.get("reason") == "cycle_cadence_only":
+                verdict = "PASS"  # Cycle fit resolved; no per-conversion timing verdict at 1 s.
+            entry = {"capture_complete": complete, "verdict": verdict, "repetition": repetition,
+                     "evidence": path.name, "sha256": digest(path),
+                     "reason": outcome.get("primary_error") or outcome.get("restoration_error") or trace.get("reason"),
+                     "restoration": outcome["restoration"], "start_offset_us": cell["start_offset_us"]}
+            if repetition == 0:
+                cell_result["qualification"] = {**entry, "schedule_qualified": complete and trace["schedule_qualified"]}
+            else:
+                cell_result["repetitions"].append(entry)
+                verdicts = [r["verdict"] for r in cell_result["repetitions"]]
+                if "FAIL" in verdicts:
+                    cell_result["verdict"] = "FAIL"
+                elif len(verdicts) == plan["repetitions"] and all(v == "PASS" for v in verdicts):
+                    cell_result["verdict"] = "PASS"
+            if outcome.get("continuity_lost") or (guarded and outcome["restoration"] in ("BLOCKED", "FAIL")):
+                raise Blocked(entry["reason"] or "sweep lost its verified restoration")
+            if not repetition and not cell_result["qualification"]["schedule_qualified"]:
+                break
+    summary["suites"][suite] = max((cell["verdict"] for cell in results), key=SEVERITY.index)
+    summary["primary"] = summary["suites"][suite]
+
+
 async def run_session(args, wire, summary, run, verify_scope, *, disposition=None, held=None):
     from hil_tmp11x_runner import ExpectedTarget, ObservationSession
     summary["active_suite"] = "observe"
@@ -422,6 +510,21 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
             reset_image = _profile(result.registers, args.model, result.identity["raw"])
         except ValueError:
             reset_image = None
+    trace_plan = getattr(args, "trace_plan", None)
+    if trace_plan and result.ok:
+        summary["active_suite"] = "trace-sweep" if args.trace_sweep else "volatile-avg"
+        caps = result.capabilities
+        clock_limit = min(c["limits"]["max_clock_us"] for c in trace_plan["cells"])
+        try:
+            clock = integer(caps, "clock_us", 1, clock_limit)
+        except ProtocolError as error:
+            raise Blocked(f"unqualified live trace clock: {error}") from error
+        if ("trace" not in summary["image"]["route_classes"] or caps.get("trace") != "1"
+                or any(c["interval_us"] < clock for c in trace_plan["cells"])):
+            raise Blocked("receipt and live capabilities do not qualify the requested trace clock")
+        if mutating(args) and "volatile-cycle" not in summary["image"]["route_classes"]:
+            raise Blocked("trace mutation requires a qualified volatile image")
+        verify_scope()
 
     fixture = {"alert_wired": args.alert.strip().lower() not in ("not connected", "open", "none", "nc")
                if isinstance(getattr(args, "alert", None), str) else False,
@@ -500,6 +603,8 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
         record_mutation("volatile-cycle", trial)
     from hil_tmp11x_campaigns import run_campaign, run_oneshot_soak, run_watch_soak
     repeat = getattr(args, "repeat", 1) or 1
+    if proceed() and getattr(args, "trace_sweep", None):
+        await run_sweep(session, trace_plan, result, bus, reset_image, summary, run, verify_scope, disposition)
     for iteration in range(1, repeat + 1):
         for name in getattr(args, "campaign", None) or ():
             if not proceed():
@@ -510,8 +615,18 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
             summary["restorations"].pop(suite, None)
             def persist(baseline, name=name, iteration=iteration):
                 persist_baseline(baseline, f"baseline-{name}.json", iteration, name)
+            trace_options = {}
+            if name == "avg" and trace_plan:
+                trace_options["trace_cells"] = [capture_cell(cell, iteration) for cell in trace_plan["cells"]]
             outcome = await run_campaign(session, name, persist, verify_scope,
-                                         qualified_id=result.identity, qualified_bus=bus, fixture=fixture)
+                                         qualified_id=result.identity, qualified_bus=bus, fixture=fixture, **trace_options)
+            if trace_options:
+                raw_path = run / f"trace-avg-{iteration}.json"
+                write_json(raw_path, outcome)
+                summary.setdefault("avg_trace_files", []).append({"iteration": iteration, "evidence": raw_path.name,
+                                                                 "sha256": digest(raw_path)})
+                for timing in outcome.get("avg", {}).get("timing", []):
+                    timing.pop("publication", None)
             summary.setdefault("campaigns", {})[name] = outcome
             record_mutation(suite, outcome)
             if repeat > 1:
@@ -630,6 +745,7 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     requested = {"observe", "poll-ready" if args.poll_ready else None,
                  "soak-ready" if args.soak_ready is not None else None,
                  "volatile-cycle" if args.trial_cycle is not None else None,
+                 "trace-sweep" if getattr(args, "trace_sweep", None) else None,
                  *("volatile-" + name for name in getattr(args, "campaign", None) or ()),
                  "soak-watch" if getattr(args, "soak_watch", None) is not None else None,
                  "soak-oneshot" if getattr(args, "soak_oneshot", None) is not None else None,
@@ -673,7 +789,7 @@ def publish(run, manifest_dir, *, archive_raw=False):
 
 CAMPAIGN_PLAN = {
     "mode": ["shutdown", "three managed one-shots with readback of MOD after each", "restore the baseline mode"],
-    "avg": ["CONV 0, then bound the conversion time at AVG 1, 8, 32 and 64 against 13-17.5 ms per conversion",
+    "avg": ["CONV 0, then bound block cadence at AVG 1, 8, 32 and 64 against the selected model's derived criterion",
             "at AVG 64 write shutdown half a block after READY: no READY and an unchanged TEMP for 1.5 blocks",
             "resume: the first block must be a full one", "restore averaging, cycle and mode"],
     "limits": ["read TEMP; alert mode: HIGH latch, acknowledging CONFIG read and re-arm; LOW latch",
@@ -732,6 +848,13 @@ def parser():
     p.add_argument("--campaign", type=campaign_list, metavar="NAMES",
                    help="stage 41 volatile campaigns, comma-separated from " + ",".join(CAMPAIGN_NAMES)
                         + "; each restores its baseline before the next")
+    p.add_argument("--avg-timing", choices=("console", "trace"), default="console",
+                   help="timing method for the guarded avg campaign")
+    p.add_argument("--trace-sweep", choices=("guarded", "bind-only"),
+                   help="trace AVG 1 / CONV 0 with restoration, or observe the unchanged 1 s / AVG 8 profile")
+    p.add_argument("--trace-intervals-us", metavar="US,...", help="sweep intervals or four intervals in AVG order")
+    p.add_argument("--trace-exposure-us", type=int, help="scheduled exposure per sweep cell in microseconds")
+    p.add_argument("--trace-seed", type=int, help="freeze the random start offsets before acquisition")
     p.add_argument("--soak-watch", type=int, metavar="N", help="read-only firmware-paced TEMP watch of N samples")
     p.add_argument("--expect-absent", action="store_true",
                    help="negative test at an address with no device: every transfer must fail with no data write")
@@ -751,7 +874,7 @@ def parser():
     p.add_argument("--restore-witness", metavar="SHA256", help="with --restore-baseline, verify a previous "
                    "guarded restoration from this archived summary digest and a fresh zero-write live readback")
     p.add_argument("--repeat", type=int, default=1, metavar="N",
-                   help="run the --campaign list N times in order (endurance; each campaign restores every time)")
+                   help="independent repetitions of the campaign list or each qualified trace sweep cell")
     p.add_argument("--archive-raw", action="store_true",
                    help="keep the transcript and samples in --output outside the repository; "
                         "commit only the summary and a manifest with their digests")
@@ -767,6 +890,17 @@ def execute(args):
             "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
                                  if mutating(args) else "none"}
+    args.trace_plan = build_trace_plan(args)
+    sample_limit = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
+    budget = (LIMIT + (args.soak_ready or 0) * sample_limit
+              + len(args.campaign or ()) * args.repeat * CAMPAIGN_BYTES
+              + ((args.soak_watch or 0) + (args.soak_oneshot or 0)) * WATCH_SAMPLE_BYTES
+              + (CAMPAIGN_BYTES if args.soak_oneshot is not None else 0)
+              + (CAMPAIGN_BYTES if args.reboot_recovery else 0))
+    if args.trace_plan:
+        budget += args.trace_plan["trace_byte_budget"]
+        args.trace_plan["session_byte_limit"] = budget
+        plan["trace_plan"] = args.trace_plan
     if args.poll_ready:
         plan["polling_steps"] = [
             "confirm bound-only state, continuous mode and observed conversion cycle",
@@ -791,7 +925,8 @@ def execute(args):
     if args.reboot_recovery:
         plan["reboot_steps"] = CAMPAIGN_PLAN["reboot"] + [f"reset command: {args.reboot_command}"]
     if args.repeat > 1:
-        plan["repeat"] = f"run the campaign list {args.repeat} times; each campaign restores every time"
+        plan["repeat"] = (args.repeat if args.trace_sweep
+                          else f"run the campaign list {args.repeat} times; each campaign restores every time")
     if args.expect_absent:
         plan["commands"] = ["version (bootstrap)", "bus", "xfer", "health", "identity", "xfer", "config", "xfer",
                             "read", "xfer", "health"]
@@ -860,8 +995,8 @@ def execute(args):
                 raise ValueError("empty")
         except ValueError as error:
             raise Blocked(f"--reboot-command is not a usable argument vector: {error}") from error
-    if not 1 <= args.repeat <= 1000 or (args.repeat > 1 and not args.campaign):
-        raise Blocked("--repeat must be 1 through 1000 and needs --campaign")
+    if not 1 <= args.repeat <= 1000 or (args.repeat > 1 and not (args.campaign or args.trace_sweep)):
+        raise Blocked("--repeat must be 1 through 1000 and needs --campaign or --trace-sweep")
     if args.expect_absent and (args.poll_ready or mutating(args) or args.soak_watch is not None
                                or args.soak_ready is not None):
         raise Blocked("--expect-absent runs alone")
@@ -880,7 +1015,11 @@ def execute(args):
             raise Blocked("original fixture authorization changed during this session")
         return check_grant(raw, args, review)
     interpretation = verify_scope()
-    image = accepted_image(args)
+    try:
+        image = accepted_image(args)
+    except TraceUnavailable as error:
+        print(json.dumps({"physical": "NOT RUN", "reason": str(error)}))
+        return 3
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]
     fixture_slug = re.sub(r"[^A-Za-z0-9_-]+", "-", args.fixture).strip("-")[:64] or "fixture"
@@ -919,6 +1058,8 @@ def execute(args):
                     or n in (15, 16) and args.model in {"TMP116", "TMP116N"})]
     suites = {"observe": "NOT RUN", "poll-ready": "NOT RUN", "soak-ready": "NOT RUN", "volatile-cycle": "NOT RUN"}
     suites.update({"volatile-" + name: "NOT RUN" for name in args.campaign or ()})
+    if args.trace_sweep:
+        suites["trace-sweep"] = "NOT RUN"
     suites.update({name: "NOT RUN" for name in ("soak-watch", "soak-oneshot")
                    if getattr(args, name.replace("-", "_")) is not None})
     if args.reboot_recovery:
@@ -950,12 +1091,7 @@ def execute(args):
             with host_timer_resolution(summary), open_port(args) as port:
                 held = check_hold()
                 summary["physical"] = "FAIL"
-                per_sample = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
-                budget = (LIMIT + (args.soak_ready or 0) * per_sample
-                          + len(args.campaign or ()) * args.repeat * CAMPAIGN_BYTES
-                          + ((args.soak_watch or 0) + (args.soak_oneshot or 0)) * WATCH_SAMPLE_BYTES
-                          + (CAMPAIGN_BYTES if args.soak_oneshot is not None else 0))
-                wire = SerialWire(port, transcript, budget + (CAMPAIGN_BYTES if args.reboot_recovery else 0))
+                wire = SerialWire(port, transcript, budget)
                 try:
                     disposition = restoration.Disposition(archive / group / run_id / restoration.DISPOSITION,
                                                           unit, image["address_mask"]) if mutating(args) else None
