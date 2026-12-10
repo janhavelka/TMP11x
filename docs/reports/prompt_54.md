@@ -1,6 +1,8 @@
 # Stage 54 — Audit of physical qualification, stages 40–41
 
-Phase b reviewed `main` at `b4739ec985a60717fbd3af071d48238f2467dfa2`. Phase c reviewed its 13-file evidence commit `cd038a11c031bf8959ec2b70cf0bed692c1ba277`, verified equal to upstream by the wrapper on December 10 at 09:09:29. Stage 40 remains PARTIAL across models. Stage 41's completed results apply to the units, images, rates and operations below. Phase d acceptance is pending.
+**PARTIAL.** The December 10 [phase d check](#phase-d-acceptance) passed all 48 native tests. Acceptance on clean committed source remains open. Stage 40 remains PARTIAL across models. Stage 41's results apply to the recorded units, images, rates and operations.
+
+Phase b reviewed `main` at `b4739ec985a60717fbd3af071d48238f2467dfa2`. Phase c reviewed its 13-file evidence commit `cd038a11c031bf8959ec2b70cf0bed692c1ba277`, verified equal to upstream by the wrapper on December 10 at 09:09:29. The phase b and c counts below cover the 32 manifests reviewed through `ff5f1b4`.
 
 ## Fixture, authority and firmware
 
@@ -39,3 +41,17 @@ Two fresh reviewers examined stages 40 and 41 in parallel. The lead checked thei
 The offline recheck reproduced the manifest hashes, seven image matches, 146,240 decoded replies, 2,708 counter snapshots and all six timing fits. The null-port plan, compiled observation fixture, four polling tests and four selected campaign tests above passed again with Python 3.12.10. The three historical empty-address transcripts each bracket four commands with one aggregate read attempt. No physical rerun was authorized.
 
 **Open evidence.** The ALERT pin and electrical routing, in-shot MOD, sensor power loss and reconnect, product mux/harness, adapter waveform and hard callback timing, calibrated accuracy, interrupted partial-word writes, TEMP byte coherence, comparator/offset ordering and untested saturation conditions retain their gates. TMP116/N, TMP117M/N and TMP119 still lack physical qualification. The captured lock/busy and write evidence covers ordinary volatile operations only. Stage 44 consumes this scoped audit after acceptance. [Stage 41 evidence](prompt_41.md) · [Producer and consumer handoffs](../prompts/HANDOFFS.md)
+
+## Phase d acceptance
+
+Two independent reviewers checked the observation and volatile records added by `1130308` after phase c. At `c50c190` the lead verified 15 additional run manifests against 50 local SHA-256 entries and 21 external files (553,195,999 bytes), and matched all four selected application BINs and their embedded ELF digests to the inventory. All 15 summaries carried the retained December 9 grant-input digest `3f9cfc79…`. The two firmware mismatches each stopped after one version request. The recorded physical verdicts were nine PASS, three FAIL, two INCONCLUSIVE and one BLOCKED.
+
+| Evidence | Audited result |
+| --- | --- |
+| READY and watch | Each READY journal has 28,800 samples. COM3 had 32 intervals of 2,026–2,071 ms and COM18 had 35 of 2,039–2,067 ms. Continuous polling supports the runner's inferred missed indications. The cause remains unverified. Both last counter snapshots showed zero data and mux writes. All 28,800 COM18 watch samples reported success and unknown freshness. [COM3](../hil/2026-12-10-likal-coils-u2-com3/README.md#results) · [COM18](../hil/2026-12-10-likal-coils-com18/README.md#results) |
+| One-shot and endurance | The COM3 one-shot journal has 28,800 successful, fresh rows spanning 33,083.717 s. All 480 windows reported 120 writes and 300 reads per 60 shots. Of 140 campaign verdicts on each unit, averaging was inconclusive 20 times on COM3 and once on COM18. Both endurance runs reported restoration PASS. [Stage 41](prompt_41.md#unattended-series-2026-12-09-and-2026-12-10) |
+| Interrupted reboot | COM18 run `093250` ended FAIL with restoration BLOCKED. Run `093338` observed CYCLE 5 and stopped before a write. In the separate 100 kHz helper session, CONFIG changed from `0x02A0` to `0x0220` after four writes by `begin`, and read back as `0x0220` after `end`. The stock runner still holds `093250` and accepts `093959` as a witness for an authorized live readback. The three passing MCU reboot trials verified a new boot with the sensor continuously powered. [COM18 sequence](../hil/2026-12-10-likal-coils-com18/README.md#reset-command-defect) · [Restoration procedure](../testing.md#ready-trace-and-restoration-evidence) |
+
+The polling dry-run selected a null port. The compiled observation fixture recorded 18 pointer/read attempts and zero data or mux writes. The December 7 `ready_race.py` analysis reproduced all six stored fits. `python -B scripts/check_references.py` verified 14 pinned PDFs. This phase used archived evidence only for the physical findings.
+
+The wrapper verified `main` against `origin/main` at `c50c190a48e852fc26fed150cea20b22f7cf0ff0` at 22:59:03 Prague time. Receipt `local-checks/20261210-231203-acceptance-27104/receipt.json` passed Git whitespace, MinGW Release configure/build and 48/48 tests. It records `clean_source: false`. The checkout contained a modified `idf_component.yml` and untracked `idf_component.yml.orig`. The four version-dependent failures from the earlier `ff5f1b4` receipt passed in this run. Closure needs a passing clean-source receipt on the revision containing these audit corrections.

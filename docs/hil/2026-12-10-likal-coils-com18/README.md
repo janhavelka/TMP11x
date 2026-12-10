@@ -63,11 +63,15 @@ now records it (`79b3a7f`). The last iteration gave 15.92–16.14, 15.68–15.83
 
 Soaks:
 
-- READY, 8 h (170540): 28800 samples, 35 unobserved indications (0.12 %),
-  126074 polls, TEMP 22.47–23.61 °C, largest step 0.023 °C, no data write.
-- Watch, 8 h (013154): 28800 samples 1000–1014 ms apart, all successful,
-  28800 reads and no write, TEMP 18.02–22.79 °C as the room cooled overnight,
-  largest step 0.125 °C.
+- READY (170540) collected 28,800 samples. Of the 28,799 intervals, 28,764
+  were 1,006–1,047 ms and 35 were 2,039–2,067 ms. The runner inferred 35
+  missed indications (0.12% relative to the sample count). The run recorded
+  126,074 polls and zero data writes. TEMP ranged from 22.47 to 23.61 °C
+  with a largest step of 0.023 °C.
+- Watch (013154) collected 28,800 successful register samples 1,000–1,014 ms
+  apart, all with unknown freshness. The counters recorded 28,800 reads
+  and zero writes. TEMP ranged from 18.02 to 22.79 °C as the room cooled
+  overnight, with a largest step of 0.125 °C.
 
 Reboot recovery, at 400 kHz and 100 kHz: the runner changed CYCLE to 5 after
 `begin`, reset the MCU with the sensor powered and joined the new boot. That
@@ -96,3 +100,8 @@ output tail without acting on them, and the new boot's session decides. If the
 old boot still answers, the primary result fails and the cycle is restored in
 that boot. Runs 093856 and 093959 used that runner and recorded the same
 esptool exit 1 after a successful reset.
+
+The helper verified CYCLE 4 on the 100 kHz image. The original 400 kHz
+run 093250 still has restoration BLOCKED. The stock runner accepts 093959
+as a matching restoration witness and requires an authorized live readback
+on a boot with zero writes before releasing the hold. [Restoration procedure](../../testing.md#ready-trace-and-restoration-evidence)

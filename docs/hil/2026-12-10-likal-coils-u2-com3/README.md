@@ -28,11 +28,15 @@ the sensor bound-only at its power-on profile (CONFIG `0x0220`, THIGH
 
 ## Results
 
-READY soak, 8 h (170418): 28800 samples 997–1060 ms apart, 32 unobserved
-indications (0.11 %, all on the sensor side), 93638 CONFIG polls and 122485
-reads, TEMP 21.60–22.84 °C, largest step 0.023 °C, no data write. The Arduino
-image on the second unit missed 35 of 28800 with denser polling
-([COM18](../2026-12-10-likal-coils-com18/README.md#results)).
+READY soak (170418) collected 28,800 samples. Of the 28,799 intervals,
+28,767 were 997–1,060 ms and 32 were 2,026–2,071 ms. From the long intervals
+and continuous polling, the runner inferred 32 missed READY indications
+(0.11% relative to the sample count).
+Their physical cause remains unverified. The sample journal counted 93,638
+CONFIG polls. The last counter snapshot showed 122,485 reads and zero data
+or mux writes. TEMP ranged from 21.60 to 22.84 °C with a largest step of
+0.023 °C. The second unit had 35 long intervals with denser polling.
+[COM18 results](../2026-12-10-likal-coils-com18/README.md#results)
 
 Endurance (011744): 20 iterations of mode, averaging, limits, offset,
 recover, reset and jobs, each restoring the baseline every time. Mode,
@@ -56,8 +60,9 @@ polls about every 3 ms and resolves AVG 1 (15.92–16.14 ms on COM18). Stages
 69 and 70 plan a firmware-timed READY trace that takes the console out of the
 measurement.
 
-One-shot soak, 8 h (012924): 28800 managed one-shots 1148–1220 ms apart, all
-successful. Every 60-shot window recorded exactly 120 writes (guarded
+One-shot soak (012924) collected 28,800 successful, fresh managed one-shots.
+The first and last sample were 33,083.717 s apart (9 h 11 min), with
+1,148–1,220 ms between samples. Every 60-shot window recorded 120 writes (guarded
 shutdown and trigger) and 300 reads, 57600 writes and 144000 reads in total.
 TEMP read 20.34–22.66 °C, largest step 0.039 °C. The baseline mode was
 restored and verified.
