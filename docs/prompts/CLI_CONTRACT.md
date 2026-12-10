@@ -28,6 +28,8 @@ freezes arguments and output fields; do not create competing `average`,
 | `job start init/configure/recover/read/tryfresh/oneshot`, `job step` | Explicit operation kind and bounded timeout; read/try-fresh/one-shot are distinct. Stage 37 freezes profile arguments and framing; stage 38 implements all kinds. No low-level I2C bypass. |
 | `job auto [0/1]` | Default automatic owner-loop polling with a fixed per-turn transfer budget. Manual steps require a finite explicit deadline that includes host delay. |
 | `watch` | Finite register-read acquisition by default. One-shot or configuration changes require an explicit option/campaign with declared effects. |
+| `trace-ready N INTERVAL_US DEADLINE_US` | Acquire ownership without I2C. The serial owner schedules one checked CONFIG read per due turn, including while output stalls. Every read clears DATA_READY and can clear alert latches. |
+| `trace-page ID PAGE`, `trace-release ID` | Pull an immutable bounded page or release the held result without I2C. The boot nonce and admission request identify a trace. Capture status survives a successful retrieval. |
 | `stop` | Bus-silent stop/cancel of watch or campaign scheduling; record partial hardware effects. Any restoration uses a separately declared guarded operation, never hidden inside stop. |
 | `xfer` | Bus-silent adapter attempt counters since boot: pointer-write, sensor data-write, read and authorized mux-route attempts, session ID and overflow/saturation. Includes health-neutral traffic; never reset invisibly. |
 
@@ -36,6 +38,12 @@ show the stored slot state and identity even when an active deadline has
 elapsed between owner turns. Only an explicit or automatic owner poll
 services the deadline. A pending terminal status remains available for
 `job result`.
+
+A running or held trace owns the CLI device until release. Passive queries
+remain available. Parsing `stop` during capture publishes CANCELLED with
+completed reads. Parsing it after publication discards the held result and
+returns its original capture status. The owner processes input before its
+next service step. [Trace wire contract](../cli-protocol.md#firmware-timed-ready-trace)
 
 Register-read-only means no data-register writes, not no side effects: pointer
 writes select the register and CONFIG/TEMP reads can consume flags. Bind a

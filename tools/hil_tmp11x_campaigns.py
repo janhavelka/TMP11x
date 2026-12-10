@@ -12,6 +12,7 @@ import statistics
 
 from hil_tmp11x_polling import nominal_cycle_ms
 from hil_tmp11x_protocol import ProtocolError, U32_MAX
+from hil_tmp11x_trace import conversion_criterion_us
 from hil_tmp11x_trial import AVERAGING, ContinuityLost, NotRun, Trial, TrialFailure, successful
 
 TMP116_MODELS = {"TMP116", "TMP116N"}
@@ -21,8 +22,9 @@ FIELDS = {"mode": {"mode"}, "avg": {"mode", "cycle", "avg_code"},
           "limits": {"alert_mode", "polarity", "pin", "low_counts", "high_counts"},
           "offset": {"offset"}, "recover": set(), "reset": {"alert_mode", "polarity", "pin"}, "jobs": {"mode"},
           "soak-oneshot": {"mode"}}
-# SNOSD82D p.6 and SNIS236 p.7: one active conversion takes 13 to 17.5 ms.
-CONVERSION_MS = (13.0, 17.5)
+# Scheduling budgets and the exploratory period domain are independent of device acceptance.
+BLOCK_BUDGET_PER_SAMPLE_MS = 17.5
+CONSOLE_SEARCH_US = (9750, 26250)
 MARGIN_COUNTS = 256  # 2 C between the sensor temperature and a test limit.
 SAMPLES = (1, 8, 32, 64)
 SHOT_WRITES = 2  # Guarded shutdown boundary and trigger (src/Acquisition.cpp).
@@ -48,7 +50,7 @@ def _ticks(a, b):
 
 def _shot_timeout(hardware):
     # The driver waits the count-scaled maximum active time before polling.
-    return int(SAMPLES[hardware["avg_code"]] * CONVERSION_MS[1]) + 500
+    return int(SAMPLES[hardware["avg_code"]] * BLOCK_BUDGET_PER_SAMPLE_MS) + 500
 
 
 def _cycle(hardware):
@@ -139,7 +141,7 @@ def period_bounds(readies, samples):
 
     brackets = [(offset(before) - LATENCY_MS, offset(at) + 1) for at, before in usable]
     max_skips = (len(brackets) - 1) // 10
-    low, high = 0.75 * CONVERSION_MS[0] * samples, 1.5 * CONVERSION_MS[1] * samples
+    low, high = (bound * samples / 1000 for bound in CONSOLE_SEARCH_US)
     step = low * 1e-4
 
     def fits(period):
@@ -165,7 +167,7 @@ def period_bounds(readies, samples):
 
 
 async def _ready_period(trial, samples, intervals, block_ms):
-    """Bound the mean conversion time from bracketed READY ticks over several blocks."""
+    """Bound the constant block period from bracketed READY ticks over several blocks."""
     poll_s = block_ms / 50000
     # The first indication may be stale from before the setter; it only clears the flag.
     await _ready(trial, 3 * block_ms + 50, poll_s)
@@ -177,9 +179,11 @@ async def _ready_period(trial, samples, intervals, block_ms):
     gaps = [_ticks(a[0], b[0]) for a, b in zip(readies, readies[1:])]
     widths = [_ticks(before, at) for at, before in readies if before is not None]
     found = period_bounds(readies, samples)
-    lo, hi = CONVERSION_MS
+    model = trial.session.expected.model
+    lo, hi = (bound / 1000 for bound in conversion_criterion_us(model))
     per = None if found is None else (found[0] / samples, found[1] / samples)
-    result = {"samples": samples, "indications": len(readies), "gaps_ms": gaps, "cleared_brackets": cleared,
+    result = {"method": "console-polled", "model": model, "derived_per_sample_criterion_ms": [lo, hi],
+              "samples": samples, "indications": len(readies), "gaps_ms": gaps, "cleared_brackets": cleared,
               "bracket_ms": [min(widths, default=None), max(widths, default=None)],
               "per_conversion_ms": None if per is None else [round(per[0], 3), round(per[1], 3)],
               "period_bounds_ms": None if found is None else [found[0], found[1]]}
@@ -207,11 +211,11 @@ async def avg_campaign(trial, intervals=(40, 12, 6, 5)):
         if trial.changes.get("avg_code", baseline["avg_code"]) != code:
             await trial.change("avg", AVERAGING[code], avg_code=code)
         trial.last_read_at = None
-        timing = await _ready_period(trial, SAMPLES[code], count, SAMPLES[code] * CONVERSION_MS[1])
+        timing = await _ready_period(trial, SAMPLES[code], count, SAMPLES[code] * BLOCK_BUDGET_PER_SAMPLE_MS)
         evidence["timing"].append(timing)
         if timing["verdict"] == "FAIL":
             raise TrialFailure(f"AVG {SAMPLES[code]}: {timing['per_conversion_ms']} ms per conversion outside "
-                               f"{CONVERSION_MS[0]}-{CONVERSION_MS[1]} ms")
+                               f"{timing['derived_per_sample_criterion_ms']} ms")
         if timing["verdict"] == "INCONCLUSIVE":
             trial.result["inconclusive"].append(f"AVG {SAMPLES[code]} timing bounds {timing['per_conversion_ms']}")
     # Abort (SNOSD82D 7.4.2): shutdown about half a block after READY at AVG 64 must publish

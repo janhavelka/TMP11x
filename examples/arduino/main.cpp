@@ -128,6 +128,8 @@ void setup() {
   platform.build = imageId;
   platform.target = CONFIG_IDF_TARGET;
   platform.busHz = TMP11X_SCL_HZ;
+  platform.nowUs = [](void*) { return static_cast<std::uint32_t>(micros()); };
+  platform.resolutionUs = 1;
   platform.bindMask = 0;
   platform.counters = [](void*) {
     const auto c = bus.snapshot();

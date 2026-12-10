@@ -329,6 +329,8 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
       fields.flag("offset", caps.hasOffset);
       fields.flag("addressed_reset", caps.hasAddressedReset);
       fields.number("eeprom_words", caps.eepromWordCount);
+      fields.flag("trace", platform.nowUs && platform.resolutionUs && platform.busHz);
+      fields.number("clock_us", platform.nowUs ? platform.resolutionUs : 0);
     }
   } else if (is("health")) health(device, fields);
   else if (is("settings")) settings(device, out);

@@ -25,6 +25,9 @@ Q1 42 2 read *383390c7
 
 ## Reply framing
 
+The optional firmware-timed CONFIG trace uses the same v1 request and reply
+framing. Its commands, effects and page fields are specified below.
+
 Each output line begins at column zero and ends with ` *CHECKSUM\n`. The limit is 1,024 bytes including LF. There is no echo, prompt, color or unsolicited periodic output. Fields are space-separated `key=value` pairs. Keys are unique within a record. Values are printable ASCII tokens. A literal `null` marks unavailable evidence. A valid zero tick, zero ID word or false flag has its own numeric value.
 
 The common envelope has this order:
@@ -87,3 +90,51 @@ A continuous-fresh operation record includes `ready_at_admission`. A successful 
 Synchronous begin, recover, reset, setting and one-shot replies include `write_attempts` when the adapter supplies unsaturated counters across the driver call. The count includes failed attempts. Missing or saturated evidence yields null. The cycle trial compares this count with the change in since-boot counters, including when a command returns a logical failure.
 
 Protocol-v1 EEPROM routes observe volatile shadows. Stage 61 owns explicit commissioning and bus commands in capable images. There is no raw write, general-call reset or alert-response route. The runner's opt-in cycle trial restores the original cycle through the guarded settings API and verifies the stable profile, including any unmanaged offset. [Trial and restoration](testing.md#serial-acquisition-and-dry-run) · [Lifecycle and campaign contract](prompts/CLI_CONTRACT.md)
+
+## Firmware-timed READY trace
+
+`caps` reports `trace=1` and positive `clock_us` on a trace-capable board.
+`trace-ready N INTERVAL_US DEADLINE_US` admits 1–65,535 CONFIG polls. The
+two time arguments are positive integers through 2,147,483,647. The interval
+must meet the clock resolution. The final nominal start plus the 45-clock
+wire time (rounded up in µs at the declared SCL rate) must precede the
+deadline. Admission takes no bus action. Its request number becomes
+`trace_req` within this boot. The capture can progress before that reply
+drains.
+
+The first slot starts at admission. Slot `k` starts at elapsed
+`k * INTERVAL_US`. On each due owner turn, firmware services the current
+slot once and counts skipped slots. A start after the current slot boundary
+increments `late_starts`. Relative unsigned microsecond differences survive
+clock wrap within the bounded acquisition. Dispatch stops at
+`deadline_us - wire_time_us`. A read finishing at or after the deadline
+is retained. A failed transfer ends capture with its read status and signed
+detail. At 100 kHz the wire time alone is 450 µs, so a 500 µs schedule can
+exceed what the owner and adapter can achieve.
+
+Each poll uses the bound diagnostic CONFIG route. A complete read clears
+DATA_READY and, in alert mode, HIGH/LOW. A failed read can still consume
+flags. Every row describing a poll reports its read status, raw word and
+clear mask when available, or null raw and a possible-clear mask on failure.
+Neither capture nor paging writes sensor data.
+
+`trace-page ID PAGE` returns IN_PROGRESS while running. After publication,
+request status OK delivers one page even for a failed or cancelled capture.
+Read `capture_status` separately. Pages start at zero and carry up to eight
+rows. Verify the terminal's `trace_req`, `page`, `pages`, and `records`,
+plus every row's global `record` index. Repeating a page is bus-silent.
+A same-boot bootstrap can retrieve a known ID again. A new boot invalidates
+it. `trace-release ID` frees the published result. With the trace active,
+the first parsed `stop` freezes completed reads as CANCELLED. If completion
+won the race, `stop` reports that outcome and frees the held result.
+While either state owns the device, only passive queries and trace controls
+are available.
+
+| Row kind | Evidence |
+| --- | --- |
+| `capture` | Requested count, attempted polls, observed READYs, retained bracket and window counts, interval, deadline, dispatch cutoff, clock resolution and bus rate. |
+| `schedule` | Skipped slots before dispatched polls, late starts, minimum and maximum start spacing and read duration, and largest previous-start to next-completion gap over adjacent successful polls. An empty range reports zero. |
+| `transfers` | Adapter read, pointer-write, sensor data-write and mux-write deltas from admission through termination. Missing or saturated counters yield null. |
+| `last` | The last attempted poll, including an over-deadline read or transfer failure. Absent for an empty capture. |
+| `ready` | READY poll index, raw CONFIG, start and completion. For index greater than zero, `prev_start_us`, `prev_end_us` and `prev_raw` describe the immediately preceding poll. A READY at index zero has no onset bracket. The 97th indication terminates with WORK_LIMIT, 96 retained brackets and the final read. |
+| `window` | Every attempted poll in the first eight slots of four windows starting at slots 0, S, 2S and 3S. S is `max(8, ceil(N/4))`. The start time selects the window independently of READY. Time outside the windows is censored. Skipped slots contain no observation. |

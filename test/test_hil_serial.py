@@ -280,7 +280,7 @@ class SerialTests(unittest.TestCase):
         for during_trial in (False, True):
             port = FakePort([])
 
-            def interrupted(args, wire, summary, run, verify_scope):
+            def interrupted(args, wire, summary, run, verify_scope, **options):
                 wire.record("rx", b"partial")
                 summary["active_suite"] = "observe"
                 if during_trial:
@@ -307,6 +307,100 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual(hashes["summary.json"], hil.digest(path))
                 self.assertEqual(hashes["transcript.jsonl"], hil.digest(path.with_name("transcript.jsonl")))
                 self.assertEqual("baseline.json" in hashes, during_trial)
+
+        # A later operator selecting a different acquisition disk still encounters the legacy preimage.
+        with patch.object(hil, "ROOT", self.root), patch.object(hil, "open_port") as open_port, \
+                contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(hil.main(self.argv + ["--trial-cycle", "3", "--output", str(self.root / "other")]), 2)
+        open_port.assert_not_called()
+        self.assertIn("outstanding restoration", output.getvalue())
+
+    def test_interrupted_repeat_is_held_even_without_summary_or_manifest(self):
+        baseline = {"hardware": {"cycle": 2}, "desired": {"cycle": 2}, "initialized": 1, "trust": "VERIFIED"}
+        unit = {name: getattr(self.args, name) for name in hil.restoration.UNIT_FIELDS}
+        archive = self.root / "docs/hil"
+        directory = archive / "2026-12-10-unit" / "123456-test"
+        disposition = hil.restoration.Disposition(directory / hil.restoration.DISPOSITION, unit, 1)
+        disposition.begin("volatile-avg", 1, baseline, 10)
+        disposition.finish({"restoration": "PASS", "restoration_readback": baseline})
+        disposition.begin("volatile-avg", 2, baseline, 24)
+        pending = hil.restoration.outstanding(archive, self.root / "other", unit, "unit")
+        self.assertEqual(len(pending), 1)
+        self.assertEqual((pending[0][1]["iteration"], pending[0][1]["data_writes"]), (2, 24))
+        with self.assertRaisesRegex(ValueError, "differs"):
+            disposition.finish({"restoration": "PASS", "restoration_readback": {**baseline, "initialized": 0}})
+        self.assertEqual(1, len(hil.restoration.outstanding(archive, self.root / "other", unit, "unit")))
+        disposition.finish({"restoration": "PASS", "restoration_readback": baseline})
+        self.assertEqual(hil.restoration.outstanding(archive, self.root / "other", unit, "unit"), [])
+
+    def test_held_restoration_requires_the_exact_review_and_exclusive_class(self):
+        self.args.restore_baseline = "a" * 64
+        prose = b"Restore the original cycle from this acquisition only on the exclusive fixture."
+        review = {"scope": {**FIELDS, "campaigns": ["observe", "volatile-restore"], "exclusive": True},
+                  "note": "Restore only the captured cycle", "grant_sha256": sha256(prose).hexdigest(),
+                  "bus_hz": 100000, "poll_ready": False, "trial_cycle": None, "restore_baseline": "a" * 64}
+        hil.check_grant(prose, self.args, json.dumps(review).encode())
+        for altered in ({**review, "restore_baseline": "b" * 64},
+                        {**review, "scope": {**review["scope"], "campaigns": ["observe", "volatile"]}},
+                        {**review, "scope": {**review["scope"], "exclusive": False}}):
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(prose, self.args, json.dumps(altered).encode())
+        with self.assertRaises(hil.Blocked):
+            hil.check_grant(json.dumps(review["scope"]).encode(), self.args)
+
+    def test_reviewed_witness_must_be_later_published_and_for_this_unit(self):
+        archive = self.root / "docs/hil"
+        directory = archive / "2026-12-10-unit" / "123456-test"
+        directory.mkdir(parents=True)
+        readback = {"hardware": {}, "desired": {}, "trust": "UNKNOWN", "initialized": 0,
+                    "dump": [{"reg": "EEPROM1", "raw": "100"}]}
+        unit = {name: getattr(self.args, name) for name in hil.restoration.UNIT_FIELDS}
+        record = {"unit": unit, "opened_utc": "2026-12-10T01:00:00+00:00", "baseline": readback}
+        path = directory / "summary.json"
+        hil.write_json(path, {"utc": "2026-12-10T02:00:00+00:00", "fixture": unit, "trial": {
+            "restoration": "PASS", "restoration_readback": readback}})
+        sha = hil.digest(path)
+        with self.assertRaises(ValueError):
+            hil.restoration.verify_witness(archive, sha, record)
+        hil.write_json(directory / "manifest.json", {"sha256": {"summary.json": sha}})
+        hil.restoration.verify_witness(archive, sha, record)
+        for changed in ({"opened_utc": "2026-12-10T03:00:00+00:00"}, {"unit": {**unit, "port": "COM18"}},
+                        {"baseline": {**readback, "initialized": 1}},
+                        {"baseline": {**readback, "dump": [{"reg": "EEPROM1", "raw": "101"}]}}):
+            with self.assertRaises(ValueError):
+                hil.restoration.verify_witness(archive, sha, {**record, **changed})
+
+    def test_explicit_restoration_publishes_close_next_to_held_preimage(self):
+        baseline = {"hardware": {}, "desired": {}, "initialized": 0, "trust": "UNKNOWN"}
+        unit = {name: getattr(self.args, name) for name in hil.restoration.UNIT_FIELDS}
+        archive = self.root / "docs/hil"
+        directory = archive / "2026-12-10-unit" / "123456-test"
+        disposition = hil.restoration.Disposition(directory / hil.restoration.DISPOSITION, unit, 1)
+        disposition.begin("volatile-cycle", 1, baseline, 5)
+        sha = disposition.record["baseline_sha256"]
+        prose = b"Restore only the saved cycle under exclusive control on COM17."
+        self.original.write_bytes(prose)
+        review = self.root / "review.json"
+        hil.write_json(review, {"scope": {**FIELDS, "campaigns": ["observe", "volatile-restore"], "exclusive": True},
+                                "note": "restore the original cycle", "grant_sha256": sha256(prose).hexdigest(),
+                                "bus_hz": 100000, "poll_ready": False, "trial_cycle": None, "restore_baseline": sha})
+        outcome = {"restoration": "PASS", "restoration_readback": baseline, "restore_steps": [],
+                   "writes_before": 5, "writes_after": 5}
+        class Connected:
+            session = 10
+            async def connect(self, bootstrap_id): pass
+            async def observe(self, command):
+                return SimpleNamespace(terminal={"status": "OK", "bus_hz": "100000", "authorized_mask": "1"})
+        with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
+                patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout="f" * 40)), \
+                patch.object(hil, "open_port", return_value=FakePort([])), \
+                patch("hil_tmp11x_runner.ObservationSession", return_value=Connected()), \
+                patch.object(hil.restoration, "restore", return_value=outcome), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(hil.main(self.argv + ["--restore-baseline", sha, "--grant-interpretation", str(review)]), 0)
+        close = json.loads((directory / f"restored-{sha}.json").read_bytes())
+        self.assertEqual((close["readback"], close["interpretation_sha256"]), (baseline, hil.digest(review)))
+        self.assertEqual(hil.restoration.outstanding(archive, self.root / "other", unit, "unit"), [])
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
                            bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1):

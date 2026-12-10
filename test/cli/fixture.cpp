@@ -71,13 +71,25 @@ std::size_t send(void* user, const std::uint8_t* data, std::size_t size) {
   return 0;
 }
 
-bool flush(tmp11x_cli::Cli& cli) {
+// Timed input drives console campaigns in milliseconds. Once admitted, a
+// capture has its own owner turns, even with no incoming request or TX space.
+void service(tmp11x_cli::Cli& cli, cli_test::Fixture& fixture) {
+  const auto wait = cli.traceWaitUs();
+  if (wait && !fixture.liveClock) {
+    fixture.advanceUs(*wait);
+    fixture.traceReadUs = 450;  // 45 clocks on the fixture's 100 kHz bus.
+  }
+  cli.service();
+  fixture.traceReadUs = 0;
+}
+
+bool flush(tmp11x_cli::Cli& cli, cli_test::Fixture& fixture) {
   bool failed = false;
   while (cli.pending()) {
     if (cli.drain(&failed, send) == 0) {
       if (failed) return false;
       std::this_thread::sleep_for(std::chrono::milliseconds(1));
-      cli.service();
+      service(cli, fixture);
     }
   }
   return true;
@@ -186,7 +198,7 @@ int main(int argc, char** argv) {
     fixture.resetImage = image;
   }
   tmp11x_cli::Cli cli(fixture.device, fixture.platform(session));
-  if (!flush(cli)) return 1;
+  if (!flush(cli, fixture)) return 1;
   std::uint8_t input[64];
   std::size_t next = 0, count = 0;
   bool eof = false;
@@ -202,8 +214,13 @@ int main(int argc, char** argv) {
       if (clockBytes == 4) {
         // Device time is host time plus the time blocking operations spent
         // reading the clock, so it stays monotonic and never absorbs host sleeps.
-        fixture.tick = timestamp + fixture.advanced;
-        fixture.stimulate();
+        // While a firmware trace owns the device, only its independent
+        // microsecond clock drives the stimulus. A page request cannot
+        // advance a poll or manufacture a missed slot.
+        if (!cli.traceWaitUs()) {
+          fixture.tick = timestamp + fixture.advanced;
+          fixture.stimulate();
+        }
       }
     }
     if (next < count) {
@@ -218,16 +235,16 @@ int main(int argc, char** argv) {
         clockBytes = timestamp = 0;
       }
     }
-    if (!eof) cli.service();
+    if (!eof) service(cli, fixture);
     // An idle turn sleeps about one host timer tick, while each service advances
     // the virtual clock by about 1 ms. Run extra owner turns when idle in that
     // mode, as a firmware loop would, so jobs and watches keep progressing.
     for (unsigned turn = 0; timedInput && next == count && turn < 15 && !eof && !cli.pending(); ++turn) {
-      cli.service();
+      service(cli, fixture);
     }
-    if (!flush(cli)) return 1;
+    if (!flush(cli, fixture)) return 1;
     fixture.bus.trace.clear();
   }
   cli.endInput();
-  return flush(cli) ? 0 : 1;
+  return flush(cli, fixture) ? 0 : 1;
 }

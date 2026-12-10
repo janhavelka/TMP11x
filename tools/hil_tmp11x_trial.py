@@ -218,6 +218,9 @@ class Trial:
         self.changes.update(changes)
         readback = await self.snapshot()
         self.compare(readback, 1, self.changes)
+        checkpoint = getattr(self.session, "restoration_checkpoint", None)
+        if checkpoint:
+            checkpoint(readback, self.expected_writes)
         self.result["steps"].append({"command": " ".join((command, *args)),
                                      "write_attempts": int(response["write_attempts"])})
         return readback

@@ -238,3 +238,11 @@ imported with the checker. A CI IDF artifact holds the application only; flash i
 | IDF S3 basic | 100000 | 1 | `de171e2358f5d3cdbe9e39d85e49f5722607284440fe158393dae081e794207f` | `7431673df174c794d0607f04fea32ff471b2c265125101cde0fddfdf0ea94455` |
 | IDF S3 bench, 0x4B at 400 kHz | 400000 | 8 | `acafdff23ca27c7a2931030f1df10fc89dd13e38078ad04ead14c4931de23a46` | `78921fd1b71850500c9074ebd40cf9f78a0064def9d98c2c31612f384e59241b` |
 | IDF S3 two addresses | 100000 | 3 | `4e18e09bcc003e9818dcb788dae50ba8f53b1ac2ca5fa43f4d426545e3b91daa` | `d072f0f321b5216388ba4e500f0505fb277c33d6f34fd808ce4e8f0536e86feb` |
+
+### Stage 69 trace images
+
+Stage 69 adds the `trace` route class to newly generated receipts. Historical
+receipts qualify their original routes. Trace qualification on both S3
+backends at 0x4B and 100/400 kHz awaits the clean-source CI build, receipt
+import and durable archive of the matching bootloader and partition layout.
+[Stage 69 report](reports/prompt_69.md)

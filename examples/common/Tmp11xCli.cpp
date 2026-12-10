@@ -60,8 +60,10 @@ bool argument(Word term, Word word) {
   if (term == "POL") return word == "low" || word == "high";
   if (term == "PIN") return word == "threshold" || word == "ready";
   if (term == "MS") return inRange(word, 1, INT32_MAX);
+  if (term == "US") return inRange(word, 1, INT32_MAX);
+  if (term == "PAGE") return inRange(word, 0, 65535);
   if (term == "N") return inRange(word, 1, 65535);
-  if (term == "TOKEN") return inRange(word, 1, UINT32_MAX);
+  if (term == "TOKEN" || term == "ID") return inRange(word, 1, UINT32_MAX);
   if (term == "BIT") return word == "0" || word == "1";
   if (term == "JOB") return word == "init" || word == "recover" || word == "read" ||
                             word == "tryfresh" || word == "oneshot";
@@ -88,7 +90,8 @@ constexpr Route routes[] = {
     {"job", "start configure MS MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false},
     {"job", "step", false}, {"job", "cancel", false}, {"job", "result TOKEN", false},
     {"job", "auto", false}, {"job", "auto BIT", false},
-    {"watch", "N MS", false}, {"watch", "N MS --oneshot MS", false}, {"stop", "", false}
+    {"watch", "N MS", false}, {"watch", "N MS --oneshot MS", false}, {"stop", "", false},
+    {"trace-ready", "N US US", false}, {"trace-page", "ID PAGE", false}, {"trace-release", "ID", false}
 };
 
 Word takeWord(Word& tail) {
@@ -308,8 +311,8 @@ void Cli::completeLine() {
     else if (route.observation) {
       const bool live = name == "read" || name == "identity" || name == "config" || name == "status" ||
                         name == "dump" || name == "eeprom" || name == "discover";
-      if (live && watch_.remaining) {
-        reply_.status = TMP11x::Status::Error(TMP11x::Err::BUSY, "Watch owns the device");
+      if (live && (watch_.remaining || trace_.token)) {
+        reply_.status = TMP11x::Status::Error(TMP11x::Err::BUSY, "Device is owned");
       } else {
         observe(device_, platform_, command_, name == "read" && count == 5, reply_);
       }

@@ -89,11 +89,26 @@ Config Cli::currentBinding() const {
 }
 
 Status Cli::operate(Word name, const Word* args, std::size_t count) {
+  if (name == "trace-page") return tracePage(number<std::uint32_t>(args[0]), number<std::uint32_t>(args[1]));
+  if (name == "trace-release") return releaseTrace(number<std::uint32_t>(args[0]));
+  if (trace_.token) {
+    if (name != "stop") return busy;
+    const bool running = trace_.outcome == Err::IN_PROGRESS;
+    if (running) finishTrace(Err::CANCELLED);
+    reply_.terminal.number("trace_req", trace_.token);
+    reply_.terminal.number("polls", trace_.polls);
+    reply_.terminal.add("capture_status", errorName(trace_.outcome));
+    reply_.terminal.flag("retained", running);
+    if (!running) trace_.token = 0;
+    return Status::Ok();
+  }
   if (name == "stop") return stopWatch();
   if (watch_.remaining) return busy;
   if (name == "job") return job(args, count);
   if (name == "watch") return startWatch(args, count);
   if (device_.getOperationSnapshot().state != OperationState::FREE) return busy;
+  if (name == "trace-ready") return startTrace(number<std::uint32_t>(args[0]),
+      number<std::uint32_t>(args[1]), number<std::uint32_t>(args[2]));
   if (name == "bind") {
     if (!platform_.discoveryBinding) return missingBoard;
     auto binding = *platform_.discoveryBinding;
@@ -258,7 +273,8 @@ void Cli::service() {
     stepped_ = false;
     return;
   }
-  if (watch_.remaining) serviceWatch();
+  if (trace_.token) serviceTrace();
+  else if (watch_.remaining) serviceWatch();
   else if (automatic_ && device_.getOperationSnapshot().state == OperationState::ACTIVE) device_.poll(0, 1);
 }
 

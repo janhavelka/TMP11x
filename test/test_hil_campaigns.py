@@ -5,16 +5,20 @@ import json
 import sys
 import tempfile
 import unittest
+from dataclasses import replace
+from fractions import Fraction
 from pathlib import Path
+from types import SimpleNamespace
 from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import hil_tmp11x_trial
-from hil_tmp11x_campaigns import (period_bounds, run_absent_campaign, run_campaign, run_oneshot_soak,
+from hil_tmp11x_campaigns import (_ready_period, period_bounds, run_absent_campaign, run_campaign, run_oneshot_soak,
                                   run_reboot_recovery, run_watch_soak)
-from hil_tmp11x_protocol import ProtocolError
+from hil_tmp11x_protocol import MODELS, ProtocolError
 from hil_tmp11x_runner import FixtureSession, compiled_fixture
+from hil_tmp11x_trace import ReadyRead, TraceLimits, TraceSummary, estimate_trace, fit_periods
 
 LIBRARY = json.loads((ROOT / "library.json").read_text())["version"]
 MUTATIONS = {"begin", "end", "mode", "cycle", "avg", "limits", "alert", "offset", "oneshot", "recover", "watch"}
@@ -384,6 +388,136 @@ class PeriodBoundTests(unittest.TestCase):
         self.assertLess(found[1] - found[0], 0.2)
         found = period_bounds(self.brackets(1004.0, 20.0, 6), 64)
         self.assertTrue(found[0] <= 1004.0 <= found[1])
+
+    def test_console_criterion_uses_selected_model_and_cleared_brackets(self):
+        trial = SimpleNamespace(session=SimpleNamespace(expected=SimpleNamespace(model=None)), last_wait_polls=2)
+        polls = [({"at": at}, before) for at, before in self.brackets(13.2, 1, 42)]
+        for model in MODELS:
+            trial.session.expected.model = model
+            with self.subTest(model=model), patch("hil_tmp11x_campaigns._ready", side_effect=polls):
+                result = asyncio.run(_ready_period(trial, 1, 40, 17.5))
+                self.assertEqual(result["method"], "console-polled")
+                self.assertEqual(result["verdict"], "FAIL" if model in ("TMP116", "TMP116N") else "PASS")
+        trial.last_wait_polls = 1
+        with patch("hil_tmp11x_campaigns._ready", side_effect=polls):
+            self.assertEqual(asyncio.run(_ready_period(trial, 1, 40, 17.5))["verdict"], "INCONCLUSIVE")
+
+
+class TracePeriodTests(unittest.TestCase):
+    def setUp(self):
+        self.limits = TraceLimits(interval_us=1000, max_spacing_us=1100, max_read_us=150,
+                                  max_clock_us=2, max_skipped_slots=0, min_brackets=41,
+                                  max_missing=4, period_domain_us=(9750, 26250),
+                                  requested_polls=1000, deadline_us=1200000, min_spacing_us=900)
+
+    def capture(self, period=13200, count=42, lost=None):
+        # A stale READY on the first read, followed by blocks of a known period.
+        # Omit an indication to model a set lost to a coincident CONFIG read.
+        ready = [ReadyRead(0, 0, 100, None, None, 0x2000, None)]
+        for i in range(1, count):
+            index = (i * period + 999) // 1000
+            start = index * 1000
+            if i != lost:
+                ready.append(ReadyRead(index, start, start + 100, start - 1000, start - 900, 0x2000, 0))
+        polls = ready[-1].index + 1
+        summary = TraceSummary("OK", 6, polls, len(ready), 1000, 1, 0, 1000, 100, 1100, polls, 1200000, 1000)
+        self.limits = replace(self.limits, requested_polls=polls)
+        return summary, ready
+
+    def estimate(self, summary, ready, *, model="TMP117", **changes):
+        kwargs = {"pages": tuple(range(summary.page_count)), "limits": self.limits,
+                  "xfer_delta": {"pointer_writes": summary.polls, "reads": summary.polls,
+                                 "data_writes": 0, "mux_writes": 0, "saturated": False}}
+        return estimate_trace(model, 1, summary, ready, **(kwargs | changes))
+
+    def test_exact_empty_singleton_disjoint_and_exhausted(self):
+        self.assertEqual(fit_periods([(0, 0), (13500, 13500)], (13500, 17000), 0).intervals,
+                         ((13500, 13500),))
+        self.assertFalse(fit_periods([(0, 0), (17001, 17001)], (13500, 17000), 0).intervals)
+        fits = fit_periods([(0, 0), (31, 31), (62, 62)], (10, 31), 4)
+        points = [Fraction(31, 3), Fraction(31, 2), Fraction(31)]
+        self.assertEqual(fits.intervals, tuple((p, p) for p in points))
+        self.assertEqual((fits.assignments, fits.missing_range), (3, (0, 4)))
+        # Budget exhaustion after finding a solution cannot publish a partial feasible set.
+        exhausted = fit_periods([(0, 0), (31, 31)], (10, 31), 4, search_budget=1)
+        self.assertTrue(exhausted.exhausted)
+        self.assertEqual((exhausted.intervals, exhausted.missing_range), ((), None))
+
+    def test_model_specific_limits_and_41_usable_brackets(self):
+        summary, ready = self.capture()
+        for model in MODELS:
+            with self.subTest(model=model):
+                result = self.estimate(summary, ready, model=model)
+                self.assertEqual(result["verdict"], "FAIL" if model in ("TMP116", "TMP116N") else "PASS", result)
+                self.assertEqual((result["observed_ready"], result["usable_brackets"]), (42, 41))
+                low, high = map(Fraction, result["block_period_intervals_us"][0])
+                self.assertLessEqual(low, 13200)
+                self.assertGreaterEqual(high, 13200)
+        summary, ready = self.capture(period=13500)
+        result = self.estimate(summary, ready, model="TMP116N")
+        self.assertEqual((result["verdict"], result["reason"]), ("INCONCLUSIVE", "straddles_derived_limit"))
+        ready = [replace(r, raw=r.raw | 0x200, previous_raw=(0x200 if r.index else None)) for r in ready]
+        result = self.estimate(summary, ready, cycle=4)
+        self.assertEqual(result["reason"], "cycle_cadence_only")
+        self.assertNotIn("block_period_divided_by_avg_us", result)
+
+    def test_missing_set_inside_long_zero_run(self):
+        summary, ready = self.capture(period=16000, count=43, lost=22)
+        result = self.estimate(summary, ready)
+        self.assertTrue(result["short_gap"])
+        self.assertEqual(result["verdict"], "PASS")
+        self.assertEqual((result["observed_ready"], result["inferred_missing_between_usable"]), (42, [1, 1]))
+        self.assertEqual(result["candidate_missing_gaps"],
+                         [{"from_ready_poll": 21 * 16, "to_ready_poll": 23 * 16, "missing": [1, 1]}])
+        limited = self.estimate(summary, ready, limits=replace(self.limits, max_missing=0))
+        self.assertEqual(limited["reason"], "empty_feasible_set")
+
+    def test_alias_drift_gap_equality_and_budget(self):
+        summary, ready = self.capture(count=5, period=24000)
+        limits = replace(self.limits, min_brackets=4, max_missing=3)
+        alias = self.estimate(summary, ready, limits=limits)
+        self.assertEqual((alias["reason"], alias["inferred_missing_between_usable"]),
+                         ("unresolved_count_alias", [0, 3]))
+        self.assertEqual(len(alias["block_period_intervals_us"]), 2)
+        # Only the last onset drifts; there is no constant period or phase.
+        ready[-1] = replace(ready[-1], index=100, start_us=100000, end_us=100100,
+                            previous_start_us=99000, previous_end_us=99100)
+        drift = self.estimate(replace(summary, requested_polls=101, polls=101), ready,
+                              limits=replace(limits, requested_polls=101))
+        self.assertEqual(drift["reason"], "empty_feasible_set")
+        summary, ready = self.capture()
+        limits = replace(self.limits, max_spacing_us=10000)
+        # Even equality after quantization cannot establish the strict short-gap condition.
+        long_gap = replace(summary, max_spacing_us=9648, max_gap_us=9748)
+        self.assertEqual(self.estimate(long_gap, ready, limits=limits)["reason"], "minimum_period_gap_unresolved")
+        self.assertEqual(self.estimate(summary, ready, search_budget=1)["reason"], "search_exhausted")
+
+    def test_partial_and_malformed_evidence_never_fails_device(self):
+        summary, ready = self.capture()
+        cases = [
+            (replace(summary, capture_status="DEADLINE"), ready, {}, "partial_capture"),
+            (summary, ready, {"pages": (0, 1, 2, 4, 5)}, "incomplete_publication"),
+            (summary, ready, {"pages": (0, 1, 2, 3, 5, 5)}, "incomplete_publication"),
+            (summary, ready[:-1], {}, "incomplete_publication"),
+            (replace(summary, requested_polls=summary.polls+1), ready, {}, "incomplete_publication"),
+            (summary, ready, {"xfer_delta": {"reads": summary.polls, "pointer_writes": summary.polls,
+                                             "data_writes": 1, "mux_writes": 0,
+                                             "saturated": False}}, "inconsistent_transfer_counts"),
+            (summary, ready, {"xfer_delta": {"reads": summary.polls, "pointer_writes": summary.polls,
+                                             "data_writes": 0, "mux_writes": 0,
+                                             "saturated": True}}, "inconsistent_transfer_counts"),
+            (replace(summary, max_read_us=600), ready, {}, "schedule_quality"),
+            (replace(summary, skipped_slots=1), ready, {}, "schedule_quality"),
+            (replace(summary, clock_resolution_us=0), ready, {}, "schedule_quality"),
+            (summary, [ready[0], ready[1], *ready[1:-1]], {}, "inconsistent_read_times"),
+            (summary, ready, {"limits": replace(self.limits, min_brackets=42)}, "insufficient_usable_brackets"),
+            (summary, ready, {"model": "TMP114"}, "unsupported_assumptions"),
+            (summary, [ready[0], replace(ready[1], previous_raw=0x400), *ready[2:]], {}, "observed_profile_mismatch"),
+        ]
+        for s, rows, kwargs, reason in cases:
+            with self.subTest(reason=reason):
+                result = self.estimate(s, rows, **kwargs)
+                self.assertEqual((result["verdict"], result["reason"]), ("INCONCLUSIVE", reason))
 
 
 class PollingVerdictTests(unittest.TestCase):

@@ -13,9 +13,78 @@ sys.path.insert(0, str(ROOT / "tools"))
 from hil_tmp11x_protocol import ProtocolError
 from hil_tmp11x_runner import compiled_fixture
 from hil_tmp11x_trial import run_cycle_trial
+import hil_tmp11x_restoration as restoration
 
 
 class TrialTests(unittest.TestCase):
+    def test_witnessed_close_on_a_quiet_boot(self):
+        async def run():
+            from hil_tmp11x_trial import Trial
+            library = json.loads((ROOT / "library.json").read_text())["version"]
+            async with compiled_fixture(self.executable, "TMP117", library, live_clock=True) as session:
+                await session.connect()
+                bus = (await session.observe("bus")).terminal
+                identity = (await session.observe("identity")).terminal
+                trial = Trial(session, None, lambda: True, qualified_id=identity, qualified_bus=bus,
+                              fields=set(), name="observe")
+                baseline = {**await trial.snapshot(), "model": "TMP117", "address": 72, "id": identity["raw"],
+                            "boot": session.session + 1}
+                record = {"baseline": baseline, "mask": int(bus["authorized_mask"])}
+                result = await restoration.restore(session, bus, record, lambda: True, witnessed=True)
+                self.assertEqual((result["restoration"], result["restore_steps"]), ("PASS", []))
+                self.assertEqual(session._last_counts["data_writes"], 0)
+                baseline["hardware"]["cycle"] ^= 1
+                with self.assertRaisesRegex(ValueError, "attributable readback"):
+                    await restoration.restore(session, bus, record, lambda: True, witnessed=True)
+                self.assertEqual(session._last_counts["data_writes"], 0)
+        asyncio.run(run())
+
+    def test_guarded_resume_of_an_interrupted_setter(self):
+        async def run(fault, path):
+            from hil_tmp11x_trial import Trial
+            library = json.loads((ROOT / "library.json").read_text())["version"]
+            async with compiled_fixture(self.executable, "TMP117", library, live_clock=True) as session:
+                await session.connect()
+                begin = (await session._bounded(session._request, "begin")).terminal
+                self.assertEqual(begin["status"], "OK")
+                bus = (await session.observe("bus")).terminal
+                identity = (await session.observe("identity")).terminal
+                d = restoration.Disposition(path, {"fixture": "host"}, int(bus["authorized_mask"]))
+                def persist(baseline):
+                    d.begin("volatile-cycle", 1, baseline, session._last_counts["data_writes"])
+                trial = Trial(session, persist, lambda: True, qualified_id=identity, qualified_bus=bus,
+                              fields={"cycle"}, name="volatile-cycle")
+                session.restoration_checkpoint = d.checkpoint
+                await trial.capture()
+                await trial.change("cycle", "3", cycle=3)
+                del session.restoration_checkpoint
+                held = json.loads(path.read_bytes())
+                original_writes = held["data_writes"]
+                if fault == "writes":
+                    held["data_writes"] -= 1
+                elif fault == "mask":
+                    held["mask"] ^= 2
+                elif fault == "boot":
+                    held["baseline"]["boot"] += 1
+                elif fault == "id":
+                    held["baseline"]["id"] = "0"
+                elif fault == "readback":
+                    held["last_verified"]["hardware"]["cycle"] = 4
+                if fault:
+                    with self.assertRaises(ValueError):
+                        await restoration.restore(session, bus, held, lambda: fault != "scope")
+                    counters = (await session.observe("xfer")).terminal
+                    self.assertEqual(int(counters["data_writes"]), original_writes)
+                else:
+                    outcome = await restoration.restore(session, bus, held, lambda: True)
+                    self.assertEqual(outcome["restoration"], "PASS")
+                    self.assertEqual(restoration.state(outcome["restoration_readback"]), restoration.state(held["baseline"]))
+                    self.assertEqual([x["command"] for x in outcome["restore_steps"]],
+                                     ["cycle " + str(held["baseline"]["hardware"]["cycle"])])
+        for fault in (None, "writes", "mask", "boot", "id", "readback", "scope"):
+            with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
+                asyncio.run(run(fault, Path(directory) / "restoration.json"))
+
     async def trial(self, fault=None, model="TMP117", align=True, end=False):
         executable = self.executable
         library = json.loads((ROOT / "library.json").read_text())["version"]

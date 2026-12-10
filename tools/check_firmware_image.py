@@ -44,7 +44,7 @@ def main():
             raise ValueError("missing linked ELF or empty link map")
         elf_sha256 = hashlib.sha256(elf).hexdigest()
         bin_sha256 = hashlib.sha256(image).hexdigest()
-        verify_bin(image, args.target, args.revision, elf_sha256, args.cli)
+        trace = None
         if args.record:
             identity = {"source": args.revision, "target": args.target, "protocol": 1,
                         "elf_sha256": elf_sha256, "bin_sha256": bin_sha256}
@@ -56,6 +56,9 @@ def main():
             else:
                 row = {**identity, "backend": args.backend, "profile": args.profile, "bus_hz": args.bus_hz,
                        "address_mask": args.address_mask, "route_classes": list(CLI_CLASSES)}
+            trace = "trace" in row["route_classes"]
+        verify_bin(image, args.target, args.revision, elf_sha256, args.cli, trace=trace)
+        if args.record:
             append_record(args.record, row)
     except (OSError, ValueError) as error:
         print(f"{args.image}: {error}", file=sys.stderr)

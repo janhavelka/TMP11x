@@ -34,7 +34,7 @@ struct Fixture {
         const auto elapsed = std::chrono::steady_clock::now() - f.boot;
         return f.tick + static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
       }
-      if (f.advanceClock) {
+      if (f.advanceClock && !f.traceReadUs) {
         ++f.tick;
         ++f.advanced;
       }
@@ -56,6 +56,15 @@ struct Fixture {
     p.bindMask = 1;
     p.user = this;
     p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
+    p.resolutionUs = 1;
+    p.nowUs = [](void* user) {
+      auto& f = *static_cast<Fixture*>(user);
+      if (f.liveClock) {
+        const auto elapsed = std::chrono::steady_clock::now() - f.boot;
+        return f.tick * 1000u + static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::microseconds>(elapsed).count());
+      }
+      return f.tick * 1000u + f.subtickUs;
+    };
     return p;
   }
 
@@ -63,8 +72,17 @@ struct Fixture {
   // time that passes inside a blocking driver operation.
   void stimulate() {
     if (!periodUs) return;
-    const auto due = std::uint64_t{tick} * 1000u / periodUs;
+    const auto due = (std::uint64_t{tick} * 1000u + subtickUs) / periodUs;
     for (; conversions < due; ++conversions) chip.addContinuousConversion(stimulusCounts);
+  }
+
+  void advanceUs(std::uint32_t us) {
+    const auto elapsed = subtickUs + std::uint64_t{us};
+    const auto ms = static_cast<std::uint32_t>(elapsed / 1000u);
+    tick += ms;
+    advanced += ms;
+    subtickUs = static_cast<std::uint32_t>(elapsed % 1000u);
+    stimulate();
   }
 
   void increment(std::uint32_t& value) {
@@ -98,6 +116,15 @@ struct Fixture {
     auto& f = *static_cast<Fixture*>(user);
     f.increment(f.counts.pointerWrites);
     f.increment(f.counts.reads);
+    if (f.traceReadUs) {
+      const auto before = f.conversions;
+      const auto latched = f.chip.words[1] & 0x2000;
+      f.advanceUs(f.traceReadUs);
+      // Optional synthetic alignment: the specified set occurs inside this
+      // CONFIG read and goes unseen. TI does not define the coincident edge.
+      if (length == 1 && tx[0] == 1 && before < f.loseSet && f.loseSet == f.conversions && !latched)
+        f.chip.words[1] &= static_cast<std::uint16_t>(~0x2000u);
+    }
     if (f.absent) return TMP11x::Status::Error(TMP11x::Err::I2C_NACK_ADDR, "No device at address");
     if (f.shortAt && f.counts.reads == f.shortAt) {
       TMP11x::test::TransferOutcome fault{};
@@ -114,6 +141,7 @@ struct Fixture {
   TMP11x::Config config{};
   tmp11x_cli::Counters counts{};
   std::uint32_t tick = 100;
+  std::uint32_t subtickUs{}, traceReadUs{};
   bool advanceClock = false;
   std::uint32_t shortAt = 0;
   std::optional<std::int16_t> shotCounts;
@@ -122,6 +150,7 @@ struct Fixture {
   std::uint32_t advanced = 0;  // Milliseconds the driver's own clock reads added.
   std::uint32_t periodUs = 0;  // Zero disables the continuous stimulus.
   std::uint64_t conversions = 0;
+  std::uint64_t loseSet = 0;
   std::int16_t stimulusCounts = -128;
   bool liveClock;
   std::chrono::steady_clock::time_point boot = std::chrono::steady_clock::now();

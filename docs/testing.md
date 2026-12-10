@@ -344,3 +344,27 @@ The archive contains the portable source and headers, build and package
 metadata, MIT license, changelog, README and native consumer. The host suite
 uses the development checkout. Firmware links, remote CI and physical fixtures have their own
 [verification requirements](prompts/VERIFICATION.md).
+
+## READY trace and restoration evidence
+
+`cli_trace_cpp` exercises firmware-scheduled CONFIG reads through the shared
+CLI on six simulated BOM selections. `hil_runner_fixture` pulls a complete
+publication over the compiled fixture's byte stream and fits the simulated
+15.5 ms period. `hil_runner_campaigns` checks the console and trace criteria,
+count aliases, missed indications and schedule-quality limits. A 13.2 ms
+per-conversion estimate gives different verdicts on TMP116 and TMP117.
+The [wire contract](cli-protocol.md#firmware-timed-ready-trace) describes the
+read-to-clear effects, session clock, window selection and page validation.
+
+Before a stock serial mutation, the runner looks for an open baseline for
+the fixture or port in the acquisition directory and the repository HIL
+archive. Each new mutation campaign persists its baseline before dispatch
+and records verified restoration beside the manifest. An interruption
+retains the hold across output-directory changes. To resume an attributable
+same-boot repair, the exclusive reviewed interpretation must name
+`volatile-restore` and the exact `--restore-baseline SHA256`. The runner
+checks the device, route, write counters and last verified state before
+using the original trial's typed setters. If a later run already restored
+the unit, `--restore-witness SHA256` binds that published summary to fresh
+readback on a boot with zero writes. Both paths require the complete
+original profile to match before recording a close.

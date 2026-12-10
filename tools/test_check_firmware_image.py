@@ -43,6 +43,8 @@ class FirmwareImageTests(unittest.TestCase):
             payload[32:36] = bytes.fromhex("3254cdab")
             payload[0xb0:0xd0] = hashlib.sha256(elf).digest()
             payload.extend(revision.encode() + b"\0route_may_clear\0ready_at_admission\0write_attempts\0")
+            legacy = payload + hashlib.sha256(payload).digest()
+            payload.extend(b"trace-ready\0trace-page\0trace-release\0max_separation_us\0")
             binary = payload + hashlib.sha256(payload).digest()
             image.write_bytes(binary)
             image.with_suffix(".elf").write_bytes(elf)
@@ -55,6 +57,7 @@ class FirmwareImageTests(unittest.TestCase):
             for _ in range(2):
                 subprocess.run(import_cmd, check=True, capture_output=True)
             row, = load_inventory(inventory)
+            self.assertIn("trace", row["route_classes"])
             args = SimpleNamespace(firmware=revision, target="esp32s3", build=row["elf_sha256"], route="direct",
                                    address=0x4b, bus_hz=100000, trial_cycle=None, image=image)
             self.assertEqual(accepted_image(args, inventory), {**row, "path": str(image.resolve()),
@@ -63,6 +66,19 @@ class FirmwareImageTests(unittest.TestCase):
                                ("address", 0x48), ("route", "mux"), ("bus_hz", 39063)):
                 with self.subTest(key=key), self.assertRaises(ValueError):
                     accepted_image(SimpleNamespace(**{**vars(args), key: wrong}), inventory)
+            # A historical receipt can still be imported against its exact binary.
+            legacy_row = {**row, "route_classes": ["observe", "volatile-cycle"],
+                          "bin_sha256": hashlib.sha256(legacy).hexdigest()}
+            image.write_bytes(legacy)
+            receipt.write_text(json.dumps([legacy_row]))
+            historical = out / "historical.json"
+            subprocess.run([*check, "--record", historical, "--from-receipt", receipt], check=True, capture_output=True)
+            self.assertEqual(load_inventory(historical), [legacy_row])
+            receipt.write_text(json.dumps([{**legacy_row, "route_classes": row["route_classes"]}]))
+            refused = subprocess.run([*check, "--record", historical, "--from-receipt", receipt], capture_output=True)
+            self.assertIn(b"trace class disagrees", refused.stderr)
+            self.assertEqual(load_inventory(historical), [legacy_row])
+            image.write_bytes(binary)
             original = inventory.read_bytes()
             # A second receipt cannot assign another route class to the same image.
             limited = {**row, "route_classes": ["observe"]}

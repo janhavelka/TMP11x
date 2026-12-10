@@ -10,6 +10,8 @@ sys.path.insert(0, str(ROOT / "tools"))
 from hil_tmp11x_protocol import MODELS, ProtocolError
 from hil_tmp11x_runner import _check_ordinary_read, compiled_fixture
 from hil_tmp11x_soak import CRITERIA, run_ready_soak
+from hil_tmp11x_trace import TraceLimits, estimate_trace
+from hil_tmp11x_trace_pages import decode_trace, read_trace_pages
 
 
 async def exchange(executable, model, library, short_read=False):
@@ -40,10 +42,46 @@ async def main(executable):
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True), 15)
     await asyncio.wait_for(job_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
+    await asyncio.wait_for(trace_trial(executable, library), 15)
     await asyncio.wait_for(polling_trial(executable, library), 15)
     await asyncio.wait_for(polling_timestamp_faults(executable, library), 15)
     await asyncio.wait_for(soak_trial(executable, library), 30)
     print("Six model campaigns, short reads, jobs, finite watches, bound-only READY polling and soak verified.")
+
+
+async def trace_trial(executable, library):
+    async with compiled_fixture(executable, "TMP117", library, stimulus="continuous", stimulus_period_us=15500) as session:
+        await session.connect()
+        identity = (await session.observe("identity")).terminal["raw"]
+        caps = (await session.observe("caps")).terminal
+        assert caps["trace"] == caps["clock_us"] == "1"
+        count, deadline = 690, 710000
+        admitted = await session._bounded(session._request, "trace-ready", str(count), "1000", str(deadline))
+        token = int(admitted.terminal["trace_req"])
+        assert admitted.terminal["status"] == "OK" and token == int(admitted.terminal["req"])
+        while True:
+            publication = await read_trace_pages(session, session.session, token, identity)
+            if publication is not None:
+                break
+            await asyncio.sleep(.025)
+        limits = TraceLimits(interval_us=1000, min_spacing_us=1000, max_spacing_us=1000, max_read_us=450,
+                             max_clock_us=1, max_skipped_slots=0, min_brackets=41, max_missing=4,
+                             period_domain_us=(9750, 26250), requested_polls=count, deadline_us=deadline)
+        result = estimate_trace("TMP117", 1, publication["summary"], publication["ready"],
+                                pages=publication["pages"], xfer_delta=publication["xfer_delta"], limits=limits)
+        assert result["verdict"] == "PASS" and result["usable_brackets"] >= 41, result
+        assert len(publication["windows"]) == 32
+        rows = publication["rows"]
+        for damaged in (rows[:-1], [*rows[:-1], rows[-2]],
+                        [rows[0], {**rows[1], "max_read_us": "449"}, *rows[2:]]):
+            try:
+                decode_trace("OK", len(publication["pages"]), damaged)
+            except ProtocolError:
+                pass
+            else:
+                raise AssertionError("accepted incomplete or conflicting trace")
+        assert (await session._bounded(session._request, "trace-release", str(token))).terminal["status"] == "OK"
+        assert (await session.observe("xfer")).terminal["reads"] == str(count + 1)
 
 
 async def polling_trial(executable, library):

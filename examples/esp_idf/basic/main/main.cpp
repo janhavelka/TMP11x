@@ -167,6 +167,17 @@ extern "C" void app_main() {
   platform.build = imageId;
   platform.target = CONFIG_IDF_TARGET;
   platform.busHz = sclHz;
+  // The timer task only wakes the serial owner. All CONFIG reads remain in
+  // app_main. A tick-only wait would quantize a 1 ms trace to the RTOS tick.
+  esp_timer_create_args_t wakeArgs{};
+  wakeArgs.name = "trace-wake";
+  wakeArgs.arg = xTaskGetCurrentTaskHandle();
+  wakeArgs.callback = [](void* owner) { xTaskNotifyGive(static_cast<TaskHandle_t>(owner)); };
+  esp_timer_handle_t wake{};
+  if (esp_timer_create(&wakeArgs, &wake) == ESP_OK) {
+    platform.nowUs = [](void*) { return static_cast<std::uint32_t>(esp_timer_get_time()); };
+    platform.resolutionUs = 1;
+  }
   platform.bindMask = 0;
   platform.counters = [](void*) {
     const auto c = bus.snapshot();
@@ -191,6 +202,12 @@ extern "C" void app_main() {
   tmp11x_cli::CliConsole console;
   for (;;) {
     console.turn(cli, usb);
-    vTaskDelay(1);
+    const auto wait = cli.traceWaitUs();
+    if (!wait) vTaskDelay(1);
+    else if (*wait) {
+      const auto delayUs = std::min<std::uint32_t>(*wait, portTICK_PERIOD_MS * 1000u);
+      if (esp_timer_start_once(wake, delayUs) == ESP_OK) ulTaskNotifyTake(pdTRUE, portMAX_DELAY);
+      else vTaskDelay(1);
+    }
   }
 }

@@ -240,18 +240,20 @@ if(TMP11X_BUILD_TESTS)
   add_test(NAME shared_bus_cpp COMMAND tmp11x_shared_bus_test)
 
   add_library(tmp11x_cli STATIC examples/common/Tmp11xCli.cpp examples/common/CliObservations.cpp
-                                examples/common/CliOperations.cpp)
+                                examples/common/CliOperations.cpp examples/common/CliTrace.cpp)
   target_link_libraries(tmp11x_cli PUBLIC TMP11x)
   target_include_directories(tmp11x_cli PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/examples/common")
   add_executable(tmp11x_cli_fixture test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp)
   add_executable(tmp11x_cli_parser_test test/cli/parser.cpp test/support/FakeTmp11xDevice.cpp)
   add_executable(tmp11x_cli_operations_test test/cli/operations.cpp test/support/FakeTmp11xDevice.cpp)
-  foreach(target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test)
+  add_executable(tmp11x_cli_trace_test test/cli/trace.cpp test/support/FakeTmp11xDevice.cpp)
+  foreach(target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test)
     target_link_libraries(${target} PRIVATE tmp11x_cli)
     target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test")
   endforeach()
   add_test(NAME cli_parser_cpp COMMAND tmp11x_cli_parser_test)
   add_test(NAME cli_operations_cpp COMMAND tmp11x_cli_operations_test)
+  add_test(NAME cli_trace_cpp COMMAND tmp11x_cli_trace_test)
   add_test(NAME cli_golden COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/cli/test_golden.py" "$<TARGET_FILE:tmp11x_cli_fixture>")
   add_test(NAME hil_runner_unit COMMAND "${Python3_EXECUTABLE}" -B
@@ -274,7 +276,7 @@ if(TMP11X_BUILD_TESTS)
                  tmp11x_reset_outcomes_test tmp11x_diagnostics_test tmp11x_sync_api_test tmp11x_job_lifecycle_test
                  tmp11x_configuration_jobs_test tmp11x_measurement_jobs_test tmp11x_arduino_adapter_test
                  tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_cli
-                 tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test)
+                 tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test)
     set_target_properties(${target} PROPERTIES
       CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)
     if(MSVC)

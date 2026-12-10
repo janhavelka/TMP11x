@@ -578,7 +578,7 @@ class ObservationSession:
             if command == "stop" or (command == "job" and args[0] == "result"):
                 if record["type"] != "operation" or rows:
                     raise ProtocolError("unexpected record while waiting for operation terminal")
-            elif record["type"] != "row" or command not in {"dump", "eeprom"}:
+            elif record["type"] != "row" or command not in {"dump", "eeprom", "trace-page"}:
                 raise ProtocolError("unexpected record while waiting for request terminal")
             rows.append(record)
 

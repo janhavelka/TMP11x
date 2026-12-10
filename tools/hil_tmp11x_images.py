@@ -10,12 +10,12 @@ import tempfile
 
 INVENTORY = Path(__file__).resolve().parents[1] / "docs/accepted-images.json"
 CHIP_IDS = {"esp32s2": 2, "esp32s3": 9, "esp32p4": 18}
-CLI_CLASSES = ("observe", "volatile-cycle")
+CLI_CLASSES = ("observe", "volatile-cycle", "trace")
 FIELDS = {"source", "protocol", "backend", "target", "profile", "address_mask", "bus_hz",
           "route_classes", "elf_sha256", "bin_sha256"}
 
 
-def verify_bin(image, target, source, elf_sha256, cli):
+def verify_bin(image, target, source, elf_sha256, cli, *, trace=None):
     """Verify the descriptor, clean source stamp and esptool trailer of an unsigned BIN."""
     if image[:1] != b"\xe9" or int.from_bytes(image[12:14], "little") != CHIP_IDS[target]:
         raise ValueError(f"image header does not identify {target}")
@@ -30,6 +30,10 @@ def verify_bin(image, target, source, elf_sha256, cli):
         for field in (b"route_may_clear", b"ready_at_admission", b"write_attempts"):
             if field + b"\0" not in image:
                 raise ValueError(f"image lacks CLI field {field.decode()}")
+        if trace is not None:
+            for marker in (b"trace-ready", b"trace-page", b"trace-release", b"max_separation_us"):
+                if (marker + b"\0" in image) != trace:
+                    raise ValueError(f"trace class disagrees with binary marker {marker.decode()}")
 
 
 def _unique_fields(pairs):
@@ -115,12 +119,12 @@ def accepted_image(args, inventory=INVENTORY):
             or args.route != "direct"):
         raise ValueError("source, target, bus rate, route or address differs from the accepted image")
     # Protocol-v1 images carry every volatile setter route under the volatile-cycle class.
-    mutating = (args.trial_cycle is not None or getattr(args, "campaign", None)
+    mutating = (args.trial_cycle is not None or getattr(args, "campaign", None) or getattr(args, "restore_baseline", None)
                 or getattr(args, "soak_oneshot", None) is not None or getattr(args, "reboot_recovery", False))
     if mutating and "volatile-cycle" not in row["route_classes"]:
         raise ValueError("volatile-cycle route is outside the accepted image")
     image = args.image.read_bytes()
     if hashlib.sha256(image).hexdigest() != row["bin_sha256"]:
         raise ValueError("selected application BIN SHA-256 differs from the accepted image")
-    verify_bin(image, row["target"], row["source"], row["elf_sha256"], cli=True)
+    verify_bin(image, row["target"], row["source"], row["elf_sha256"], cli=True, trace="trace" in row["route_classes"])
     return {**row, "inventory_sha256": hashlib.sha256(raw).hexdigest(), "path": str(args.image.resolve())}

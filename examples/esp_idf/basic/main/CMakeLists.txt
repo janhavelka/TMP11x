@@ -2,7 +2,7 @@ get_filename_component(library_root "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSO
 get_filename_component(library_component "${library_root}" NAME)
 set(cli_dir "${library_root}/examples/common")
 idf_component_register(SRCS "main.cpp" "${cli_dir}/Tmp11xCli.cpp"
-                            "${cli_dir}/CliObservations.cpp" "${cli_dir}/CliOperations.cpp"
+                            "${cli_dir}/CliObservations.cpp" "${cli_dir}/CliOperations.cpp" "${cli_dir}/CliTrace.cpp"
   PRIV_INCLUDE_DIRS "${cli_dir}"
   PRIV_REQUIRES ${library_component} esp_driver_i2c esp_driver_usb_serial_jtag
                 esp_timer esp_system esp_hw_support esp_app_format esp_rom freertos log

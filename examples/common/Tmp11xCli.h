@@ -3,6 +3,7 @@
 #include <TMP11x/TMP11x.h>
 #include <cstddef>
 #include <cstdint>
+#include <optional>
 #include <string_view>
 
 namespace tmp11x_cli {
@@ -28,6 +29,9 @@ struct Platform {
   Counters (*counters)(void*){};
   /// Configured routes available to an explicit bind (bit zero selects 0x48).
   std::uint8_t bindMask{};
+  /// Optional free-running microsecond counter, modulo 2^32, and its resolution.
+  std::uint32_t (*nowUs)(void*){};
+  std::uint32_t resolutionUs{};
 };
 
 /// Space-separated machine fields. Invalid text or overflow poisons the reply.
@@ -94,6 +98,8 @@ class Cli {
   /// Service the owner once per turn after feeding available input, even during
   /// output backpressure. A manual step and auto service share one poll budget.
   void service();
+  /// Time until the next trace owner turn. Empty when capture is inactive.
+  std::optional<std::uint32_t> traceWaitUs() const;
   /// Send at most 64 bytes. Writer returns the exact length accepted, including zero.
   std::size_t drain(void* user, std::size_t (*write)(void*, const std::uint8_t*, std::size_t));
  private:
@@ -107,6 +113,11 @@ class Cli {
   TMP11x::Status startWatch(const std::string_view* args, std::size_t count);
   TMP11x::Status stopWatch();
   void serviceWatch();
+  TMP11x::Status startTrace(std::uint32_t polls, std::uint32_t interval, std::uint32_t deadline);
+  TMP11x::Status tracePage(std::uint32_t token, std::uint32_t page);
+  TMP11x::Status releaseTrace(std::uint32_t token);
+  void serviceTrace();
+  void finishTrace(TMP11x::Err outcome);
   TMP11x::Config currentBinding() const;
   TMP11x::TMP11x& device_;
   Platform platform_;
@@ -127,6 +138,25 @@ class Cli {
     TMP11x::OperationToken token{};
     bool writePossible{};
   } watch_;
+  struct Poll {
+    std::uint32_t index{}, start{}, end{};
+    std::int32_t detail{};
+    std::uint16_t raw{}, clearMask{};
+    TMP11x::Err status{};
+  };
+  struct Bracket { Poll previous, ready; };
+  // Reset only the scalar capture state on admission. Retained lengths delimit
+  // these arrays, which stay in the CLI owner's storage, off the task stack.
+  Bracket brackets_[96]{};
+  Poll windowPolls_[32]{};
+  struct Trace {
+    std::uint32_t token{}, origin{}, target{}, interval{}, deadline{}, wireUs{}, due{};
+    std::uint32_t windowStride{}, polls{}, ready{}, brackets{}, windowPolls{}, missed{}, late{};
+    std::uint32_t minSpacing{}, maxSpacing{}, minDuration{}, maxDuration{}, maxSeparation{};
+    TMP11x::Err outcome{};
+    Poll last{};
+    Counters before{}, after{};
+  } trace_;
   char output_[1025]{};
   std::size_t size_{}, sent_{};
 };

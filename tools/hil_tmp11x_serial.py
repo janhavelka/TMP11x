@@ -22,6 +22,7 @@ from uuid import uuid4
 
 from hil_tmp11x_images import INVENTORY, accepted_image as match_image
 from hil_tmp11x_protocol import MODELS, ProtocolError, integer
+import hil_tmp11x_restoration as restoration
 
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -32,10 +33,10 @@ GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campai
 CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # volatile covers every stage 41 campaign and the one-shot soak; volatile-<name> and
 # volatile-soak grant one of them alone.
-GRANT_CLASSES = {"observe", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "upload", "power-cycle",
+GRANT_CLASSES = {"observe", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  *("volatile-" + name for name in CAMPAIGN_NAMES)}
 SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch", "expect_absent", "repeat", "reboot_recovery",
-              "reboot_command")
+              "reboot_command", "restore_baseline", "restore_witness")
 # Bound only when a watch soak is selected, because both have defaults.
 CADENCE = ("soak_interval_ms", "soak_window")
 SEVERITY = ("PASS", "NOT RUN", "INCONCLUSIVE", "BLOCKED", "FAIL")
@@ -151,6 +152,9 @@ def check_grant(raw, args, review=None):
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        if getattr(args, "restore_baseline", None) and (
+                review is None or not exclusive or "volatile-restore" not in campaigns):
+            raise Blocked("restoration requires an exclusive reviewed interpretation naming the baseline and volatile-restore")
         if review is None and (getattr(args, "repeat", 1) > 1 or getattr(args, "reboot_recovery", False)):
             raise Blocked("--repeat and --reboot-recovery need a reviewed interpretation that binds the count "
                           "and the reset command")
@@ -184,7 +188,7 @@ def reduce_verdict(summary):
 
 def mutating(args):
     """Whether the selection may write volatile sensor registers."""
-    return (args.trial_cycle is not None or bool(getattr(args, "campaign", None))
+    return (args.trial_cycle is not None or bool(getattr(args, "campaign", None)) or bool(getattr(args, "restore_baseline", None))
             or getattr(args, "soak_oneshot", None) is not None or bool(getattr(args, "reboot_recovery", False)))
 
 
@@ -321,7 +325,9 @@ def open_port(args):
         raise Blocked("serial mode requires the optional pyserial package") from error
     if not hasattr(serial, "Serial"):
         raise Blocked("serial mode requires pyserial (serial.Serial unavailable)")
-    port = serial.Serial(port=None, baudrate=args.baud, timeout=0, write_timeout=min(.05, args.timeout))
+    # Windows opens serial ports exclusively. On POSIX, serialize stock mutating sessions at open.
+    options = {"exclusive": True} if os.name == "posix" and mutating(args) else {}
+    port = serial.Serial(port=None, baudrate=args.baud, timeout=0, write_timeout=min(.05, args.timeout), **options)
     try:
         port.dtr = False
         port.rts = False
@@ -333,7 +339,7 @@ def open_port(args):
     return port
 
 
-async def run_session(args, wire, summary, run, verify_scope):
+async def run_session(args, wire, summary, run, verify_scope, *, disposition=None, held=None):
     from hil_tmp11x_runner import ExpectedTarget, ObservationSession
     summary["active_suite"] = "observe"
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address)
@@ -347,6 +353,30 @@ async def run_session(args, wire, summary, run, verify_scope):
         raise ProtocolError("firmware did not confirm declared bus speed")
     if integer(bus, "authorized_mask", 0, 15) != summary["image"]["address_mask"]:
         raise ProtocolError("firmware address mask differs from the accepted image profile")
+    if held:
+        summary["active_suite"] = "restore"
+        verify_scope()
+        directory, record = held
+        try:
+            outcome = await restoration.restore(session, bus, record, verify_scope, witnessed=bool(args.restore_witness))
+        except (ValueError, KeyError) as error:
+            raise Blocked(f"held baseline could not be restored: {error}") from error
+        pending = wire.port.read(1024)
+        if pending:
+            wire.record("rx", pending)
+        if wire.input or pending:
+            raise ProtocolError("unexpected serial bytes after restoration")
+        verify_scope()
+        proof = {"unit": record["unit"], "baseline_sha256": record["baseline_sha256"],
+                 "readback": restoration.state(outcome["restoration_readback"]), "session": session.session,
+                 "grant_sha256": summary["grant_sha256"], "interpretation_sha256": summary["interpretation_sha256"],
+                 "run": f"{run.parent.name}/{run.name}", "steps": outcome["restore_steps"],
+                 "data_writes": [outcome["writes_before"], outcome["writes_after"]],
+                 "witness_sha256": args.restore_witness}
+        restoration.replace_json(directory / ("restored-" + record["baseline_sha256"] + ".json"), proof)
+        summary["restore"] = outcome
+        summary["suites"]["restore"] = summary["primary"] = summary["restoration"] = "PASS"
+        return True
     if getattr(args, "expect_absent", False):
         # Negative test: the selected address holds no device on this bus.
         from hil_tmp11x_campaigns import run_absent_campaign
@@ -407,6 +437,8 @@ async def run_session(args, wire, summary, run, verify_scope):
         return samples, sink
 
     def record_mutation(suite, outcome):
+        if disposition:
+            disposition.finish(outcome)
         summary["primary"] = outcome["primary"]
         restored = outcome["restoration"]
         summary["restorations"][suite] = restored
@@ -421,6 +453,19 @@ async def run_session(args, wire, summary, run, verify_scope):
             summary["error"] = outcome.get("restoration_error") or outcome["primary_error"]
 
     summary.setdefault("restorations", {})
+
+    def persist_baseline(baseline, filename, iteration=1, name=None):
+        if disposition:
+            disposition.begin(summary["active_suite"], iteration, baseline, session._last_counts["data_writes"])
+            session.restoration_checkpoint = disposition.checkpoint
+        if iteration == 1:
+            write_json(run / filename, baseline)
+        else:
+            with (run / "repeat-baselines.jsonl").open("a", encoding="utf-8", newline="\n") as out:
+                out.write(json.dumps({"iteration": iteration, "campaign": name, "baseline": baseline},
+                                     sort_keys=True) + "\n")
+                out.flush()
+                os.fsync(out.fileno())
     if result.ok and args.poll_ready:
         summary["active_suite"] = "poll-ready"
         verify_scope()
@@ -448,7 +493,7 @@ async def run_session(args, wire, summary, run, verify_scope):
         summary["active_suite"] = "volatile-cycle"
         from hil_tmp11x_trial import run_cycle_trial
         def persist(baseline):
-            write_json(run / "baseline.json", baseline)
+            persist_baseline(baseline, "baseline.json")
         trial = await run_cycle_trial(session, args.trial_cycle, persist, verify_scope,
                                       qualified_id=result.identity, qualified_bus=bus)
         summary["trial"] = trial
@@ -464,15 +509,7 @@ async def run_session(args, wire, summary, run, verify_scope):
             # This attempt's restoration is unverified until it completes.
             summary["restorations"].pop(suite, None)
             def persist(baseline, name=name, iteration=iteration):
-                if iteration == 1:
-                    write_json(run / f"baseline-{name}.json", baseline)
-                else:
-                    # Later iterations append to one external, synced record per run.
-                    with (run / "repeat-baselines.jsonl").open("a", encoding="utf-8", newline="\n") as out:
-                        out.write(json.dumps({"iteration": iteration, "campaign": name, "baseline": baseline},
-                                             sort_keys=True) + "\n")
-                        out.flush()
-                        os.fsync(out.fileno())
+                persist_baseline(baseline, f"baseline-{name}.json", iteration, name)
             outcome = await run_campaign(session, name, persist, verify_scope,
                                          qualified_id=result.identity, qualified_bus=bus, fixture=fixture)
             summary.setdefault("campaigns", {})[name] = outcome
@@ -506,7 +543,7 @@ async def run_session(args, wire, summary, run, verify_scope):
         summary["active_suite"] = "soak-oneshot"
         verify_scope()
         def persist(baseline):
-            write_json(run / "baseline-soak-oneshot.json", baseline)
+            persist_baseline(baseline, "baseline-soak-oneshot.json")
         samples, sink = sink_to("soak-oneshot.jsonl")
         with samples:
             outcome = await run_oneshot_soak(session, args.soak_oneshot, args.soak_interval_ms, persist,
@@ -572,7 +609,7 @@ async def run_session(args, wire, summary, run, verify_scope):
             return fresh
 
         def persist(baseline):
-            write_json(run / "baseline-reboot.json", baseline)
+            persist_baseline(baseline, "baseline-reboot.json")
         outcome = await run_reboot_recovery(session, reconnect, persist, verify_scope,
                                             qualified_id=result.identity, qualified_bus=bus)
         summary["reboot"] = outcome
@@ -607,11 +644,13 @@ def publish(run, manifest_dir, *, archive_raw=False):
     # With archive_raw, raw files stay in the external acquisition directory and the
     # manifest records their digests; only the summary and any baseline are copied.
     colocated = manifest_dir.resolve() == run.resolve()
-    if not colocated:
+    if not colocated and not (manifest_dir / restoration.DISPOSITION).exists():
         manifest_dir.mkdir(parents=True, exist_ok=False)
     hashes = {}
     external = {}
     for path in sorted(run.iterdir()):
+        if path.name == restoration.DISPOSITION:
+            continue
         archived = manifest_dir / path.name
         if archive_raw and not (path.name == "summary.json" or path.name.startswith("baseline")):
             external[path.name] = {"sha256": digest(path), "bytes": path.stat().st_size}
@@ -624,6 +663,8 @@ def publish(run, manifest_dir, *, archive_raw=False):
         hashes[path.name] = digest(archived)
         if hashes[path.name] != digest(path):
             raise OSError("archived evidence digest mismatch")
+    if (manifest_dir / restoration.DISPOSITION).exists():
+        hashes[restoration.DISPOSITION] = digest(manifest_dir / restoration.DISPOSITION)
     manifest = {"sha256": hashes, "acquisition_directory": str(run.resolve()), "artifact_location": "."}
     if archive_raw:
         manifest["external"] = external
@@ -705,6 +746,10 @@ def parser():
                         "then reconnect, check retention and restore with begin")
     p.add_argument("--reboot-command", metavar="CMD",
                    help="command that resets the MCU through this port, for example an esptool read_mac call")
+    p.add_argument("--restore-baseline", metavar="SHA256",
+                   help="only restore the named outstanding preimage under an explicit reviewed interpretation")
+    p.add_argument("--restore-witness", metavar="SHA256", help="with --restore-baseline, verify a previous "
+                   "guarded restoration from this archived summary digest and a fresh zero-write live readback")
     p.add_argument("--repeat", type=int, default=1, metavar="N",
                    help="run the --campaign list N times in order (endurance; each campaign restores every time)")
     p.add_argument("--archive-raw", action="store_true",
@@ -760,8 +805,22 @@ def execute(args):
         ]
         plan["watch_soaks"] = [step for step in plan["watch_soaks"] if step]
     if mutating(args):
-        plan["before_each_mutation"] = ["verify original grant", "version", "bus", "xfer", "identity", "xfer",
+        plan["before_each_mutation"] = ["check outstanding unit restorations", "verify original grant", "version", "bus", "xfer", "identity", "xfer",
                                         "confirm exclusive scope"]
+    if args.restore_baseline:
+        if (not re.fullmatch(r"[a-f0-9]{64}", args.restore_baseline) or args.campaign or args.trial_cycle is not None
+                or args.reboot_recovery or args.poll_ready or args.expect_absent or args.soak_oneshot is not None
+                or args.soak_ready is not None or args.soak_watch is not None):
+            raise Blocked("--restore-baseline selects exactly one SHA-256 and runs alone")
+        plan.update(commands=["version (bootstrap)", "bus", "identity", "guard", "dump", "settings", "health", "xfer"],
+                    restore_baseline=args.restore_baseline,
+                    restoration_scope="match boot, unit, counters and last verified state; restore only the original "
+                                      "suite's fields through guarded setters; verify full preimage before closing")
+    if args.restore_witness:
+        if not args.restore_baseline or not re.fullmatch(r"[a-f0-9]{64}", args.restore_witness):
+            raise Blocked("--restore-witness needs --restore-baseline and a published summary SHA-256")
+        plan.update(restore_witness=args.restore_witness,
+                    restoration_scope="verify matching guarded restoration evidence and current preimage with zero writes")
     if args.trial_cycle is not None:
         plan["volatile_steps"] = [
             "confirm the observation boot, firmware, bus and compatible identity",
@@ -827,6 +886,31 @@ def execute(args):
     fixture_slug = re.sub(r"[^A-Za-z0-9_-]+", "-", args.fixture).strip("-")[:64] or "fixture"
     group = now.date().isoformat() + "-" + fixture_slug
     run = args.output.resolve() / group / run_id
+    archive = ROOT / "docs/hil"
+    unit = {name: getattr(args, name) for name in restoration.UNIT_FIELDS}
+
+    def check_hold():
+        if not mutating(args):
+            return None
+        try:
+            pending = restoration.outstanding(archive, args.output.resolve(), unit, fixture_slug)
+        except (ValueError, KeyError, TypeError, OSError) as error:
+            raise Blocked(f"unreadable restoration evidence: {error}") from error
+        if args.restore_baseline and len(pending) == 1:
+            _, record = pending[0]
+            if record["baseline_sha256"] == args.restore_baseline and record["unit"] == unit:
+                try:
+                    if args.restore_witness:
+                        restoration.verify_witness(archive, args.restore_witness, record)
+                except (ValueError, KeyError, TypeError, OSError) as error:
+                    raise Blocked(f"unverified restoration witness: {error}") from error
+                return pending[0]
+        if pending or args.restore_baseline:
+            ids = ", ".join(f"{r['baseline_sha256']} at {p}" for p, r in pending) or "none"
+            raise Blocked(f"outstanding restoration check for {args.fixture}: {ids}")
+        return None
+
+    check_hold()
     revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, timeout=5,
                               capture_output=True, text=True, check=True).stdout.strip()
     run.mkdir(parents=True, exist_ok=False)
@@ -841,6 +925,8 @@ def execute(args):
         suites["reboot"] = "NOT RUN"
     if args.expect_absent:
         suites = {"absent": "NOT RUN"}
+    if args.restore_baseline:
+        suites = {"restore": "NOT RUN"}
     summary = {"physical": "BLOCKED", "primary": "NOT RUN", "restoration": "NOT RUN", "mode": "serial",
                "suites": suites,
                "utc": now.isoformat(), "runner_revision": revision, "python": sys.version,
@@ -848,6 +934,7 @@ def execute(args):
                "protocol_sha256": digest(ROOT / "docs/cli-protocol.md"), "image": image,
                "fixture": {name: getattr(args, name) for name in required if name not in {"grant", "output", "image"}},
                "grant_source": args.grant, "grant_sha256": hashlib.sha256(original).hexdigest(),
+               "interpretation_sha256": hashlib.sha256(review).hexdigest() if review else None,
                "grant_interpretation": interpretation,
                "applicable_rows": rows + ["F01", "F03", "F11", "F13", "F15"],
                "unresolved": ["F08 word coherence", "F09 latch and re-arm", "F10 saturation and comparator ordering",
@@ -861,6 +948,7 @@ def execute(args):
         with (run / "transcript.jsonl").open("x", encoding="ascii", newline="\n") as transcript:
             verify_scope()
             with host_timer_resolution(summary), open_port(args) as port:
+                held = check_hold()
                 summary["physical"] = "FAIL"
                 per_sample = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
                 budget = (LIMIT + (args.soak_ready or 0) * per_sample
@@ -869,7 +957,10 @@ def execute(args):
                           + (CAMPAIGN_BYTES if args.soak_oneshot is not None else 0))
                 wire = SerialWire(port, transcript, budget + (CAMPAIGN_BYTES if args.reboot_recovery else 0))
                 try:
-                    ok = asyncio.run(run_session(args, wire, summary, run, verify_scope))
+                    disposition = restoration.Disposition(archive / group / run_id / restoration.DISPOSITION,
+                                                          unit, image["address_mask"]) if mutating(args) else None
+                    ok = asyncio.run(run_session(args, wire, summary, run, verify_scope,
+                                                 disposition=disposition, held=held))
                 finally:
                     if wire.port is not port:
                         wire.port.close()
@@ -893,6 +984,8 @@ def execute(args):
                 active, "baseline-" + active.removeprefix("volatile-") + ".json")
             if active not in summary.get("restorations", {}) and (run / baseline).exists():
                 # The first mutation may already have reached this target.
+                summary["restoration"] = "BLOCKED"
+            if active == "restore":
                 summary["restoration"] = "BLOCKED"
     summary.pop("active_suite", None)
     verdicts = summary["suites"].values()
