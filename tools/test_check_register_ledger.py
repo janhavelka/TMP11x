@@ -221,7 +221,7 @@ class RegisterLedgerTests(unittest.TestCase):
         reset = self.profile()["addressed_reset"]
         for key, wrong in (
             ("register", 0x04), ("command_mask", 0x0001), ("stable_mask", 0xFFFC),
-            ("readback", 2), ("postwrite_wait_ms", 0),
+            ("readback", 2), ("duration_ms", 1.5), ("postwrite_wait_ms", 0),
         ):
             with self.subTest(key=key):
                 original = reset[key]
@@ -279,8 +279,87 @@ class RegisterLedgerTests(unittest.TestCase):
         del self.field("CONFIG", "MOD")["encodings"]["2"]
         self.rejected("expected encodings 0 through 3")
 
+    def operation(self, kind, register, model="TMP117"):
+        return next(op for op in self.profile(model)["operations"]
+                    if (op["operation"], op["register"]) == (kind, register))
+
+    def test_exact_operation_inventory(self):
+        for model in self.ledger["profiles"]:
+            ops = self.profile(model)["operations"]
+            for record in list(ops):
+                with self.subTest(model=model, record=record):
+                    ops.remove(record)
+                    self.rejected("missing planned operations")
+                    ops.extend([record, record])
+                    self.rejected("duplicate operation")
+                    ops.pop()
+
+    def test_operations_cannot_target_readonly_or_cross_model_pointers(self):
+        for model, name in (("TMP117", "TEMP"), ("TMP119", "DEVICE_ID"),
+                            ("TMP116", "OFFSET"), ("TMP117", "EEPROM4")):
+            with self.subTest(model=model, name=name):
+                ops = self.profile(model)["operations"]
+                ops.append(dict(self.operation("session-program", "THIGH", model), register=name))
+                self.rejected("unexpected or duplicate operation")
+                ops.pop()
+
+    def test_opt_in_payloads_and_status(self):
+        for kind, register, field, wrong in (
+            ("session-unlock", "EEPROM_UL", "value", 0),
+            ("session-program", "CONFIG", "mask", 0x0FFC),
+            ("session-program", "TLOW", "mask", 0x7FFF),
+            ("session-program", "CONFIG", "stored_mod", 0),
+            ("session-program", "CONFIG", "stored_mod", True),
+            ("session-program", "CONFIG", "continuous_start", "unconditional"),
+            ("session-program", "OFFSET", "managed_only", False),
+            ("session-program", "EEPROM2", "traceability_ack", False),
+            ("locked-scratch", "EEPROM3", "traceability_ack", 1),
+            ("session-program", "THIGH", "status", "enforced"),
+        ):
+            with self.subTest(kind=kind, register=register, field=field):
+                record = self.operation(kind, register)
+                previous = record[field]
+                record[field] = wrong
+                self.rejected(f"incorrect {field}")
+                record[field] = previous
+        unlock = self.operation("session-unlock", "EEPROM_UL")
+        unlock["relock"] = 0
+        self.rejected("incorrect constraints")
+        del unlock["relock"]
+        del unlock["value"]
+        self.rejected("incorrect constraints")
+
+    def test_scoped_fixture_evidence_is_separate_from_silicon_facts(self):
+        profile = self.profile()
+        del profile["fixture_observations"]
+        self.rejected("expected fixture_observations array")
+        observation = dict(unit="test unit", fixture="simulated", firmware="test revision",
+                           method="test readback", transcript_sha256="ab" * 32,
+                           result="unchanged", scope="this test unit only")
+        profile["fixture_observations"] = [observation]
+        self.path.write_text(json.dumps(self.ledger), encoding="utf-8")
+        checker.check_file(self.path)  # No datasheet citation is needed for an observation.
+        for field in list(observation):
+            previous = observation.pop(field)
+            self.rejected(f"missing or empty {field}")
+            observation[field] = previous
+        observation["transcript_sha256"] = "ab" * 31 + "xy"
+        self.rejected("invalid observation transcript SHA-256")
+        observation["transcript_sha256"] = "ab" * 32
+        observation["resolves"] = "tmp117-reset-access"
+        self.rejected("unsupported fixture observation fields")
+        del observation["resolves"]
+        conflict = next(c for c in self.ledger["conflicts"] if c["id"] == "tmp117-ara-status")
+        conflict.update(status="resolved", resolution_evidence=observation)
+        self.rejected("resolution_evidence: missing or empty profile")
+        conflict["resolution_evidence"] = dict(conflict["sources"][0], **observation)
+        self.rejected("expected a datasheet citation")
+        conflict["status"] = "open"
+        profile["addressed_reset"]["unknown_effects"].remove("eun")
+        self.rejected("incorrect unknown effects")
+
     def test_resolution_requires_source_evidence(self):
-        conflict = self.ledger["conflicts"][0]
+        conflict = next(c for c in self.ledger["conflicts"] if c["id"] == "tmp116-startup-busy")
         conflict["status"] = "resolved"
         conflict.pop("resolution_evidence", None)
         self.rejected("resolution_evidence")
@@ -288,6 +367,7 @@ class RegisterLedgerTests(unittest.TestCase):
         self.rejected("invalid tmp116 source page")
         source = conflict["sources"][1]
         conflict["resolution_evidence"] = dict(source, pages=list(reversed(source["pages"])))
+        self.assertNotEqual(conflict["resolution_evidence"]["pages"], source["pages"])
         self.rejected("repeats a disputed source claim")
         # A distinct explanation on an already cited page can qualify for manual review.
         conflict["resolution_evidence"]["claim"] = "Synthetic reconciliation for the schema test."

@@ -466,8 +466,9 @@ for host builds, CTest and version synchronization. For symptoms such as a repea
 - TMP114, TMP118, TMP102, TMP112 and other similarly named devices are excluded.
 - Portable C++17 core with application-owned I2C callbacks; thin Arduino and
   native ESP-IDF examples for ESP32-S2/S3, plus P4 where tooling permits.
-- Volatile settings and read-only EEPROM diagnostics in the first release.
-  No EEPROM programming, general-call reset, bus ownership or hidden retries.
+- Ordinary settings writes are volatile. EEPROM diagnostics read live shadows.
+  Explicit commissioning and segment operations are planned in stages 59–61.
+  [Commissioning policy](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
 - Explicit destructive-read effects, evidence of fresh conversions, bounded
   owner operations, retained results, and visible failure/recovery state.
 

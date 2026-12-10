@@ -113,13 +113,15 @@ warning settings and the two selected guides. Its negative cases run through
 - TMP1x2 register map, 12/13-bit temperature format, extended-mode settling,
   conversion-rate values and TMP112D address selection: different silicon.
 - TMP1x2 `BusOperations.h/.cpp` general-call reset and SMBus alert-response
-  helpers: excluded from the first TMP11x interface.
+  helpers. Use their bus-level separation as a precedent. Derive the stage 59
+  wire frames, termination and per-instance invalidation from TMP11x sources.
 - OPT4001 offline latch and power-down write from `end()`: conflict with
   TMP11x passive health and bus-silent teardown.
 - Automatic model selection based only on a secondary driver's Device ID
   convention: exact TMP11x identity/capability evidence must decide it.
 - EEPROM/FRAM write, unlock, persistence, retry or reconciliation machinery
-  from memory libraries: first-release TMP11x nonvolatile access is read-only.
+  from memory libraries. The planned session uses the TMP11x-specific locked
+  shutdown, per-word BUSY observations and documented reload.
 - Framework adapters, scheduler tasks, logging, GPIO or mutex ownership in
   the portable driver: application/example responsibility.
 - Linux GPL source or vendor reference snippets without compatible license:

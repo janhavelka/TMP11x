@@ -4,12 +4,15 @@
 import argparse
 import json
 from pathlib import Path
+import re
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
 LEDGER = ROOT / "docs/registers/tmp11x.json"
 PROFILES = {"TMP116", "TMP117", "TMP119"}
 REQUIRED_CONFLICTS = {
+    "tmp116-ara-status", "tmp117-ara-status", "tmp119-ara-status",
+    "tmp117-traceability-words", "tmp119-traceability-words",
     "tmp116-startup-busy", "tmp116-shadow-defaults", "tmp116-operating-range",
     "tmp116-alert-connection", "tmp116-program-current", "tmp116-conv-cycle",
     "tmp117-data-word-count", "tmp117-stored-fields", "tmp117-eeprom2-default",
@@ -192,6 +195,56 @@ def check_semantics(profile, register, fields, where):
             raise ValueError(f"{where}.DID: expected compatibility ID {did:#x}")
 
 
+def check_operations(profile, where):
+    """Check opt-ins against the already validated map, independently of ordinary policy."""
+    expected = {}
+    for reg in profile["registers"]:
+        name = reg["name"]
+        if name == "EEPROM_UL":
+            expected["session-unlock", name] = {"value": 0x8000}
+            continue
+        mask = sum(field["nvm_mask"] for field in reg["fields"])
+        if not mask:
+            continue
+        constraints = {"mask": mask}
+        if name == "CONFIG":
+            constraints.update(stored_mod=1, continuous_start="model-evidence-config-last")
+        elif name == "OFFSET":
+            constraints["managed_only"] = True
+        elif name.startswith("EEPROM"):
+            constraints["traceability_ack"] = True
+            expected["locked-scratch", name] = {"traceability_ack": True}
+        expected["session-program", name] = constraints
+
+    for op in items(profile, "operations", where):
+        text_fields(op, ("operation", "register", "status"), where)
+        key = op["operation"], op["register"]
+        constraints = expected.pop(key, None)
+        if constraints is None:
+            raise ValueError(f"{where}: unexpected or duplicate operation {key}")
+        required = {"status": "planned", **constraints}
+        if op.keys() != {"operation", "register", *required}:
+            raise ValueError(f"{where}: incorrect constraints for {key}")
+        for field, value in required.items():
+            if type(op[field]) is not type(value) or op[field] != value:
+                raise ValueError(f"{where}: incorrect {field} for {key}")
+    if expected:
+        raise ValueError(f"{where}: missing planned operations {sorted(expected)}")
+
+
+def check_observations(profile, where):
+    observations = profile.get("fixture_observations")
+    if not isinstance(observations, list):
+        raise ValueError(f"{where}: expected fixture_observations array")
+    fields = {"unit", "fixture", "firmware", "method", "transcript_sha256", "result", "scope"}
+    for record in observations:
+        text_fields(record, sorted(fields), where)
+        if record.keys() != fields:
+            raise ValueError(f"{where}: unsupported fixture observation fields")
+        if not re.fullmatch(r"[a-fA-F0-9]{64}", record["transcript_sha256"]):
+            raise ValueError(f"{where}: invalid observation transcript SHA-256")
+
+
 def check_profile(name, profile, document, stages):
     text_fields(profile, ("source",), name)
     if profile["source"] != document["path"] or not (ROOT / document["path"]).is_file():
@@ -224,7 +277,7 @@ def check_profile(name, profile, document, stages):
             raise ValueError(f"{where}: cite both the CONFIG diagram and field table")
         for key, expected in (
             ("register", 0x01), ("command_mask", 0x0002), ("stable_mask", 0x0FFC),
-            ("readback", 0), ("postwrite_wait_ms", 2),
+            ("readback", 0), ("duration_ms", 2), ("postwrite_wait_ms", 2),
         ):
             if type(reset.get(key)) is not int or reset[key] != expected:
                 raise ValueError(f"{where}: incorrect {key}")
@@ -283,10 +336,14 @@ def check_profile(name, profile, document, stages):
     if seen != expected.keys():
         missing = ", ".join(expected[p] for p in sorted(expected.keys() - seen))
         raise ValueError(f"{name}: missing registers {missing}")
+    check_operations(profile, name)
+    check_observations(profile, name)
 
 
 def check_citation(citation, documents, where):
     text_fields(citation, ("profile", "claim"), where)
+    if citation.keys() != {"profile", "claim", "pages"}:
+        raise ValueError(f"{where}: expected a datasheet citation")
     if citation["profile"] not in documents:
         raise ValueError(f"{where}: unknown source profile {citation['profile']!r}")
     pages(citation, documents[citation["profile"]], where)

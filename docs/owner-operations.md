@@ -355,6 +355,26 @@ typical in prose). This concerns the sensor
 interface. The application bounds its callbacks independently, and a job
 can span many short transactions. [Exact-part timing rows and prose](device-behavior.md#polling-and-deadlines).
 
+## Planned stage 58 owner interface
+
+The following are software decisions for the existing serialized owner and
+32-bit monotonic clock. The conversion estimates come from the electrical
+and mode tables (SBOS740A pp.5,13–14,27, SNOSD82D pp.6,14–15,28,
+SNIS236 pp.7,16–17,35).
+
+| Consumer question | Contract |
+| --- | --- |
+| When should I service the slot? | The passive operation snapshot reports FREE or RESULT_PENDING with no wake time, ACTIVE runnable with poll-now, or ACTIVE waiting with an engaged `nextPollAtMs`. Compute it at service time as `previousMs + waitMs` modulo 2³². Zero is a valid wake tick. Honor clock resolution and cap the wait at the deadline. Service at expiry returns `OPERATION_TIMEOUT`. Inspection calls neither clock nor bus. `operationActive()` and `resultPending()` project this same slot. |
+| Did the target write start? | Reserve adapter status `I2C_NOT_STARTED` for positive knowledge that no target START occurred. Charge the callback/owner turn and any separate mux selection. Charge zero physical target attempts or health failures. On the first apply write preserve the previous target and trust. Leave `writePossible` clear. A later refusal preserves any earlier write and dirty evidence. Reset retains its pre-dispatch invalidation but schedules no wait for this status. After target START a failure is ambiguous. Expiry never licenses another write. |
+| What can I inspect while parked? | Expose the sticky EEPROM-unsafe observation, whether startup is proven, and unconsumed READY evidence for the current generation. Each is a passive snapshot of retained state. |
+| When can a continuous sample first be ready? | After a known continuous-mode entry, use the active-conversion estimate plus scheduling slack for the first CONFIG check. Pace later checks by the configured cycle. Adoption establishes a read boundary without a known mode-entry time. Only observed READY can qualify a sample. |
+| Can the board reuse its mux selection? | Use a selection verified by this owner while ownership and route continuity hold. Invalidate the cache on failed selection, target transfer failure or continuity loss, and foreign selection. Suppress target traffic when routing fails. The board owns route state across devices. |
+
+Consumers that need long-lived timestamps extend the 32-bit sample and
+health ticks in their own monotonic epoch while wrap is unambiguous. An MCU
+restart breaks that continuity. Durable EEPROM session accounting belongs
+to the owner. See the [commissioning contract](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
+
 ## Acceptance traces
 
 Each `R` or `W` below is one terminal sensor callback. Sensor callback counts

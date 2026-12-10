@@ -24,6 +24,10 @@ After a short, failed or late write, inspect the returned status, desired settin
 
 On `EEPROM_UNSAFE` the device reported an unlocked EEPROM. Suspend writes and have the board owner resolve the device state. Once corrected, report the outside change with `invalidateDeviceState()` and establish a verified profile. On TMP116/N, pointer `0x07` is an EEPROM data shadow. Offset management and addressed reset return `UNSUPPORTED` on those models.
 
+A future programming session that times out while BUSY remains uncertain.
+Polling `04` can establish idle. Acknowledgement, cancellation and taking
+the result cannot. See the [commissioning states](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults) before any reload.
+
 ## A job owns the instance
 
 `BUSY` can mean a job is active or a completed result still occupies the slot. Inspect `jobs`, poll or cancel the active job, and take its result using the matching token. Inspect its terminal status, last transfer and possible write effect before starting the next operation. Cancellation releases the owner from further register steps and retains the result for retrieval. The application serializes all access to the instance.

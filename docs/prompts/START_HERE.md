@@ -53,7 +53,8 @@ owner, typed Status, passive health, verified configuration, bounded
 cooperative operations, explicit recovery, and reliable measurement freshness.
 Protect EEPROM and factory traceability data. Ordinary routes stay free of
 nonvolatile writes and bus-wide commands; stages 56–61 add them only as
-explicit opt-in operations with their own guards.
+explicit opt-in operations with their own guards. Start from the stage 56
+commissioning state table and API gates before implementing stages 57–61.
 
 Implement each prompt completely with focused tests, related Doxygen/docs,
 a report under docs/reports/prompt_N.md, and a PROGRESS update. Commit and

@@ -65,7 +65,7 @@ prose also reuses inconsistent word labels. Protect the entire mapped set.
 
 EUN powers up locked (`0`). With EUN clear, silicon permits volatile changes
 to EEPROM-backed registers. EUN set can make a write program EEPROM, including
-otherwise ordinary CONFIG and limit writes. The release forbids every data
+otherwise ordinary CONFIG and limit writes. Ordinary routes forbid every data
 write to `0x04` (including relock) and every data write to any EEPROM data
 shadow, even with EUN clear. Approved typed operations may write only CONFIG,
 THIGH, TLOW and, with opt-in on a supported model, OFFSET under the guard
@@ -85,9 +85,11 @@ gap where another owner or a second controller can unlock EEPROM between the
 guard and the write. Waits release the bus for unrelated devices, subject to
 the application's routing and ownership guarantees.
 
-1. Require startup evidence independently of BUSY. With no retained proof,
-   initialize or recover under stable power. Timestamp completion of the first
-   successful compatible read internally using the owner clock (`FIRST_ACK`).
+1. Require startup evidence independently of BUSY. After any pending reset
+   wait, timestamp the operation's own first successful compatible ID read
+   using the owner clock (`FIRST_ACK`) if startup proof is absent. Planned
+   adoption and power-on image capture can establish this proof using reads
+   alone. Running a writing initializer first would invalidate the image.
    A read can succeed during the load. Wait at least 3 ms from that completion,
    rounding conservatively for the clock resolution. Bind time and caller
    timestamps supply no origin. The post-reset path below also uses a new
@@ -111,12 +113,13 @@ the application's routing and ownership guarantees.
    stored TEMP without a new lock guard. A bound caller can inspect TEMP
    before initialization with `readRegister()`. Both routes can acknowledge
    DATA_READY and report unknown conversion freshness.
-3. EUN set refuses immediately, even with BUSY set or when asked to shut down.
+3. EUN set refuses an ordinary operation immediately, even with BUSY set or when asked to shut down.
    Report `EEPROM_UNSAFE` or the equivalent. A complete diagnostic `0x04`
    read showing EUN set establishes the same unsafe condition. Remain fail-closed
-   until an application power cycle or authorized external relock, followed by
-   invalidation and renewed startup, ownership and guard evidence. An ordinary
-   recovery, a later diagnostic zero word or a library reset cannot clear
+   until an application power cycle or a documented general-call reload
+   under the [segment admission rules](api-contracts.md#stage-59-bus-operations), followed by per-target startup,
+   ownership and locked/idle evidence after invalidation. An ordinary
+   recovery, a later diagnostic zero word or an addressed reset cannot clear
    that condition. The library sends no command to stop conversions on an
    unlocked part. If the guard transfer failed, end the attempt without a
    write or fresh result. Retain the transport failure and unknown lock state.
@@ -150,7 +153,7 @@ no evidence for these effects of addressed reset.
 [TMP119 pp.34–35](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=34).
 
 Only an explicit request on a supported model can issue the command. Require
-startup, the operation-local guard and last verified stable CONFIG input.
+startup and the operation-local guard. The implemented command uses last verified stable CONFIG input. Stage 57 specifies a separate [unverified reset](api-contracts.md#stage-57-adoption-trigger-and-reset-contract) using observed CONFIG.
 Encode that input with canonical continuous (`MOD=00`) or shutdown (`MOD=01`),
 bits 15:12 and bit 0 clear, and bit 1 set. Exclude transient `MOD=11`, raw
 status flags and reserved bits. Ordinary CONFIG writes keep bit 1 clear.
@@ -160,8 +163,10 @@ alert evidence. Preserve desired settings and historical alerts with their
 prior generation and reset/unknown provenance. An ambiguous callback retains
 the invalidation and uncertain command effect. It never triggers a resend.
 
-After a successful transfer, honor at least 2 ms from its completion, rounded
-for the clock, before the next identity read. Its compatible completion
+After a possibly issued command, retain a clock-rounded wait of at least
+2 ms from callback completion, including after a transport error. A failed
+operation returns its error. The next reset-dependent identity read must
+honor the remaining interval. Its compatible completion
 supplies a new FIRST_ACK. Within the reset operation the driver then waits
 its separate clock-rounded 3 ms startup interval before observing lock/BUSY
 at `0x04` and reading back the profile. A later write needs its own locked/idle
@@ -192,9 +197,10 @@ or status evidence. Unknown write scope requires full invalidation. A known
 external ARA can acknowledge a threshold alert in alert mode. Among
 responding devices the lowest seven-bit address wins arbitration. TI describes
 that winner's ALERT pin becoming inactive and losing responders retaining
-their asserted pin. In the alert-mode timing diagrams LOW stays latched
-after the winning pin deasserts. A later CONFIG read captures and clears
-it. The response's low bit is 1 for a high-threshold alert
+their asserted pin. The timing diagrams show LOW staying latched until the
+illustrated CONFIG read, while the arbitration prose says the winner clears
+its alert status. Record only the flags actually returned by a later
+addressed CONFIG read. The response's low bit is 1 for a high-threshold alert
 and 0 for a low-threshold alert. TI does not specify which direction wins
 when both flags are latched. Effects on DATA_READY routing remain unspecified.
 Invalidate affected live alert/acknowledgement evidence and retain historical
@@ -215,14 +221,110 @@ proof. Treat a known unlocked physical target as unsafe across repeated calls
 until the owner has taken the external corrective action above.
 [Owner lifecycle](prompts/ENGINEERING.md#eeprom-safety-and-reset).
 
-## Excluded and application-owned functions
+## Commissioning and power-on defaults
+
+The following is the stage 60 contract. The ledger marks each future typed
+write as `planned`. Today the driver refuses the new writes. Use the same
+register map for all selected grades. Every model supports programming with
+stored CONFIG mask `0x07FC`. In a pointer-indexed traceability mask
+(`1 << pointer`), protect `0x01E0` on TMP116/N and `0x0160` on TMP117/M/N
+and TMP119. These masks cover all mapped general-purpose words. TI does
+not specify which bits encode the unit ID. The sources for the following
+policy are SBOS740A pp.6,17–18,24–31, SNOSD82D pp.7,18–19,25–32 and
+SNIS236 pp.8,20–21,32–39.
+
+1. Select the physical unit, route, exact BOM model and requested words
+   under exclusive ownership. A power-on image needs a caller-witnessed
+   power cycle or documented general-call reload on this target, uninterrupted
+   ownership, completed startup and no intervening data write. Confirm identity
+   and establish missing startup proof as above before reading the image.
+   Pointer selections for reads do not modify the image. Read `04` once and require a complete,
+   timely EUN=0/BUSY=0 word. Then read `01,02,03,05,06,07,08` once each as
+   separate addressed words. Interpret `07` by model and retain CONFIG read
+   effects even if CONFIG reports BUSY. A BUSY CONFIG, interrupted ownership
+   or an incomplete or late read disqualifies the image for comparison.
+   Leave the device uninitialized. This operation never initiates a reload.
+   TEMP and an MCU restart do not prove POR.
+2. Before any shutdown write, compare requested fields against a qualified
+   image of this target. Ownership and the write-free interval must extend
+   from the witnessed reload through this comparison. An intervening data
+   write, including a possibly issued write, invalidates the image for
+   skipping. Pointer selections for reads preserve it. Skip each match.
+   If all match, return without any write. With no qualified image, program
+   each requested location. Select
+   only stored CONFIG bits 10:2, complete THIGH/TLOW, an explicitly engaged
+   managed OFFSET on a capable model, or explicitly selected data words.
+   Never infer an OFFSET or data-word request from a missing image.
+3. Keep the general-purpose words untouched by default. At commissioning
+   record their raw values using `readEepromWord` or `readEepromSnapshot`
+   and store application data elsewhere. Both persistent and locked scratch
+   writes need a prior read of the original words returned to the caller
+   and explicit traceability-loss acknowledgement. For a scratch write,
+   verify compatible identity and establish startup proof before reading
+   the original words. Keep exclusive ownership through a fresh `04` read
+   (EUN=0, BUSY=0) immediately before the single write. It obscures the live
+   word until reload and consumes zero NVM cycles.
+4. Require a compatible identity, startup proof and locked/idle `04`
+   guard. Write canonical shutdown CONFIG while locked. MOD=01 aborts an
+   active conversion (SBOS740A p.13, SNOSD82D p.14, SNIS236 p.17).
+   As soon as this write may have reached the part, preserve the desired
+   profile, mark live CONFIG dirty and invalidate readiness, shot attribution
+   and live alert evidence. Cancellation before unlock retains those effects.
+   The all-match path and a proven pre-START refusal leave prior trust intact.
+   Require a complete, timely CONFIG read showing BUSY=0 and MOD=01.
+   If BUSY=1, retain the read effects, renew the locked/idle `04` guard and repeat the CONFIG
+   read within the deadline. After shutdown is verified, read `04` again
+   immediately before unlock and require locked/idle under the same
+   ownership. Write only `04=8000` (hex), then read
+   back `04` to confirm unlock and idle before issuing a location write.
+   A foreign unlock cannot be adopted. While unlocked, prohibit conversion,
+   one-shot, Soft_Reset, and every write while BUSY. Never send a relock word.
+5. Issue one selected location per write. Wait at least 7 ms from the last
+   possible write before checking BUSY in `04`, with subsequent polls at
+   least 1 ms apart. Seven milliseconds is typical programming time. TI
+   gives no maximum. Before the next selected write, the same timely,
+   complete `04` read must show BUSY=0 and EUN=1 under uninterrupted session
+   ownership. Unexpected EUN=0 stops the sequence. Report issued,
+   skipped, failed and ambiguous locations separately. Never retry an
+   ambiguous write. Caller deadlines govern, with 100 ms per word and
+   100 ms for reload readiness in examples.
+6. Store only MOD=01 today. Refuse a continuous-start CONFIG before unlock.
+   Stage 64 or a model-specific TI clarification must establish that an
+   unlocked CONFIG write preserves live shutdown through BUSY clear until
+   reload before MOD=00 can be admitted for that model. Program that CONFIG
+   last. Use a shutdown start at commissioning, verify-only adoption at boot,
+   then volatile CONFIG to enter continuous mode or explicit one-shots.
+
+| Persistent session state | Evidence and permitted transition |
+| --- | --- |
+| 1. Possibly unlocked or programming | Enter before the unlock attempt. Retain the completion time of the last possibly issued write, including the unlock if no location write followed. Cancellation, ambiguous completion or expiry stops the write sequence. An interrupted session permits only read-only `04` polling or an owner power cycle. A complete BUSY=0 read at least 7 ms after that last possible write proves idle. Power cycling during uncertainty leaves the programming outcome unknown. |
+| 2. Idle awaiting reload | Enter after the final required idle observation or when an interrupted sequence is proven idle. The only possible write is the explicit segment reset. A per-word BUSY timeout or an ambiguous program write disqualifies that session from a general-call finish, even if a later poll proves idle. The application can power cycle and verify the resulting image. A readiness timeout following a reload attempt stays in state 2. |
+| 3. Reloaded and locked | Enter only after a documented reload, new independent startup proof, a complete EUN=0/BUSY=0 observation and individual readback of every location whose program write may have reached the device. Compare stored CONFIG bits under `0x07FC` and every bit of a selected limit, OFFSET or data word. Missing readback leaves verification incomplete. Report each mismatch. A matching value after an ambiguous write records the resulting image and preserves the uncertain write outcome and cycle charge. |
+
+Cancellation stops the software sequence and result consumption frees the
+slot. Neither advances the physical state. Ending or rebinding an instance
+cannot lift the lockout on that physical target or its aliases. A broadcast
+ACK cannot advance it either. Following an MCU restart the owner calls
+`invalidateDeviceState()`, recovers the unit-specific
+history, and rebuilds evidence through `04` reads. If the last possible
+write time is lost, wait the full interval from resuming observation. With
+unknown ownership or unknown requested words, preserve the uncertainty.
+
+TI gives endurance without a per-word or per-device scope. For planning,
+charge the whole device and recommend at most 100 program writes over its
+life. Per visit allow at most one program and one restore write per location
+in separate sessions. The core reports writes issued. Stage 61 owns durable
+per-unit reservations, including ambiguous writes and restoration. Physical
+work needs all applicable named grants and a funded reload/restore path.
+
+## Operation boundaries
 
 | ID | Release disposition |
 | --- | --- |
-| X01 | EEPROM unlock, relock, programming, data-shadow writes and persistent startup changes are excluded across API, diagnostics, CLI and every fixture, including sacrificial devices. A future maintenance campaign needs its own user request and policy. |
-| X02 | Exclude general-call reset at seven-bit `0x00` with command `0x06` and synchronized conversion via programmed startup plus broadcast reset. Silicon reloads programmed power-up values and clears EUN on the documented general call. The shared scope can include other devices. |
-| X03 | Exclude SMBus ARA (`0x0C`, read address octet `0x19`), including CLI/adapter routes. ARA has the threshold-alert arbitration and pin effect above. Addressed CONFIG observation in alert mode is itself an acknowledgement with read effects. |
-| X04 | Exclude public raw data writes, bare current-pointer reads and multi-register bursts. Each checked read names one mapped pointer and requests exactly two bytes. Only typed guarded operations may write data words. |
+| X01 | Ordinary initialization, recovery, settings, acquisition and diagnostics forbid writes to `04,05,06,08` and to TMP116/N `07`. Reads of the guard and data shadows include legitimate pointer selections. Only managed volatile OFFSET uses `07` on capable models. Stage 60 owns the explicit session and locked scratch paths above. |
+| X02 | Ordinary routes never address `0x00`. Stage 59 owns the explicit segment reset. Its aggregate ACK cannot prove which parts reloaded. |
+| X03 | Ordinary routes never address `0x0C`. Stage 59 owns bounded alert response. ARA may release a winning pin. Addressed CONFIG reads capture and acknowledge per-device flags. |
+| X04 | Each ordinary read selects a mapped pointer and requests one word. Stage 59 owns retained TEMP with exclusive pointer ownership. Arbitrary register writes and multiword bursts remain excluded. |
 | X05 | The application owns bus clock, pulls, pins, mux routing, GPIO interrupts, bus recovery and retries. Account for authorized route changes separately from sensor traffic. The core calls bounded transfers. |
 | X06 | Preserve EEPROM data and shipment provenance. A shadow dump alone supplies neither an authenticated factory ID/certificate nor a calibrated system accuracy claim. |
 | X07 | Reject out-of-family model selections (TMP114/N, TMP118 variants, TMP102/112/1075/110 and unmapped TMP119M). Use the authorized target and compatible identity rule before dependent I/O. No foreign protocol probes. |
@@ -238,7 +340,7 @@ until the owner has taken the external corrective action above.
 `R(addr, selector, 2)` means one addressed combined pointer/read transfer.
 `W(addr, bytes)` means one addressed write transfer. `addr` is the bound
 seven-bit address. The examples use `0x48` on the application-selected route.
-Pointer traffic for `R(0x48, 0x00, 2)` selects TEMP and is valid. All vectors
+Pointer traffic for `R(0x48, 0x00, 2)` selects TEMP and is valid. These ordinary-route vectors
 apply to all six models where the capability exists.
 
 | Case | Inputs and allowed transcript | Forbidden transcript or outcome |
@@ -251,7 +353,7 @@ apply to all six models where the capability exists.
 | Supported reset | After safe preflight, with last verified stable code `0x0220` (continuous) or `0x0620` (shutdown), one `W(0x48, [0x01, 0x02, 0x22])` or `W(0x48, [0x01, 0x06, 0x22])`, respectively. Invalidate before the attempt. On success at 50.9 ms, a 1 ms floor clock allows postwait observation from tick 53. Read compatible identity at `0x0F`, a complete safe word at `0x04` and the full profile. Vary changed/unchanged settings, EUN/BUSY and transport failure independently. | No command on TMP116/N, without verified stable input or before startup/guard. No replay of flags or transient one-shot MOD, no resend after ambiguous completion, no postwait write on old proof or success inferred from bit 1 reading zero. |
 | Recovery | Inject ambiguous CONFIG, second limit or managed offset writes. An explicit recovery establishes evidence again and verifies replay of nonfactory limits such as THIGH `0x1280` (+37 °C) and TLOW `0xFB00` (−10 °C). On supported parts, exercise OFFSET `0x0040` (+0.5 °C) as an owned setting and as an observed unmanaged value. Inject failed CONFIG/TEMP reads and possible flag loss. | No hidden reset, rollback or blind replay after partial failure. No unmanaged calibration write or fresh result from a diagnostic. |
 | Interference after the guard | Start with locked/idle evidence, then report an external power cycle, general call or write before the next dependent transfer. Separately report external ARA with the target winning, losing or unknown. | No write or fresh result using the invalidated guard. No use of old profile or conversion proof after reset. ARA cannot supply a fresh sample or erase retained historical alerts. |
-| Shared bus exclusions | Across all typed, diagnostic, recovery, job and CLI paths, including bind-only boot, check callback counts and addresses. Each operation that requires a guard must obtain its own passing word, including consecutive operations on one owner. | Zero sensor callbacks at `0x00` (including `W(0x00, [0x06])`), zero ARA callbacks at `0x0C`, zero broadcast sync and no unapproved route traffic. Zero sensor callbacks from bind, job admission/cancel/result consumption or teardown. |
+| Shared bus exclusions | Across ordinary typed, diagnostic, recovery, job and CLI paths, including bind-only boot, check callback counts and addresses. Each operation that requires a guard must obtain its own passing word, including consecutive operations on one owner. | Zero sensor callbacks at `0x00` (including `W(0x00, [0x06])`), zero ARA callbacks at `0x0C`, zero broadcast sync and no unapproved route traffic. Zero sensor callbacks from bind, job admission/cancel/result consumption or teardown. |
 
 These are research inputs. Stages 18–23 own guard, trust and acquisition
 traces. Stages 24–26 own EEPROM, reset and diagnostic tests. Stages 29–33 own

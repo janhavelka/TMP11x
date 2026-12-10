@@ -154,6 +154,8 @@ power-up. A clear observation is compatible with an unfinished load.
 When proof is absent, begin/recover records **FIRST_ACK** internally at the
 completion of its first successful compatible read. Use a **3 ms policy wait**
 from that origin, rounded up, to allow twice the typical reset interval.
+The planned adoption and commissioning operations use their own compatible
+ID read in the same way, including when capturing an image before any write.
 This sets a finite wait despite the missing silicon maximum. Bind time and
 caller timestamps supply no origin. The owner must ensure stable power and
 exclude outside reset/access from that read through every dependent operation.
@@ -182,7 +184,7 @@ at least 2 ms from the end of that transfer. Recovery establishes a **new**
 post-reset FIRST_ACK, waits the startup policy interval, checks 0x04 and
 verifies the full owned profile. An ambiguous command leaves trust invalid.
 Effects on EUN, EEPROM reload, accompanying CONFIG bits and I²C availability
-during addressed reset remain unresolved. The driver issues no general call.
+during addressed reset remain unresolved. Ordinary operations issue no general call. The planned segment reset requires separate per-device startup and lock evidence.
 [TMP116 p.26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=26),
 [TMP117 p.28](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=28),
 [TMP119 p.35](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=35).
@@ -349,9 +351,11 @@ insufficient evidence of a completed owned shot. TMP117 and TMP119 one-shot
 prose mentions an ALERT flag, while the CONFIG map defines DATA_READY and
 the two threshold flags. Keep completion and threshold evidence independent.
 A third-party SMBus alert response can deassert the winning threshold-alert
-pin in alert mode. The timing diagrams show LOW still set after this
-acknowledgement. The next CONFIG read captures LOW and clears the latch.
-The library issues no alert-response traffic.
+pin in alert mode. In the timing diagrams LOW survives this acknowledgement
+until the illustrated CONFIG read. The ARA prose says the winner clears
+its alert status. Stage 59 records the raw ARA byte and possible pin release.
+Report a sensor's HIGH and LOW flags from its actual CONFIG read and retain
+the uncertainty about flags between the two transactions.
 [TMP116 pp.15–16, 21, 26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=15),
 [TMP117 Figure 7-5 and pp.15–17, 21–22, 27](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=16),
 [TMP119 Figure 7-6 and pp.17–19, 24, 34](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=18).

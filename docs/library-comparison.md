@@ -48,9 +48,9 @@ declaration, implementation and a real test or caller for each decision.
 
 All four `src/TMP1x2*.cpp` units and `CommandTable.h` were inspected. The
 additional `src/BusOperations.cpp`/`BusOperations.h` and registered bus tests
-demonstrate explicit bus-wide helpers. Those helpers are intentionally
-excluded from TMP11x: no general-call reset or alert-response utility is
-needed to implement this sensor driver.
+demonstrate explicit bus-wide helpers. Stage 59 adopts explicit bus-level ownership and
+defines the frames and evidence from the TMP11x datasheets. The sibling's
+protocol and reset semantics do not transfer.
 
 ## Peer differences that matter
 

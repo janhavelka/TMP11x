@@ -1,8 +1,8 @@
 # 56 — Full chip-feature contract
 
-**NOT_STARTED · intake recorded 2026-12-05.** This file holds the intake for
-stage 56. It is not stage evidence. Stage 56 confirms each fact on the cited
-datasheet page and then extends this report.
+**PARTIAL · [phase d acceptance pending](#phase-d-acceptance).** The December 5
+intake records the original proposals. The [phase-c review](#phase-c-independent-review)
+records the corrections to the [phase-b contract](#phase-b-delivery).
 
 ## Owner direction
 
@@ -112,3 +112,323 @@ code, configuration v2, 64-bit stamping, source lists) stays in FieldCore.
 
 The stage 40 bench part is an owner-confirmed TMP117. The library does not
 depend on that board.
+
+## Phase b delivery
+
+Base `ff5f1b44567423530aee2a4e4533cd2e37b80b08`, on `main`. The
+December 10 09:30:35 wrapper receipt verifies equality with `origin/main`.
+Stage 54 still awaits acceptance for its own revision. Its outstanding
+manifest issue does not change the stage 56 prerequisites.
+
+**Inputs.** Stage 5's [register ledger](../registers/tmp11x.json),
+[validator and regressions](../../tools/check_register_ledger.py), stage 7's
+[safety policy](../eeprom-and-reset-policy.md), stage 8's [API contract](../api-contracts.md),
+stage 9's [owner operations](../owner-operations.md) and stage 43's
+[CI record](prompt_43.md#phase-d-acceptance) were present at the base.
+The latter records eight successful hosted jobs at `208715c`. It qualifies
+that earlier revision. Inspection of `Apply.cpp`, `Configuration.cpp`,
+`DeviceEvidence.cpp`, `Reset.cpp`, `RegisterTransport.cpp` and the example
+adapters confirmed the existing write, compare, latch and bus-retirement
+boundaries described in the intake.
+
+**Source confirmation.** Three fresh read-only reviewers each examined one
+pinned datasheet. The lead checked the register maps, programming flows,
+reset text, timing figures and the EVM discrepancy against the PDFs.
+Page columns below are TMP116 SBOS740A / TMP117 SNOSD82D / TMP119 SNIS236.
+Family rows also cover their selected BOM grades.
+
+| Confirmed facts or unresolved wording | Exact pages |
+| --- | --- |
+| Electrical tables give 7 ms typical programming, 1,000 minimum and 50,000 typical writes, ten years minimum retention. No programming maximum or endurance scope is stated. The programming flows show unlock, individual writes, wait, BUSY polling, general-call reload and readback. Conversions are prohibited while unlocked. | 6,17–18 / 7,18–19 / 8,20–21 |
+| Stored CONFIG bits 10:2 exclude MOD1. The maps include limits, the per-model data words and OFFSET where supported. TMP117/119 overview lists omit OFFSET. General-purpose word warnings do not establish an ID layout. Original raw words matter even for locked scratch. | 17,24,26–31 / 18,25,27–32 / 20,32,34–39 |
+| Startup and general-call reload take about 1.5 ms typical. TMP116 contradicts itself on BUSY during load. Ignored writes cover every register on TMP116 and only CONFIG/limits in the other two descriptions. The addressed reset is absent on TMP116 and specified as 2 ms on TMP117/119. No addressed relock or reload guarantee. | 5,17,21,25–26,29,35 / 7,18,22,26–28,34 / 8,20,24,29,33–35 |
+| The pointer is retained. Reset pointer and flags describe an individual device that reset. An aggregate ACK cannot attribute them. TMP117/119 separately describe the interface-state reset on STOP. | 19–22,26 / 20–23,27 / 22–25,34 |
+| ARA lowest-address arbitration and direction are documented. Figures 23, 7-5 and 7-6 show LOW outlasting the winning pin release. Winner-clears-status wording differs. Therm pin clearing, DATA_READY routing and both-flags direction have distinct dispositions in the API contract. | 15–16,21,23 / 16–17,22–23 / 18–19,24,26 |
+| One-shot returns to shutdown. READY can outlive a conversion until CONFIG/TEMP is read. A pin level alone has no shot identity. TI specifies therm hysteresis without a limit-write ordering rule. | 13–16,26–28 / 14–17,27–29 / 16–19,34–36 |
+
+SNOU145A p.18 describes an EVM lock control. Use SBOS740A pp.17–18 for the
+actual programming flow. SBAT024 p.4 and SNOU161 pp.20,22 support the TMP117
+word count and stored OFFSET. SNOU199 p.9 shows `0117` in the EVM GUI and
+p.8 mentions an undocumented `44` command. Neither changes TMP119 identity
+matching or the CONFIG one-shot encoding. [Silicon notes](../prompts/SILICON.md#stage-56-source-qualifications).
+
+**Produced contract.** The [commissioning policy](../eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
+defines locked shutdown, per-word waiting and accounting, the three session
+states across cancellation/restart, reload evidence, qualified comparison,
+traceability preimages and locked scratch. Conservative decisions are
+shutdown-start only, a 7 ms first wait and ≥1 ms poll spacing, 100 ms example
+deadlines and a 100-program-write lifetime recommendation across the device.
+Stage 61 owns persistent reservations. There is no field-level endurance
+claim. The ledger contains 12 planned operation records for the TMP116
+profile and 11 each for TMP117 and TMP119. Existing ordinary policies remain
+enforced. Each profile has an empty fixture-observation array.
+
+The [API contract](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract)
+sets adoption admission, candidate commit, issuance-only shot attribution,
+unverified reset and the three bus frame classes. DIRTY takes precedence
+over initialized because recovery owns repair. Otherwise an initialized
+caller gets `INVALID_CONFIG` for the inadmissible operation. Reading
+unmanaged OFFSET once preserves calibration provenance. Therm ordering
+remains mandatory because the effect of crossed limits is unspecified.
+Unidentified ARA receive failure is indeterminate and leaves the adapter
+available for an addressed check. Explicit timeout or bus fault retires it.
+
+The [owner interface](../owner-operations.md#planned-stage-58-owner-interface)
+freezes the wait hint, pre-START refusal, passive state, first-ready schedule
+and route rules. The read-only FieldCore-node checkout at
+`bb9d9178f1e9f649e7a9958cccbaa312903098fd` was clean on `rodtester`.
+`include/TunnelMonitor/i2c/I2cOwnerTransport.h` distinguishes write effect,
+physical completion time and transport status. Adopt the separation of
+evidence. Product routing, scheduler and 64-bit time ownership stay in
+the application. The [older audit dispositions](../prompts/audit.md#stage-56-disposition-of-earlier-findings)
+and both coverage inventories now distinguish planned operations from
+existing API, tests and fixture evidence.
+
+**Focused verification** (Python 3.12.10, working tree against the base):
+
+| Command | Result |
+| --- | --- |
+| `python -B tools/check_register_ledger.py` | PASS, all six BOM models and required conflict pairs. |
+| `python -B tools/test_check_register_ledger.py` | PASS, 35 tests. Rejections cover missing and extra operations, wrong model/pointer, masks, conditional modes, relock, unmanaged OFFSET, absent traceability acknowledgement and inappropriate use of fixture evidence. The ordinary denial regression remains registered. |
+| `python -B scripts/check_promptset.py` | PASS, 68-stage manifest, handoffs, source pages and coverage. |
+| `python -B scripts/test_check_promptset.py` | PASS, 36 checker tests. |
+| `python -B scripts/check_references.py` | PASS, paths, sizes and SHA-256 for 14 pinned PDFs. |
+| `git diff --check` | PASS. |
+
+The managed `scripts/pio.cmd --version` reported 6.2.0. No firmware or
+physical qualification is claimed here. The wrapper owns repeatable native
+checks and the checked-files commit. COMMON batches stage 56 without a
+deliberate CI dispatch. Phase c reviews the resulting revision and phase
+d requires the wrapper acceptance receipt before closure.
+
+**Unresolved evidence.** Stage 64 owns unit-scoped experiments for addressed
+reset reload/EUN, the effect of a relock write, unlocked CONFIG live mode,
+BUSY timing and reads during programming, retained TEMP across STOP, and
+ARA pin/flag behavior with both flags or DATA_READY routing. The relock-write
+experiment needs a dedicated granted method outside the public interface.
+Without that method or the applicable grants these remain open. No stage 56
+fixture action, new runtime operation or runtime test of those operations
+was performed. Stages 57–61 implement the contract. Stage 62 reviews the
+first implementation group.
+
+### Phase b checkpoint reconciliation
+
+The 09:56:36 wrapper receipt deferred the first phase-b commit. On the
+working tree based on `ff5f1b4`, whitespace, configure and Release build
+passed. The full CTest log records 42/46 passing. The version generator
+and version-sync checks require the version on the first content line of
+`idf_component.yml`. The concurrent bench copy has `version: 0.1.0` on
+line 22. HEAD has `version: "0.1.0"` on line 1. Doxygen and package
+consumers stopped at this same version check. The receipt and full log are
+`local-checks/20261210-095542-native-59536/{receipt.json,04.log}` in the
+wrapper log directory. This result predates the following corrections.
+
+Three fresh read-only reviewers checked the source ranges above, one per
+datasheet. The lead confirmed the following changes against the programming
+flows (SBOS740A pp.17–18, SNOSD82D pp.18–19, SNIS236 pp.20–21), lock
+fields (pp.29 / 30 / 37) and the stage 56 and 60 admission rules.
+
+- A complete power-on image needs a locked, idle guard and BUSY-clear
+  CONFIG under continuous ownership. An interrupted unlock is itself the
+  last possible write for the 7 ms wait when no location write followed.
+  A subsequent program write needs EUN still set. Late proof of idle
+  cannot authorize a general-call finish after an ambiguous program write
+  or a per-word BUSY timeout.
+- The ARA terminator requires an adapter-identified address NACK and zero
+  received bytes. An inconsistent NACK with data ends the scan as
+  indeterminate. The program and bus implementation prompts carry the
+  corresponding verification cases.
+- The reordered-page regression now selects the TMP116 startup conflict
+  by ID. Its field-table citation spans pp.26 and 29. Adding single-page
+  ARA citations at the head of the ledger had made the reversal ineffective.
+
+All five focused commands above passed again on the reconciled change
+with Python 3.12.10, including 35 ledger tests, 36 promptset tests and 14
+pinned PDF hashes. `git diff --check` passed. The wrapper owns the new
+native receipt and commit.
+Stage 56 remains PARTIAL pending independent phase-c review and phase-d
+acceptance on the revision to be closed.
+
+### Phase b follow-up on the deferred commit
+
+The second wrapper attempt at 10:06:59 also deferred the commit on
+`ff5f1b4`. Its working-tree receipt and full test log are
+`local-checks/20261210-100556-native-2556/{receipt.json,04.log}`.
+Configure and build passed. Tests 37, 38, 42 and 46 all stopped on the
+bench manifest's version line. The other 42 tests passed. The manifest,
+its backup and the untracked bench evidence are outside this commit.
+
+Three fresh read-only reviewers checked the pinned TMP116, TMP117 and
+TMP119 sources. Comparison of their findings with the pages and actual
+ledger and policy changes produced three corrections.
+
+- In all three EUN field records, ordinary access observes the lock.
+  The planned session can issue the unlock. Restoring lock evidence
+  requires a power cycle or eligible general-call reload, new startup
+  proof and a locked/idle observation. Writing zero to relock remains
+  undocumented. The flows and EUN fields are on pp.17–18,29 /
+  18–19,30 / 20–21,37. The TEMP records now identify the retained-read
+  prerequisite separately from an ordinary addressed read.
+- A locked shutdown CONFIG read with BUSY=1 consumes flags and cannot
+  verify shutdown. The commissioning policy and stage 60 trace require
+  a renewed guard, a timely BUSY-clear MOD=01 read and the final locked
+  guard before unlock. Stage 60's fake admits the unlock while locked,
+  program writes while session-owned and idle, and scratch writes only to
+  locked data words. These are software admission rules.
+- Figure 23, Figure 7-5 and Figure 7-6 show LOW surviving the ARA pin
+  release (pp.15 / 16 / 18). The arbitration text on pp.21 / 22 / 24
+  describes the winner clearing alert status. The API reports the actual
+  addressed CONFIG bits. It cannot reconstruct them from an ARA reply.
+
+The FieldCore-node transport header at local `main` (`34592b5`) still
+separates status, write effect and completion time as at the pinned
+`rodtester` revision above. The local checkout contained an untracked
+`.cache/`. Only the committed header was consulted.
+
+The five focused commands in the verification table passed on this
+follow-up, including 35 ledger regressions, 36 promptset regressions and
+14 PDF hash checks.
+
+### Startup proof on a fresh binding
+
+The 10:23:12 wrapper receipt on `ff5f1b4` again records a successful
+configure and build and 42/46 passing tests. The full log identifies four
+failures at the IDF manifest version check (37, 38, 42 and 46).
+See `local-checks/20261210-102206-native-65436/{receipt.json,04.log}`.
+
+Three fresh reviewers checked the retained contract against their respective
+datasheets. The lead confirmed that an addressed read can succeed during
+reload on all three parts (SBOS740A p.17, SNOSD82D p.18, SNIS236 p.20).
+The startup policy now allows adoption and image capture to establish proof
+from their own compatible ID read and clock-rounded wait on a fresh binding.
+Calling a writing initializer first would invalidate the power-on image.
+The standalone scratch path requires compatible ID and startup proof before
+reading the original words, then a locked/idle guard immediately before its
+write. Stage 60 owns the ID mismatch, startup expiry and ordered-read traces.
+The three MOD field records now distinguish managed acquisition from a
+trigger-only acknowledgement. Only a quiescent boundary and a later
+attributable READY observation can qualify the new shot (pp.14,26 / 15,27 /
+17,34).
+
+The package test stopped before checking README links. The lead reproduced
+a separate stage 56 failure with the package checker's own inventory and
+corrected the commissioning link to the repository URL used by the other
+packaged guides. This focused command passed against all 45 inventory files:
+
+```sh
+python -B -c "from tools.check_package import ROOT, inventory, check_packaged_links; check_packaged_links(inventory(ROOT))"
+```
+
+The five stage 56 commands in the verification table and `git diff --check`
+passed on the reconciled working tree. The wrapper owns the native rerun
+and commit. During verification the bench owner committed `79b3a7f`, which
+contains the checked `register_ledger` row in `docs/testing.md` alongside
+the HIL changes. The lead verified the row in the commit and a clean diff
+for that file. The request covers the other 33 paths. Phase c reviews those
+changes once the wrapper records the commit. The earlier native receipt
+covers the working tree at its recorded base `ff5f1b4`.
+
+## Phase c independent review
+
+The wrapper deferred the 10:27 phase-b request because HEAD changed during
+the run (10:39:00 entry in `runs.log`). Phase c reviewed its 33 working
+paths against `79b3a7f50bfc2d2b4fb016cc3cc8514724a4b2cf` and the
+`docs/testing.md` ledger row in that commit against `ff5f1b4`.
+Three fresh read-only reviewers each checked the full page ranges assigned
+to one pinned datasheet in prompt 56. The lead checked their findings
+against the diff, the TI pages and the existing reset and guard paths.
+
+| Review | Correction and forward verification |
+| --- | --- |
+| TMP116/N, SBOS740A pp.17–18 | Read back every location whose write may have reached the device. An ambiguous last write to EEPROM3 at `0x07` could otherwise escape verification. Stage 60 checks both matching and differing values after a power cycle and retains the uncertain dispatch and its endurance charge. |
+| TMP117/M/N, SNOSD82D pp.18–19,28 | An observed foreign unlock can precede a broadcast even on an instance that never opened a programming session. Stage 59 checks refusal through an alias until exclusive ownership, the wait and a complete idle read establish eligibility. The ledger and safety policy now match `Reset::issueCommand` on retaining the 2 ms wait after an ambiguous addressed reset. Stage 58 distinguishes a proven pre-START refusal. |
+| TMP119, SNIS236 pp.17,20–21 | The preparatory locked shutdown can abort a conversion even on a THIGH-only request. Stage 60 checks cancellation before unlock and ambiguous shutdown completion. The previous desired profile survives, live CONFIG becomes dirty and the old READY and shot evidence are invalid. The same shutdown behavior appears in SBOS740A p.13 and SNOSD82D p.14. |
+
+During integration the lead also checked the interval between image capture
+and programming. The no-write and ownership conditions extend through the
+decision to skip each selected word. Stage 60 checks an intervening volatile
+write. All these traces belong to the implementation stages.
+
+**Verification.** The lead exported `79b3a7f` with `git archive` to
+`build/p56/c` and overlaid the 33 requested paths. The five Python 3.12.10
+commands in the phase-b verification table passed on that scoped tree
+(68 stages, 36 promptset and 35 ledger regressions, 14 pinned PDF hashes).
+The package-link check above passed for 45 inventory files. The reviewed
+paths passed `git diff --check`. Managed PlatformIO reported 6.2.0.
+No firmware, fixture or deliberate remote CI run was required for this
+contract review.
+
+During review the shared checkout's promptset check reported two concurrent
+HIL links to a missing `docs/hil/2026-12-10-likal-coils-u2-com3/README.md`.
+Those links also affected its promptset regressions. The prior native
+receipt on `ff5f1b4` recorded 42/46 tests passing, with four stopping
+on the bench manifest's version-line check. Both sets of files belong to
+other work. Phase d requires a passing wrapper acceptance receipt on the
+revision containing this review.
+
+## Phase d acceptance
+
+On December 10, local `main` and its `origin/main` tracking ref both pointed
+to `5793a678b53956741e850cd1098e1843e3eecd66`. The 10:42 phase-c request
+listed 33 paths. Its run has no commit or push receipt in `runs.log`, and
+those paths still have working-tree changes. Compared with the phase-c copy
+in `build/p56/c`, 31 matched byte for byte. The other two, HANDOFFS and
+PROGRESS, differed only by changes already committed since `79b3a7f`.
+The COM3 evidence link that failed during phase c now resolves.
+
+The wrapper tested the dirty checkout in
+`build/agent-loop/local-verification/host`. Receipt
+`local-checks/20261210-151204-acceptance-47644/receipt.json` records passing
+whitespace, configure and Release build checks. The full `04.log` records
+42/46 tests passing. Tests 37 (version generator), 38 (version sync),
+42 (public Doxygen) and 46 (package consumers) all stopped at the same
+manifest check. The bench copy of `idf_component.yml` had an unquoted
+version on line 22. Its `.orig` backup matches the committed file byte for
+byte, including the quoted version on line 1 required by the generator.
+The manifest and backup belong to separate bench work.
+
+Three fresh reviewers confirmed the model-specific conclusions from phase c.
+The lead verified TMP116 EEPROM3 readback, the TMP117 reset wait and alias
+guard, and the TMP119 shutdown side effects against the contract, planned
+test cases and pinned sources cited above. All five commands in the phase-b
+verification table passed on this checkout with Python 3.12.10 (70 stages,
+36 promptset regressions, 35 ledger regressions and 14 PDF hashes). The
+package link check passed for 45 files. Managed PlatformIO reported 6.2.0.
+COMMON batches remote CI for this stage. This stage requires a passing wrapper
+acceptance receipt on the revision containing the reviewed contract. Stage
+57 still depends on that result.
+
+The 15:20 native check deferred the 15:12 commit request. The 15:28
+acceptance check repeated the same four failures on the same HEAD.
+Both full logs show 42/46 passing, including the ledger validator and its
+regressions. See `local-checks/20261210-151916-native-16312/04.log` and
+`local-checks/20261210-152704-acceptance-24812/04.log`.
+
+The lead restored the quoted version declaration to the first line of the
+local bench manifest and verified every other byte against the archived
+bench copy. The committed manifest already has the required declaration.
+`python -B tools/check_version_sync.py` now passes in the shared checkout.
+The commit request covers only the 33 reviewed stage paths. A passing
+wrapper acceptance receipt on the resulting revision remains outstanding.
+
+The 15:35 native checkpoint and 15:42 acceptance run on the dirty checkout
+at `5793a67` each passed 45/46 tests, including version sync and package
+consumers. Only `doxygen_public` failed. Both logs identify the commissioning
+link at `docs/troubleshooting.md:29`. See
+`local-checks/20261210-153411-native-50240/04.log` and
+`local-checks/20261210-154203-acceptance-64036/{receipt.json,04.log}`.
+
+The troubleshooting guide is a Doxygen input. Its commissioning policy
+target is published in the repository. Using the same repository section
+URL as the README fixed the reference. On the corrected working tree,
+`python -B tools/check_doxygen.py` passed with Doxygen 1.13.2 (10 inputs,
+101 HTML pages). The five stage checks above passed with Python 3.12.10
+(70 stages, 36 promptset tests, 35 ledger tests and 14 PDF hashes).
+The package-link check passed for 45 files.
+
+Three fresh read-only reviewers confirmed the phase-c findings against
+their respective pinned datasheets. The lead checked the TMP116 EEPROM3
+readback case in stage 60, the TMP117 reset wait in `src/Reset.cpp` and
+the alias guard in stage 59, and the TMP119 shutdown effects in the
+commissioning policy and stage 60. The wrapper must commit the corrected
+33 paths and record passing acceptance on that revision before closure.

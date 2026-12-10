@@ -129,8 +129,13 @@ have changed a shadow or its backing EEPROM cell. Report the word as
 observed, including all-zero or nonfactory data, without assigning serial
 validity from its contents. Factory authentication, a calibration
 certificate and the current contents of physical NVM require separate
-evidence. The first-release policy keeps all EEPROM data words read-only,
-including their volatile shadows. The [reset and safety policy stage](prompts/7_eeprom-reset-policy.md)
+evidence. Ordinary operations expose read-only data shadows. Stage 60 uses a
+pointer-indexed protection mask of `0x01E0` for TMP116/N and `0x0160` for
+TMP117/M/N and TMP119. Every model supports the planned programming session
+and stored CONFIG mask `0x07FC`. Only capable models can select managed OFFSET.
+General call and ARA are bus capabilities. [Commissioning contract](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
+
+The [reset and safety policy stage](prompts/7_eeprom-reset-policy.md)
 and [EEPROM observation stage](prompts/24_readonly-eeprom.md) own detailed
 guard and observation behavior.
 

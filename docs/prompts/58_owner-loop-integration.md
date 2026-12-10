@@ -52,9 +52,9 @@ wait-hint shape of the sibling TMP1x2 and 24Cxx libraries read-only.
   the cycle.
 - `operationActive()` and `resultPending()` convenience getters if they stay
   consistent with the slot snapshot.
-- Route caching: a cached mux route is invalidated on failed selection, any
-  target transfer or continuity loss and foreign selection. Update the
-  shared-bus example and its tests for all three invalidations.
+- Route caching: invalidate the cached mux route on failed selection, a
+  target transfer failure, loss of route continuity or a foreign selection.
+  Update the shared-bus example and exercise each case in its tests.
 - Document 32-bit tick wrap for sample age and health times, and how a
   consumer with 64-bit time stamps samples.
 
@@ -64,7 +64,7 @@ Focused tests for: the wait hint in every state and waiting phase on all six
 models, wrap of the wake time to 0, a clock resolution above 1 ms and a
 deadline earlier than the wake; the not-started status on the first and on a
 later apply write, reset, a post-START error and an elapsed deadline; the
-passive state fields; the first readiness schedule; the three route
+passive state fields; the first readiness schedule; the route
 invalidations. Run the full native suite, the UBSan trap build, the package
 checks and the affected firmware links. Update the shared-bus example to use
 the wait hint.

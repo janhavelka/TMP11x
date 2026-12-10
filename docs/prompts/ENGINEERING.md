@@ -18,7 +18,7 @@ Selected devices specify 1–400 kHz I2C, no sensor SCL drive, and a 20–40 ms
 hardware serial timeout (35 ms typical prose) under documented line-held/no-clock
 conditions. This is separate from callback/operation deadlines and does not
 limit total multi-transfer job duration. The application configures the bus;
-the core cannot infer electrical compliance. Always write an explicit valid
+the core cannot infer electrical compliance. Ordinary routes write an explicit valid
 pointer and read one word; no assumed auto-increment, pointer sharing or CRC.
 
 One application task serializes all stateful driver API access; for multiple
@@ -202,8 +202,11 @@ and p.29 tables: busy==0 alone must not prove completed startup. The roughly
 1.5 ms POR interval is not a specified maximum. Record assumptions and require
 bounded readback; preserve this source conflict rather than guessing hardware.
 FIRST_ACK is the only startup-origin policy: when proof is absent, use completion
-of the first successful compatible read in the current initialize/recover
-operation. Store that timestamp internally using the authoritative clock hook;
+of the current operation's first compatible ID read after any pending reset
+wait. Initialize and recover use this rule. The planned adoption and
+commissioning operations can establish the same proof before their guard
+without writing settings. Store that timestamp internally using the
+authoritative clock hook;
 it is not a Config field or an API/CLI input. An old bind/operation timestamp
 cannot substitute. Startup reads are permitted (TMP116 p.17; TMP117 p.18;
 TMP119 p.20), so this is a conservative power-present anchor, not completed POR.
@@ -235,7 +238,7 @@ CONFIG busy nor a previous operation's lock check as a substitute. Reuse the saf
 within that uninterrupted operation; invalidate on reset, rebind, outside
 access, ambiguous transfer failure or observed busy. After reset, recheck
 0x04 before further writes. Latest/diagnostic reads need not poll 0x04 and
-never claim fresh acquisition. EUN=1 permits no writes, including shutdown.
+never claim fresh acquisition. EUN=1 forbids ordinary writes, including shutdown.
 An untimed/nonblocking acquisition returns busy/not-ready instead of entering
 a timed busy-wait; only a deadline-bearing path may repeat guard observations.
 The library cannot stop externally unlocked continuous conversions safely.
@@ -243,12 +246,13 @@ Ordinary operations still refuse while EUN=1. Stage 60 adds the only owned
 unlocked window: an explicit programming session that enters shutdown while
 locked, unlocks, programs one location at a time with bounded busy polling
 and finishes through a documented reload. Recovery from an EUN=1 left by
-another writer needs an application power cycle or the stage 59 general-call
-reset after a complete `0x04` read shows BUSY clear, then invalidation and
-verified recovery. A programming session never
-starts from a foreign unlock. Addressed
-reset is not a relock path unless a source or fixture shows that it reloads
-EEPROM and clears EUN.
+another writer needs an application power cycle or the separately authorized
+segment reset after every participant is proven eligible, including a complete
+idle `0x04` read after the wait from the last possible write, then invalidation and
+verified recovery. A programming session never starts from a foreign unlock.
+An observed EUN=1 also forbids the addressed reset command. Stage 64 may
+characterize reset effects on a granted unit. That observation does not
+authorize a CONFIG write while unlocked.
 
 Ordinary routes support read-only EEPROM, ID and optional per-device
 software reset for TMP117/TMP119 (CONFIG bit 1; documented 2 ms reset interval).
@@ -266,12 +270,17 @@ interpreting its always-zero command bit as completion. Stage 60 owns the
 EEPROM program API. EEPROM address reads observe volatile shadow registers, not a
 separate physical NVM read; a previous writer may have changed those shadows.
 Never label their contents immutable or prove factory traceability from them.
-The addressed reset word preserves verified stable settings with MOD=00/01,
+The existing addressed reset word preserves verified stable settings with MOD=00/01,
 zeros status/reserved bits and sets bit 1; this is conservative library policy,
 not a documented encoding of all reset side effects. EEPROM reload, EUN effect,
 other-bit application and bus availability during soft reset remain unknown.
 Wait at least the documented 2 ms, then require safe 0x04 and full readback;
 do not infer configuration, relock or completion solely from the elapsed time.
+
+Stage 57 also permits an unverified reset from observed BUSY-clear CONFIG.
+Its adoption and issuance-only trigger require the [operation gates](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract).
+The [session state table](../eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
+governs every opt-in programming write, timeout and reload.
 
 ## Cooperative operations
 

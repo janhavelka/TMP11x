@@ -43,7 +43,9 @@ interpretation or establish any of the implementation layers below.
 - **Physical/HIL:** exact part marking/ordering code, address straps, board
   revision, power, I2C clock, wiring, instrument, fixture condition, firmware
   image, runner revision, raw timestamped transcript, faults, and restored
-  volatile state. HIL must not mutate EEPROM or undeclared bus devices;
+  volatile state. Ordinary HIL forbids EEPROM_UL/data-shadow writes and
+  traffic to 0x00/0x0C. Stage 64 needs the exact unit, action-specific grants,
+  preimage and program/restore budgets for each applicable campaign;
   authorized mux routing is separate from sensor register writes.
 
 Per COMMON, a message-only grant applies while the user message is visible.

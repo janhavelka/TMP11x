@@ -36,8 +36,10 @@ BUSY contradiction (pp.17, 26, 29). Read the transport callback contract in
 - General-call reset: the free function over the caller's complete list of
   instances on the physical segment, with the stage 56 admission, aggregate
   ACK, invalidation (including the retained pointer) and post-reset evidence
-  rules. Refuse while any listed instance may still be programming. Document
-  the scoped ignored-write facts and that synchronized start happens only
+  rules. Refuse while any listed instance may still be programming or has a
+  session that requires an application power cycle. A foreign unlock observed
+  through any alias also needs the stage 56 idle evidence before broadcast.
+  Document the scoped ignored-write facts and that synchronized start happens only
   where the reloaded MOD is continuous.
 - SMBus alert response: the bounded scan with the stage 56 termination rules
   (identified address NACK, indeterminate failure, repeated responder, work
@@ -60,11 +62,16 @@ Literal traces on all six models:
 
 - General call: invalidation of several listed instances after ACK, NACK and
   failure; refusal before dispatch changing nothing; refusal while a listed
-  instance may be programming; new startup proof independent of BUSY.
+  instance may be programming or requires a power cycle even after a later
+  idle observation; new startup proof independent of BUSY. With no local
+  session, inject a diagnostic `04=C000` through an alias and require zero
+  broadcast callbacks. An early BUSY-clear read cannot replace the complete
+  idle observation after the wait under restored exclusive ownership.
 - ARA: zero, one and several responders in both directions; therm-mode and
   DATA_READY-routed responders reported as pin not cleared or unspecified
   without refusal; repeated, unlisted and out-of-range responders with the
-  raw byte kept; termination by identified address NACK, indeterminate
+  raw byte kept; termination by identified address NACK with zero bytes,
+  indeterminate address NACK reported with data, other indeterminate
   failure, work cap and deadline.
 - Retained reads: every invalidation path, including diagnostic and snapshot
   reads, route changes and each reset; DATA_READY consumption.

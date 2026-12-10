@@ -2032,6 +2032,21 @@ TMP1x2 provides `xfer_stats`/`counters` and `xfer_assert` for exactly this
 | TMP116 comparison after the full average | HIL with AVG=64 (BEH-10) | 6, 41 |
 | Whether entering SD clears DATA_READY or the alert-mode flags | HIL (BEH-6) | 6, 41 |
 
+## Stage 56 disposition of earlier findings
+
+The 2026-12-05 scope change adds specific operations. The 2026-11-17
+responses below remain the record for ordinary paths.
+
+| Finding | Current contract and owner |
+| --- | --- |
+| BEH-1, BEH-7, API-10 | Stage 57 trigger-only returns issuance. Completion requires an attributable post-trigger CONFIG READY. Slot ownership and lifecycle invalidation are explicit. Managed one-shot retains its shutdown baseline. There is one diagnostic route and no public raw data write. |
+| BEH-5 | The therm limit-order check remains mandatory and ordered writes remain library policy. TI gives no behavior guarantee for an inverted therm pair. |
+| SAF-4, SAF-6 | A foreign unlock still fails closed. Stage 60 alone owns an unlocked programming window. Cancellation, taking a result and MCU restart leave the physical session unresolved until new evidence. |
+| SAF-5 | Verified reset preserves verified settings. Stage 57 uses guarded observed CONFIG for unverified reset. Both refuse EUN=1. The 2 ms addressed reset has unknown reload and relock effects. |
+| TOOL-8 | Discovery remains bounded by named pointer-safe candidates. Stage 61 separately gates segment reset, ARA, NVM writes and loss of traceability. Stage 64 needs all applicable grants, unit preimages and restore budget. |
+
+[API and bus contract](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract) · [Session states](../eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
+
 ## Response — 2026-11-17
 
 These response rows incorporate the subsequent [review of cb73740](../reports/audit-followup-cb73740.md).

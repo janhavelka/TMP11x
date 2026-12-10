@@ -260,14 +260,14 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | F19 | Check all six BOM selections and TMP114/TMP118 negative responders in stages 13/32–33. Mismatch ends the attempt with no alternate-family scan. | Identity in apply jobs, sync observation. `bind`, `identity`, authorized `discover`. |
 | F20 | Stage 33 tests native consumers, 34–36 link S2/S3/P4 targets, 42 exercises the installed package, 43 verifies exact-SHA CI, and 40–41 own physical fixture qualification. | Application/build evidence, no sensor job. `version`, `bus`, `xfer` identify the run. |
 
-## Deliberate release limits
+## Ordinary operation boundaries
 
 | ID | Boundary across typed calls, jobs and shared CLI |
 | --- | --- |
-| X01 | No EEPROM unlock, relock, programming, persistent startup change or shadow data writes, including with EUN clear. `eeprom` reads only. |
-| X02 | No general-call address `0x00` or broadcast synchronization. TEMP pointer `0x00` always goes to the bound unicast address. |
-| X03 | No SMBus alert-response transactions at `0x0C`. Outside ARA may change the pin and makes live evidence uncertain. `config` uses addressed CONFIG acknowledgement. |
-| X04 | No arbitrary data writes, bare current-pointer reads or multiword bursts. A checked read or typed guarded mutation is required. |
+| X01 | Ordinary routes forbid unlock, programming and data-shadow writes. Stage 60 owns an exclusive commissioning session and a separate locked scratch write. |
+| X02 | Only the stage 59 segment function can send general-call reset. TEMP pointer `0x00` always goes to the bound unicast address. |
+| X03 | Only the stage 59 bounded ARA scan can receive at `0x0C`. Outside ARA may change the pin and makes live evidence uncertain. `config` uses addressed CONFIG acknowledgement. |
+| X04 | Stage 59 permits retained TEMP after exclusive successful pointer selection. Arbitrary writes and multiword bursts remain excluded. A checked read or typed guarded mutation is required. |
 | X05 | The application owns bus rate, pin pulls, mux, interrupt handling, controller recovery and retries. `bus` and `xfer` expose information. |
 | X06 | EEPROM shadows cannot authenticate a factory ID or certificate. No API/job/CLI certifies calibrated system accuracy. |
 | X07 | TMP114/N, TMP118, TMP102/112/1075/110 and speculative TMP119M are outside this map. Reject unsupported model selections and incompatible responses. No foreign UID procedure or alternate ID probing. |

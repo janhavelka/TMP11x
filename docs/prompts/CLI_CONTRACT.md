@@ -40,7 +40,9 @@ services the deadline. A pending terminal status remains available for
 Register-read-only means no data-register writes, not no side effects: pointer
 writes select the register and CONFIG/TEMP reads can consume flags. Bind a
 read-only session without `begin`/recovery/configuration writes, including at
-firmware boot. Never program EEPROM, mutate its shadows, or broadcast reset.
+firmware boot. These ordinary routes never write `04` or a data shadow
+and never address `00` or `0C`. Stage 61 owns distinct opted-in commands,
+image capability checks, per-action grant intersections and cycle reservations.
 Use the bound-only diagnostic route when managed initialization is absent;
 return unknown startup/configuration/freshness rather than auto-initializing.
 Continuous `read --fresh` requires the known mode/evidence preconditions from

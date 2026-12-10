@@ -10,6 +10,19 @@ The subsequent [feature-gap audit](../reports/feature-gap-audit.md) and
 [coverage inventory](FULL_COVERAGE.md) add complete register/function
 dispositions, source unknowns and electrical/grade requirements.
 
+## Stage 56 source qualifications
+
+The three alert-mode figures (SBOS740A p.15 Fig.23, SNOSD82D p.16
+Fig.7-5, SNIS236 p.18 Fig.7-6) show LOW outlasting the ARA pin release.
+The winner-clears-status prose appears on pp.21 / 22 / 24 respectively.
+Stage 64 may document a unit observation. The source conflict stays open.
+The TMP119 EVM GUI shows ID `0x0117` (SNOU199 p.9 Fig.3-6), consistent
+with SNIS236 p.32 but insufficient to settle the p.39 revision/default
+discrepancy. The guide's p.8 `CONVERT TEMP (0x44)` has no corresponding
+TMP119 command in SNIS236 pp.22–26,32–35. Use the documented CONFIG mode.
+SNOU145A p.18 describes locking after entering EEPROM data. The TMP116
+datasheet flow (SBOS740A pp.17–18) governs programming and reload.
+
 ## Included and excluded parts
 
 | Selected BOM model | Register family | Variant statement |
@@ -62,8 +75,8 @@ MOD=10 is a legal continuous-mode encoding and reads back MOD=00; it is not
 reserved. TMP116 bits 1:0 are reserved. TMP117/TMP119 bit 1 commands software
 reset and always reads zero; ordinary setting writes must never set it.
 CONFIG bit 11 MOD1 is explicitly not EEPROM-stored; bit 10 MOD0 and bits 9:2
-are persistent-capable hardware fields. First-release software does not
-program any of them into NVM. Factory CONFIG is not a whole-word persisted
+are persistent-capable hardware fields. Only an explicit stage 60 session may program this subset.
+Ordinary settings writes remain volatile. Factory CONFIG is not a whole-word persisted
 image of status, commands and settings.
 Sources: TMP116 p.26; TMP117 pp.27–28; TMP119 pp.34–35.
 
@@ -94,8 +107,8 @@ locked. [Record](../hil/2026-12-08-likal-coils-u2-com3/README.md)
 
 ## EEPROM and identity constraints
 
-- First-release API reads EEPROM but **does not unlock, program, delete,
-  erase or persist any nonvolatile value**.
+- Ordinary routes read the data shadows and guard. Only the stage 60 session
+  may unlock and program, subject to the model's planned operation records.
 - Configuration/threshold/offset writes may hit nonvolatile memory if a prior
   writer left EEPROM unlocked; verify lock/busy before mutation, fail closed.
 - TI states manufacturer EEPROM locations contain unique/NIST traceability
@@ -128,7 +141,7 @@ locked. [Record](../hil/2026-12-08-likal-coils-u2-com3/README.md)
   immutable factory serial or physical nonvolatile contents.
 - TMP117 p.28 Table 7-6 and TMP119 p.35 Table 8-5 define a 2 ms per-device
   software reset. TMP116 has no documented equivalent CONFIG reset command;
-  its general-call reset remains intentionally excluded.
+  stage 59 owns its explicit bus-level reset.
 - For TMP117/TMP119 addressed soft reset, effects on EUN, EEPROM reload,
   other written bits and bus ACK availability are not explicitly specified.
   The general-call relock statement is not proof of an addressed-reset relock.

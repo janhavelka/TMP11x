@@ -29,11 +29,13 @@ Use the stage 56 contract and recheck the flow on TMP116 SBOS740A pp.6,
   ignored writes during reload per model, reload on power-on and general-call
   reset, endurance counting, and power-loss injection where the scenario
   chooses the outcome (old, new or unknown word; EUN state) and the driver
-  must report it as unknown. Writes to `0x04` and the data words fail the
-  fixture unless a test enables the session gate (inside an EUN=1 window the
-  session opened) or the scratch gate (locked and idle); a scratch-gated
-  write at EUN=1 or BUSY=1 fails the fixture. Ordinary-route EEPROM writes
-  still fail it.
+  must report it as unknown. With the session gate enabled, accept exactly
+  `0x04=0x8000` for unlock from verified, locked, idle shutdown. Accept a
+  program write only to a selected location in that session's unlocked,
+  idle window. The separate scratch gate accepts one mapped data word
+  after its own locked/idle guard. Reject every scratch write to `0x04`,
+  including the unlock payload. With both gates off, reject every write
+  to `0x04` or a mapped data word and retain ordinary guarded volatile writes.
 - Private write purposes for unlock and program bound to a session token,
   and a separate typed purpose for scratch writes. Outside the owned window
   keep the sticky EEPROM-unsafe behavior.
@@ -56,12 +58,15 @@ Use the stage 56 contract and recheck the flow on TMP116 SBOS740A pp.6,
 - `programPowerOnDefaults(settings, fields, ...)`: plan only the selected
   fields (CONFIG bits 10:2, THIGH, TLOW, and OFFSET only when
   `managedOffsetCounts` is engaged on TMP117/M/N or TMP119). Compare a
-  same-target power-on image, read after a documented reload under
-  uninterrupted ownership, before the locked shutdown write; if every
-  selected word matches, finish with no write and no unlock. Without such an
-  image program every selected word; an absent image never adds OFFSET or
-  data words. Report programmed, skipped and failed words. After the reload,
-  read back and compare every programmed word individually.
+  same-target power-on image before the locked shutdown write. Skipping
+  any selected word requires uninterrupted ownership and no possible data
+  write from the documented reload through comparison. If all selected
+  words match, finish with no write and no unlock. Without such an
+  image program every selected word after the normal session preflight. An
+  unlocked or busy image cannot justify skipping a word. An absent image
+  never adds OFFSET or data words. Report programmed, skipped and failed words.
+  After the reload, read back every possibly programmed location individually
+  using the stage 56 masks. Retain ambiguous dispatch and its cycle charge.
 - `readPowerOnImage(...)`: after a caller-asserted reload with no write
   since, read `0x04`, `0x01`–`0x03` and `0x05`–`0x08` once each,
   interpreting `0x07` by the model map, and leave the instance
@@ -69,9 +74,10 @@ Use the stage 56 contract and recheck the flow on TMP116 SBOS740A pp.6,
   comparison of an image with desired defaults.
 - General-purpose words: persistent writes inside a session and locked
   scratch writes, each with an explicit traceability-loss acknowledgement and
-  a prior read of the original words returned to the caller. Each scratch
-  write takes its own operation-local `0x04` guard immediately before the
-  write. Reuse the existing EEPROM word readers for the raw unique-ID words
+  a prior read of the original words returned to the caller. For scratch,
+  require compatible identity and startup proof before reading those words.
+  Keep ownership and take a fresh locked/idle `0x04` guard immediately before
+  the write. Reuse the existing EEPROM word readers for the raw unique-ID words
   with the conservative per-model protection mask.
 - Capability flags for the storable CONFIG mask, programming and the
   traceability protection mask per model, as stage 56 decided.
@@ -83,14 +89,33 @@ Use the stage 56 contract and recheck the flow on TMP116 SBOS740A pp.6,
 ## Verification and exit criteria
 
 Literal traces on all six models: full and partial programming; no image;
-all equal with no unlock; target replacement; unmanaged OFFSET preserved;
+all equal with no unlock; an unlocked, busy or incomplete image cannot prove
+equality. Insert a volatile write after image capture and check that the
+old image cannot justify skipping a selected word. Inject BUSY in the locked
+shutdown CONFIG readback. Require a new locked/idle guard, a BUSY-clear
+MOD=01 read and the final locked/idle guard before unlock. Expiry at any of
+these reads must emit no unlock.
+Start with verified continuous mode and request only THIGH. Cancel after
+the shutdown write but before unlock, and separately inject ambiguous
+shutdown completion. Check that the retained target is unchanged, CONFIG
+trust is dirty and prior readiness is invalid. A proven pre-START refusal
+of that first write preserves the original state.
+Also exercise interrupted unlock as the last possible write; an unexpected loss
+of EUN before the next selected word; target replacement; unmanaged OFFSET preserved;
 continuous-start refusal without evidence; busy timeout leaving state 1; an
 ambiguous transport failure at each write including the last, with no retry;
+after the required power cycle, read the ambiguous last location even when
+it is a data word outside the adoption profile. Exercise matching and
+differing reloaded values and retain the cycle charge in both cases;
 power loss at each step; EUN already set; guard failures; traceability
 acknowledgement refusal; scratch writes and their reload; a general call
 refused for a possibly busy participant; finishing after result consumption
 and after a simulated MCU restart; job cancellation with possible unlocked
-state. Prove that ordinary routes still write nothing to `0x04` or an EEPROM
+state. On a fresh binding, trace read-only image capture through compatible
+ID, startup wait and guard. For a scratch request, inject an incompatible ID
+or expiry during startup with BUSY already clear. Neither case may issue a
+scratch write. On success, check the original words precede the final guard.
+Prove that ordinary routes still write nothing to `0x04` or an EEPROM
 data word: traces pass with `0x04` guard and shadow reads and fail on an
 injected unlock or program frame. Run the full native suite, the UBSan trap
 build and the affected firmware links.

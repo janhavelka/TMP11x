@@ -118,8 +118,8 @@ at the required cadence.
 
 Decide this only if measurements show the assembled product needs a
 temperature correction. The driver applies a hardware offset only if the
-product explicitly enables it. The first release keeps EEPROM and the
-registers that mirror its stored values read-only. TMP116 and TMP116N
+product explicitly enables it. Ordinary settings writes are volatile. Stage 60 permits stored OFFSET only
+for an explicitly managed target in the programming session. TMP116 and TMP116N
 have no supported hardware offset.
 
 **Example.** An installed TMP117 reads 0.3 °C high against an independent

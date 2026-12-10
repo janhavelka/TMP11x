@@ -245,10 +245,148 @@ ready/trigger evidence. Retain the mismatch, desired settings, transport
 history and historical samples/events. While the selected target is known
 incompatible, refuse I2C to every other pointer. An explicit ID check,
 including the first step of begin/recover or a dump, can establish compatibility
-again. Only verified begin/recover restores managed operation. A failed
+again. Today verified begin/recover restores managed operation. Stage 57
+also admits verify-only adoption after explicit invalidation. A failed
 transfer supplies no complete ID for a comparison.
 
 ## Operation gates
+
+### Stage 57 adoption, trigger and reset contract
+
+These are planned operations. Apply the same admission and evidence rules
+to synchronous adoption and its cooperative job. A free bound instance,
+valid candidate, clock, UNKNOWN trust, clear initialized flag and no sticky
+EEPROM-unsafe observation are required. Refuse occupied slots with `BUSY`,
+DIRTY with `CONFIG_DIRTY` (including initialized DIRTY), and an otherwise
+initialized instance with `INVALID_CONFIG`. All three refusals are bus-silent.
+A fresh binding or explicit invalidation can establish UNKNOWN. Known DIRTY
+needs verified replay to repair.
+
+1. Honor any pending reset wait, then verify compatible identity. If startup
+   proof is absent, use completion of that ID read as FIRST_ACK
+   and observe the clock-rounded 3 ms wait under stable power. Then obtain
+   an operation-local locked/idle `0x04` guard. Read CONFIG, THIGH, TLOW
+   and, on OFFSET-capable models, OFFSET. Manage it only if explicitly
+   requested. Otherwise read it once as calibration provenance. TMP116/N
+   skips this pointer because it addresses EEPROM3. Adoption emits zero
+   data writes and never interrupts conversion.
+2. Compare the candidate using `compareExpectedRegister` without modifying
+   the bound target or its affected-field mask. Check MOD=11 before masking
+   CONFIG with `0x07FC`. It mismatches, while MOD=10 compares as continuous.
+   A BUSY CONFIG still consumes flags. Renew the `04` guard within budget,
+   then obtain a BUSY-clear CONFIG before comparing. Record observed fields
+   and validity, historical flags with mixed/unknown provenance, possible
+   loss on a failed destructive read and the first failed pointer.
+3. Only a complete, timely match commits the candidate, initialized=true,
+   VERIFIED trust, a new generation and the CONFIG observation time as the
+   acquisition boundary. Mismatch, cancellation, failure, expiry or a late
+   callback leaves the previous target, initialization, trust and generation
+   intact. Physical effects and health observations survive the failure.
+   An unmanaged OFFSET read failure also prevents adoption. A live match
+   may describe the compared stored fields only when the owner
+   establishes a reload of this target and no writes since under continuous
+   ownership. The separate power-on image covers the other stored words.
+
+The trigger-only operation requires a free instance, verified desired
+shutdown, startup proof and a new `04` guard on every trigger. Write the
+verified stable word with MOD=11 once. Record ACKed issuance, completion
+time and generation. Issuance produces no sample. For an attributable
+completion, first establish a quiescent clear boundary (prior owned shot's
+READY observed in CONFIG, or the adoption/apply CONFIG read in confirmed
+shutdown with no shot outstanding). Require uninterrupted ownership and
+READY in this device's CONFIG after the trigger. A shared, inverted or
+DATA_READY-routed pin can only schedule the check. Retriggering before
+observing prior completion or an ambiguous write loses attribution until
+a new quiescent boundary. No timer, MOD readback or prior READY proves a
+new shot. Managed one-shot keeps its guarded shutdown and baseline read.
+
+Admission and trigger dispatch share the owner's serialization. An active
+job or pending result refuses an independent trigger, rebind, recovery,
+invalidation or teardown. After trigger-only issuance, it is the evidence
+that persists: another operation consuming READY records that consumption,
+and starting a conflicting acquisition drops prior attribution. Accepted
+rebind, recover, invalidate, end, reset or foreign access discards prior
+shot evidence before a new target or generation can use it.
+
+Unverified addressed reset is one explicit synchronous operation. TMP116/N
+returns `UNSUPPORTED` before I²C. On the other models require compatible
+ID, startup proof, a fresh locked/idle `04`, then BUSY-clear CONFIG.
+Preserve CONFIG read effects. BUSY voids the guard. Use the complete
+observed word to form `(raw & 0x07FC) | 0x0002`. This clears MOD1,
+status and reserved bits. Invalidate before command dispatch, retain the
+2 ms wait after a possible write and leave trust UNKNOWN. No reset with
+EUN set. Ordinary settings and replay never set the reset bit.
+
+Therm-mode low ≤ high and safe ordering of the two limit writes are
+mandatory library policy. Reject an inverted therm target before I²C.
+Alert mode imposes no ordering constraint. TI specifies the hysteresis
+behavior without a write-rejection rule. Silicon sources for this section
+are SBOS740A pp.13–17,24–29, SNOSD82D pp.14–18,25–31 and SNIS236
+pp.16–20,32–38. See the [startup and programming policy](eeprom-and-reset-policy.md).
+
+### Stage 59 bus operations
+
+Two optional transport callbacks default to null. One sends the single
+general-call byte. One receives without selecting a pointer. Missing
+support refuses before bus traffic. Adapters gate general call, ARA,
+retained TEMP, session writes and locked scratch independently, all off
+by default. Write allowlists use the bound model, including its `07`
+meaning. General call and ARA capabilities belong to the bus transport.
+
+- **General call.** A free function takes the transport and the owner's
+  complete list of instances reachable on this physical segment and route,
+  including aliases. The owner accounts for other responders and omissions.
+  Refuse without effect unless every listed slot is free and every participant
+  is eligible under the [commissioning states](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
+  A foreign EUN observation also leaves programming possible, even when
+  no local session exists. Before admitting the broadcast, the owner must
+  have excluded further external writes and obtained a complete BUSY=0
+  `04` read at least 7 ms after the last possible write to that target.
+  If its time is unknown, start the wait when exclusive ownership resumes.
+  Apply that evidence to the physical target and all its aliases. Keep
+  refusing a session that requires an application power cycle after a BUSY
+  timeout or ambiguous program write.
+  Send the one-byte payload `06` to seven-bit
+  address `00`. ACK is aggregate. After every attempted transfer, even a
+  NACK or fault, invalidate startup, guard, profile trust, freshness, live
+  alerts and pointer for every participant. Preserve the session lockout.
+  Re-establish startup independently of BUSY and read a complete `04` on
+  each target. Only devices that actually reset reload EEPROM, clear EUN,
+  reset pointer and flags to zero and hold TEMP at `8000` until conversion.
+  Only reloaded continuous-mode devices can start synchronized conversions.
+  The roughly 1.5 ms load has no stated maximum. TMP116 describes ignored
+  writes to all registers, TMP117/119 only to CONFIG and limits.
+- **ARA.** Receive one byte from `0C`. Keep each raw byte, decode the
+  seven-bit responder and direction (1 high, 0 low), and mark unlisted or
+  unexpected addresses unknown. Only a device with active ALERT acknowledges.
+  The lowest active responder wins. Deliver
+  uncertain alert evidence to its listed instance. Stop on a repeated
+  responder, work cap, deadline, failure or identified address NACK. Only
+  `I2C_NACK_ADDR` with zero bytes received identifies an empty receive.
+  Keep responders recorded before that terminator. An address NACK reported
+  with data, a short success or an undifferentiated failure is indeterminate.
+  On Wire 3.3.11 and IDF 5.5.5 an undifferentiated
+  ARA receive failure does not retire the bus. An identified timeout, busy bus
+  or bus fault still does. A later addressed transfer may expose a fault. Use
+  per-device CONFIG reads for deterministic identification, retaining their
+  read-clear effects. Admission is independent of one sensor's mode.
+  Report possible pin release separately from flags. Therm ARA cannot
+  clear the pin. Both-flags direction and DATA_READY routing are unknown.
+- **Retained TEMP.** A two-byte receive at the unicast address requires a
+  fully successful TEMP selection by this instance under continuous route
+  and target ownership. Feed each retained read through normal TEMP evidence
+  handling. Discard pointer knowledge on any failure or partial transfer,
+  write, other-pointer access, diagnostic or snapshot read, addressed,
+  general-call or power reset, route change, rebind or foreign access.
+  A broadcast cannot establish pointer zero. Stage 64 checks retention
+  across STOP on its fixture. TMP117 and TMP119 also describe an interface
+  state-machine reset on STOP.
+
+Bus facts and timing figures: SBOS740A pp.15–23,25–26,35, SNOSD82D
+pp.16–24,26–28,34 and SNIS236 pp.18–26,29,33–35. The [ledger](registers/tmp11x.json)
+keeps the pin-versus-status conflicts and model-specific startup record.
+
+### Implemented operation gates
 
 The following are member signatures in abbreviated C++ notation. Actions
 return `Status` unless a value/predicate is indicated. “Free” means no active
@@ -454,8 +592,9 @@ lifetime in detail. [Cooperative owner operations](owner-operations.md).
    with BUSY also set. A diagnostic returns the observed word and records
    the unsafe condition. A guarded operation stops with `EEPROM_UNSAFE`.
    Ordinary recovery, shutdown, addressed reset and a
-   later diagnostic zero cannot clear it. The owner must power-cycle or
-   arrange external relock, invalidate and re-establish startup and ownership.
+   later diagnostic zero cannot clear it. The owner must establish a documented
+   reload through a power cycle or eligible segment reset, invalidate live
+   state and renew per-target startup, ownership and lock evidence.
    With EUN clear and BUSY bit 14 set, only a timed path may pace successful
    `0x04` rereads within remaining work/deadline. An untimed try returns
    `MEASUREMENT_NOT_READY` after that one callback.
@@ -509,17 +648,17 @@ zero status/reserved bits and bit 1 set on TMP117/M/N or TMP119 only. Discard
 startup/guard, initialization, live profile/alert trust and shot/ready
 evidence immediately before the single command attempt. Preserve desired
 settings and historical events/samples. A failed attempt leaves uncertain
-effects. After physical success wait at least 2 ms from completion, rounded
-up, before any post-reset observation. Establish a new postwait compatible
-ID/FIRST_ACK, wait the separately rounded 3 ms, then read `0x04`, CONFIG,
-TLOW, THIGH and OFFSET. A BUSY CONFIG acknowledges flags and requires a
-paced guard renewal and another CONFIG read. The scan records complete
+effects. Retain the clock-rounded 2 ms from completion of any possibly
+issued command before reset-dependent observation. On success establish a
+new postwait compatible ID/FIRST_ACK, wait the separately rounded 3 ms,
+then read `0x04`, CONFIG, TLOW, THIGH and OFFSET. A BUSY CONFIG acknowledges
+flags and requires a paced guard renewal and another CONFIG read. The scan records complete
 words in `verificationReads`, including a complete late callback. It returns
 `CONFIG_MISMATCH` with the first differing owned pointer after a complete
 scan. An unsafe guard, transfer fault or exhausted budget stops dependent
 reads and returns that failure. Matching fields leave trust UNKNOWN, and
 owned drift latches DIRTY. Both outcomes preserve the historical verification
-time and generation. Keep initialization clear until explicit begin/recover.
+time and generation. Keep initialization clear until verified replay or, from UNKNOWN after explicit invalidation, the planned verify-only adoption.
 If the command fails or the reset interval cannot finish, a subsequent
 `begin()` or `recover()` on the retained binding waits out the remaining
 command interval before its ID read, including after `end()`. If the same

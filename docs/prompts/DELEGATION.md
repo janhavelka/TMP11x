@@ -11,7 +11,8 @@ report path and no-Git rule.
 Recommended splits:
 
 - Read-only independent TMP116/TMP117/TMP119 field-table reviewer; no writing
-  shared ledgers until lead reconciles differences.
+  shared ledgers until the lead reconciles the exact pages. Keep fixture
+  observations separate from source conflicts and reset unknowns.
 - Source/library conventions audit versus exact silicon, as separate tasks.
 - Focused native device-model/negative test implementation after public API
   freezes, with lead owning shared headers/state.

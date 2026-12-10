@@ -14,13 +14,13 @@ row disappears merely because it is application-owned or lacks hardware.
 | TI exact-part sources, revisions, hashes | 3–7; 44 | Original PDFs + manifest + page-backed ledger |
 | TMP116/TMP117/TMP119 capability selection | 4–5; 13; 32 | Per-model identity and capability fixtures |
 | Framework-independent C++17, I2C ownership | 8–12; 28–30; 42 | Native linked no-SDK/installed consumer |
-| No EEPROM writes or global reset | 7; 18; 23–26; 31–33; 44 | Forbidden I2C patterns zero callback on denial |
+| Ordinary-route protected writes and addresses | 7; 18; 23–26; 31–33; 56–61; 44 | Forbid writes to EEPROM_UL and mapped data words and callbacks at 0x00/0x0C. Guard and shadow reads are allowed. |
 | Correct signed measurement and thresholds | 16–17; 21–22; 32–33 | Independent raw literal vectors |
 | Startup and EEPROM-busy lock | 6–9; 14; 18–21; 23–25; 29–32; 41 | Operation-local 0x04 guard, internal FIRST_ACK/lifecycle invalidation and deterministic I2C traces; fixture evidence stays separate |
 | Conversion cycle, average, mode, one-shot | 6; 20–21; 30 | Correct register/timing and fresh samples |
 | Alert DATA_READY and destructive-read semantics | 6; 21–22; 26; 30 | Event-flag consumption and stale-negative tests |
 | TMP117/119 offset, not TMP116 offset | 4–5; 7–8; 16; 23; 25–26; 29; 32; 38; 41 | Opt-in management, unmanaged preservation, guard and TMP116 zero-I2C refusal |
-| Safe EEPROM-backed shadow observations | 7; 24; 32 | Variant word maps; all shadow/NVM writes forbidden; no immutable-ID claim |
+| Safe EEPROM-backed shadow observations | 7; 24; 32 | Variant word maps; ordinary data-shadow writes forbidden, explicit stage 60 writes separately gated; no immutable-ID claim |
 | Verified config, dirty trust, recovery | 18–19; 28–31 | Injected ambiguous-failure tests |
 | Complete profile including limits and owned offset | 8; 18–19; 22–23; 25; 27; 29–33 | Per-field desired/observed trust, unmanaged offset provenance, nonfactory reset and partial replay tests |
 | Field-level persistence and arbitrary shadow content | 5; 17; 24–25; 32 | MOD1 not stored; reset conflicts retained; no fabricated serial validity |
@@ -28,7 +28,7 @@ row disappears merely because it is application-owned or lacks hardware.
 | Accumulated average and alert latch re-arm | 6; 20–22; 32–33; 41 | All 32 timing pairs, partial-block abort, eight routing combinations |
 | Exact-grade/package/accuracy conditions | 4; 32; 40–42 | Orderable ranges, supply/test/thermal conditions and source contradictions |
 | Unspecified silicon transitions/coherence | 6; 19–23; 30–32; 41; 44 | Explicit unknowns/policies; no simulator proof of undocumented behavior |
-| Excluded silicon capabilities and incompatible families | 4–7; 13; 22–26; 32–33; 38 | Named TMP114/TMP118 negative fixtures; no ARA/broadcast/persistence escape |
+| Excluded silicon capabilities and incompatible families | 4–7; 13; 22–26; 32–33; 38 | Named TMP114/TMP118 negative fixtures; explicit stage 59–60 operations require distinct frame enables |
 | Cooperative bounded jobs and retained results | 9; 28–31 | Exact callbacks, deadline and tokens |
 | Full native tested behavior | 32–33 | Registered strict CTest/native suite |
 | Arduino, IDF, P4 examples | 34–36 | Full target links; unavailable BLOCKED |
