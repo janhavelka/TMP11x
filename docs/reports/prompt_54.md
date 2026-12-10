@@ -1,6 +1,6 @@
 # Stage 54 — Audit of physical qualification, stages 40–41
 
-Phase b reviewed `main` at `b4739ec985a60717fbd3af071d48238f2467dfa2`, verified equal to upstream by the wrapper on December 10 at 08:43:40. Two independent reviewers examined the read-only and volatile campaigns in parallel. The lead checked their findings against the original prompts, firmware, runner, manifests and raw records. Stage 40 remains PARTIAL across models. Stage 41's completed results apply to the particular units, images, rates and operations below. Phase c review and phase d acceptance are pending.
+Phase b reviewed `main` at `b4739ec985a60717fbd3af071d48238f2467dfa2`. Phase c reviewed its 13-file evidence commit `cd038a11c031bf8959ec2b70cf0bed692c1ba277`, verified equal to upstream by the wrapper on December 10 at 09:09:29. Stage 40 remains PARTIAL across models. Stage 41's completed results apply to the units, images, rates and operations below. Phase d acceptance is pending.
 
 ## Fixture, authority and firmware
 
@@ -29,4 +29,13 @@ Across the 32 command journals, EEPROM requests used the read-only CLI route. Al
 
 `python -B scripts/check_promptset.py` passed for all 68 stages, and `git diff --check` passed. Full native acceptance belongs to the wrapper.
 
-**Open evidence.** The ALERT pin and electrical routing, in-shot MOD, sensor power loss and reconnect, product mux/harness, adapter waveform and hard callback timing, calibrated accuracy, TEMP byte coherence, comparator/offset ordering and untested saturation conditions retain their gates. TMP116/N, TMP117M/N and TMP119 still lack physical qualification. The captured lock/busy and write evidence covers ordinary volatile operations only. Stage 44 consumes this scoped audit after review and acceptance. [Stage 41 evidence](prompt_41.md) · [Producer and consumer handoffs](../prompts/HANDOFFS.md)
+## Phase c independent review
+
+Two fresh reviewers examined stages 40 and 41 in parallel. The lead checked their findings against the phase-b diff, original prompts, dated grants, runner, transcripts and flash logs.
+
+- **Stage 40.** The December 5 passing journal contains 11 individual TEMP reads plus one dump TEMP row, all `0x0C86`. In December 7 run 142758, CONFIG returned READY=1 at tick 2508040 after TEMP at 2508024. The revised fixture record gives the observed timing and the control counts for the READY fit. The data do not establish an independent-event probability, STOP-to-START timing or continuous line-low duration. [December 5 results](prompt_40.md#results) · [December 7 timing analysis](../hil/2026-12-07-likal-coils-u2-com3/README.md#config-reads-near-the-predicted-end-of-conversion)
+- **Stage 41.** All 8,400 archived one-shot rows reported success and freshness. Each 60-shot window recorded 120 writes and 300 reads. All 57 sensor restoration readbacks matched their baselines. On December 8 the final COM3 image and partition writes passed flash verification, both resets reported a serial exception, and a follow-up read returned zero bytes. The December 9 final flash logs for both boards also end without a boot identity reply. The fixture records distinguish flash contents, boot identity and sensor restoration. [December 8 record](../hil/2026-12-08-likal-coils-u2-com3/README.md) · [COM3](../hil/2026-12-09-likal-coils-u2-com3/flash/final.log) · [COM18](../hil/2026-12-09-likal-coils-com18/flash/final.log)
+
+The offline recheck reproduced the manifest hashes, seven image matches, 146,240 decoded replies, 2,708 counter snapshots and all six timing fits. The null-port plan, compiled observation fixture, four polling tests and four selected campaign tests above passed again with Python 3.12.10. The three historical empty-address transcripts each bracket four commands with one aggregate read attempt. No physical rerun was authorized.
+
+**Open evidence.** The ALERT pin and electrical routing, in-shot MOD, sensor power loss and reconnect, product mux/harness, adapter waveform and hard callback timing, calibrated accuracy, interrupted partial-word writes, TEMP byte coherence, comparator/offset ordering and untested saturation conditions retain their gates. TMP116/N, TMP117M/N and TMP119 still lack physical qualification. The captured lock/busy and write evidence covers ordinary volatile operations only. Stage 44 consumes this scoped audit after acceptance. [Stage 41 evidence](prompt_41.md) · [Producer and consumer handoffs](../prompts/HANDOFFS.md)

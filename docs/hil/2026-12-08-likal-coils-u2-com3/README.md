@@ -40,8 +40,11 @@ Each run with a write started from a fresh firmware boot, and each ended with
 the sensor bound-only at its power-on profile: CONFIG `0x0220` (continuous,
 1 s cycle, AVG 8), THIGH `0x6000`, TLOW `0x8000`, OFFSET 0. Every data write
 was attributed to a typed command by the transfer counters, and EEPROM_UL read
-locked and idle throughout. The board was left on the `c563ed1` image it had
-before.
+locked and idle at each snapshot. After the last sensor readback, esptool
+verified the original `c563ed1` image and the 4 MB partition table in flash.
+Both resets reported a serial exception. A follow-up serial read returned
+zero bytes, leaving the final boot identity unverified.
+[Image flash](flash/flash-100k-final.log) · [Partition table flash](flash/flash-100k-final-partitions.log)
 
 ## Results
 
@@ -63,8 +66,8 @@ Both bus rates gave the same results within noise.
 
 One-shot soak at 400 kHz: 3600 managed one-shots in 60 guarded windows of 60,
 shots 1143–1161 ms apart, TEMP 21.83–22.13 °C with a largest step of
-0.016 °C. The counters show exactly two writes and five reads per shot
-(7200 and 18 000). Continuous mode was restored and verified.
+0.016 °C. Each 60-shot window recorded 120 writes and 300 reads, for
+7200 writes and 18 000 reads overall. Continuous mode was restored and verified.
 
 Observations on this part (one TMP117AIDRVR, revision 0), not TI statements:
 

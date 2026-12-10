@@ -30,9 +30,10 @@ counter, and the bench had no independent end-of-conversion trace.
 | Offset | Raw preimage 0 captured; managed +1 °C shifted TEMP by 124–125 counts; exact word restored, read back, management released | PASS |
 | Recovery | Bus-silent invalidate, recover replayed the profile | PASS; power loss and reconnect NOT RUN |
 | Addressed reset | One write; power-on reload; driver reported the deliberate drift as `CONFIG_MISMATCH` and DIRTY | PASS |
-| One-shot soak, 1 h at 1 s | 3600 shots at 400 kHz over 68 min 35 s, two writes and five reads each, TEMP 21.83–22.13 °C, largest step 0.016 °C | PASS |
+| One-shot soak, 1 s requested interval | 3600 shots at 400 kHz over 68 min 35 s, 120 writes and 300 reads per 60-shot window, TEMP 21.83–22.13 °C, largest step 0.016 °C | PASS |
 | Continuous READY soak | 8 h at 400 kHz and 1 h at 100 kHz (2026-12-07) | PASS |
-| End state | Sensor bound-only at its power-on profile (CONFIG `0x0220`, THIGH `0x6000`, TLOW `0x8000`, OFFSET 0); board on its original `c563ed1` image | PASS |
+| Sensor end state | Bound-only at the captured profile (CONFIG `0x0220`, THIGH `0x6000`, TLOW `0x8000`, OFFSET 0) | PASS |
+| Controller firmware after testing | esptool verified the original `c563ed1` image and partition table in flash. Both resets reported a serial exception and the follow-up read returned zero bytes. | Flash contents verified. Final boot identity unverified. |
 
 Three runs failed before issuing a sensor write. One observation refused a
 boot with earlier writes. Two attempts failed while the board boot-looped

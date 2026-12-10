@@ -28,7 +28,9 @@ partition table ([flash logs](flash/), [interpretations](interpretations/)).
 | [140128-cd84588e6167](140128-cd84588e6167/manifest.json) | IDF 400 kHz | poll-ready, READY soak 600, cycle trial, all seven campaigns, one-shot soak 600 | PASS |
 
 Every write was attributed and restored, and each run ended at the power-on
-profile. The board was left on the Arduino `74fb5da` 400 kHz image.
+profile. The final flash log records verified writes of the Arduino
+`74fb5da` 400 kHz image and partition table, followed by reset-time serial
+exceptions. The campaign journal ends before this flash. [Flash log](flash/final.log)
 
 | Campaign | Arduino 400 kHz | IDF 400 kHz |
 | --- | --- | --- |
@@ -40,8 +42,8 @@ profile. The board was left on the Arduino `74fb5da` 400 kHz image.
 | Soaks | Watch: 600 samples 1000–1001 ms apart, 22.38–22.57 °C, largest step 0.023 °C | READY: 600 samples, one unobserved indication; one-shot: 600, 1148–1195 ms apart, 22.83–23.05 °C |
 
 At 100 kHz the jobs campaign passed, and the 1 h one-shot soak ran 3600 shots
-1145–1164 ms apart with exactly two writes and five reads each, at
-22.38–23.07 °C with a largest step of 0.023 °C.
+1145–1164 ms apart at 22.38–23.07 °C with a largest step of 0.023 °C.
+Each 60-shot window recorded 120 writes and 300 reads.
 
 The second unit matches the first within the measured bounds, which supports
 the [stage 41 observations](../2026-12-08-likal-coils-u2-com3/README.md#results):

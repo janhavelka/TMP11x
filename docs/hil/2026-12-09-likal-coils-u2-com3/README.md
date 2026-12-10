@@ -37,8 +37,11 @@ stay in `C:\Users\Honza\Documents\Projects\_archive\TMP11x-remaining-20261208\`.
 Each campaign run started from a fresh firmware boot and ended with the sensor
 bound-only at its power-on profile (CONFIG `0x0220`, THIGH `0x6000`, TLOW
 `0x8000`, OFFSET 0), verified by readback. Every data write was attributed to
-a typed command. The board was left on the Arduino `c563ed1` image. Runs
-131939 and 132049 used the relaxed empty-address criterion before it was
+a typed command. The final flash log records verified writes of the Arduino
+`c563ed1` image and partition table, followed by reset-time serial exceptions.
+The campaign journal ends before this flash. [Flash log](flash/final.log)
+
+Runs 131939 and 132049 used the relaxed empty-address criterion before it was
 committed in `66fa9cb`; their summaries record the runner file digests.
 
 ## Results on the native IDF image
@@ -72,11 +75,12 @@ instead of failing the sensor. The fixed fit gives 15.97–16.19 ms for the
 With no device at 0x48, both adapters report the first transfer as a
 transport failure. The IDF adapter reports `I2C_ERROR`; the Arduino adapter
 reports `I2C_SHORT_TRANSFER`, because Wire cannot tell an address NACK from
-a short read. Both then latch the fault and refuse `config`, `read` and
-`begin` locally with `I2C_BUS`, without bus traffic, until the application
-recovers the bus. No data write was attempted, and health reports the failure
-and an offline sensor. The first criterion expected one bus attempt per
-command; the committed criterion accepts the documented latch.
+a short read. Each subsequent `config`, `read` and `begin` reply reported
+`I2C_BUS`, consistent with the adapters' fault latch. The snapshots before
+`identity` and after `begin` recorded one pointer/read attempt in total and
+zero data writes. Health reported the failure and an offline sensor. The
+current runner brackets each of `identity`, `config` and `read` with
+counters. Physical verification of those per-command counts remains open.
 
 ## Still NOT RUN
 
