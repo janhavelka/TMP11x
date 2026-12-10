@@ -1,6 +1,6 @@
 # 56 — Full chip-feature contract
 
-**PARTIAL · [phase d acceptance pending](#phase-d-acceptance).** The December 5
+**PARTIAL · [phase d awaits clean-source acceptance](#phase-d-acceptance).** The December 5
 intake records the original proposals. The [phase-c review](#phase-c-independent-review)
 records the corrections to the [phase-b contract](#phase-b-delivery).
 
@@ -367,6 +367,41 @@ other work. Phase d requires a passing wrapper acceptance receipt on the
 revision containing this review.
 
 ## Phase d acceptance
+
+The wrapper committed all 33 paths from the 15:42 request at 15:48:11 on
+December 10 and verified synchronization at 15:48:15. Local `main` and
+`origin/main` both pointed to `0f631151f2e8e4dbb07e46571dae98a84be838cb`
+at the 20:57 acceptance run.
+
+The 20:42 and 20:57 wrapper runs both passed whitespace, MinGW Release
+configure and build, and all 46 native tests in
+`build/agent-loop/local-verification/host`. These include the ledger
+validator and regressions, version sync, public Doxygen and package consumers.
+Both receipts record `clean_source: false`. At 20:48:16 the wrapper deferred
+the first closure request because final acceptance requires committed source.
+The second receipt has the same source fingerprint. It matches exactly the
+modified bench manifest `idf_component.yml` and its untracked
+`idf_component.yml.orig` backup. The three stage 56 documentation edits
+are outside that fingerprint. See `local-checks/20261210-204204-acceptance-31756/receipt.json`
+and `local-checks/20261210-205703-acceptance-41552/receipt.json`.
+
+With Python 3.12.10, `python -B scripts/check_promptset.py` validated
+70 stages, `python -B scripts/test_check_promptset.py` passed 36 tests and
+`python -B scripts/check_references.py` verified all 14 pinned PDFs.
+COMMON batches remote CI for stage 56. Phase d remains open until the
+wrapper records passing acceptance with `clean_source: true` on a revision
+containing the corrected contract.
+
+Three fresh reviewers confirmed the committed contract against the pinned
+datasheets. The lead checked TMP116 EEPROM3 at `0x07` and the required
+readback after an ambiguous write (SBOS740A pp.17–18,24), the TMP117 2 ms
+addressed reset and stage 59's foreign-unlock guard across aliases
+(SNOSD82D pp.18–19,28), and the TMP119 shutdown conversion abort and
+managed OFFSET at `0x07` (SNIS236 pp.17,32,38). Stage 57 awaits closure.
+Stages 57–61 own implementation and stage 64 owns
+the outstanding fixture observations.
+
+### Earlier acceptance attempts
 
 On December 10, local `main` and its `origin/main` tracking ref both pointed
 to `5793a678b53956741e850cd1098e1843e3eecd66`. The 10:42 phase-c request
