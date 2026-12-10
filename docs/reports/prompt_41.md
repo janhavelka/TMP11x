@@ -73,9 +73,11 @@ Under the owner's message to finish the unattended testing on both boards:
 Every restoration passed. The sensor kept CYCLE 5 across a watchdog reset of
 the MCU, and the new boot started bound-only with unknown trust and no write.
 Averaging timing at AVG 1 was INCONCLUSIVE in every COM3 iteration. The IDF
-console's 10–12 ms polls against 16 ms blocks fit 14.6–16.2 ms within the
-estimator's allowance for unobserved indications. On COM18 one of 20
-iterations was INCONCLUSIVE, for a reason that runner revision did not keep.
+console polls READY only every 10–14 ms against 16 ms blocks. Fewer than half
+of the indications followed a cleared poll, which the timing verdict
+requires. The fitted 14.6–16.2 ms stayed inside the datasheet's 13–17.5 ms. On
+COM18 one of 20 iterations was INCONCLUSIVE, for a reason that runner revision
+did not keep.
 
 One runner defect was found and fixed in `79b3a7f`. esptool exits 1 after a
 successful watchdog reset because the USB-Serial/JTAG port vanishes. The

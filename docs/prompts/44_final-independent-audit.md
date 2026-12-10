@@ -1,13 +1,13 @@
 # 44 — Perform independent silicon/API/safety/consumer closure
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Package, CI and final review**. Type: **audit**.
-Prerequisites: [31](31_failure-recovery.md), [32](32_variant-model-fixtures.md), [33](33_native-suite.md), [38](38_cli-device-operations.md), [39](39_python-hil-runner.md), [42](42_package-docs.md), [55](55_audit-42.md), [62](62_audit-56-58.md), [63](63_audit-59-61.md), [67](67_hil-runner-campaigns.md).
+Prerequisites: [31](31_failure-recovery.md), [32](32_variant-model-fixtures.md), [33](33_native-suite.md), [38](38_cli-device-operations.md), [39](39_python-hil-runner.md), [42](42_package-docs.md), [55](55_audit-42.md), [62](62_audit-56-58.md), [63](63_audit-59-61.md), [67](67_hil-runner-campaigns.md), [69](69_firmware-ready-trace.md).
 Produces: `final-audit`.
-Consumes: `fault-closure`, `variant-fixtures`, `native-qualification`, `cli-complete`, `hil-runner`, `package-qualification`, `feature-ledger`, `audit-42`, `audit-56-58`, `audit-59-61`, `hil-runner-images`, `hil-runner-campaigns`.
+Consumes: `fault-closure`, `variant-fixtures`, `native-qualification`, `cli-complete`, `hil-runner`, `package-qualification`, `feature-ledger`, `audit-42`, `audit-56-58`, `audit-59-61`, `hil-runner-images`, `hil-runner-campaigns`, `ready-trace`.
 
 ## Objective and boundaries
 
-Re-read original prompts 1–43, 56–61, 66 and 67 in full using the [ordered index](README.md)
+Re-read original prompts 1–43, 56–61, 66, 67 and 69 in full using the [ordered index](README.md)
 and perform a fresh, independent audit of the completed work. Close software
 scope with precise evidence-based status by exact variant.
 
@@ -18,8 +18,9 @@ source, literal tests and package consumers. Recheck TMP1x2 public naming and
 ownership and the accepted TMP11x requirement matrix. Review stage 43 CI, the
 exact-commit CI from stages 61 and 63 and any later CI-covered fix; stage 66's
 image inventory, receipt import, grant interpretation and polling acceptance;
-stage 67's campaigns; the findings of audits 62 and 63; and the stage 40, 41
-and 64 physical evidence with audits 54 and 65 when available. Keep absent
+stage 67's campaigns; stage 69's READY trace and timing verdicts; the
+findings of audits 62 and 63; and the stage 40, 41, 64 and 70 physical
+evidence with audits 54 and 65 when available. Keep absent
 physical results explicit and conditional so software closure stays possible.
 List the stage 34–36 adapter gates (hard callback wall time, post-fault
 quiescence, first busy-bus clear waveform) as residual obligations if no

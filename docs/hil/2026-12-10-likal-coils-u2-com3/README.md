@@ -43,15 +43,18 @@ discarded it, and the first block after resume took 972–1034 ms. The managed
 offset shifted TEMP by 126 counts.
 
 Averaging timing was INCONCLUSIVE in all 20 iterations, at AVG 1 only. The IDF
-console needs about 10 ms per request, so READY polls land 10–12 ms apart
-against 16 ms blocks. The period fit since `b4739ec` allows up to 10 % of
-READY indications to go unobserved, and with brackets that wide a 14.6 ms
-period with four unobserved blocks fits the data as well as 16 ms. The last
-iteration's AVG 1 bounds were 14.59–16.17 ms. The earlier fit gave each READY
-its nearest block count instead of searching every admissible assignment, and
-it reported 16.03–16.18 ms in run
+console needs about 10 ms per request, so READY polls land 10–14 ms apart
+against 16 ms blocks. Since `b4739ec` a timing verdict needs at least half of
+the READY indications to follow a poll that saw the flag clear. Otherwise
+READY on consecutive polls could hide two blocks in one interval. In the last
+iteration only 17 of 41 did. The fit itself stayed inside the datasheet's
+13–17.5 ms conversion time: it bounded AVG 1 at 14.59–16.17 ms, wide because
+it admits up to 10 % unobserved indications. The earlier fit had no such rule,
+gave each READY its nearest block count and reported 16.03–16.18 ms in run
 [125044](../2026-12-09-likal-coils-u2-com3/README.md). The Arduino console
-polls about every 3 ms and resolves AVG 1 (15.92–16.14 ms on COM18).
+polls about every 3 ms and resolves AVG 1 (15.92–16.14 ms on COM18). Stages
+69 and 70 plan a firmware-timed READY trace that takes the console out of the
+measurement.
 
 One-shot soak, 8 h (012924): 28800 managed one-shots 1148–1220 ms apart, all
 successful. Every 60-shot window recorded exactly 120 writes (guarded

@@ -36,8 +36,8 @@ At execution, inspect actual artifacts and their required evidence.
 ## Handoffs in execution order
 
 Exact consumers are in SEQUENCE; descriptions below explain boundaries rather
-than duplicating every transitive consumer list. There are 86 produced IDs and
-408 declared input links after the 2026-12-07 addition of stage 68.
+than duplicating every transitive consumer list. There are 88 produced IDs and
+420 declared input links after the 2026-12-10 addition of stages 69 and 70.
 
 | Stage | Produced IDs | Usable output and boundary |
 |---:|---|---|
@@ -97,6 +97,8 @@ than duplicating every transitive consumer list. There are 86 produced IDs and
 | 67 | `hil-runner-campaigns` | Stock runner entry points with offline tests for stage 41's mode and one-shot, averaging, limits and ALERT, offset restore, recovery and finite soak campaigns, plus polling verdicts that keep INCONCLUSIVE and NOT RUN distinct from FAIL. |
 | 41 | `volatile-hil-record` | Volatile/restore/soak evidence or blocked record; physical work requires stage 40's actual fixture qualification, not merely a report. Campaigns without a runner entry point and offline test are NOT RUN. |
 | 54 | `audit-40-41` | `docs/reports/prompt_54.md` records independent findings, scoped fixes and repeated checks for prompts 40–41. Requires actual stage 40/41 physical evidence; final closure can proceed while this audit is blocked. |
+| 69 | `ready-trace` | Shared CLI `trace-ready` route with firmware-scheduled CONFIG reads, timed READY brackets and bounded all-poll windows published after capture; an optional microsecond clock hook in the example glue; a separate trace estimator with derived model-specific criteria; and stock runner entry points for trace-based averaging timing and the trace sweep. Code and offline tests only. |
+| 70 | `ready-timing-hil-record` | Trace-based block cadence with the COM3 native IDF 400 kHz AVG 1 case as the primary closure, other stacks and rates, and DATA_READY loss rates per profile and poll schedule with declared exposure, as fixture observations. Restoration outcomes are reported separately; the historical INCONCLUSIVE results stay. |
 | 56 | `full-feature-contract` | `docs/reports/prompt_56.md`, the revised safety policy, ledger write policies and API contract for opt-in adoption, EEPROM programming, general-purpose words, general-call reset, ARA, pointer-retained reads and owner-loop items. Contract only; no implementation evidence. |
 | 57 | `adopt-api` | Public synchronous and cooperative verify-only adoption with zero writes, guarded addressed reset from an unverified TMP117/TMP119, trigger-only one-shot and the limit-ordering decision, with six-model tests. |
 | 58 | `consumer-integration` | Wait hint, not-started write status, passive state fields, first readiness scheduling and route-cache invalidation for cooperative bus owners such as FieldCore-node. |
@@ -107,7 +109,7 @@ than duplicating every transitive consumer list. There are 86 produced IDs and
 | 63 | `audit-59-61` | `docs/reports/prompt_63.md` records independent findings, scoped fixes and repeated checks for prompts 59–61, including CI on the final commit. |
 | 64 | `nonvolatile-hil-record` | Physical adoption, addressed-reset, retained-read, programming, general-call and ARA evidence or a blocked record, with separate per-campaign verdicts scoped to unit and fixture. Each action needs a grant naming it; routed and multi-responder campaigns stay NOT RUN until supported. |
 | 65 | `audit-64` | `docs/reports/prompt_65.md` audits stage 64 evidence offline; a physical rerun needs its own grant and budget. Final closure can proceed while it is blocked. |
-| 44 | `final-audit` | docs/reports/prompt_44.md audits all rows, stages 56–67 and available stage 36/40/41/43/54/64/65 evidence. After CI-covered fixes, run stage 43's procedure within this stage before closing; missing gates remain explicit. |
+| 44 | `final-audit` | docs/reports/prompt_44.md audits all rows, stages 56–67 and 69 and available stage 36/40/41/43/54/64/65/70 evidence. After CI-covered fixes, run stage 43's procedure within this stage before closing; missing gates remain explicit. |
 | 68 | `clean-release` | Current user documentation, condensed run evidence, durable rules moved out of the promptset, the promptset, reports and audits removed with `docs/development-history.md` naming the last commit that holds them, a documentation checker replacing the promptset checker, and release preparation verified in CI. Tagging needs the owner's OK. |
 
 ## Conditional integration and evidence gates

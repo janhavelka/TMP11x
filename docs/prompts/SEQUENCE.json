@@ -1415,6 +1415,48 @@
       ]
     },
     {
+      "id": 69,
+      "file": "69_firmware-ready-trace.md",
+      "title": "Add a firmware-timed DATA_READY trace and model-specific timing verdicts",
+      "phase": "Firmware, CLI and runner integrations",
+      "kind": "software",
+      "depends_on": [
+        67,
+        38
+      ],
+      "produces": [
+        "ready-trace"
+      ],
+      "consumes": [
+        "hil-runner-campaigns",
+        "hil-runner-images",
+        "hil-runner",
+        "cli-complete",
+        "firmware-cli-handoff",
+        "ci-record"
+      ]
+    },
+    {
+      "id": 70,
+      "file": "70_hil-ready-timing.md",
+      "title": "Qualify conversion timing and DATA_READY loss with the firmware trace",
+      "phase": "Physical fixture qualification",
+      "kind": "physical",
+      "depends_on": [
+        69,
+        41
+      ],
+      "produces": [
+        "ready-timing-hil-record"
+      ],
+      "consumes": [
+        "ready-trace",
+        "volatile-hil-record",
+        "hil-runner-campaigns",
+        "hil-runner-images"
+      ]
+    },
+    {
       "id": 56,
       "file": "56_full-feature-contract.md",
       "title": "Extend the silicon policy and API contract to every chip feature",
@@ -1662,7 +1704,8 @@
         55,
         62,
         63,
-        67
+        67,
+        69
       ],
       "produces": [
         "final-audit"
@@ -1679,7 +1722,8 @@
         "audit-56-58",
         "audit-59-61",
         "hil-runner-images",
-        "hil-runner-campaigns"
+        "hil-runner-campaigns",
+        "ready-trace"
       ]
     },
     {
@@ -1692,6 +1736,7 @@
         36,
         41,
         54,
+        70,
         64,
         65,
         44
@@ -1703,6 +1748,7 @@
         "p4-build-record",
         "volatile-hil-record",
         "audit-40-41",
+        "ready-timing-hil-record",
         "nonvolatile-hil-record",
         "audit-64",
         "final-audit"

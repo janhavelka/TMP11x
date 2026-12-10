@@ -1,9 +1,9 @@
 # 68 — Clean up the repository and prepare the first release
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Package, CI and final review**. Type: **software**.
-Prerequisites: [36](36_p4-consumer.md), [41](41_hil-volatile-soak.md), [54](54_audit-40-41.md), [64](64_hil-nonvolatile-bus.md), [65](65_audit-64.md), [44](44_final-independent-audit.md).
+Prerequisites: [36](36_p4-consumer.md), [41](41_hil-volatile-soak.md), [54](54_audit-40-41.md), [70](70_hil-ready-timing.md), [64](64_hil-nonvolatile-bus.md), [65](65_audit-64.md), [44](44_final-independent-audit.md).
 Produces: `clean-release`.
-Consumes: `p4-build-record`, `volatile-hil-record`, `audit-40-41`, `nonvolatile-hil-record`, `audit-64`, `final-audit`.
+Consumes: `p4-build-record`, `volatile-hil-record`, `audit-40-41`, `ready-timing-hil-record`, `nonvolatile-hil-record`, `audit-64`, `final-audit`.
 
 ## Objective and boundaries
 

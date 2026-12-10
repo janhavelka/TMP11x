@@ -5,7 +5,10 @@ eligible unfinished stage. The table below lists the same execution order.
 IDs 1–44 identify the original prompts. IDs 45–55 identify interleaved audit
 checkpoints. IDs 56–65 extend the library to every documented chip feature
 after the owner's 2026-12-05 direction; 66 and 67 generalize the HIL runner
-and add the stage 41 campaigns. Stage 44 closes after them. Stage 68 runs last,
+and add the stage 41 campaigns. 69 and 70 (added 2026-12-10) add a
+firmware-timed DATA_READY trace and qualify conversion timing with it
+([independent review](../reports/audit-prompts-69-70.md)).
+Stage 44 closes after them. Stage 68 runs last,
 after testing and soaks, and only on the owner's request: it cleans up the
 repository, removes this promptset and prepares the first release. Start with [START_HERE.md](START_HERE.md), load
 [COMMON.md](COMMON.md) for each stage, and verify actual artifacts and tests
@@ -109,6 +112,8 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 67 | [Add the stage 41 runner campaigns and close the stage 66 runner gaps](67_hil-runner-campaigns.md) | 66, 31 | software |
 | 41 | [Qualify volatile settings, recovery and finite hardware soak](41_hil-volatile-soak.md) | 31, 39, 40, 66, 67 | physical |
 | 54 | [Audit physical qualification evidence (prompts 40–41)](54_audit-40-41.md) | 40, 41 | audit |
+| 69 | [Add a firmware-timed DATA_READY trace and model-specific timing verdicts](69_firmware-ready-trace.md) | 67, 38 | software |
+| 70 | [Qualify conversion timing and DATA_READY loss with the firmware trace](70_hil-ready-timing.md) | 69, 41 | physical |
 | 56 | [Extend the silicon policy and API contract to every chip feature](56_full-feature-contract.md) | 5, 7, 8, 9, 43 | software |
 | 57 | [Implement verify-only adoption of an already configured sensor](57_verify-only-adoption.md) | 56, 19, 25, 27, 29, 32 | software |
 | 58 | [Improve owner-loop integration for shared-bus consumers](58_owner-loop-integration.md) | 57, 28, 31, 42 | software |
@@ -119,8 +124,8 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 63 | [Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)](63_audit-59-61.md) | 59, 60, 61 | audit |
 | 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63 | physical |
 | 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](65_audit-64.md) | 64 | audit |
-| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67 | audit |
-| 68 | [Clean up the repository and prepare the first release](68_repository-cleanup-release.md) | 36, 41, 54, 64, 65, 44 | software |
+| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67, 69 | audit |
+| 68 | [Clean up the repository and prepare the first release](68_repository-cleanup-release.md) | 36, 41, 54, 70, 64, 65, 44 | software |
 
 ## Completion policy
 
