@@ -527,6 +527,8 @@ class SerialTests(unittest.TestCase):
             _, summary, run = self.observation_replay(campaign=["avg"], repeat=2)
             self.assertFalse(asyncio.run(run))
         self.assertEqual(summary["repeat"]["verdicts"]["avg"], ["INCONCLUSIVE", "PASS"])
+        self.assertEqual(summary["repeat"]["notes"], [{"iteration": 1, "campaign": "avg", "verdict": "INCONCLUSIVE",
+                                                       "inconclusive": ["AVG 1 timing"]}])
         self.assertEqual(summary["suites"]["volatile-avg"], "INCONCLUSIVE")
         self.assertTrue(summary["inconclusive"])
 

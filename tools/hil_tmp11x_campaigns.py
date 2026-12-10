@@ -789,7 +789,12 @@ async def run_reboot_recovery(session, reconnect, persist_baseline, verify_scope
     try:
         fresh = await reconnect()
         if require_new_boot and fresh.session == session.session:
-            raise ContinuityLost("the MCU did not start a new boot")
+            # The reset did not happen: the changed cycle is restored within the same boot.
+            evidence["new_boot"] = False
+            result.update(primary="FAIL", primary_error="the MCU did not start a new boot")
+            trial.session = fresh
+            await trial.restore()
+            return result
         start = (await fresh._bounded(fresh._request, "xfer")).terminal
         if require_new_boot and fresh._direct_observation_counts(start)["data_writes"]:
             raise ContinuityLost("the new boot wrote before the runner asked it to")

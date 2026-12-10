@@ -301,7 +301,7 @@ class CampaignTests(unittest.TestCase):
 
 
 class RebootRecoveryTests(unittest.TestCase):
-    async def recover(self, fault=None):
+    async def recover(self, fault=None, require_new_boot=False):
         async with compiled_fixture(CampaignTests.executable, "TMP117", LIBRARY, stimulus="continuous",
                                     stimulus_period_us=15500) as session:
             await session.connect()
@@ -317,7 +317,7 @@ class RebootRecoveryTests(unittest.TestCase):
                 if fault == "no_port":
                     raise OSError("the serial port did not return after the reboot")
                 # Emulate the lost MCU state on the same pipes: bound-only with default settings.
-                for command in (("end",), ("bind", "TMP117", "0x48")):
+                for command in () if fault == "same_boot" else (("end",), ("bind", "TMP117", "0x48")):
                     reply = await session._bounded(session._request, *command)
                     self.assertEqual(reply.terminal["status"], "OK", command)
                 if fault == "changed":
@@ -329,7 +329,7 @@ class RebootRecoveryTests(unittest.TestCase):
                 return fresh
 
             return await run_reboot_recovery(session, reconnect, persisted.append, lambda: None,
-                                             qualified_id=identity, qualified_bus=bus, require_new_boot=False), persisted
+                                             qualified_id=identity, qualified_bus=bus, require_new_boot=require_new_boot), persisted
 
     def test_volatile_state_survives_and_begin_restores(self):
         result, persisted = asyncio.run(self.recover())
@@ -349,6 +349,15 @@ class RebootRecoveryTests(unittest.TestCase):
         result, _ = asyncio.run(self.recover("changed"))
         self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "FAIL"), result)
         self.assertIn("bound-only", result["restoration_error"])
+
+    def test_missing_reboot_is_restored_in_the_same_boot(self):
+        # The reset command left the MCU running: the old boot answers and restores the cycle.
+        result, _ = asyncio.run(self.recover("same_boot", require_new_boot=True))
+        self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "PASS"), result)
+        self.assertFalse(result["reboot"]["new_boot"])
+        self.assertIn("new boot", result["primary_error"])
+        readback = result["restoration_readback"]
+        self.assertEqual((readback["initialized"], readback["hardware"]["cycle"]), (0, 4))
 
 
 class PeriodBoundTests(unittest.TestCase):

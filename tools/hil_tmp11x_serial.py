@@ -481,6 +481,12 @@ async def run_session(args, wire, summary, run, verify_scope):
                 history = summary.setdefault("repeat", {"iterations": 0, "verdicts": {}})
                 history["verdicts"].setdefault(name, []).append(suites[suite])
                 history["iterations"] = iteration
+                if suites[suite] != "PASS":
+                    # Only the last outcome is kept in full; keep why each other iteration differed.
+                    history.setdefault("notes", []).append(
+                        {"iteration": iteration, "campaign": name, "verdict": suites[suite],
+                         **{key: outcome.get(key) for key in ("primary_error", "restoration_error",
+                                                               "inconclusive", "not_run") if outcome.get(key)}})
                 # The suite keeps the worst verdict of all its iterations.
                 suites[suite] = max(history["verdicts"][name], key=SEVERITY.index)
         if not proceed():
@@ -525,14 +531,15 @@ async def run_session(args, wire, summary, run, verify_scope):
                 raise ProtocolError("unexpected serial bytes before the reboot")
             wire.port.close()
             summary["control_lines"]["reset_command"] = True
+            # The exit status is advisory: esptool can fail on the vanished USB port after a
+            # successful reset. The new boot's session and counters decide; the same boot is
+            # restored in place by the campaign.
             try:
                 done = await asyncio.to_thread(subprocess.run, shlex.split(args.reboot_command), capture_output=True,
-                                               text=True, timeout=120)
+                                               text=True, errors="replace", timeout=120)
+                transport.update(command_exit=done.returncode, command_output=(done.stdout + done.stderr)[-2000:])
             except (subprocess.SubprocessError, OSError) as error:
-                raise OSError(f"reboot command failed: {error}") from error
-            transport["command_exit"] = done.returncode
-            if done.returncode:
-                raise OSError(f"reboot command exited {done.returncode}")
+                transport["command_error"] = str(error) or type(error).__name__
             verify_scope()
             for _ in range(60):
                 await asyncio.sleep(1)
