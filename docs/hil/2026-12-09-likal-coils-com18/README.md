@@ -1,4 +1,4 @@
-# Second TMP117 unit on COM18, 2026-12-09
+# Second TMP117-compatible unit on COM18, 2026-12-09
 
 Fixture: the second Likal-coils head, on an ESP32-S3 board with 4 MB flash
 (MAC `1c:db:d4:80:c9:5c`) on COM18. Its sensor answers at 0x4B with ID
@@ -10,7 +10,8 @@ copies the COM3 package text "owner-confirmed TMP117AIDRVR", and from run
 123617 the package field says the marking is unverified. Its power-on profile equals the
 COM3 unit's (CONFIG `0x0220`, THIGH `0x6000`, TLOW `0x8000`, OFFSET 0). Its
 EEPROM2 and EEPROM3 words (`3926`, `9762`) differ from the COM3 unit's
-(`3910`, `9789`), so it is a different unit.
+(`3910`, `9789`), consistent with the two separately identified fixtures.
+The shadow words do not identify a package or grade.
 
 Authority, restrictions and images are those of the
 [COM3 record of the same day](../2026-12-09-likal-coils-u2-com3/README.md). The

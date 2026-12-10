@@ -275,13 +275,12 @@ verified settings generation. Failed reads preserve the previous sample.
 
 DATA_READY is one flag. It is set when a conversion updates TEMP, and every
 CONFIG or TEMP read clears it. TI does not specify a read that coincides with
-the set. On a TMP117AIDRVR test fixture, a CONFIG read that coincided with
-the end of a conversion returned DATA_READY 0. The flag then stayed clear
-until the next conversion ended, about one cycle later. TEMP still held the
-new result; only the indication was lost. The vulnerable window was about
-one byte of the read: 24 µs at 400 kHz and 112 µs at 100 kHz. The chance of
-losing an indication is that window divided by the CONFIG poll spacing
-around the end of a conversion.
+the set. On one TMP117AIDRVR, the time between observed READY flags sometimes
+spanned two or three nominal cycles. The gaps were more frequent with
+denser CONFIG polling. A fit to the data suggests a read near the end of a
+conversion can hide a READY indication. It estimates windows of 24 µs at
+400 kHz and 112 µs at 100 kHz. Conversion count and the internal clear edge
+were unobserved. The computed row below assumes uniformly distributed poll phase.
 
 | Polling around the end of a conversion | 400 kHz | 100 kHz |
 | --- | --- | --- |
@@ -293,8 +292,7 @@ around the end of a conversion.
   `tryReadFresh` returns `MEASUREMENT_NOT_READY` until then, and
   `readFreshBlocking` keeps polling. Allow an extra cycle in its deadline, or
   retry after `MEASUREMENT_NOT_READY` or `OPERATION_TIMEOUT`.
-- Counted indications cannot count conversions, and two consecutive
-  indications can be lost.
+- READY counts cannot establish how many conversions occurred during a gap.
 - To keep losses rare, poll sparsely. Avoid back-to-back CONFIG polls across
   the expected end of a conversion. Prefer 400 kHz, whose window is about a
   quarter of the 100 kHz one.

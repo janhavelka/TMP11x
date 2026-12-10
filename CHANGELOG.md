@@ -8,8 +8,8 @@
   with a persisted baseline, write attribution and verified restoration.
   Polling reports PASS, INCONCLUSIVE or NOT RUN per experiment.
 
-- Documented missed DATA_READY indications: on a TMP117 fixture, a CONFIG
-  read that coincides with the end of a conversion loses that indication.
+- Documented gaps between DATA_READY indications on a TMP117 fixture and
+  their correlation with CONFIG polling near the predicted conversion end.
   The README gives measured loss rates by poll spacing and bus rate, and how
   to keep them rare. The HIL runner adds a read-only READY soak with
   unobserved-indication accounting and an external raw archive.

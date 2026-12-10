@@ -78,11 +78,11 @@ CONFIG and TEMP reads clear DATA_READY. CONFIG reads clear HIGH/LOW in alert
 mode; in therm mode HIGH follows threshold/hysteresis and LOW remains zero.
 TEMP does not clear comparator flags. Do not allow a diagnostic dump to falsely
 prove freshness or erase evidence without surfacing the side effect.
-TI does not specify a read that coincides with the set. Fixture observation
-(one TMP117AIDRVR, revision 0, 2026-12-07): a CONFIG read whose window of
-about one byte (24 µs at 400 kHz, 112 µs at 100 kHz) contains the end of a
-conversion returns Data_Ready 0 and leaves the indication lost. Other parts
-and the exact edge are unverified.
+TI does not specify a read that coincides with the set. On one TMP117AIDRVR (revision 0, 2026-12-07),
+long READY intervals correlated with CONFIG polling near the predicted
+conversion end. Fitting the observed rates gives possible loss windows of
+24 µs at 400 kHz and 112 µs at 100 kHz. The internal clear edge, actual
+conversion count during a gap and behavior of other parts remain unverified.
 [Record](../hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion)
 Further fixture observations on that part (2026-12-08, 400 and 100 kHz):
 conversion time 15.6–16.2 ms per conversion at AVG 1–64; shutdown in the

@@ -246,13 +246,14 @@ A TMP117 user reported a conversion while CONFIG was being read. The read
 returned ready clear, the observed ALERT pin deasserted and the next poll also
 returned clear. TI recommended one-shot for capturing individual readings.
 This establishes a possible missed indication on TMP117. On 2026-12-07 a
-read-only soak on one TMP117AIDRVR measured it. Every lost indication had a
-CONFIG read at the end of its conversion. The loss window was about 24 µs at
-400 kHz and 112 µs at 100 kHz, roughly one byte of the read. A poll within
-that window of the end of a conversion loses the indication; the loss
-probability is the window divided by the poll spacing. One poll per nominal
-cycle loses about 2·10⁻⁵ of conversions at 400 kHz, and back-to-back polls
-across the end of conversion lose 1–4%. A lost indication delays the next
+read-only soak on one TMP117AIDRVR found CONFIG reads in all 21 predicted
+missing-indication windows at ordinary poll density. Denser polling left
+some gaps unresolved. A fit to the loss rates estimated a vulnerable window
+of 24 µs at 400 kHz and 112 µs at 100 kHz. Assuming uniformly distributed
+poll phase, the estimated probability is the window divided by poll spacing.
+For one poll per nominal cycle this gives about 2·10⁻⁵ at 400 kHz.
+Back-to-back polling gave inferred missing-indication rates of 1–4%.
+A lost indication delays the next
 observed readiness by one cycle, so a fresh read whose window is shorter
 than two cycles can then report not-ready. Reads that follow an ALERT
 data-ready edge come after the set and avoid the race, unless delayed by

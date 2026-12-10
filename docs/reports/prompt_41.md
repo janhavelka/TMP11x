@@ -12,15 +12,16 @@ general call, no EEPROM write. Each run's reviewed interpretation binds the
 original digest to its exact selection. [Evidence record](../hil/2026-12-08-likal-coils-u2-com3/README.md)
 
 The stage 41 read-only soaks ran on 2026-12-07 under the stage 40 grant: 8 h
-at 400 kHz and 1 h at 100 kHz. Those soaks traced every missed READY
-indication to a CONFIG read coinciding with the end of a conversion.
+at 400 kHz and 1 h at 100 kHz. In those two runs, a CONFIG read fell in the predicted conversion window for
+all 20 inferred missing READY indications. The sensor exposes no conversion
+counter, and the bench had no independent end-of-conversion trace.
 [Soak record](../hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion)
 
 ## Results
 
 | Recipe row | Evidence | Verdict |
 | --- | --- | --- |
-| Identity, EEPROM lock, baseline capture | Every run: ID `0x0117`, EEPROM_UL locked and idle at every snapshot, baseline persisted before the first write | PASS |
+| Identity, EEPROM lock, baseline capture | Every mutating baseline: ID `0x0117`, EEPROM_UL locked and idle at every snapshot, baseline persisted before the first write | PASS |
 | Mode and managed one-shot | Shutdown, three shots per rate with two attributed writes each; MOD reads 11 after a completed shot | PASS; MOD during a shot NOT RUN |
 | Cycle and averaging | Cycle trial (CONV 5) at both rates; conversion time 15.6–16.2 ms per conversion at AVG 1–64 | PASS |
 | Partial-block abort | Shutdown at mid-block published no READY and kept TEMP; the first block after resume was a full one | PASS |
@@ -29,14 +30,13 @@ indication to a CONFIG read coinciding with the end of a conversion.
 | Offset | Raw preimage 0 captured; managed +1 °C shifted TEMP by 124–125 counts; exact word restored, read back, management released | PASS |
 | Recovery | Bus-silent invalidate, recover replayed the profile | PASS; power loss and reconnect NOT RUN |
 | Addressed reset | One write; power-on reload; driver reported the deliberate drift as `CONFIG_MISMATCH` and DIRTY | PASS |
-| One-shot soak, 1 h at 1 s | 3600 shots at 400 kHz, two writes and five reads each, TEMP 21.83–22.13 °C, largest step 0.016 °C | PASS |
+| One-shot soak, 1 h at 1 s | 3600 shots at 400 kHz over 68 min 35 s, two writes and five reads each, TEMP 21.83–22.13 °C, largest step 0.016 °C | PASS |
 | Continuous READY soak | 8 h at 400 kHz and 1 h at 100 kHz (2026-12-07) | PASS |
 | End state | Sensor bound-only at its power-on profile (CONFIG `0x0220`, THIGH `0x6000`, TLOW `0x8000`, OFFSET 0); board on its original `c563ed1` image | PASS |
 
-Four runs failed before any sensor write and are retained: one observation
-after an earlier run in the same boot, because the observation requires zero
-writes since boot, and two attempts while the board boot-looped after a
-merged flash replaced the 4 MB partition table. All passing runs restored
+Three runs failed before issuing a sensor write. One observation refused a
+boot with earlier writes. Two attempts failed while the board boot-looped
+after a merged flash replaced the 4 MB partition table. All passing runs restored
 their changes and the restoration was verified by readback.
 
 ## Follow-up on 2026-12-09
@@ -44,9 +44,9 @@ their changes and the restoration was verified by readback.
 Under the owner's message extending the work to both boards and the IDF
 version, the native IDF image passed every campaign at 400 and 100 kHz on the
 COM3 unit, with a 600-sample READY soak and a 600-shot one-shot soak at
-400 kHz. A second TMP117 on COM18 passed every campaign on the Arduino image
-at 400 kHz and on the IDF image at 400 kHz, the jobs campaign and a 1 h
-one-shot soak at 100 kHz, and watch, READY and one-shot soaks. New jobs
+400 kHz. A second TMP117-compatible unit on COM18 passed every campaign
+on Arduino and IDF at 400 kHz, plus watch, READY and one-shot soaks. At
+100 kHz it passed the Arduino jobs campaign and a 3,600-shot soak. New jobs
 coverage: `read --fresh`, every cooperative job kind, cancellation and a
 stopped watch. At an empty address both adapters failed the first transfer
 visibly (IDF `I2C_ERROR`, Arduino `I2C_SHORT_TRANSFER`), then latched the
@@ -60,8 +60,10 @@ polling, and the empty-address criterion ignored the adapters' fault latch.
 
 NOT RUN: the ALERT pin level and electrical routing (not wired), MOD during an
 active one-shot (no CLI route), power loss and reconnect (no power method),
-other models (no hardware). Two TMP117 units have now been qualified. The owner deferred the ALERT wiring and other
-hardware. Nonvolatile and bus-wide operations belong to stages 57–61 and 64.
+other models (no hardware). COM3 has the owner-confirmed TMP117 and the
+TMP117AIDRVR BOM entry. COM18 returned the same compatible ID. Its package
+marking and exact grade are unverified. The owner deferred the ALERT wiring
+and other hardware. Nonvolatile and bus-wide operations belong to stages 57–61 and 64.
 The stage 34–36 adapter timing gates stay NOT RUN without a logic analyzer.
 
 ## Verification

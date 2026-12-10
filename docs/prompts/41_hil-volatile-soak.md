@@ -71,10 +71,10 @@ the runner still needs its structured scope fields.
   points. The read-only READY soak (`--soak-ready`) already exists; on
   2026-12-07 it passed 8 h at 400 kHz and 1 h at 100 kHz on this head under
   the stage 40 read-only grant (see PROGRESS). Rerun it here only when that
-  evidence is superseded. Unobserved indications come from CONFIG reads
-  coinciding with the end of a conversion; keep the soak's default poll
-  spacing so they stay well below its 1% limit. Take a
-  counter snapshot every 10 min. PASS needs every record complete, no unexpected NACK or timeout,
+  evidence is superseded. The December 7 fixture showed more long READY
+  intervals with denser CONFIG polling. Keep the default poll spacing and
+  apply the 1% limit to inferred missing indications. Take a counter snapshot
+  every 10 min. PASS needs every record complete, no unexpected NACK or timeout,
   consecutive samples within 1 °C, every value between 0 and 60 °C, READY
   spacing within the runner window and no writes beyond the campaign's own.
   A lost record fails the run. The report states whether the host link or
