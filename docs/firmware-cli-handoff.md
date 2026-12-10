@@ -245,17 +245,20 @@ The CI `address` (100 kHz) and `bench` (400 kHz) profiles target the single
 direct `0x4B` device on the 4 MiB ESP32-S3 fixture. Both backends produce
 an application receipt with `observe`, `volatile-cycle` and `trace`.
 CI built and checked all four flash sets from
-`47de01bbf27e56115a9bc16c66d6ec6cc711f695`. The following hashes identify the
-`flash-set.json` files printed by the successful link jobs. Archive
+`47de01bbf27e56115a9bc16c66d6ec6cc711f695`. The link jobs printed the
+SHA-256 of each `flash-set.json` and application BIN. Archive
 verification and inventory import are pending. The inventory currently holds
 48 historical rows. [Arduino S3 job](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/job/149511825534) · [ESP-IDF S3 job](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/job/149511825574)
 
-| Backend | Direct 0x4B profile | CI manifest SHA-256 |
-| --- | --- | --- |
-| Arduino | `address`, 100 kHz | `979a50deb4554c3bf5b15b9dd0e954a753dbce8ee6e63a2ea6c48901c39ace51` |
-| Arduino | `bench`, 400 kHz | `b557f5e2c2a32691f7608b099ca6c18d623781fe2db7b81be80de35b3b9eea0d` |
-| IDF | `address`, 100 kHz | `bb29fcff3f8d08c1b4616745b37d074fddeb4478196de52bfc4c7bd16f8035fe` |
-| IDF | `bench`, 400 kHz | `10c17015ae24a8dfe8a94d16eb930087932cead9cb6d1baeef24985fdd6c40f8` |
+| Backend | Direct 0x4B profile | CI manifest SHA-256 | Application BIN SHA-256 |
+| --- | --- | --- | --- |
+| Arduino | `address`, 100 kHz | `979a50deb4554c3bf5b15b9dd0e954a753dbce8ee6e63a2ea6c48901c39ace51` | `c65c718e3b769dba5304d808e4dafaf5613efc057ebcbca1184562d31cc7274e` |
+| Arduino | `bench`, 400 kHz | `b557f5e2c2a32691f7608b099ca6c18d623781fe2db7b81be80de35b3b9eea0d` | `9cdad4de0805b718a552efac28d61474b9a82c41779870b769b6c7dbe0709cc6` |
+| IDF | `address`, 100 kHz | `bb29fcff3f8d08c1b4616745b37d074fddeb4478196de52bfc4c7bd16f8035fe` | `d2408f933d4ff075e776bae35e495cb6b1275b4ee605907a956fbb2813eed269` |
+| IDF | `bench`, 400 kHz | `10c17015ae24a8dfe8a94d16eb930087932cead9cb6d1baeef24985fdd6c40f8` | `fa2722ada43209aa1f7f7d776110f53c7bc81255751a263af5a3bebd7a3676c2` |
+
+After import, match the four new inventory rows to the application column.
+The host closure rehearsal uses the IDF `bench` application.
 
 GitHub lists the Arduino ZIP SHA-256 as `f9a4f43ffdfcae9947a05b8e46ff7ca6aca7fc8047d68d2e4cf27199d372b520`
 and the IDF ZIP SHA-256 as `2bc48d3eef4c65ed1166921338eb1d1d0620290370e8ca37b085c621cdc5c012`. Both expire

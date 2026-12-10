@@ -170,6 +170,17 @@ accepted the archived IDF `d104df5` 400 kHz application for observation
 and raised `TraceUnavailable` for the guarded sweep. The pipe rehearsal
 with the hosted stage 69 application awaits receipt import.
 
+The wrapper synchronized the four documentation paths at `ff27133` on
+December 10 at 22:17:10 Prague time. Its parent `47de01b` is the firmware
+revision. For each fixture profile, the matching S3 job log identifies the
+linked application and ELF immediately before the flash-set digest. All four
+BIN and ELF identities are absent from the 48-row inventory, which matches
+the inventory at the firmware revision. The firmware handoff now pairs each
+application digest with its manifest for checking the eventual import.
+The December 10 download retry encountered a Windows socket denial on both
+the GitHub API and the connector file host. A digest search of the checkout
+and external run archive found neither ZIP nor any matching application BIN.
+
 ## Remaining phase b work
 
 Retrieve the two ZIPs from run 48647021973 into the workspace. Check the
