@@ -1,4 +1,4 @@
-R1 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=1 library=0.1.0 firmware=host-fixture build=scripted target=native last_req=0 *ff0f0dcc
+R1 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=1 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *69272158
 R1 session=37 seq=2 req=1 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 auto=0 *f33bff57
 R1 session=37 seq=3 req=2 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 token=1 kind=INITIALIZE read_kind=null *93485168
 R1 session=37 seq=4 req=3 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=CANCELLED detail=0 rows=0 token=1 write_possible=0 reason=Operation_cancelled *00a7e675

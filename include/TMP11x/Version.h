@@ -12,16 +12,16 @@
 namespace TMP11x {
 
 /// @brief Major component of the header version.
-constexpr std::uint16_t VERSION_MAJOR = 0;
+constexpr std::uint16_t VERSION_MAJOR = 1;
 
 /// @brief Minor component of the header version.
-constexpr std::uint16_t VERSION_MINOR = 1;
+constexpr std::uint16_t VERSION_MINOR = 0;
 
 /// @brief Patch component of the header version.
 constexpr std::uint16_t VERSION_PATCH = 0;
 
 /// @brief Null-terminated header version in X.Y.Z form.
-constexpr char VERSION[] = "0.1.0";
+constexpr char VERSION[] = "1.0.0";
 
 /// @brief Return the version compiled into the linked TMP11x library.
 /// @return Null-terminated X.Y.Z string valid for the lifetime of the program.

@@ -1,4 +1,4 @@
-R1 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=1 library=0.1.0 firmware=host-fixture build=scripted target=native last_req=0 *ff0f0dcc
+R1 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=1 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *69272158
 R1 session=37 seq=2 req=0 cmd=null type=error index=0 model=TMP117 addr=72 id=null reason=checksum *bd1af536
 R1 session=37 seq=3 req=1 cmd=dump type=row index=0 model=TMP117 addr=72 id=279 ptr=15 reg=DEVICE_ID raw=279 counts=null at=100 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *98373bb2
 R1 session=37 seq=4 req=1 cmd=dump type=row index=1 model=TMP117 addr=72 id=279 ptr=0 reg=TEMP raw=65408 counts=-128 at=100 cleared=8192 trust=UNKNOWN generation=0 startup_proven=0 *a4ba0a8e

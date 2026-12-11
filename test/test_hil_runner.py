@@ -215,7 +215,7 @@ class RecordingWriter:
 
 class CorrelationTests(unittest.IsolatedAsyncioTestCase):
     header, version, xfer = golden("observation.golden").splitlines(keepends=True)[:3]
-    target = ExpectedTarget("0.1.0", "host-fixture", "scripted", "native", "TMP117", 72)
+    target = ExpectedTarget("1.0.0", "host-fixture", "scripted", "native", "TMP117", 72)
 
     def stream(self, data, *, eof=True, **kwargs):
         reader = asyncio.StreamReader(limit=1023)

@@ -1,4 +1,4 @@
-version: "0.1.0"
+version: "1.0.0"
 description: "Portable C++17 driver for TI TMP116, TMP117 and TMP119 temperature sensors."
 license: "MIT"
 url: "https://github.com/janhavelka/TMP11x"

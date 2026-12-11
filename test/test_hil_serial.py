@@ -78,7 +78,7 @@ class SerialTests(unittest.TestCase):
         self.argv = ["serial", "--grant", str(self.original), "--fixture", FIELDS["fixture"], "--port", "COM17",
                      "--baud", "115200", "--model", "TMP117", "--address", "0x48", "--route", "direct",
                      "--peers", "none", "--package", "WSON", "--supply", "3.3 V", "--add0", "GND",
-                     "--alert", "open", "--bus-hz", "100000", "--library", "0.1.0", "--firmware", self.firmware,
+                     "--alert", "open", "--bus-hz", "100000", "--library", "1.0.0", "--firmware", self.firmware,
                      "--build", self.elf, "--target", "esp32s2", "--image", str(image), "--timeout", "2",
                      "--output", str(self.root / "raw")]
         self.args = hil.parser().parse_args(self.argv)
@@ -423,7 +423,7 @@ class SerialTests(unittest.TestCase):
         def frame(tokens):
             body = " ".join(tokens).encode("ascii")
             return body + b" *" + checksum(body) + b"\n"
-        args = SimpleNamespace(library="0.1.0", firmware="host-fixture", build="scripted", target="native",
+        args = SimpleNamespace(library="1.0.0", firmware="host-fixture", build="scripted", target="native",
                                model="TMP117", address=72, timeout=3, bus_hz=bus_hz,
                                trial_cycle=trial_cycle, poll_ready=poll_ready, soak_ready=soak_ready,
                                soak_snapshot_s=600.0, soak_poll_ms=None, campaign=campaign, repeat=repeat,

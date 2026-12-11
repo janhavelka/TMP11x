@@ -1,5 +1,5 @@
 PROJECT_NAME           = TMP11x
-PROJECT_NUMBER         = "0.1.0"
+PROJECT_NUMBER         = "1.0.0"
 OUTPUT_DIRECTORY       = build/doxygen
 INPUT                  = include/TMP11x docs/cli-observations.md docs/troubleshooting.md
 FILE_PATTERNS          = *.h *.md
