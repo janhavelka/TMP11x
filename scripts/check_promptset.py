@@ -26,6 +26,45 @@ STAGE_IDS = set(range(1, 71))
 OWNER_STAGE_IDS = set(range(1, ORIGINAL_STAGE_COUNT + 1)) | set(range(56, 62)) | {64, 66, 67, 69, 70}
 COVERAGE_IDS = {f"{prefix}{number:02d}" for prefix, count in (("R", 18), ("F", 21), ("X", 8))
                 for number in range(1, count + 1)}
+# Retired stages keep their manifest entry; the prompt and report stay in Git history.
+RETIRED_BASE = "https://github.com/janhavelka/TMP11x/blob/{commit}/"
+COMMIT = re.compile(r"[0-9a-f]{40}")
+
+
+def retired_stages(seq: dict, errors: list[str]) -> tuple[set[int], str]:
+    """Return retired stage IDs and the permalink base of the last commit holding them."""
+    retired = {item["id"] for item in seq.get("prompts", []) if isinstance(item, dict)
+               and type(item.get("id")) is int and item.get("retired") is True}
+    for item in seq.get("prompts", []):
+        if isinstance(item, dict) and "retired" in item and item["retired"] is not True:
+            errors.append(f"prompt {item.get('id')!r}: retired must be true when present")
+    commit = seq.get("retired_commit")
+    if not retired:
+        if commit is not None:
+            errors.append("retired_commit without retired stages")
+        return retired, ""
+    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        errors.append("retired stages need a 40-digit lowercase retired_commit")
+        return retired, ""
+    return retired, RETIRED_BASE.format(commit=commit)
+
+
+def retired_mentions(root: Path, base: str, names: set[str]) -> list[str]:
+    """Reject relative or plain-text references to retired prompts and reports."""
+    errors: list[str] = []
+    if not names:
+        return errors
+    pattern = re.compile(r"(?<![A-Za-z0-9_-])(" + "|".join(map(re.escape, sorted(names))) + r")(?![A-Za-z0-9_-])")
+    paths = list(root.glob("*.md")) + list((root / "docs").rglob("*.md")) + list((root / "docs").rglob("*.json"))
+    for path in paths:
+        if path == root / "docs/prompts/SEQUENCE.json" or "hil" in path.relative_to(root).parts:
+            continue
+        text = path.read_text(encoding="utf-8")
+        if base:
+            text = re.sub(re.escape(base) + r"[^\s)\"'>]*", "", text)
+        for match in sorted(set(pattern.findall(text))):
+            errors.append(f"retired path named outside a permalink: {path.relative_to(root)} -> {match}")
+    return errors
 
 
 def coverage_rows(path: Path):
@@ -235,12 +274,16 @@ def validate(root: Path) -> list[str]:
     if set(stages) != STAGE_IDS or len(ps) != len(STAGE_IDS):
         errors.append("manifest must contain every stage ID exactly once")
     positions = {n: position for position, n in enumerate(stages)}
+    retired, retired_base = retired_stages(seq, errors)
     errors.extend(validate_handoffs(docs, stages, positions))
     errors.extend(validate_coverage(root))
     page_counts, page_errors = pdf_page_counts(root)
     errors.extend(page_errors)
     allnames: set[str] = set()
+    retired_names: set[str] = set()
     filenames = {n: item.get("file") for n, item in stages.items()}
+    targets = {n: (f"{retired_base}docs/prompts/{name}" if n in retired else name)
+               for n, name in filenames.items()}
     index_path = docs / "README.md"
     index_rows = {}
     if index_path.is_file():
@@ -270,10 +313,22 @@ def validate(root: Path) -> list[str]:
                 or not re.fullmatch(rf"{n}_[a-z0-9-]+\.md", name)):
             errors.append(f"invalid prompt id or filename: {n!r} {name!r}")
             continue
-        if name in allnames:
+        if name in allnames or name in retired_names:
             errors.append(f"duplicate filename: {name}")
-        allnames.add(name)
         file = docs / name
+        title = item.get("title")
+        if n in retired:
+            retired_names.add(name)
+            if file.exists() or (root / f"docs/reports/prompt_{n}.md").exists():
+                errors.append(f"prompt {n}: retired stage file or report still present")
+            if not isinstance(deps, list) or any(
+                    type(d) is not int or d not in positions or positions[d] >= positions[n] for d in deps):
+                errors.append(f"prompt {n}: bad dependencies: {deps!r}")
+            elif index_rows.get(n) != [
+                    f"[{title}]({targets[n]})", ", ".join(map(str, deps)) or "—", kind]:
+                errors.append(f"prompt {n}: README index differs from SEQUENCE.json")
+            continue
+        allnames.add(name)
         if not file.is_file():
             errors.append(f"missing stage file: {name}")
             continue
@@ -306,7 +361,7 @@ def validate(root: Path) -> list[str]:
                            if line.startswith("Prerequisites:")), "")
             links = [(int(label), target) for label, target
                      in PREREQUISITE_LINK.findall(prereq)]
-            expected = [(d, filenames.get(d)) for d in deps]
+            expected = [(d, targets.get(d)) for d in deps]
             if not prereq or links != expected or (not deps and "None" not in prereq):
                 errors.append(f"prompt {n}: prose prerequisites differ from SEQUENCE.json")
             row = [f"[{title}]({name})", ", ".join(map(str, deps)) or "—", kind]
@@ -335,6 +390,8 @@ def validate(root: Path) -> list[str]:
                 if (len(page_values) != 1 or not re.fullmatch(r"[0-9]{1,6}", page) or count is None
                         or not 1 <= int(page) <= count):
                     errors.append(f"invalid PDF page anchor: {p.relative_to(root)} -> {href}#{fragment}")
+    errors.extend(retired_mentions(root, retired_base, retired_names | {
+        f"prompt_{n}.md" for n in retired}))
     return errors
 
 

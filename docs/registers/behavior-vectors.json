@@ -106,7 +106,7 @@
       }
     },
     "policy": {
-      "source": "Library choices for the polling and timing-origin contracts in docs/prompts/6_timing-status.md and ENGINEERING.md. Stage 9 owns the full deadline contract.",
+      "source": "Library choices for the polling and timing-origin contracts in docs/device-behavior.md#polling-and-deadlines. docs/owner-operations.md owns the full deadline contract.",
       "continuous_margin_percent": 25,
       "conversion_window_slack_ms": 10,
       "one_shot_repeat_interval_ms": 5,

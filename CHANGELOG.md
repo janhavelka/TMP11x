@@ -1,6 +1,58 @@
 # Changelog
 
-## 0.1.0 development
+## 1.0.0 — 2026-12-11
+
+First release. The public C++17 API under `include/TMP11x/` is stable from
+this version; incompatible changes will need a new major version.
+
+**Supported.** Explicit BOM selection of TMP116, TMP116N, TMP117, TMP117M,
+TMP117N and TMP119 with model-gated operations: bus-silent binding, identity
+checks, guarded volatile initialization, recovery and settings, latest,
+fresh and one-shot reads, limits and alert events, hardware offset (TMP117/M/N
+and TMP119), read-only EEPROM shadows, addressed reset (TMP117/M/N and
+TMP119), register diagnostics, passive transport health and cooperative
+owner-driven jobs. Arduino and native ESP-IDF examples for ESP32-S2 and
+ESP32-S3, an ESP32-P4 shared-bus consumer, the protocol-v1 CLI, and the
+Python HIL runner.
+
+**Physically qualified.** One owner-confirmed TMP117AIDRVR at `0x4B` on an
+ESP32-S3, with Arduino and native ESP-IDF at 400 and 100 kHz. It passed:
+
+- the read-only and volatile campaigns;
+- 8 h READY, watch and one-shot soaks;
+- 20-iteration endurance loops;
+- MCU reboot recovery.
+
+A second TMP117-compatible unit passed the same campaigns; its exact part
+is unverified.
+
+**Not physically qualified.** TMP116/N, TMP117M/N and TMP119; the ALERT pin
+level; ESP32-P4 hardware; adapter callback wall time and post-fault
+quiescence; the firmware-timed DATA_READY trace on hardware.
+
+**Not included.** EEPROM programming and power-on defaults, general-purpose
+EEPROM word writes, general-call reset, SMBus alert response, verify-only
+adoption and pointer-retained reads. Their contracts are documented. This
+release refuses them before any I²C transfer.
+
+**Known device behavior.** A CONFIG or TEMP read that coincides with the end
+of a conversion can hide one DATA_READY indication. The README gives the
+measured rates and polling guidance.
+
+### Changes
+
+- The CLI adds a firmware-timed CONFIG trace (`trace-ready`, `trace-page`,
+  `trace-release`), and the HIL runner adds trace capture, fitting and sweep
+  campaigns. Timing verdicts now use model-specific conversion limits.
+  Host-fixture and CI tested; not yet run on hardware.
+
+- The HIL runner refuses mutating runs while a unit has an unverified
+  restoration from an interrupted run. The exit status of an MCU reboot
+  command is recorded rather than trusted, and repeat runs record why each
+  iteration did not pass.
+
+- Documented the commissioning and bus-level operation contracts for the
+  features listed under "Not included".
 
 - The HIL runner adds stage 41 volatile campaigns (mode and one-shot, averaging
   timing and abort, alert latches and therm hysteresis, offset capture and

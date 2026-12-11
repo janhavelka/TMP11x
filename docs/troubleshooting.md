@@ -24,8 +24,9 @@ After a short, failed or late write, inspect the returned status, desired settin
 
 On `EEPROM_UNSAFE` the device reported an unlocked EEPROM. Suspend writes and have the board owner resolve the device state. Once corrected, report the outside change with `invalidateDeviceState()` and establish a verified profile. On TMP116/N, pointer `0x07` is an EEPROM data shadow. Offset management and addressed reset return `UNSUPPORTED` on those models.
 
-A future programming session that times out while BUSY remains uncertain.
-Polling `04` can establish idle. Acknowledgement, cancellation and taking
+v1.0.0 does not implement EEPROM programming. Under the specified
+contract, a programming session that times out while BUSY remains
+uncertain. Polling `04` can establish idle. Acknowledgement, cancellation and taking
 the result cannot. See the [commissioning states](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults) before any reload.
 
 ## A job owns the instance

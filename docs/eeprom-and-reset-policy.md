@@ -87,9 +87,9 @@ the application's routing and ownership guarantees.
 
 1. Require startup evidence independently of BUSY. After any pending reset
    wait, timestamp the operation's own first successful compatible ID read
-   using the owner clock (`FIRST_ACK`) if startup proof is absent. Planned
-   adoption and power-on image capture can establish this proof using reads
-   alone. Running a writing initializer first would invalidate the image.
+   using the owner clock (`FIRST_ACK`) if startup proof is absent. The
+   specified adoption and power-on image capture, which v1.0.0 does not
+   implement, can establish this proof using reads alone. Running a writing initializer first would invalidate the image.
    A read can succeed during the load. Wait at least 3 ms from that completion,
    rounding conservatively for the clock resolution. Bind time and caller
    timestamps supply no origin. The post-reset path below also uses a new
@@ -153,7 +153,7 @@ no evidence for these effects of addressed reset.
 [TMP119 pp.34–35](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=34).
 
 Only an explicit request on a supported model can issue the command. Require
-startup and the operation-local guard. The implemented command uses last verified stable CONFIG input. Stage 57 specifies a separate [unverified reset](api-contracts.md#stage-57-adoption-trigger-and-reset-contract) using observed CONFIG.
+startup and the operation-local guard. The implemented command uses last verified stable CONFIG input. A separate [unverified reset](api-contracts.md#stage-57-adoption-trigger-and-reset-contract) using observed CONFIG is specified but not implemented in v1.0.0.
 Encode that input with canonical continuous (`MOD=00`) or shutdown (`MOD=01`),
 bits 15:12 and bit 0 clear, and bit 1 set. Exclude transient `MOD=11`, raw
 status flags and reserved bits. Ordinary CONFIG writes keep bit 1 clear.
@@ -223,8 +223,9 @@ until the owner has taken the external corrective action above.
 
 ## Commissioning and power-on defaults
 
-The following is the stage 60 contract. The ledger marks each future typed
-write as `planned`. Today the driver refuses the new writes. Use the same
+The following contract is specified but not implemented in v1.0.0, which
+refuses these writes. The ledger marks each such typed write as `planned`.
+Use the same
 register map for all selected grades. Every model supports programming with
 stored CONFIG mask `0x07FC`. In a pointer-indexed traceability mask
 (`1 << pointer`), protect `0x01E0` on TMP116/N and `0x0160` on TMP117/M/N
@@ -288,8 +289,8 @@ SNIS236 pp.8,20–21,32–39.
    skipped, failed and ambiguous locations separately. Never retry an
    ambiguous write. Caller deadlines govern, with 100 ms per word and
    100 ms for reload readiness in examples.
-6. Store only MOD=01 today. Refuse a continuous-start CONFIG before unlock.
-   Stage 64 or a model-specific TI clarification must establish that an
+6. Store only MOD=01. Refuse a continuous-start CONFIG before unlock.
+   Physical evidence or a model-specific TI clarification must establish that an
    unlocked CONFIG write preserves live shutdown through BUSY clear until
    reload before MOD=00 can be admitted for that model. Program that CONFIG
    last. Use a shutdown start at commissioning, verify-only adoption at boot,
@@ -313,18 +314,19 @@ unknown ownership or unknown requested words, preserve the uncertainty.
 TI gives endurance without a per-word or per-device scope. For planning,
 charge the whole device and recommend at most 100 program writes over its
 life. Per visit allow at most one program and one restore write per location
-in separate sessions. The core reports writes issued. Stage 61 owns durable
-per-unit reservations, including ambiguous writes and restoration. Physical
+in separate sessions. The core reports writes issued. v1.0.0 provides no
+tooling for durable per-unit reservations, including ambiguous writes and
+restoration. Physical
 work needs all applicable named grants and a funded reload/restore path.
 
 ## Operation boundaries
 
 | ID | Release disposition |
 | --- | --- |
-| X01 | Ordinary initialization, recovery, settings, acquisition and diagnostics forbid writes to `04,05,06,08` and to TMP116/N `07`. Reads of the guard and data shadows include legitimate pointer selections. Only managed volatile OFFSET uses `07` on capable models. Stage 60 owns the explicit session and locked scratch paths above. |
-| X02 | Ordinary routes never address `0x00`. Stage 59 owns the explicit segment reset. Its aggregate ACK cannot prove which parts reloaded. |
-| X03 | Ordinary routes never address `0x0C`. Stage 59 owns bounded alert response. ARA may release a winning pin. Addressed CONFIG reads capture and acknowledge per-device flags. |
-| X04 | Each ordinary read selects a mapped pointer and requests one word. Stage 59 owns retained TEMP with exclusive pointer ownership. Arbitrary register writes and multiword bursts remain excluded. |
+| X01 | Ordinary initialization, recovery, settings, acquisition and diagnostics forbid writes to `04,05,06,08` and to TMP116/N `07`. Reads of the guard and data shadows include legitimate pointer selections. Only managed volatile OFFSET uses `07` on capable models. The explicit session and locked scratch paths above are not implemented in v1.0.0. |
+| X02 | Ordinary routes never address `0x00`. The specified explicit segment reset is not implemented in v1.0.0. Its aggregate ACK cannot prove which parts reloaded. |
+| X03 | Ordinary routes never address `0x0C`. The specified bounded alert response is not implemented in v1.0.0. ARA may release a winning pin. Addressed CONFIG reads capture and acknowledge per-device flags. |
+| X04 | Each ordinary read selects a mapped pointer and requests one word. The specified retained TEMP read with exclusive pointer ownership is not implemented in v1.0.0. Arbitrary register writes and multiword bursts remain excluded. |
 | X05 | The application owns bus clock, pulls, pins, mux routing, GPIO interrupts, bus recovery and retries. Account for authorized route changes separately from sensor traffic. The core calls bounded transfers. |
 | X06 | Preserve EEPROM data and shipment provenance. A shadow dump alone supplies neither an authenticated factory ID/certificate nor a calibrated system accuracy claim. |
 | X07 | Reject out-of-family model selections (TMP114/N, TMP118 variants, TMP102/112/1075/110 and unmapped TMP119M). Use the authorized target and compatible identity rule before dependent I/O. No foreign protocol probes. |
@@ -355,9 +357,8 @@ apply to all six models where the capability exists.
 | Interference after the guard | Start with locked/idle evidence, then report an external power cycle, general call or write before the next dependent transfer. Separately report external ARA with the target winning, losing or unknown. | No write or fresh result using the invalidated guard. No use of old profile or conversion proof after reset. ARA cannot supply a fresh sample or erase retained historical alerts. |
 | Shared bus exclusions | Across ordinary typed, diagnostic, recovery, job and CLI paths, including bind-only boot, check callback counts and addresses. Each operation that requires a guard must obtain its own passing word, including consecutive operations on one owner. | Zero sensor callbacks at `0x00` (including `W(0x00, [0x06])`), zero ARA callbacks at `0x0C`, zero broadcast sync and no unapproved route traffic. Zero sensor callbacks from bind, job admission/cancel/result consumption or teardown. |
 
-These are research inputs. Stages 18–23 own guard, trust and acquisition
-traces. Stages 24–26 own EEPROM, reset and diagnostic tests. Stages 29–33 own
-cooperative and adversarial traces and stage 38 owns complete CLI dispatch.
-Stages 40–41 retain separate fixture evidence. The
+These are research inputs. The host tests own the guard, trust, acquisition,
+EEPROM, reset, diagnostic, cooperative, adversarial and CLI dispatch traces.
+Physical fixture evidence is retained separately. The
 [register ledger](registers/tmp11x.json) and [feature coverage](feature-coverage.md)
 record current evidence and consumer ownership.

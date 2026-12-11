@@ -198,7 +198,7 @@ stays available on the sensor, and the historical sample remains in the cache.
 
 For a minimum wait of `d` ms after a callback with floor reading `t`, the
 earliest eligible elapsed interval from `t` is `q + ceil(d/q) * q`. The
-extra tick covers the unknown sub-tick completion phase. Some stage 6
+extra tick covers the unknown sub-tick completion phase. Some behavior
 vectors give an exactly tick-aligned completion as a fixture input. A
 public hook reading alone supplies no such alignment. Round fractional
 conversion durations up without first truncating to milliseconds. Calculate
@@ -357,7 +357,9 @@ can span many short transactions. [Exact-part timing rows and prose](device-beha
 
 ## Planned stage 58 owner interface
 
-The following are software decisions for the existing serialized owner and
+v1.0.0 does not implement this interface. Its operation snapshot has no
+wake time and its status set has no `I2C_NOT_STARTED`. The following are
+software decisions for the existing serialized owner and
 32-bit monotonic clock. The conversion estimates come from the electrical
 and mode tables (SBOS740A pp.5,13–14,27, SNOSD82D pp.6,14–15,28,
 SNIS236 pp.7,16–17,35).
@@ -396,6 +398,6 @@ initialized, verified sensor and a timely clock.
 | Continuous baseline and destructive reads | In CC, final verified apply CONFIG returns ready. Try fresh with no later ready. On another attempt CONFIG returns HIGH and a new ready, then TEMP fails. Take any pending result and try again with a safe guard and ready clear. Separately fail CONFIG after capturing HIGH. | Both ready-clear tries stop after guard and CONFIG with `MEASUREMENT_NOT_READY`, zero TEMP reads and the cache intact. The failed TEMP discards the saved ready and records possible loss. The failed CONFIG can also lose alert history. Captured HIGH survives later zero flags and both failures until explicit event consumption. |
 | Work and transport | Park at a future due tick. Poll with budget 255 on a frozen clock. Separately feed only successful BUSY words with advancing time and a long deadline, or make the first guard fail. | Each parked turn returns promptly. The 1,000,001st unchanged unsuccessful wait check gives `WORK_LIMIT`. No timed operation executes a 257th phase dispatch. A timely guard transport failure ends after one callback. |
 
-These traces are design inputs for the shared engines in stages 18 and 21,
-the slot in 28, their integration in 29–30 and fault injection in 31.
+These traces are design inputs for the shared apply and acquisition
+engines, the operation slot, their integration and fault injection.
 [Producer and consumer boundaries](prompts/HANDOFFS.md).

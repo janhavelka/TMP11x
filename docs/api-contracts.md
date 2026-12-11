@@ -1,10 +1,10 @@
 # TMP11x public API contract
 
-This is the design for the C++17 class `TMP11x::TMP11x`, included through
+This is the contract for the C++17 class `TMP11x::TMP11x`, included through
 `<TMP11x/TMP11x.h>`. A bus owner can bind a sensor and inspect its registers
 without changing its configuration. An application taking measurements
 explicitly initializes a profile and chooses how to acquire each sample.
-Feature stages introduce the declarations with their implementations.
+Sections marked as not implemented specify operations that v1.0.0 refuses.
 [Implementation owners and coverage](architecture.md).
 
 ## Available lifecycle and identity operations
@@ -36,8 +36,7 @@ on capable models they write and verify managed OFFSET, or read the existing
 calibration when unmanaged. `end()` clears observations while retaining
 the binding and desired settings. `unbind()` also drops the binding.
 Both operations succeed on an empty instance and invoke zero callbacks.
-Stage 28 adds the active-job and pending-result guards described in the
-operation table.
+The operation table describes the active-job and pending-result guards.
 
 ## Binding and sensor settings
 
@@ -82,7 +81,7 @@ core cannot infer missing bytes from a buffer's contents.
 | `mode`, `cycle`, `averaging` | `Mode::{CONTINUOUS,SHUTDOWN}`, `Cycle` codes 0–7 in TI table order, `Averaging` for 1/8/32/64 conversions. Encode continuous as 00 and accept alias 10. One-shot and addressed reset each have a separate operation. |
 | `alertMode`, `polarity`, `pinFunction` | `AlertMode::{ALERT,THERM}`, `Polarity::{ACTIVE_LOW,ACTIVE_HIGH}`, `PinFunction::{THRESHOLD,DATA_READY}`. All eight combinations are supported. Observe the raw pin independently. |
 | `limits` | `Limits{lowCounts, highCounts}` in exact signed 16-bit counts. Both words belong to the target. Validate therm mode with `lowCounts <= highCounts`, including when entering therm. |
-| `managedOffsetCounts` (stage 23) | `std::optional<int16_t>` in the same units. Disengaged by default. Engaged zero is a request to apply, verify and later replay zero. Reject any engaged value on TMP116/N before I2C. Releasing ownership preserves the live value. |
+| `managedOffsetCounts` | `std::optional<int16_t>` in the same units. Disengaged by default. Engaged zero is a request to apply, verify and later replay zero. Reject any engaged value on TMP116/N before I2C. Releasing ownership preserves the live value. |
 
 For `Config{}` the desired target is continuous, cycle code 4, eight-sample
 averaging, alert mode, active-low threshold output, low −32768 and high
@@ -129,11 +128,9 @@ hertz. The active estimate also describes a single one-shot block. Shutdown
 has no periodic result stream. Invalid model or selector values return
 `INVALID_PARAM` and preserve the output.
 
-Stage 11 supplies binding and CONFIG/limits. Stages 18–21 can verify all
-then-owned fields and publish samples with unknown offset provenance. Stage
-23 adds the optional member, setter, readback, observation of unmanaged
-calibration on supporting devices, and recovery through the same engine.
-TMP116/N apply never accesses `0x07`. Validate every available enum, field
+The optional offset member, its setter and readback, observation of unmanaged
+calibration on supporting devices and recovery use the same apply engine as
+CONFIG and limits. TMP116/N apply never accesses `0x07`. Validate every available enum, field
 and capability before accepting a target. The signed codec uses
 `counts / 128.0` °C. For Celsius inputs, reject nonfinite or outside
 [−256, +255.9921875] before conversion, round to nearest count with ties
@@ -210,7 +207,7 @@ zero physical outcomes.
 | `AlertStatus` | Pending alert-mode HIGH/LOW events, separately observed therm HIGH level and validity, source of CONFIG read, generation/mode, observation time/validity and possible history loss. A mixed/unknown marker bounds the record when events span profiles, modes or uncertain observations. |
 | `RegisterObservation`, `RegisterSnapshot`, `EepromSnapshot` | Selected model, identity evidence, ordered pointers and complete raw words, time validity, read effects and uncertainty per observation. Preserve completed prefix and first unsuccessful pointer in a failed composite. Report only available fields. EEPROM snapshot records lock/busy and one-based indexed shadows. |
 | `OperationResult` | Token, kind/read kind, terminal status, last physical status/validity, callback count, read effects and possible writes. If the last callback completed a word read, `lastRead` holds its `RegisterObservation` (pointer, raw word and completion timestamp/validity), even at expiry. A write, a failed/short read or zero callbacks leaves this field empty. Only a timely successful READ supplies a `Sample`. Result copies preserve the instance's alert events. |
-| `OperationSnapshot` (stage 28) | Slot state (`FREE`, `ACTIVE`, `RESULT_PENDING`). An occupied slot supplies its token and operation kind, plus the read kind for READ. Only a pending result supplies a terminal status. A free snapshot carries no previous operation. |
+| `OperationSnapshot` | Slot state (`FREE`, `ACTIVE`, `RESULT_PENDING`). An occupied slot supplies its token and operation kind, plus the read kind for READ. Only a pending result supplies a terminal status. A free snapshot carries no previous operation. |
 
 `isOnline()` is a bus-silent `initialized && (state == READY || state ==
 DEGRADED)`. Tracked callbacks drive health even before initialization. A
@@ -245,15 +242,17 @@ ready/trigger evidence. Retain the mismatch, desired settings, transport
 history and historical samples/events. While the selected target is known
 incompatible, refuse I2C to every other pointer. An explicit ID check,
 including the first step of begin/recover or a dump, can establish compatibility
-again. Today verified begin/recover restores managed operation. Stage 57
-also admits verify-only adoption after explicit invalidation. A failed
+again. Verified begin/recover restores managed operation. The specified
+verify-only adoption after explicit invalidation is not implemented in
+v1.0.0. A failed
 transfer supplies no complete ID for a comparison.
 
 ## Operation gates
 
 ### Stage 57 adoption, trigger and reset contract
 
-These are planned operations. Apply the same admission and evidence rules
+v1.0.0 does not implement the adoption, trigger-only and unverified reset
+operations specified here. Apply the same admission and evidence rules
 to synchronous adoption and its cooperative job. A free bound instance,
 valid candidate, clock, UNKNOWN trust, clear initialized flag and no sticky
 EEPROM-unsafe observation are required. Refuse occupied slots with `BUSY`,
@@ -326,7 +325,9 @@ pp.16–20,32–38. See the [startup and programming policy](eeprom-and-reset-po
 
 ### Stage 59 bus operations
 
-Two optional transport callbacks default to null. One sends the single
+v1.0.0 does not implement these operations or their transport callbacks.
+`Config` has no general-call or receive-only hook. In this contract two
+optional transport callbacks default to null. One sends the single
 general-call byte. One receives without selecting a pointer. Missing
 support refuses before bus traffic. Adapters gate general call, ARA,
 retained TEMP, session writes and locked scratch independently, all off
@@ -378,8 +379,8 @@ meaning. General call and ARA capabilities belong to the bus transport.
   handling. Discard pointer knowledge on any failure or partial transfer,
   write, other-pointer access, diagnostic or snapshot read, addressed,
   general-call or power reset, route change, rebind or foreign access.
-  A broadcast cannot establish pointer zero. Stage 64 checks retention
-  across STOP on its fixture. TMP117 and TMP119 also describe an interface
+  A broadcast cannot establish pointer zero. Retention across STOP has no
+  physical fixture evidence. TMP117 and TMP119 also describe an interface
   state-machine reset on STOP.
 
 Bus facts and timing figures: SBOS740A pp.15–23,25–26,35, SNOSD82D
@@ -403,9 +404,9 @@ words always use individual checked transfers.
 | `readIdentity(IdentityInfo&)`, `probe()` | Bound, free, known authorized target. | One neutral ID read at `0x0F`. Probe returns compatibility status. No initialization/guard or clock required. |
 | `readRegister(uint8_t pointer, RegisterObservation&)`, `readEepromWord(uint8_t index, uint16_t&)` | Bound, free, mapped pointer or valid one-based shadow index. | One neutral word read. A lone observation can have unknown identity/startup/profile/freshness. Label pointer `0x07` by selected model. EEPROM words accept every bit pattern. Unsupported requests reject locally. |
 | `readRegisterSnapshot(RegisterSnapshot&)`, `readEepromSnapshot(EepromSnapshot&)` | Bound and free. | Neutral bounded dump. Read ID first, stop on error/mismatch. Full dump then reads permitted pointers `0x00` through `0x08` in ascending order, for ten callbacks including ID. EEPROM snapshot then reads `0x04` and exactly four or three mapped shadows, for six or five callbacks. No data writes. |
-| `readConfiguration(ConfigurationObservation&)`, `readLimits(Limits&)`, `readTemperatureOffset(int16_t&)`, `verifyConfiguration()` | Initialized, bound, free. Offset requires capability. | Tracked reads. CONFIG alone consumes flags. Read both limits, or one offset, as requested. Verify reads CONFIG and both limits, adding supported offset from stage 23. Compare owned fields and record actual unmanaged calibration. Partial reads update observed validity. Verification reports drift and can confirm an already clean profile. Repair of dirty or invalidated state requires full verified replay. |
+| `readConfiguration(ConfigurationObservation&)`, `readLimits(Limits&)`, `readTemperatureOffset(int16_t&)`, `verifyConfiguration()` | Initialized, bound, free. Offset requires capability. | Tracked reads. CONFIG alone consumes flags. Read both limits, or one offset, as requested. Verify reads CONFIG and both limits, adding supported offset. Compare owned fields and record actual unmanaged calibration. Partial reads update observed validity. Verification reports drift and can confirm an already clean profile. Repair of dirty or invalidated state requires full verified replay. |
 | `configure(const Config&)`, `setMode(Mode)`, `setCycle(Cycle)`, `setAveraging(Averaging)`, `setLimits(Limits)`, `setAlert(AlertMode, Polarity, PinFunction)`, `setTemperatureOffset(double celsius)` | Initialized, verified, free, stable power, clock, valid candidate and capability. Configure compares every binding field, including callback/context identities and transport policy. `setMode(SHUTDOWN)` is the explicit shutdown operation. | Tracked guarded apply, including for limit-only or pin-only changes. The offset setter validates/quantizes the Celsius request and opts into management. Use configure with disengaged offset to release it. On known drift use recover. |
-| `readLatest(Sample&)`, `readTemperature(double& celsius)` | Initialized and free, including dirty. Either desired mode. | One tracked TEMP. Both forms cache the complete sample with freshness false and an optional completion timestamp. The scalar form copies Celsius on success. Stage 18 supplies verified initialization. |
+| `readLatest(Sample&)`, `readTemperature(double& celsius)` | Initialized and free, including dirty. Either desired mode. | One tracked TEMP. Both forms cache the complete sample with freshness false and an optional completion timestamp. The scalar form copies Celsius on success. |
 | `tryReadFresh(Sample&)` | Initialized, verified clean, retained startup proof, desired continuous and free. | Untimed, at most three tracked callbacks (guard, CONFIG if needed, TEMP if eligible). One attempt. A wait condition returns immediately. |
 | `readFreshBlocking(Sample&, uint32_t timeoutMs)`, `readOneShotBlocking(Sample&, uint32_t timeoutMs)` | Same trust/ownership as try-fresh, clock and positive bounded deadline. Continuous for the former, shutdown for the latter. | Tracked, paced continuous observation or one guarded trigger followed by polling. Each step uses at most one callback. |
 | `reset()` | Initialized, free, supported model, verified stable CONFIG, valid startup proof, clock and guard. | One addressed command plus bounded observations described below. No replay on return. Later explicit recover can reapply the retained target. |
@@ -573,8 +574,8 @@ a 10 ms clock a FIRST_ACK reported at 50 ms can occur just before 60 ms.
 The first eligible tick for the 3 ms startup wait is 70 ms. Compute the
 rounded interval in a wider type and compare with the remaining deadline
 before scheduling. A due time at or beyond expiry permits zero transfers.
-Stage 9 specifies the owner-facing scheduling, work limits and token
-lifetime in detail. [Cooperative owner operations](owner-operations.md).
+The owner guide specifies scheduling, work limits and token lifetime in
+detail. [Cooperative owner operations](owner-operations.md).
 
 ## Startup, apply and reset
 
@@ -593,7 +594,8 @@ lifetime in detail. [Cooperative owner operations](owner-operations.md).
    the unsafe condition. A guarded operation stops with `EEPROM_UNSAFE`.
    Ordinary recovery, shutdown, addressed reset and a
    later diagnostic zero cannot clear it. The owner must establish a documented
-   reload through a power cycle or eligible segment reset, invalidate live
+   reload through a power cycle or an eligible segment reset, which v1.0.0
+   does not provide, invalidate live
    state and renew per-target startup, ownership and lock evidence.
    With EUN clear and BUSY bit 14 set, only a timed path may pace successful
    `0x04` rereads within remaining work/deadline. An untimed try returns
@@ -658,7 +660,7 @@ words in `verificationReads`, including a complete late callback. It returns
 scan. An unsafe guard, transfer fault or exhausted budget stops dependent
 reads and returns that failure. Matching fields leave trust UNKNOWN, and
 owned drift latches DIRTY. Both outcomes preserve the historical verification
-time and generation. Keep initialization clear until verified replay or, from UNKNOWN after explicit invalidation, the planned verify-only adoption.
+time and generation. Keep initialization clear until verified replay or, from UNKNOWN after explicit invalidation, the specified verify-only adoption, which v1.0.0 does not implement.
 If the command fails or the reset interval cannot finish, a subsequent
 `begin()` or `recover()` on the retained binding waits out the remaining
 command interval before its ID read, including after `end()`. If the same

@@ -32,8 +32,8 @@ these differences with the ID mask/value and revision layout, EEPROM
 word pointers/count, offset support and addressed reset support. Use shared
 operations where register behavior matches and apply each gate to every
 access path. Offset management is opt-in so applications can preserve
-existing calibration. Reset is an explicit operation, and general-call reset
-is outside the driver contract. [SBOS740A pp.20, 24, 26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=24),
+existing calibration. Reset is an explicit operation. v1.0.0 does not
+provide general-call reset. [SBOS740A pp.20, 24, 26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=24),
 [SNOSD82D pp.21, 25, 28](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=25),
 [SNIS236 pp.23, 32, 35](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=32).
 
@@ -77,10 +77,9 @@ The private engine returns `IDENTITY_MISMATCH` after a successful read of
 an incompatible word. For example, a TMP116 selection that reads `0x2117`
 retains TMP116 as the selected model and reports the TMP117-like group,
 revision 2 and `compatible == false`. A local refusal or failed transfer
-preserves the caller's previous `IdentityInfo`. Stage 14 exposes this check
-as bound `readIdentity` and `probe` operations. Stage 15 owns their
-health accounting. Both diagnostics leave health counters untouched on
-every outcome. Discovery and route selection belong to the application.
+preserves the caller's previous `IdentityInfo`. The bound `readIdentity`
+and `probe` operations expose this check. Both diagnostics leave health
+counters untouched on every outcome. Discovery and route selection belong to the application.
 [Public operation contract](api-contracts.md).
 
 The ID operation writes the pointer byte alone and reads two data bytes after
@@ -129,15 +128,16 @@ have changed a shadow or its backing EEPROM cell. Report the word as
 observed, including all-zero or nonfactory data, without assigning serial
 validity from its contents. Factory authentication, a calibration
 certificate and the current contents of physical NVM require separate
-evidence. Ordinary operations expose read-only data shadows. Stage 60 uses a
-pointer-indexed protection mask of `0x01E0` for TMP116/N and `0x0160` for
-TMP117/M/N and TMP119. Every model supports the planned programming session
+evidence. Ordinary operations expose read-only data shadows. The commissioning
+contract specifies a pointer-indexed protection mask of `0x01E0` for TMP116/N
+and `0x0160` for TMP117/M/N and TMP119, a programming session for every model
 and stored CONFIG mask `0x07FC`. Only capable models can select managed OFFSET.
-General call and ARA are bus capabilities. [Commissioning contract](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
+General call and ARA are bus capabilities. v1.0.0 implements none of these
+commissioning or bus operations. [Commissioning contract](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
 
-The [reset and safety policy stage](prompts/7_eeprom-reset-policy.md)
-and [EEPROM observation stage](prompts/24_readonly-eeprom.md) own detailed
-guard and observation behavior.
+The [EEPROM and reset policy](eeprom-and-reset-policy.md) and the
+[EEPROM traceability guide](../README.md#read-eeprom-traceability-metadata)
+describe the guard and observation behavior in detail.
 
 ## Excluded and shared-bus devices
 

@@ -422,10 +422,14 @@ need a board trace. [Portable consumer](../examples/shared_bus/Consumer.h),
 
 Identify the board revision, installed part, controller pins, route, wiring
 and supply in the fixture record. The application initializes the bus.
-Stage 40 verified the
-read-only observation sequence on a compiled fixture. On 2026-12-05 one
-owner-confirmed TMP117 passed the read-only campaign; the other five physical
-model rows remain untested. [Read-only qualification](reports/prompt_40.md#physical-session-2026-12-05).
+One owner-confirmed TMP117AIDRVR at `0x4B` passed the read-only and
+volatile campaigns and soaks on ESP32-S3 with the Arduino and native
+ESP-IDF images at 400 and 100 kHz. A second TMP117-compatible unit at
+`0x4B` with an unverified marking also passed. TMP116/N, TMP117M/N and
+TMP119, the ALERT pin level, ESP32-P4 hardware and the adapter timing
+gates were not physically tested. The firmware DATA_READY trace passes
+host-fixture tests and has not run on hardware.
+[Read-only qualification](reports/prompt_40.md#physical-session-2026-12-05).
 
 For a board accuracy claim, identify the exact ordering code and package,
 pad attachment, supply, averaging and cadence from the tables above. Record

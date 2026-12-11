@@ -2,7 +2,7 @@
 
 ## Host suite
 
-To inspect one synthetic reply, run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library 0.1.0 --model TMP117 eeprom` with the expected linked library version. The runner prints the ordered rows and terminal as JSON, labels the source as a compiled fixture and reports physical testing as NOT RUN. A failed command or interrupted exchange exits nonzero.
+To inspect one synthetic reply, run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library 1.0.0 --model TMP117 eeprom` with the expected linked library version. The runner prints the ordered rows and terminal as JSON, labels the source as a compiled fixture and reports physical testing as NOT RUN. A failed command or interrupted exchange exits nonzero.
 
 Use `job init` in place of `eeprom` to exercise admission, manual polling and result retrieval on the disposable fixture's live clock. For cancellation, use `--cancel-after-steps 1 job init`. The JSON retains the admission, final step or cancellation, operation record and retrieval terminal. The exit code is zero only for a successfully retrieved OK operation. A rejected admission leaves the operation and retrieval fields null.
 
@@ -53,6 +53,9 @@ below before running them.
 | `hil_runner_fixture` | Check six EEPROM maps, a short CONFIG read, job control and finite TEMP watches over the compiled fixture's pipes. Watch trials cover bound-only and initialized reads and early termination on a short transfer. The volatile configuration trial checks cancellation after a data write against the fixture counters. Run directly with `python -B test/test_hil_fixture.py <fixture-executable>`. |
 | `hil_runner_serial` | Check dry-run, automatic grants, original prose and review digests, selected images, polling verdicts, short writes, partial RX and retrieval of archived evidence. Run with `python -B test/test_hil_serial.py`. |
 | `hil_runner_trial` | Verify a cycle change and restoration through the compiled fixture, including baseline persistence, failed readback, disconnect and target replacement. Run with `python -B test/test_hil_trial.py <fixture-executable>`. |
+| `hil_runner_campaigns` | Run the volatile campaigns, finite soaks, reboot recovery and polling and trace verdicts on the compiled fixture. |
+| `hil_runner_trace_sweep` | Run the stock serial entry point over pipes for the READY trace sweeps. See [READY trace evidence](#ready-trace-and-restoration-evidence). |
+| `cli_trace_cpp` | Exercise the firmware-timed CONFIG trace through the shared CLI on six BOM selections, including contention, `stop`, transfer faults and argument bounds. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
@@ -69,7 +72,7 @@ below before running them.
 | `version_generator_check` | Compare `Version.h`, the ESP-IDF version and the Doxygen project number with `library.json` using the generator's check command. |
 | `version_sync` | Run the delegated version check through the checker script. |
 | `version_generator_regressions` | Exercise manifest and Doxyfile drift, ambiguous assignments and an unwritable mirror. |
-| `register_ledger` | Validate the six-model register ledger, ordinary write policy, exact planned opt-in operations and separate fixture observations. |
+| `register_ledger` | Validate the six-model register ledger, ordinary write policy, the exact opt-in operations it marks `planned` (not implemented in v1.0.0) and separate fixture observations. |
 | `register_ledger_regressions` | Exercise the ledger validator against valid and deliberately inconsistent inputs. |
 
 Run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library <linked-version>` to verify the default observation campaign. The runner reads the actual ID, verifies the capabilities of the selected BOM model, decodes CONFIG flags, reads TEMP, then verifies the model-specific EEPROM scan and full register dump. Each command has a following passive counter snapshot. A successful direct-route campaign makes 19 combined word reads for TMP116/N and 18 for the four other models, with zero sensor data writes since boot. A short transfer stops dependent commands and retains the final counters, complete rows and possible read-clear effects. Limits and supported offset in the dump use signed counts of 1/128 °C. All observations are sequential.
@@ -82,7 +85,7 @@ Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B 
 python -B tools/hil_tmp11x_runner.py serial --grant <original-grant-path> --fixture <board> --port <port> --baud <baud> --route direct --peers <bus-participants> --model <BOM-model> --address <address> --package <package> --supply <voltage> --add0 <wiring> --alert <wiring> --bus-hz <Hz> --library <version> --firmware <source-sha> --target <chip> --build <ELF-sha256> --image <BIN> --timeout <seconds> --output <archive-dir>
 ```
 
-Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive`. The campaign classes are `observe`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Each stage 41 campaign also requires `exclusive=yes` and either `volatile` (every campaign and the one-shot soak) or its own class, such as `volatile-offset`; the one-shot soak's own class is `volatile-soak`. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
+Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive`. The campaign classes are `observe`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Each volatile campaign also requires `exclusive=yes` and either `volatile` (every campaign and the one-shot soak) or its own class, such as `volatile-offset`; the one-shot soak's own class is `volatile-soak`. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
 
 For prose, read the original grant directly and review the dry-run against every restriction. Supply the original with `--grant` and the interpretation with `--grant-interpretation <review.json>`. Keep the interpretation separate from the owner's authorization record. The JSON object has these fields.
 
@@ -92,7 +95,7 @@ For prose, read the original grant directly and review the dry-run against every
 | `scope` | Object with the same fixture, port, model, address, direct route, peers, campaigns and optional exclusivity fields as an automatic grant. Include only directly authorized scope. |
 | `bus_hz`, `poll_ready`, `trial_cycle` | Integer bus rate, JSON boolean for polling, and the authorized cycle code or `null` for observations alone. Each must match the invocation. |
 | `soak_ready`, `soak_watch`, `soak_oneshot` | Optional. The authorized sample count of each soak. Required with the matching option and must match it. |
-| `campaign` | Optional. The authorized list of stage 41 campaigns in run order, for example `["mode", "offset"]`. Required with `--campaign` and must match it. |
+| `campaign` | Optional. The authorized list of volatile campaigns in run order, for example `["mode", "offset"]`. Required with `--campaign` and must match it. |
 | `soak_interval_ms`, `soak_window` | Required with a watch or one-shot soak: the authorized interval and samples per counter window. |
 | `note` | Explain how the selected fixture and actions satisfy the original restrictions. If the planned sequence exceeds them, stop. |
 
@@ -292,8 +295,8 @@ The checker runs the version check and generates fresh HTML and XML in an
 isolated directory under `build/`. It verifies the eight public headers and
 the [observation](cli-observations.md) and [troubleshooting](troubleshooting.md)
 guides. It checks the generated links, assets, public member anchors and
-descriptions, including enum values. Local verification used Doxygen 1.13.2.
-Stage 43 records the version used by remote CI.
+descriptions, including enum values. Local verification and remote CI use
+Doxygen 1.13.2.
 
 To keep a browsable copy, run `doxygen Doxyfile` at the repository root
 with the `build/` directory present, then open `build/doxygen/html/index.html`.
@@ -355,6 +358,8 @@ count aliases, missed indications and schedule-quality limits. A 13.2 ms
 per-conversion estimate gives different verdicts on TMP116 and TMP117.
 The [wire contract](cli-protocol.md#firmware-timed-ready-trace) describes the
 read-to-clear effects, session clock, window selection and page validation.
+These suites are host-fixture evidence. The firmware trace has not yet run
+on hardware.
 
 Use the same model, address, bus, target, firmware revision, ELF digest,
 request timeout and trace options in the dry run and the acquisition. This

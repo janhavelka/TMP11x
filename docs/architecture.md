@@ -115,18 +115,18 @@ establish the next verified generation. [Reset implementation](../src/Reset.cpp)
 
 | Owner | Exclusive decision and callers |
 | --- | --- |
-| Model and transport (11–12) | One pure model/capability table supplies family, ID policy, EEPROM index map, offset/reset support. One checked transport maps the requested function to a permitted single-word transfer and accounts its physical outcome once. Deny holes/aliases, any data write to TEMP/ID/EEPROM_UL/shadows, and command encodings on the ordinary CONFIG path. Private typed commands have distinct permission. No transfer accepts an arbitrary caller-supplied bus address. |
-| Identity (13, public at 14) | Managed and diagnostic reads pass each complete ID word through the same family decoder. The private `detail::readIdentity` returns both family status and the tracked transfer result to managed operations. A complete incompatible ID counts as a physical success there. Neutral diagnostics publish the complete ID and stop a dump on mismatch. [Identity interface](../src/Identity.h), [diagnostic implementation](../src/Diagnostics.cpp). |
-| Configuration (17–20, 22–23, 25) | One encoder/expected-state comparison for CONFIG. The configuration engine owns `0x04` safety decisions, stable CONFIG fields, THIGH/TLOW and supported managed OFFSET, including ordered apply and final verification. It supplies the guarded SD/command encoder to measurement and the explicit reset command at 25. Stage 19 owns common observation bookkeeping for CONFIG/TEMP and generation/trust invalidation. Every reader calls it. Stage 22 exposes retained alert events. |
-| Measurement (16, 21) | One signed-word codec for TEMP, limits and offset. One acquisition engine owns the TEMP-to-Sample publication point, continuous-ready evidence, one-shot preflight/baseline/trigger sequence, and last-good sample. It asks configuration to compare CONFIG and enforce the guard. It never installs a new profile. |
-| Diagnostics (24, 26) | Shadow access maps a one-based word index through the selected capability. Diagnostics own model-specific labels, signed count interpretation and ID-first traversal. A ten-entry array holds the full-map observations in wire order. Applications render its completed prefix and the first unsuccessful pointer. The checked read path reuses the managed decoders and evidence bookkeeping. |
+| Model and transport | One pure model/capability table supplies family, ID policy, EEPROM index map, offset/reset support. One checked transport maps the requested function to a permitted single-word transfer and accounts its physical outcome once. Deny holes/aliases, any data write to TEMP/ID/EEPROM_UL/shadows, and command encodings on the ordinary CONFIG path. Private typed commands have distinct permission. No transfer accepts an arbitrary caller-supplied bus address. |
+| Identity | Managed and diagnostic reads pass each complete ID word through the same family decoder. The private `detail::readIdentity` returns both family status and the tracked transfer result to managed operations. A complete incompatible ID counts as a physical success there. Neutral diagnostics publish the complete ID and stop a dump on mismatch. [Identity interface](../src/Identity.h), [diagnostic implementation](../src/Diagnostics.cpp). |
+| Configuration | One encoder/expected-state comparison for CONFIG. The configuration engine owns `0x04` safety decisions, stable CONFIG fields, THIGH/TLOW and supported managed OFFSET, including ordered apply and final verification. It supplies the guarded SD/command encoder to measurement and the explicit reset command. It also owns common observation bookkeeping for CONFIG/TEMP and generation/trust invalidation. Every reader calls it. It exposes retained alert events. |
+| Measurement | One signed-word codec for TEMP, limits and offset. One acquisition engine owns the TEMP-to-Sample publication point, continuous-ready evidence, one-shot preflight/baseline/trigger sequence, and last-good sample. It asks configuration to compare CONFIG and enforce the guard. It never installs a new profile. |
+| Diagnostics | Shadow access maps a one-based word index through the selected capability. Diagnostics own model-specific labels, signed count interpretation and ID-first traversal. A ten-entry array holds the full-map observations in wire order. Applications render its completed prefix and the first unsuccessful pointer. The checked read path reuses the managed decoders and evidence bookkeeping. |
 
-Stage 14 owns bus-silent binding and stage 15 owns transport health. Stage 18
-supplies real initialize/recover and a resumable full-profile apply with a
-single physical callback per step. Stage 19 extends trust, observation and
-invalidation. Stages 20 and 22 submit typed settings to that engine. Stage 23
-extends it with offset, including unmanaged calibration provenance in the
-stage 21 acquisition engine. The public `configure` checks the binding and
+Binding is bus-silent and transport health is tracked per callback.
+Initialize and recover use a resumable full-profile apply with a single
+physical callback per step, which also maintains trust, observation and
+invalidation. Typed settings submit to that engine. It covers offset,
+including unmanaged calibration provenance in the acquisition engine.
+The public `configure` checks the binding and
 passes the candidate settings to that same apply engine. Cache inspection
 copies the last published sample. Only an age query calls the bound clock.
 The [native consumer](../examples/native_consumer/read_temperature.h) uses
@@ -139,9 +139,8 @@ the same phases with local storage. LATEST, CONTINUOUS_FRESH and ONE_SHOT
 likewise drive the shared Acquisition phases. The read job stages its decoded
 sample until poll checks the bound clock after the last callback. Pending
 waits use the current operation's budget.
-Polling is application-driven. Stage 31 exercises failures in those existing
-engines. Declarations become available when a stage can execute and test
-them. [Stage handoffs](prompts/HANDOFFS.md).
+Polling is application-driven. Host tests exercise failures in those
+engines. [Stage handoffs](prompts/HANDOFFS.md).
 
 ## Two packages on one bus
 
@@ -206,7 +205,7 @@ a common driver. [Peer sources and consumers](library-comparison.md).
 ## Register-to-interface map
 
 Each row names the semantic owner and its public route. The job column gives
-the stage 29/30 path. “Sync” denotes a bounded observation or explicit
+the cooperative job path. “Sync” denotes a bounded observation or explicit
 command with a synchronous API. “Local” denotes memory-only work that needs
 no transfer budget or job slot. A job reads the same hardware through the
 same owners. The shared CLI exposes the commands in the last column.
@@ -252,22 +251,22 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | F11 | Desired, observed, verified and dirty settings cover CONFIG, both limits and opt-in supported offset. Recover verifies every owned field and observes supported unmanaged calibration. | INITIALIZE/CONFIGURE/RECOVER. `settings`, `config`, `recover`. |
 | F12 | After power loss or outside reset/write/ARA, invalidate affected assumptions and preserve historical evidence. Addressed reset has its own device gate, encoding, wait and observations. | Invalidation local, reset sync, RECOVER for explicit replay. `invalidate`, `reset`, `recover`. |
 | F13 | Read current EEPROM shadows in index and byte order, accepting zero or arbitrary words. Owner retains the shipment lot and independently establishes provenance. | Sync bounded snapshot. `eeprom`, `dump`. |
-| F14 | One slot for INITIALIZE, CONFIGURE, RECOVER, READ. Each accepted start returns a token. Stage 28 exposes stored slot state through `getOperationSnapshot()` for the passive `jobs` query. A request acknowledgement and a terminal job result have separate records. Observation firmware starts with bind only. | `job start init/configure/recover/read/tryfresh/oneshot`, `job step`, `job auto`, `jobs`, `job result`. |
+| F14 | One slot for INITIALIZE, CONFIGURE, RECOVER, READ. Each accepted start returns a token. `getOperationSnapshot()` exposes stored slot state for the passive `jobs` query. A request acknowledgement and a terminal job result have separate records. Observation firmware starts with bind only. | `job start init/configure/recover/read/tryfresh/oneshot`, `job step`, `job auto`, `jobs`, `job result`. |
 | F15 | ID-first dumps record order, incomplete prefixes and destructive read effects. A TMP116/N or TMP117-family mismatch stops after one ID callback. | Explicit bounded diagnostics sync. `identity`, `status`, `config`, `dump`. |
 | F16 | Board integrator owns logic levels, pulls, local bypass, package mounting, thermal paths, strain, leakage and bus activity during conversion. | No sensor job. `bus` reports adapter configuration. [Board guide](board-integration.md). |
 | F17 | Public value gives raw word, signed counts and °C. Accuracy depends on exact grade, supply, temperature range, averaging, timing and assembly. | READ. `read` reports observation. Physical accuracy needs an independent reference. |
 | F18 | Each sensor callback has a finite transport timeout. Timed operations also clip it to the remaining whole-operation budget and recheck the clock on return. The exclusive owner retains physical health, uncertain effects and terminal job identity across cancellation. | `health`, `xfer`, `job cancel`, `job result`. Health/counter queries and result handling are local. |
-| F19 | Check all six BOM selections and TMP114/TMP118 negative responders in stages 13/32–33. Mismatch ends the attempt with no alternate-family scan. | Identity in apply jobs, sync observation. `bind`, `identity`, authorized `discover`. |
-| F20 | Stage 33 tests native consumers, 34–36 link S2/S3/P4 targets, 42 exercises the installed package, 43 verifies exact-SHA CI, and 40–41 own physical fixture qualification. | Application/build evidence, no sensor job. `version`, `bus`, `xfer` identify the run. |
+| F19 | Host tests check all six BOM selections and TMP114/TMP118 negative responders. Mismatch ends the attempt with no alternate-family scan. | Identity in apply jobs, sync observation. `bind`, `identity`, authorized `discover`. |
+| F20 | Host tests cover native consumers. CI links ESP32-S2/S3/P4 targets and exercises the installed package at the exact commit. Physical fixture qualification used ESP32-S3. ESP32-P4 hardware was not tested. | Application/build evidence, no sensor job. `version`, `bus`, `xfer` identify the run. |
 
 ## Ordinary operation boundaries
 
 | ID | Boundary across typed calls, jobs and shared CLI |
 | --- | --- |
-| X01 | Ordinary routes forbid unlock, programming and data-shadow writes. Stage 60 owns an exclusive commissioning session and a separate locked scratch write. |
-| X02 | Only the stage 59 segment function can send general-call reset. TEMP pointer `0x00` always goes to the bound unicast address. |
-| X03 | Only the stage 59 bounded ARA scan can receive at `0x0C`. Outside ARA may change the pin and makes live evidence uncertain. `config` uses addressed CONFIG acknowledgement. |
-| X04 | Stage 59 permits retained TEMP after exclusive successful pointer selection. Arbitrary writes and multiword bursts remain excluded. A checked read or typed guarded mutation is required. |
+| X01 | Ordinary routes forbid unlock, programming and data-shadow writes. The specified exclusive commissioning session and separate locked scratch write are not implemented in v1.0.0. |
+| X02 | No v1.0.0 route sends general-call reset. The specified segment function would be its only sender. TEMP pointer `0x00` always goes to the bound unicast address. |
+| X03 | No v1.0.0 route receives at `0x0C`. The specified bounded ARA scan would be its only receiver. Outside ARA may change the pin and makes live evidence uncertain. `config` uses addressed CONFIG acknowledgement. |
+| X04 | Every v1.0.0 read sends its pointer. The specified retained TEMP read after exclusive successful pointer selection is not implemented. Arbitrary writes and multiword bursts remain excluded. A checked read or typed guarded mutation is required. |
 | X05 | The application owns bus rate, pin pulls, mux, interrupt handling, controller recovery and retries. `bus` and `xfer` expose information. |
 | X06 | EEPROM shadows cannot authenticate a factory ID or certificate. No API/job/CLI certifies calibrated system accuracy. |
 | X07 | TMP114/N, TMP118, TMP102/112/1075/110 and speculative TMP119M are outside this map. Reject unsupported model selections and incompatible responses. No foreign UID procedure or alternate ID probing. |

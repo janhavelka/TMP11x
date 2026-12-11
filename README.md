@@ -3,16 +3,25 @@
 A framework-neutral C++17 driver for TI TMP116 / TMP116N,
 TMP117 / TMP117M / TMP117N, and TMP119. TMP117 is the primary intended sensor.
 
-Development version `0.1.0` provides portable C++17 status, binding, settings,
-model capability and observation types through `<TMP11x/TMP11x.h>`.
+Version `1.0.0` is the first release. Its public API is stable.
+`<TMP11x/TMP11x.h>` provides portable status, binding, settings, model
+capability and observation types and the `TMP11x::TMP11x` device class.
 `TMP11x::getCapabilities()` reports features of an explicit BOM selection
 without accessing hardware. `<TMP11x/CommandTable.h>` exposes the register
-pointers, field masks and per-model access classes. The private transport
-has native tests for one-word reads and guarded writes. The public device
-class supports bus-silent binding, explicit family checks, verified volatile
-initialization and recovery, latest and fresh temperature reads, read-only
-register dumps and passive transport health. Physical qualification is pending.
+pointers, field masks and per-model access classes.
+
+The device class provides:
+
+- bus-silent binding and explicit family checks;
+- verified volatile initialization, settings and recovery;
+- latest, fresh and one-shot temperature reads;
+- limits and alert events, hardware offset and addressed reset where the
+  model supports them;
+- read-only EEPROM and register diagnostics;
+- passive transport health and cooperative owner-driven jobs.
+
 `<TMP11x/Version.h>` exposes `TMP11x::version()` for the linked library.
+See [Release status](#release-status) for what was qualified on hardware.
 [Value and binding contracts](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md).
 
 Use `<TMP11x/Temperature.h>` to convert a TEMP or limit word without a
@@ -444,18 +453,31 @@ interface and linked version. Its initialization and read path also runs in
 the host suite with injected I²C and clock callbacks. See the [testing guide](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md)
 for host builds, CTest and version synchronization. For symptoms such as a repeated reading, a busy job or a dirty profile, see [troubleshooting](https://github.com/janhavelka/TMP11x/blob/main/docs/troubleshooting.md).
 
+## Release status
+
+Release 1.0.0 was qualified on one owner-confirmed TMP117AIDRVR at `0x4B`
+on an ESP32-S3, with Arduino and native ESP-IDF at 400 and 100 kHz. It
+passed the read-only and volatile campaigns, 8 h READY, watch and one-shot
+soaks, 20-iteration endurance loops and MCU reboot recovery with the sensor
+powered. A second TMP117-compatible unit, exact part unverified, passed the
+same campaigns. [Hardware evidence](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-10-likal-coils-u2-com3/README.md)
+
+TMP116/N, TMP117M/N and TMP119 have native fixture tests only. The ALERT pin
+level, ESP32-P4 hardware, adapter callback wall time and post-fault
+quiescence, and the firmware-timed DATA_READY trace on hardware are not
+physically qualified. EEPROM programming, general-purpose EEPROM word
+writes, general-call reset, SMBus alert response, verify-only adoption and
+pointer-retained reads are specified but not implemented. The library
+refuses them before any I²C transfer.
+
 ## Development guides
 
-- [Agent and execution guide](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/START_HERE.md)
-- [Current progress](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/PROGRESS.md) and [preparation report](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/preparation.md)
-- [Audit of the original 44 prompts](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/promptset-audit.md)
-- [Review and responses to the 68-finding audit](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/audit.md#response--2026-11-17)
-- [Datasheet/functionality gap audit](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/feature-gap-audit.md) and [complete feature requirements](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/FULL_COVERAGE.md)
-- [Prompt handoff audit](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/handoff-audit.md) and [producer/consumer inventory](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/HANDOFFS.md)
+- [Engineering documentation index](https://github.com/janhavelka/TMP11x/blob/main/docs/README.md)
+- [Development history](https://github.com/janhavelka/TMP11x/blob/main/docs/development-history.md): finished stages, their evidence and where Git keeps them
+- [Agent and execution guide](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/START_HERE.md) and [current progress](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/PROGRESS.md) for the remaining stages
+- [Complete feature requirements](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/FULL_COVERAGE.md) and [feature qualification](https://github.com/janhavelka/TMP11x/blob/main/docs/feature-coverage.md)
 - [Library comparison](https://github.com/janhavelka/TMP11x/blob/main/docs/library-comparison.md) and [source adoption](https://github.com/janhavelka/TMP11x/blob/main/docs/source-adoption.md)
-- [Toolchain and package plan](https://github.com/janhavelka/TMP11x/blob/main/docs/toolchain-and-package-plan.md)
 - [TI reference archive and provenance](https://github.com/janhavelka/TMP11x/blob/main/docs/reference/README.md)
-- [Ordered stages](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/README.md) and [dependency manifest](https://github.com/janhavelka/TMP11x/blob/main/docs/prompts/SEQUENCE.json)
 
 ## Supported parts and operations
 
@@ -467,12 +489,11 @@ for host builds, CTest and version synchronization. For symptoms such as a repea
 - Portable C++17 core with application-owned I2C callbacks; thin Arduino and
   native ESP-IDF examples for ESP32-S2/S3, plus P4 where tooling permits.
 - Ordinary settings writes are volatile. EEPROM diagnostics read live shadows.
-  Explicit commissioning and segment operations are planned in stages 59–61.
-  [Commissioning policy](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
+  Release 1.0.0 does not program EEPROM. [Commissioning policy](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
 - Explicit destructive-read effects, evidence of fresh conversions, bounded
   owner operations, retained results, and visible failure/recovery state.
 
-## Local preparation checks
+## Repository checks
 
 ```sh
 python scripts/check_promptset.py

@@ -5,7 +5,7 @@ completed conversion. To publish a fresh sample, the owner needs a verified
 profile, an acquisition baseline, evidence of a subsequent result update and
 a timely, successful TEMP read. The six BOM selections fall under three TI
 datasheets. Page references below are one-based PDF pages. The independent
-literals and event sequences are inputs to future host tests.
+literals and event sequences are inputs to the host tests.
 [Behavior vectors](registers/behavior-vectors.json), [register ledger](registers/tmp11x.json).
 
 ## Conversion modes and intervals
@@ -154,8 +154,8 @@ power-up. A clear observation is compatible with an unfinished load.
 When proof is absent, begin/recover records **FIRST_ACK** internally at the
 completion of its first successful compatible read. Use a **3 ms policy wait**
 from that origin, rounded up, to allow twice the typical reset interval.
-The planned adoption and commissioning operations use their own compatible
-ID read in the same way, including when capturing an image before any write.
+The specified adoption and commissioning operations, which v1.0.0 does not
+implement, use their own compatible ID read in the same way, including when capturing an image before any write.
 This sets a finite wait despite the missing silicon maximum. Bind time and
 caller timestamps supply no origin. The owner must ensure stable power and
 exclude outside reset/access from that read through every dependent operation.
@@ -184,7 +184,7 @@ at least 2 ms from the end of that transfer. Recovery establishes a **new**
 post-reset FIRST_ACK, waits the startup policy interval, checks 0x04 and
 verifies the full owned profile. An ambiguous command leaves trust invalid.
 Effects on EUN, EEPROM reload, accompanying CONFIG bits and I²C availability
-during addressed reset remain unresolved. Ordinary operations issue no general call. The planned segment reset requires separate per-device startup and lock evidence.
+during addressed reset remain unresolved. Ordinary operations issue no general call. The specified segment reset, which v1.0.0 does not implement, requires separate per-device startup and lock evidence.
 [TMP116 p.26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=26),
 [TMP117 p.28](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=28),
 [TMP119 p.35](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=35).
@@ -353,7 +353,8 @@ the two threshold flags. Keep completion and threshold evidence independent.
 A third-party SMBus alert response can deassert the winning threshold-alert
 pin in alert mode. In the timing diagrams LOW survives this acknowledgement
 until the illustrated CONFIG read. The ARA prose says the winner clears
-its alert status. Stage 59 records the raw ARA byte and possible pin release.
+its alert status. The specified alert-response operation records the raw ARA
+byte and possible pin release. v1.0.0 does not implement it.
 Report a sensor's HIGH and LOW flags from its actual CONFIG read and retain
 the uncertainty about flags between the two transactions.
 [TMP116 pp.15–16, 21, 26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=15),
@@ -388,7 +389,7 @@ On TMP116/N, 0x07 is EEPROM3 and an offset request rejects before I²C.
 | Read-clear edge and TEMP coherence during simultaneous update | Preserve possible missed events and ambiguous consumption. Do not add silent retries or infer a byte latch. |
 | Effects of an interrupted word write or an addressed reset | Preserve uncertainty, invalidate affected trust and verify before resuming managed acquisition. |
 
-Stages 16–23 and 32 consume the applicable vectors. Distinguishing the
+Host tests consume the applicable vectors. Distinguishing the
 unresolved silicon cases requires exact-model vendor clarification or
 authorized physical observations. A host fixture can verify the driver's
 response to each admissible observation.
