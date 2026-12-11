@@ -1,7 +1,7 @@
 # 56 — Extend the silicon policy and API contract to every chip feature
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Full chip-feature extension**. Type: **software**.
-Prerequisites: [5](5_register-ledger.md), [7](7_eeprom-reset-policy.md), [8](8_api-architecture.md), [9](9_owner-deadline-contract.md), [43](43_ci-checkpoint.md).
+Prerequisites: [5](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/5_register-ledger.md), [7](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/7_eeprom-reset-policy.md), [8](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/8_api-architecture.md), [9](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/9_owner-deadline-contract.md), [43](43_ci-checkpoint.md).
 Produces: `full-feature-contract`.
 Consumes: `register-ledger`, `register-validator`, `safety-policy`, `api-contract`, `owner-contract`, `ci-record`.
 
@@ -32,7 +32,7 @@ on its page. Read [eeprom-and-reset-policy](../eeprom-and-reset-policy.md),
 [ENGINEERING](ENGINEERING.md), the register ledger and validator, and
 FULL_COVERAGE rows R11, R13–R16, F03, F05, F06, F09, F12–F14, F21 and X01–X04.
 Reconcile older audit dispositions that this extension supersedes: BEH-1,
-BEH-5, BEH-7, API-10, SAF-4, SAF-5, SAF-6 and TOOL-8 in [audit](audit.md).
+BEH-5, BEH-7, API-10, SAF-4, SAF-5, SAF-6 and TOOL-8 in [audit](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/audit.md).
 
 ## Complete implementation work
 

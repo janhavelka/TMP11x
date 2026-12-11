@@ -180,7 +180,7 @@ and route rules. The read-only FieldCore-node checkout at
 `include/TunnelMonitor/i2c/I2cOwnerTransport.h` distinguishes write effect,
 physical completion time and transport status. Adopt the separation of
 evidence. Product routing, scheduler and 64-bit time ownership stay in
-the application. The [older audit dispositions](../prompts/audit.md#stage-56-disposition-of-earlier-findings)
+the application. The [older audit dispositions](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/audit.md#stage-56-disposition-of-earlier-findings)
 and both coverage inventories now distinguish planned operations from
 existing API, tests and fixture evidence.
 

@@ -48,10 +48,10 @@ than duplicating every transitive consumer list. There are 88 produced IDs and
 | 5 | `register-ledger`, `feature-ledger`, `register-validator` | `docs/registers/tmp11x.json`, `docs/feature-coverage.md`, `tools/check_register_ledger.py` and `tools/test_check_register_ledger.py`; one fact/policy inventory, with standalone regression command before stage 10 registers it. |
 | 6 | `behavior-contract`, `behavior-vectors` | `docs/device-behavior.md` and `docs/registers/behavior-vectors.json`; source-backed traces; consumers: see SEQUENCE. No pre-driver executable test claim. |
 | 7 | `safety-policy` | `docs/eeprom-and-reset-policy.md` and refined stage 5 access/reset policy; guards/exclusions; consumers: see SEQUENCE. |
-| 45 | `audit-1-7` | `docs/reports/prompt_45.md` records independent findings, scoped fixes and repeated checks for prompts 1–7. |
+| 45 | `audit-1-7` | [stage 45 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_45.md) records independent findings, scoped fixes and repeated checks for prompts 1–7. |
 | 8 | `api-contract` | `docs/api-contracts.md` and architecture; one-shot/binding/settings/failure contracts for all code. Declarations alone are not implementations. |
 | 9 | `owner-contract` | `docs/owner-operations.md`; immutable binding, clock, admission/result/cancellation rules; consumers: see SEQUENCE. |
-| 46 | `audit-8-9` | `docs/reports/prompt_46.md` records independent findings, scoped fixes and repeated checks for prompts 8–9. |
+| 46 | `audit-8-9` | [stage 46 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_46.md) records independent findings, scoped fixes and repeated checks for prompts 8–9. |
 | 10 | `build-foundation`, `version-tools`, `host-test-entrypoint` | Real CMake library/test skeleton, scripts/generate_version.py, tools/check_version_sync.py and docs/testing.md; registers stage 5's validator and regressions, then later stages add tests to this host entrypoint. |
 | 11 | `value-types` | Pure Status/Config/model/value types and single capability table; consumers: see SEQUENCE. No I2C or device-success placeholders. |
 | 12 | `register-transport`, `command-table`, `register-fake` | Private checked transport, include/TMP11x/CommandTable.h and initial reusable test/support/FakeTmp11xDevice.{h,cpp}; literal ledger-derived test behavior, extended by later owners. Public unbound guards integrate at stage 14. |
@@ -60,27 +60,27 @@ than duplicating every transitive consumer list. There are 88 produced IDs and
 | 15 | `transport-health` | Tracked transport health independently of initialized state; identity/probe stays health-neutral. Initialization integration belongs to stage 18. |
 | 16 | `temperature-codec`, `latest-read-engine` | Signed codecs plus latest-read engine/cache; consumers: see SEQUENCE. Managed API remains guarded until real initialization 18; private seams are tested now. |
 | 17 | `config-codec` | Pure CONFIG codecs, stable comparison and profile validation using stage 16; no duplicate capability table. Physical apply belongs to stage 18. |
-| 47 | `audit-10-17` | `docs/reports/prompt_47.md` records independent findings, scoped fixes and repeated checks for prompts 10–17. |
+| 47 | `audit-10-17` | [stage 47 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_47.md) records independent findings, scoped fixes and repeated checks for prompts 10–17. |
 | 18 | `safe-apply-engine`, `sync-initialize-recover` | Real bounded begin/recover over resumable apply/readback phases, full available bind validation and desired/dirty state; offset management arrives at stage 23. |
 | 19 | `config-trust` | Shared observed configuration/trust and retained destructive-read evidence around stage 18's engine; setters extend it, stage 28 adds job ownership. |
-| 48 | `audit-18-19` | `docs/reports/prompt_48.md` records independent findings, scoped fixes and repeated checks for prompts 18–19. |
+| 48 | `audit-18-19` | [stage 48 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_48.md) records independent findings, scoped fixes and repeated checks for prompts 18–19. |
 | 20 | `conversion-settings` | Mode/cycle/AVG wrappers, explicit shutdown and timing helpers over stages 18/19; execute stage 6 vectors and provide a verified continuous baseline. |
 | 21 | `sync-acquisition` | Resumable latest/continuous-fresh/owned-one-shot acquisition; explicit blocking kinds, guarded shutdown baseline and no MOD-only freshness proof. |
-| 49 | `audit-20-21` | `docs/reports/prompt_49.md` records independent findings, scoped fixes and repeated checks for prompts 20–21. |
+| 49 | `audit-20-21` | [stage 49 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_49.md) records independent findings, scoped fixes and repeated checks for prompts 20–21. |
 | 22 | `limits-alert` | Typed limit/alert wrappers over stages 18/19; bus-silent consumption of retained alert evidence, no duplicate limits engine. |
 | 23 | `offset-feature` | Opt-in guarded offset management extends the full-profile engine; unmanaged calibration remains observed only. Freshness uses stage 21; diagnostics/CLI integrate at stages 26/38. |
 | 24 | `readonly-eeprom` | Read-only EEPROM-shadow APIs and shared write denials; diagnostics integrate at stage 26 and CLI at stages 37/38. |
 | 25 | `device-reset` | Guarded addressed reset/refusal with unresolved effects retained; nonfactory reset/recovery tests use stage 23's managed/unmanaged offset policy. |
 | 26 | `diagnostics` | One bound-only diagnostic route and identity-gated ordered dumps; all CONFIG reads retain evidence. No public raw register-data write API. |
 | 27 | `sync-api` | Complete synchronous public API/snapshots and compile consumer; reconcile feature coverage; consumers: see SEQUENCE. |
-| 50 | `audit-22-27` | `docs/reports/prompt_50.md` records independent findings, scoped fixes and repeated checks for prompts 22–27. |
+| 50 | `audit-22-27` | [stage 50 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_50.md) records independent findings, scoped fixes and repeated checks for prompts 22–27. |
 | 28 | `job-lifecycle` | Admission/result slot with a passive snapshot for stage 37's `jobs` query. The result retains the last callback's complete read observation even at expiry. Unrelated I2C is BUSY while active/result pending. Unconnected public kinds reject. Stages 29/30 connect the engines and 31 exercises late and short transfers. |
 | 29 | `configuration-jobs` | Initialize/configure/recover reuse stages 18/19/23 phases with immutable binding; execute lifecycle cases against real jobs. |
 | 30 | `measurement-jobs` | Latest/try-fresh/one-shot reuse stage 21; execute lifecycle/interleaving cases and operation-local guards. |
 | 31 | `fault-closure` | Adversarial fault closure of existing synchronous/cooperative recovery and transport/result policies; not the first recovery implementation. |
 | 32 | `variant-fixtures` | Consolidated independent variant fixtures built incrementally since 12; literal source vectors and explicit unknown assumptions. |
 | 33 | `native-qualification` | Native correctness and source-consumer qualification; stages 37–39 extend the registered host suite with CLI/runner tests. |
-| 51 | `audit-28-33` | `docs/reports/prompt_51.md` records independent findings, scoped fixes and repeated checks for prompts 28–33. |
+| 51 | `audit-28-33` | [stage 51 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_51.md) records independent findings, scoped fixes and repeated checks for prompts 28–33. |
 | 34 | `arduino-adapter-source`, `arduino-build-record` | Arduino fixed demo/byte-I/O adapter, identity, attempt counters and build record. Stage 38 attaches final CLI; resumed backend work refreshes the current handoff. |
 | 35 | `idf-adapter-source`, `idf-build-record` | Independent IDF fixed demo/byte-I/O adapter, identity, counters and build record. No Arduino dependency; stage 38 attaches CLI, resumed backend work refreshes it. |
 | 36 | `p4-consumer-source`, `p4-build-record` | P4 consumer source and build record using 35; no physical board needed for linking. Reuses an existing stage-42 coexistence sample if resuming later; missing SDK/target remains explicit. |
@@ -88,10 +88,10 @@ than duplicating every transitive consumer list. There are 88 produced IDs and
 | 37 | `cli-baseline`, `cli-protocol` | Shared observation CLI, docs/cli-protocol.md and golden transcripts in test/cli; complete grammar but only implemented help/routes. Host tests independent of MCU SDKs. |
 | 38 | `cli-complete`, `firmware-cli-handoff` | Complete CLI/jobs/help, host tests and docs/firmware-cli-handoff.md; attach available stage 34/35 adapters and refresh links, retaining pending target gates. |
 | 39 | `hil-runner` | tools/hil_tmp11x_runner.py and host unit/subprocess tests against the actual stage 37/38 fixture; concrete physical target/scope validation, optional physical-mode pyserial. |
-| 53 | `audit-37-39` | `docs/reports/prompt_53.md` records independent findings, scoped fixes and repeated checks for prompts 37–39. |
+| 53 | `audit-37-39` | [stage 53 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_53.md) records independent findings, scoped fixes and repeated checks for prompts 37–39. |
 | 40 | `readonly-hil-record` | Read-only physical evidence or blocked record. Requires authorized fixture and one current CLI-integrated stage 34 or 35 image after stage 38. |
 | 42 | `package-qualification`, `package-doc-tools` | Package/relocation/coexistence/docs qualification and tools/check_package.py + tools/check_doxygen.py; reuses actual stage-36 coexistence source if available, otherwise creates the shared sample independently. Target links remain separate evidence. |
-| 55 | `audit-42` | `docs/reports/prompt_55.md` records independent findings, scoped fixes and repeated checks for prompt 42. |
+| 55 | `audit-42` | [stage 55 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md) records independent findings, scoped fixes and repeated checks for prompt 42. |
 | 43 | `ci-record` | Exact-SHA remote CI record including current CLI/Python suites and final firmware sources; absent access remains blocked, no physical port by default. |
 | 66 | `hil-runner-images` | Checked accepted-image inventory from per-build CI receipts, digest-bound reviewed-prose grants and a read-only polling campaign, so stage 41's observation, polling and cycle trial need no bench driver. |
 | 67 | `hil-runner-campaigns` | Stock runner entry points with offline tests for stage 41's mode and one-shot, averaging, limits and ALERT, offset restore, recovery and finite soak campaigns, plus polling verdicts that keep INCONCLUSIVE and NOT RUN distinct from FAIL. |

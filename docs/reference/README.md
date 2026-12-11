@@ -50,7 +50,7 @@ The completeness audit includes full per-chip register/function inventories:
 [excluded TMP114/TMP118](extracted/excluded-families-audit.md).
 They preserve electrical/grade conditions, deliberate exclusions, source
 contradictions and undocumented behavior. The
-[gap report](../reports/feature-gap-audit.md) maps the findings into future
+[gap report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/feature-gap-audit.md) maps the findings into future
 implementation stages; these notes do not replace the original PDFs.
 
 From the repository root, using Python 3.10 or newer:

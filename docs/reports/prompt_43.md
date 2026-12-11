@@ -12,14 +12,14 @@ on `64115f5702c74998560db733f97045cfffbb77ae` with the requested subject and
 five documentation paths. The wrapper verified upstream equality at 00:37:19
 Prague time on December 4. GitHub main still matched at stage 43 intake. The
 clean acceptance receipt for the parent passed 44/44 native tests. Its firmware
-inventory contains seven CLI and five compatibility links. [Package audit](prompt_55.md#phase-d-acceptance)
+inventory contains seven CLI and five compatibility links. [Package audit](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance)
 
 | Producer artifacts consumed | Source used by CI |
 | --- | --- |
-| `host-test-entrypoint`, `native-qualification`, `version-tools`, `register-validator` | Root CMake builds each shipped header independently. CTest registers Release-active C++ checks, both version check entry points, the generator regressions, the register validator and its regressions. [Registration](../../CMakeLists.txt), [native qualification](prompt_33.md#phase-d-acceptance) |
+| `host-test-entrypoint`, `native-qualification`, `version-tools`, `register-validator` | Root CMake builds each shipped header independently. CTest registers Release-active C++ checks, both version check entry points, the generator regressions, the register validator and its regressions. [Registration](../../CMakeLists.txt), [native qualification](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_33.md#phase-d-acceptance) |
 | `cli-complete`, `hil-runner` | The compiled parser, operations and fixture under `test/cli` use the shared CLI in `examples/common`. Python checks drive its pipes, exercise fake serial I/O and verify trial outcomes. [Test inventory](../testing.md#host-suite) |
 | `arduino-adapter-source`, `idf-adapter-source`, `firmware-cli-handoff` | The root PlatformIO environments build the final Arduino CLI. The IDF basic, minimal and P4 projects supply independent native links. [Firmware inventory](../firmware-cli-handoff.md), [IDF source and link qualification](prompt_35.md) |
-| `package-doc-tools`, `package-qualification`, `audit-42` | The package checker executes source, extracted and relocated consumers. Doxygen validates public members and local links. Both have registered negative tests. The standalone Arduino example pins its library by commit. [Package qualification](prompt_42.md), [audit](prompt_55.md) |
+| `package-doc-tools`, `package-qualification`, `audit-42` | The package checker executes source, extracted and relocated consumers. Doxygen validates public members and local links. Both have registered negative tests. The standalone Arduino example pins its library by commit. [Package qualification](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_42.md), [audit](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md) |
 
 The following sibling checkouts were clean. GitHub main matched all three
 local HEADs. Inspection used committed objects.

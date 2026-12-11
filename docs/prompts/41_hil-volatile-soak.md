@@ -1,7 +1,7 @@
 # 41 — Qualify volatile settings, recovery and finite hardware soak
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [31](31_failure-recovery.md), [39](39_python-hil-runner.md), [40](40_hil-readonly.md), [66](66_hil-runner-images.md), [67](67_hil-runner-campaigns.md).
+Prerequisites: [31](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/31_failure-recovery.md), [39](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/39_python-hil-runner.md), [40](40_hil-readonly.md), [66](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/66_hil-runner-images.md), [67](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/67_hil-runner-campaigns.md).
 Produces: `volatile-hil-record`.
 Consumes: `readonly-hil-record`, `hil-runner`, `fault-closure`, `hil-runner-images`, `hil-runner-campaigns`.
 

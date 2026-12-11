@@ -2,7 +2,7 @@
   "version": 2,
   "scope": "New standalone TMP11x C++17 library: TMP116/TMP116N, TMP117/TMP117M/TMP117N, TMP119",
   "execution_order": "Read prompts in array order among eligible stages. IDs are stable identifiers. Blocked physical or SDK evidence remains open; proceed with independent work.",
-  "state": "PLANNED; no implementation or hardware evidence shipped by this promptset",
+  "state": "Release 1.0.0 shipped 2026-12-11. Retired stages are finished; their prompts and reports are at retired_commit. Open stages continue in array order.",
   "prompts": [
     {
       "id": 1,
@@ -14,7 +14,8 @@
       "produces": [
         "ecosystem-audit"
       ],
-      "consumes": []
+      "consumes": [],
+      "retired": true
     },
     {
       "id": 2,
@@ -30,7 +31,8 @@
       ],
       "consumes": [
         "ecosystem-audit"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 3,
@@ -48,7 +50,8 @@
       "consumes": [
         "ecosystem-audit",
         "tooling-plan"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 4,
@@ -65,7 +68,8 @@
       ],
       "consumes": [
         "ti-archive"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 5,
@@ -85,7 +89,8 @@
       "consumes": [
         "ti-archive",
         "variant-contract"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 6,
@@ -105,7 +110,8 @@
         "register-ledger",
         "register-validator",
         "ti-archive"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 7,
@@ -127,7 +133,8 @@
         "register-ledger",
         "behavior-contract",
         "register-validator"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 45,
@@ -159,7 +166,8 @@
         "behavior-contract",
         "behavior-vectors",
         "safety-policy"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 8,
@@ -188,7 +196,8 @@
         "safety-policy",
         "feature-ledger",
         "audit-1-7"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 9,
@@ -208,7 +217,8 @@
         "api-contract",
         "behavior-contract",
         "safety-policy"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 46,
@@ -226,7 +236,8 @@
       "consumes": [
         "api-contract",
         "owner-contract"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 10,
@@ -251,7 +262,8 @@
         "owner-contract",
         "register-validator",
         "audit-8-9"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 11,
@@ -273,7 +285,8 @@
         "build-foundation",
         "variant-contract",
         "register-ledger"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 12,
@@ -299,7 +312,8 @@
         "owner-contract",
         "value-types",
         "build-foundation"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 13,
@@ -323,7 +337,8 @@
         "value-types",
         "register-transport",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 14,
@@ -349,7 +364,8 @@
         "register-transport",
         "identity-engine",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 15,
@@ -372,7 +388,8 @@
         "register-transport",
         "binding-api",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 16,
@@ -401,7 +418,8 @@
         "binding-api",
         "transport-health",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 17,
@@ -429,7 +447,8 @@
         "command-table",
         "temperature-codec",
         "behavior-vectors"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 47,
@@ -465,7 +484,8 @@
         "temperature-codec",
         "latest-read-engine",
         "config-codec"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 18,
@@ -502,7 +522,8 @@
         "behavior-vectors",
         "register-fake",
         "audit-10-17"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 19,
@@ -528,7 +549,8 @@
         "safety-policy",
         "behavior-vectors",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 48,
@@ -547,7 +569,8 @@
         "safe-apply-engine",
         "sync-initialize-recover",
         "config-trust"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 20,
@@ -575,7 +598,8 @@
         "config-trust",
         "register-fake",
         "audit-18-19"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 21,
@@ -603,7 +627,8 @@
         "conversion-settings",
         "behavior-vectors",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 49,
@@ -621,7 +646,8 @@
       "consumes": [
         "conversion-settings",
         "sync-acquisition"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 22,
@@ -652,7 +678,8 @@
         "safe-apply-engine",
         "register-fake",
         "audit-20-21"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 23,
@@ -686,7 +713,8 @@
         "behavior-vectors",
         "register-fake",
         "audit-20-21"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 24,
@@ -716,7 +744,8 @@
         "config-trust",
         "register-fake",
         "audit-20-21"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 25,
@@ -746,7 +775,8 @@
         "sync-acquisition",
         "offset-feature",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 26,
@@ -778,7 +808,8 @@
         "offset-feature",
         "readonly-eeprom",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 27,
@@ -811,7 +842,8 @@
         "device-reset",
         "diagnostics",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 50,
@@ -837,7 +869,8 @@
         "device-reset",
         "diagnostics",
         "sync-api"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 28,
@@ -863,7 +896,8 @@
         "sync-api",
         "register-fake",
         "audit-22-27"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 29,
@@ -887,7 +921,8 @@
         "offset-feature",
         "job-lifecycle",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 30,
@@ -912,7 +947,8 @@
         "job-lifecycle",
         "configuration-jobs",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 31,
@@ -939,7 +975,8 @@
         "configuration-jobs",
         "measurement-jobs",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 32,
@@ -974,7 +1011,8 @@
         "measurement-jobs",
         "fault-closure",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 33,
@@ -1009,7 +1047,8 @@
         "fault-closure",
         "feature-ledger",
         "register-fake"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 51,
@@ -1035,7 +1074,8 @@
         "fault-closure",
         "variant-fixtures",
         "native-qualification"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 34,
@@ -1107,7 +1147,8 @@
         "board-guide",
         "native-qualification",
         "idf-adapter-source"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 52,
@@ -1152,7 +1193,8 @@
         "host-test-entrypoint",
         "version-tools",
         "audit-28-33"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 38,
@@ -1188,7 +1230,8 @@
         "measurement-jobs",
         "fault-closure",
         "host-test-entrypoint"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 39,
@@ -1208,7 +1251,8 @@
         "cli-protocol",
         "firmware-cli-handoff",
         "host-test-entrypoint"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 53,
@@ -1230,7 +1274,8 @@
         "cli-complete",
         "firmware-cli-handoff",
         "hil-runner"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 40,
@@ -1284,7 +1329,8 @@
         "host-test-entrypoint",
         "audit-34-36",
         "audit-37-39"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 55,
@@ -1301,7 +1347,8 @@
       "consumes": [
         "package-qualification",
         "package-doc-tools"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 43,
@@ -1350,7 +1397,8 @@
         "hil-runner",
         "firmware-cli-handoff",
         "ci-record"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 67,
@@ -1370,7 +1418,8 @@
         "hil-runner",
         "cli-complete",
         "fault-closure"
-      ]
+      ],
+      "retired": true
     },
     {
       "id": 41,
@@ -1754,5 +1803,6 @@
         "final-audit"
       ]
     }
-  ]
+  ],
+  "retired_commit": "ba20399fd9248d1f8575fa597333ddde7b90d630"
 }

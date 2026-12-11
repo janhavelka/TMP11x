@@ -321,6 +321,8 @@ def validate(root: Path) -> list[str]:
             retired_names.add(name)
             if file.exists() or (root / f"docs/reports/prompt_{n}.md").exists():
                 errors.append(f"prompt {n}: retired stage file or report still present")
+            if not isinstance(kind, str) or kind not in {"software", "physical", "ci", "audit"}:
+                errors.append(f"prompt {n}: unrecognized kind: {kind!r}")
             if not isinstance(deps, list) or any(
                     type(d) is not int or d not in positions or positions[d] >= positions[n] for d in deps):
                 errors.append(f"prompt {n}: bad dependencies: {deps!r}")

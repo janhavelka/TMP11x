@@ -2,32 +2,25 @@
 
 Use the `prompts` array in [SEQUENCE.json](SEQUENCE.json) to select the first
 eligible unfinished stage. The table below lists the same execution order.
-IDs 1–44 identify the original prompts. IDs 45–55 identify interleaved audit
+IDs 1–44 identify the original prompts and 45–55 the interleaved audit
 checkpoints. IDs 56–65 extend the library to every documented chip feature
-after the owner's 2026-12-05 direction; 66 and 67 generalize the HIL runner
-and add the stage 41 campaigns. 69 and 70 (added 2026-12-10) add a
-firmware-timed DATA_READY trace and qualify conversion timing with it
-([independent review](../reports/audit-prompts-69-70.md)).
-Stage 44 closes after them. Stage 68 runs last,
-after testing and soaks, and only on the owner's request: it cleans up the
-repository, removes this promptset and prepares the first release. Start with [START_HERE.md](START_HERE.md), load
-[COMMON.md](COMMON.md) for each stage, and verify actual artifacts and tests
-when resuming from [PROGRESS.md](PROGRESS.md).
-The [promptset audit](../reports/promptset-audit.md) records the planning review
-of the original 44 prompts and remaining source conflicts.
-The subsequent [feature-gap audit](../reports/feature-gap-audit.md) covers
-all five pinned datasheets and fills register, behavior and integration gaps.
-Its mandatory R/F/X requirements are in [FULL_COVERAGE](FULL_COVERAGE.md).
-The [handoff inventory](HANDOFFS.md) maps every stage's usable outputs and
-integration boundaries. `Produces`/`Consumes` IDs in SEQUENCE and each prompt
-are checked for unique ownership, known inputs and dependency reachability.
-See the [handoff consistency audit](../reports/handoff-audit.md) for corrected
-missing producers, future-stage requirements and integration/evidence gaps.
-The [2026-11-17 finding responses](audit.md#response--2026-11-17) assess every
-claim in the later 68-finding audit and record applied/qualified/rejected fixes.
-For the eleven prompts added in `a15b665` and their stage 41 and 44 handoffs,
-use the [Claude review prompt for the full-feature extension](audit-full-feature-extension.md)
-and its [2026-12-07 response](audit-full-feature-extension.md#response--2026-12-07).
+after the owner's 2026-12-05 direction; 66 and 67 generalize the HIL runner.
+69 and 70 (added 2026-12-10) add a firmware-timed DATA_READY trace and
+qualify conversion timing with it ([independent review](../reports/audit-prompts-69-70.md)).
+Stage 44 closes after them. Stage 68 runs last, on the owner's request.
+
+Finished stages were retired on 2026-12-11 after a per-stage audit. Their rows
+link to the prompt at the last commit that contains it; the
+[development history](../development-history.md) also links their reports.
+Start with [START_HERE.md](START_HERE.md), load [COMMON.md](COMMON.md) for each
+stage, and verify actual artifacts and tests when resuming from
+[PROGRESS.md](PROGRESS.md). The preparation audits and the
+[2026-11-17 finding responses](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/audit.md#response--2026-11-17)
+are history. Mandatory R/F/X requirements are in [FULL_COVERAGE](FULL_COVERAGE.md),
+and the [handoff inventory](HANDOFFS.md) maps every stage's outputs. For the
+prompts added in `a15b665`, use the
+[full-feature extension review](audit-full-feature-extension.md) and its
+[2026-12-07 response](audit-full-feature-extension.md#response--2026-12-07).
 
 Each prompt is a bounded work unit with evidence inputs, verification and a
 report/commit checkpoint. Audit prompts name the original range, require
@@ -56,60 +49,60 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 
 | # | Complete task | Requires | Type |
 |---:|---|---|---|
-| 1 | [Audit current sensor-driver ownership and APIs](1_ecosystem-core-audit.md) | — | software |
-| 2 | [Audit build, examples, prompt and test infrastructure](2_tooling-peer-audit.md) | 1 | software |
-| 3 | [Acquire and pin official TI source documents](3_ti-reference-intake.md) | 1, 2 | software |
-| 4 | [Freeze included models, IDs and capability classes](4_family-identity.md) | 3 | software |
-| 5 | [Create exhaustive per-variant register and bitfield ledger](5_register-ledger.md) | 3, 4 | software |
-| 6 | [Verify conversion, averaging, freshness and alert timing](6_timing-status.md) | 3, 5 | software |
-| 7 | [Set nonvolatile, identity and reset safety policy](7_eeprom-reset-policy.md) | 3, 4, 5, 6 | software |
-| 45 | [Audit preparation and silicon evidence (prompts 1–7)](45_audit-1-7.md) | 1, 2, 3, 4, 5, 6, 7 | audit |
-| 8 | [Freeze public API and variant architecture](8_api-architecture.md) | 1, 2, 4, 5, 6, 7, 45 | software |
-| 9 | [Freeze cooperative ownership, timing and result contract](9_owner-deadline-contract.md) | 8, 6, 7 | software |
-| 46 | [Audit API and owner contracts (prompts 8–9)](46_audit-8-9.md) | 8, 9 | audit |
-| 10 | [Create the independent buildable library skeleton](10_package-foundation.md) | 2, 8, 9, 46 | software |
-| 11 | [Implement portable Status, model and value types](11_status-values.md) | 8, 9, 10 | software |
-| 12 | [Implement bounded 16-bit I2C register transactions](12_i2c-register-transport.md) | 5, 8, 9, 10, 11 | software |
-| 13 | [Implement identity validation and explicit model capabilities](13_identity-selection.md) | 4, 5, 8, 11, 12 | software |
-| 14 | [Implement bus-silent binding and lifecycle state](14_binding-lifecycle.md) | 8, 9, 11, 12, 13 | software |
-| 15 | [Implement tracked transport health and error observation](15_passive-health.md) | 8, 11, 12, 14 | software |
-| 16 | [Implement signed temperature and threshold codecs](16_temperature-codec.md) | 5, 6, 11, 12, 13, 14, 15 | software |
-| 17 | [Implement type-safe CONFIG codecs and validation](17_config-codecs.md) | 5, 6, 7, 8, 11, 12, 16 | software |
-| 47 | [Audit library foundation and read path (prompts 10–17)](47_audit-10-17.md) | 10, 11, 12, 13, 14, 15, 16, 17 | audit |
-| 18 | [Implement EEPROM-safe initialization and configuration writes](18_safe-initialize.md) | 7, 8, 9, 12, 13, 14, 16, 17, 47 | software |
-| 19 | [Implement observed configuration, verification and dirty state](19_config-trust.md) | 7, 8, 15, 17, 18 | software |
-| 48 | [Audit safe initialization and configuration trust (prompts 18–19)](48_audit-18-19.md) | 18, 19 | audit |
-| 20 | [Implement continuous operation, averaging and cycle timing](20_conversion-settings.md) | 6, 8, 16, 17, 18, 19, 48 | software |
-| 21 | [Implement fresh-conversion acquisition and one-shot behavior](21_fresh-one-shot.md) | 6, 9, 16, 18, 19, 20 | software |
-| 49 | [Audit conversion settings and freshness (prompts 20–21)](49_audit-20-21.md) | 20, 21 | audit |
-| 22 | [Implement temperature limits, therm/alert and ALERT pin](22_limits-alert.md) | 5, 6, 7, 16, 17, 19, 21, 49 | software |
-| 23 | [Implement hardware offset for TMP117/TMP119 only](23_offset-feature.md) | 4, 5, 7, 11, 12, 16, 17, 19, 21, 49 | software |
-| 24 | [Implement safe EEPROM reads and traceability metadata](24_readonly-eeprom.md) | 4, 5, 7, 11, 12, 13, 19, 49 | software |
-| 25 | [Implement supported per-device reset and invalidation safely](25_per-device-reset.md) | 5, 7, 9, 14, 18, 19, 21, 23 | software |
-| 26 | [Implement read-only register snapshots and checked diagnostic access](26_diagnostic-access.md) | 5, 7, 12, 13, 19, 21, 22, 23, 24 | software |
-| 27 | [Complete synchronous API, samples and snapshots](27_sync-helpers-cache.md) | 16, 19, 20, 21, 22, 23, 24, 25, 26 | software |
-| 50 | [Audit synchronous features and diagnostics (prompts 22–27)](50_audit-22-27.md) | 22, 23, 24, 25, 26, 27 | audit |
-| 28 | [Implement bus-silent jobs and exactly-once results](28_cooperative-admission.md) | 9, 14, 15, 27, 50 | software |
-| 29 | [Implement cooperative initialization, settings and recovery](29_cooperative-config.md) | 18, 19, 25, 28 | software |
-| 30 | [Implement owner-driven fresh measurement and one-shot jobs](30_cooperative-measurement.md) | 20, 21, 22, 28, 29 | software |
-| 31 | [Harden cancellation, ambiguous effects, timeout and health](31_failure-recovery.md) | 15, 19, 25, 28, 29, 30 | software |
-| 32 | [Complete independent multi-model device register simulators](32_variant-model-fixtures.md) | 13, 17, 18, 21, 23, 24, 29, 30, 31 | software |
-| 33 | [Close independent native correctness and source-consumer gates](33_native-suite.md) | 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 | software |
-| 51 | [Audit cooperative operations and native qualification (prompts 28–33)](51_audit-28-33.md) | 28, 29, 30, 31, 32, 33 | audit |
+| 1 | [Audit current sensor-driver ownership and APIs](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/1_ecosystem-core-audit.md) | — | software |
+| 2 | [Audit build, examples, prompt and test infrastructure](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/2_tooling-peer-audit.md) | 1 | software |
+| 3 | [Acquire and pin official TI source documents](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/3_ti-reference-intake.md) | 1, 2 | software |
+| 4 | [Freeze included models, IDs and capability classes](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/4_family-identity.md) | 3 | software |
+| 5 | [Create exhaustive per-variant register and bitfield ledger](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/5_register-ledger.md) | 3, 4 | software |
+| 6 | [Verify conversion, averaging, freshness and alert timing](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/6_timing-status.md) | 3, 5 | software |
+| 7 | [Set nonvolatile, identity and reset safety policy](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/7_eeprom-reset-policy.md) | 3, 4, 5, 6 | software |
+| 45 | [Audit preparation and silicon evidence (prompts 1–7)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/45_audit-1-7.md) | 1, 2, 3, 4, 5, 6, 7 | audit |
+| 8 | [Freeze public API and variant architecture](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/8_api-architecture.md) | 1, 2, 4, 5, 6, 7, 45 | software |
+| 9 | [Freeze cooperative ownership, timing and result contract](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/9_owner-deadline-contract.md) | 8, 6, 7 | software |
+| 46 | [Audit API and owner contracts (prompts 8–9)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/46_audit-8-9.md) | 8, 9 | audit |
+| 10 | [Create the independent buildable library skeleton](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/10_package-foundation.md) | 2, 8, 9, 46 | software |
+| 11 | [Implement portable Status, model and value types](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/11_status-values.md) | 8, 9, 10 | software |
+| 12 | [Implement bounded 16-bit I2C register transactions](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/12_i2c-register-transport.md) | 5, 8, 9, 10, 11 | software |
+| 13 | [Implement identity validation and explicit model capabilities](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/13_identity-selection.md) | 4, 5, 8, 11, 12 | software |
+| 14 | [Implement bus-silent binding and lifecycle state](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/14_binding-lifecycle.md) | 8, 9, 11, 12, 13 | software |
+| 15 | [Implement tracked transport health and error observation](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/15_passive-health.md) | 8, 11, 12, 14 | software |
+| 16 | [Implement signed temperature and threshold codecs](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/16_temperature-codec.md) | 5, 6, 11, 12, 13, 14, 15 | software |
+| 17 | [Implement type-safe CONFIG codecs and validation](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/17_config-codecs.md) | 5, 6, 7, 8, 11, 12, 16 | software |
+| 47 | [Audit library foundation and read path (prompts 10–17)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/47_audit-10-17.md) | 10, 11, 12, 13, 14, 15, 16, 17 | audit |
+| 18 | [Implement EEPROM-safe initialization and configuration writes](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/18_safe-initialize.md) | 7, 8, 9, 12, 13, 14, 16, 17, 47 | software |
+| 19 | [Implement observed configuration, verification and dirty state](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/19_config-trust.md) | 7, 8, 15, 17, 18 | software |
+| 48 | [Audit safe initialization and configuration trust (prompts 18–19)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/48_audit-18-19.md) | 18, 19 | audit |
+| 20 | [Implement continuous operation, averaging and cycle timing](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/20_conversion-settings.md) | 6, 8, 16, 17, 18, 19, 48 | software |
+| 21 | [Implement fresh-conversion acquisition and one-shot behavior](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/21_fresh-one-shot.md) | 6, 9, 16, 18, 19, 20 | software |
+| 49 | [Audit conversion settings and freshness (prompts 20–21)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/49_audit-20-21.md) | 20, 21 | audit |
+| 22 | [Implement temperature limits, therm/alert and ALERT pin](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/22_limits-alert.md) | 5, 6, 7, 16, 17, 19, 21, 49 | software |
+| 23 | [Implement hardware offset for TMP117/TMP119 only](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/23_offset-feature.md) | 4, 5, 7, 11, 12, 16, 17, 19, 21, 49 | software |
+| 24 | [Implement safe EEPROM reads and traceability metadata](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/24_readonly-eeprom.md) | 4, 5, 7, 11, 12, 13, 19, 49 | software |
+| 25 | [Implement supported per-device reset and invalidation safely](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/25_per-device-reset.md) | 5, 7, 9, 14, 18, 19, 21, 23 | software |
+| 26 | [Implement read-only register snapshots and checked diagnostic access](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/26_diagnostic-access.md) | 5, 7, 12, 13, 19, 21, 22, 23, 24 | software |
+| 27 | [Complete synchronous API, samples and snapshots](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/27_sync-helpers-cache.md) | 16, 19, 20, 21, 22, 23, 24, 25, 26 | software |
+| 50 | [Audit synchronous features and diagnostics (prompts 22–27)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/50_audit-22-27.md) | 22, 23, 24, 25, 26, 27 | audit |
+| 28 | [Implement bus-silent jobs and exactly-once results](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/28_cooperative-admission.md) | 9, 14, 15, 27, 50 | software |
+| 29 | [Implement cooperative initialization, settings and recovery](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/29_cooperative-config.md) | 18, 19, 25, 28 | software |
+| 30 | [Implement owner-driven fresh measurement and one-shot jobs](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/30_cooperative-measurement.md) | 20, 21, 22, 28, 29 | software |
+| 31 | [Harden cancellation, ambiguous effects, timeout and health](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/31_failure-recovery.md) | 15, 19, 25, 28, 29, 30 | software |
+| 32 | [Complete independent multi-model device register simulators](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/32_variant-model-fixtures.md) | 13, 17, 18, 21, 23, 24, 29, 30, 31 | software |
+| 33 | [Close independent native correctness and source-consumer gates](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/33_native-suite.md) | 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 | software |
+| 51 | [Audit cooperative operations and native qualification (prompts 28–33)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/51_audit-28-33.md) | 28, 29, 30, 31, 32, 33 | audit |
 | 34 | [Implement Arduino/PlatformIO adapters and reusable example](34_arduino-examples.md) | 27, 30, 33, 51 | software |
 | 35 | [Implement native ESP-IDF examples and framework adapter](35_idf-examples.md) | 27, 30, 33, 51 | software |
-| 36 | [Qualify clean ESP32-P4 integration and shared-bus consumer](36_p4-consumer.md) | 33, 35 | software |
+| 36 | [Qualify clean ESP32-P4 integration and shared-bus consumer](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md) | 33, 35 | software |
 | 52 | [Audit firmware adapters and P4 integration (prompts 34–36)](52_audit-34-36.md) | 34, 35 | audit |
-| 37 | [Create one shared bounded diagnostic CLI engine](37_cli-baseline.md) | 27, 28, 30, 33, 51 | software |
-| 38 | [Add full safe configuration, job and diagnostic CLI routes](38_cli-device-operations.md) | 22, 23, 24, 25, 26, 28, 29, 30, 31, 37 | software |
-| 39 | [Implement correlated Python HIL runner and finite campaigns](39_python-hil-runner.md) | 37, 38 | software |
-| 53 | [Audit CLI and HIL runner (prompts 37–39)](53_audit-37-39.md) | 37, 38, 39 | audit |
+| 37 | [Create one shared bounded diagnostic CLI engine](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/37_cli-baseline.md) | 27, 28, 30, 33, 51 | software |
+| 38 | [Add full safe configuration, job and diagnostic CLI routes](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/38_cli-device-operations.md) | 22, 23, 24, 25, 26, 28, 29, 30, 31, 37 | software |
+| 39 | [Implement correlated Python HIL runner and finite campaigns](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/39_python-hil-runner.md) | 37, 38 | software |
+| 53 | [Audit CLI and HIL runner (prompts 37–39)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/53_audit-37-39.md) | 37, 38, 39 | audit |
 | 40 | [Qualify read-only TMP11x hardware identity and measurement](40_hil-readonly.md) | 39, 53 | physical |
-| 42 | [Finish packaged consumers, public Doxygen and user documentation](42_package-docs.md) | 33, 34, 35, 38, 39, 52, 53 | software |
-| 55 | [Audit package and documentation (prompt 42)](55_audit-42.md) | 42 | audit |
+| 42 | [Finish packaged consumers, public Doxygen and user documentation](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/42_package-docs.md) | 33, 34, 35, 38, 39, 52, 53 | software |
+| 55 | [Audit package and documentation (prompt 42)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/55_audit-42.md) | 42 | audit |
 | 43 | [Run one dedicated remote CI integration checkpoint](43_ci-checkpoint.md) | 33, 35, 42, 55 | ci |
-| 66 | [Generalize the HIL runner image gate and add a read-only polling campaign](66_hil-runner-images.md) | 39, 43 | software |
-| 67 | [Add the stage 41 runner campaigns and close the stage 66 runner gaps](67_hil-runner-campaigns.md) | 66, 31 | software |
+| 66 | [Generalize the HIL runner image gate and add a read-only polling campaign](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/66_hil-runner-images.md) | 39, 43 | software |
+| 67 | [Add the stage 41 runner campaigns and close the stage 66 runner gaps](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/67_hil-runner-campaigns.md) | 66, 31 | software |
 | 41 | [Qualify volatile settings, recovery and finite hardware soak](41_hil-volatile-soak.md) | 31, 39, 40, 66, 67 | physical |
 | 54 | [Audit physical qualification evidence (prompts 40–41)](54_audit-40-41.md) | 40, 41 | audit |
 | 69 | [Add a firmware-timed DATA_READY trace and model-specific timing verdicts](69_firmware-ready-trace.md) | 67, 38 | software |

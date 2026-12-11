@@ -1,7 +1,7 @@
 # 59 — Implement general-call reset, SMBus alert response and pointer-retained reads
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Full chip-feature extension**. Type: **software**.
-Prerequisites: [56](56_full-feature-contract.md), [58](58_owner-loop-integration.md), [62](62_audit-56-58.md), [22](22_limits-alert.md).
+Prerequisites: [56](56_full-feature-contract.md), [58](58_owner-loop-integration.md), [62](62_audit-56-58.md), [22](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/22_limits-alert.md).
 Produces: `bus-commands`.
 Consumes: `full-feature-contract`, `consumer-integration`, `audit-56-58`, `limits-alert`, `variant-fixtures`, `register-fake`.
 

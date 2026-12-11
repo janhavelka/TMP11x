@@ -4,9 +4,9 @@ This is a **seeded source map**, not the full checked ledger. Prompt 3 downloads
 and pins the original exact-part PDFs; prompts 4–7 independently validate
 all fields and ambiguities. The datasheet, with exact revision/footnotes,
 prevails over this secondary note.
-The [promptset audit](../reports/promptset-audit.md) records corrections to
+The [promptset audit](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/promptset-audit.md) records corrections to
 these seeds. Page numbers here refer to the pinned manifest revisions.
-The subsequent [feature-gap audit](../reports/feature-gap-audit.md) and
+The subsequent [feature-gap audit](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/feature-gap-audit.md) and
 [coverage inventory](FULL_COVERAGE.md) add complete register/function
 dispositions, source unknowns and electrical/grade requirements.
 

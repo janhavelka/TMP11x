@@ -1,7 +1,7 @@
 # 40 — Qualify read-only TMP11x hardware identity and measurement
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [39](39_python-hil-runner.md), [53](53_audit-37-39.md).
+Prerequisites: [39](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/39_python-hil-runner.md), [53](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/53_audit-37-39.md).
 Produces: `readonly-hil-record`.
 Consumes: `hil-runner`, `firmware-cli-handoff`, `audit-37-39`.
 

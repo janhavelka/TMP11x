@@ -174,7 +174,7 @@ guard. Use the observed words to assess the outcome. Time, ACK and command-bit
 zero cannot establish a particular reset image.
 Reapply only when the caller explicitly requests recovery with replay. The
 reset path never assumes factory settings or a relock.
-[Reset implementation and test requirements](prompts/25_per-device-reset.md).
+[Reset implementation and test requirements](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/25_per-device-reset.md).
 
 Any ambiguous volatile data write can leave its target changed. Mark the
 affected profile dirty/untrusted, record transport and operation evidence,

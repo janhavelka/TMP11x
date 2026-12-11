@@ -1,14 +1,15 @@
 # 44 — Perform independent silicon/API/safety/consumer closure
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Package, CI and final review**. Type: **audit**.
-Prerequisites: [31](31_failure-recovery.md), [32](32_variant-model-fixtures.md), [33](33_native-suite.md), [38](38_cli-device-operations.md), [39](39_python-hil-runner.md), [42](42_package-docs.md), [55](55_audit-42.md), [62](62_audit-56-58.md), [63](63_audit-59-61.md), [67](67_hil-runner-campaigns.md), [69](69_firmware-ready-trace.md).
+Prerequisites: [31](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/31_failure-recovery.md), [32](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/32_variant-model-fixtures.md), [33](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/33_native-suite.md), [38](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/38_cli-device-operations.md), [39](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/39_python-hil-runner.md), [42](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/42_package-docs.md), [55](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/55_audit-42.md), [62](62_audit-56-58.md), [63](63_audit-59-61.md), [67](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/67_hil-runner-campaigns.md), [69](69_firmware-ready-trace.md).
 Produces: `final-audit`.
 Consumes: `fault-closure`, `variant-fixtures`, `native-qualification`, `cli-complete`, `hil-runner`, `package-qualification`, `feature-ledger`, `audit-42`, `audit-56-58`, `audit-59-61`, `hil-runner-images`, `hil-runner-campaigns`, `ready-trace`.
 
 ## Objective and boundaries
 
-Re-read original prompts 1–43, 56–61, 66, 67 and 69 in full using the [ordered index](README.md)
-and perform a fresh, independent audit of the completed work. Close software
+Re-read original prompts 1–43, 56–61, 66, 67 and 69 in full using the [ordered index](README.md).
+Retired prompts and their reports are read at the permalink commit the index
+links; do not restore them to the tree. Perform a fresh, independent audit of the completed work. Close software
 scope with precise evidence-based status by exact variant.
 
 ## Source audit

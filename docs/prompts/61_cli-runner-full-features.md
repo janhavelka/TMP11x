@@ -1,7 +1,7 @@
 # 61 — Expose the full feature set in the CLI, HIL runner and examples
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Full chip-feature extension**. Type: **software**.
-Prerequisites: [60](60_eeprom-programming.md), [38](38_cli-device-operations.md), [39](39_python-hil-runner.md), [53](53_audit-37-39.md), [66](66_hil-runner-images.md).
+Prerequisites: [60](60_eeprom-programming.md), [38](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/38_cli-device-operations.md), [39](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/39_python-hil-runner.md), [53](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/53_audit-37-39.md), [66](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/66_hil-runner-images.md).
 Produces: `cli-full-features`, `hil-runner-v2`.
 Consumes: `eeprom-programming`, `bus-commands`, `adopt-api`, `consumer-integration`, `cli-complete`, `firmware-cli-handoff`, `hil-runner`, `audit-37-39`, `hil-runner-images`.
 
@@ -14,7 +14,7 @@ register-write-free. An image that contains a route is never authorization.
 
 ## Source audit
 
-Read the stage 66 [report](../reports/prompt_66.md): `docs/accepted-images.json`,
+Read the stage 66 [report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_66.md): `docs/accepted-images.json`,
 receipt import through `tools/check_firmware_image.py`, `--grant-interpretation`
 for reviewed prose and `--poll-ready`. The runner still admits only
 `--route direct`, grant campaigns `observe`, `volatile-cycle`, `upload` and

@@ -245,7 +245,7 @@ the same [measurement function](../examples/native_consumer/read_temperature.h)
 initializes the requested profile and returns the stored TEMP sample.
 `sync_api_cpp` runs that path with the register fixture, including the
 returned word, Celsius value, acquisition kind and callback trace.
-The [stage 33 verification plan](reports/prompt_33.md#verification-plan)
+The [stage 33 verification plan](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_33.md#verification-plan)
 includes the isolated source build, the expected stdout and a separate link
 of that six-model fixture to the exported library.
 

@@ -45,7 +45,7 @@ of wires so only the selected sensor sees the request.
 | Fit unique ADD0 straps on the same segment when the board permits. | One bus, no route-switch transfers, and simple scheduling. | Needs a free address for each device. Fixed straps and existing peers can rule it out. |
 | Put devices with the same fixed address on separate channels of an existing or planned mux. | Keeps both devices individually addressable without changing their straps. | Needs mux hardware and verified route selection. The owner must include route-switch traffic in deadline and cancellation tests. |
 
-[Address straps](board-integration.md#pins-and-add0-straps) · [P4 shared-bus consumer](prompts/36_p4-consumer.md)
+[Address straps](board-integration.md#pins-and-add0-straps) · [P4 shared-bus consumer](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md)
 
 ## How should the first product meet its temperature accuracy target?
 
@@ -147,4 +147,4 @@ event. The owner retains that uncertainty. A successful bench retry would
 give one observation, while a broader change would need exact-part evidence
 about the clear edge. The same distinction applies to TEMP byte coherence,
 partial writes, startup busy behavior and addressed reset effects.
-[Silicon evidence ledger](prompts/SILICON.md) · [Source conflicts](reports/feature-gap-audit.md#source-contradictions-and-unresolved-questions) · [Current progress](prompts/PROGRESS.md)
+[Silicon evidence ledger](prompts/SILICON.md) · [Source conflicts](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/feature-gap-audit.md#source-contradictions-and-unresolved-questions) · [Current progress](prompts/PROGRESS.md)

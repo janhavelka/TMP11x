@@ -416,7 +416,7 @@ remain open. If the controller detects a busy bus on the first transaction,
 ESP-IDF 5.5.5 can issue clear pulses before applying the first handle's
 100 kHz timing. The frequency and electrical margins of those pulses still
 need a board trace. [Portable consumer](../examples/shared_bus/Consumer.h),
-[verification record](reports/prompt_36.md).
+[verification record](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_36.md).
 
 ## Fixture evidence
 

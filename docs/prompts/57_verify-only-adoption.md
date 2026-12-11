@@ -1,7 +1,7 @@
 # 57 — Implement verify-only adoption of an already configured sensor
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Full chip-feature extension**. Type: **software**.
-Prerequisites: [56](56_full-feature-contract.md), [19](19_config-trust.md), [25](25_per-device-reset.md), [27](27_sync-helpers-cache.md), [29](29_cooperative-config.md), [32](32_variant-model-fixtures.md).
+Prerequisites: [56](56_full-feature-contract.md), [19](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/19_config-trust.md), [25](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/25_per-device-reset.md), [27](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/27_sync-helpers-cache.md), [29](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/29_cooperative-config.md), [32](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/32_variant-model-fixtures.md).
 Produces: `adopt-api`.
 Consumes: `full-feature-contract`, `config-trust`, `device-reset`, `sync-api`, `configuration-jobs`, `variant-fixtures`, `register-fake`.
 

@@ -148,7 +148,7 @@ The [qualified application](../examples/shared_bus) runs a TMP117 and TMP102
 on separate mux routes through one owner. It links the installed TMP11x
 target and an independently pinned TMP1x2 source package. Its host channels
 provide scripted conversion evidence. The board owner supplies controller
-timing, power and physical routing. [Build and relocation evidence](reports/prompt_42.md#package-and-consumer-qualification).
+timing, power and physical routing. [Build and relocation evidence](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_42.md#package-and-consumer-qualification).
 
 These adjacent consumer functions use application-provided adapter functions
 over the **same** `BoardBus` object. The example BOM places a TMP112 at

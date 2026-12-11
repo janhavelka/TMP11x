@@ -1,7 +1,7 @@
 # 60 — Implement EEPROM programming, power-on defaults and general-purpose words
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Full chip-feature extension**. Type: **software**.
-Prerequisites: [59](59_bus-level-commands.md), [24](24_readonly-eeprom.md), [25](25_per-device-reset.md).
+Prerequisites: [59](59_bus-level-commands.md), [24](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/24_readonly-eeprom.md), [25](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/25_per-device-reset.md).
 Produces: `eeprom-programming`.
 Consumes: `bus-commands`, `readonly-eeprom`, `device-reset`, `adopt-api`, `full-feature-contract`, `variant-fixtures`, `register-fake`.
 

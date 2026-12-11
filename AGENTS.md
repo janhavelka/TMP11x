@@ -55,6 +55,10 @@ fixes before final closure. Keep existing automatic workflow triggers intact.
   [PROGRESS](docs/prompts/PROGRESS.md) for current evidence. Read COMMON and the
   selected prompt before stage work. Verify actual artifacts; plans are not
   implemented behavior or passing tests.
+- Finished stages are retired: `retired: true` in SEQUENCE, with the prompt
+  and report kept in Git at `retired_commit`. Link to them only through
+  those permalinks and do not restore them; the
+  [development history](docs/development-history.md) lists them.
 - The [SEQUENCE](docs/prompts/SEQUENCE.json) `prompts` array defines execution
   order. Stage IDs stay stable for filenames, reports and completion markers.
   [HANDOFFS](docs/prompts/HANDOFFS.md) explains artifact

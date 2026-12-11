@@ -27,7 +27,7 @@ python -B tools/check_firmware_image.py <app.bin> --cli --target <chip> --revisi
 The latest hosted checkpoint linked seven CLI and five compatibility images on
 `208715c`. [Stage 43 image receipts](#hosted-images-at-208715c)
 
-All seven protocol-v1 profiles linked from clean source at `64115f5702c74998560db733f97045cfffbb77ae`. Each application BIN embeds that source revision and its ELF digest. The four Arduino profiles use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The three native profiles use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). [Stage 55 acceptance](reports/prompt_55.md#phase-d-acceptance)
+All seven protocol-v1 profiles linked from clean source at `64115f5702c74998560db733f97045cfffbb77ae`. Each application BIN embeds that source revision and its ELF digest. The four Arduino profiles use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The three native profiles use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). [Stage 55 acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance)
 
 | Backend | Target and profile | Address mask | Application ELF SHA-256 | Application BIN SHA-256 |
 | --- | --- | --- | --- | --- |
@@ -39,7 +39,7 @@ All seven protocol-v1 profiles linked from clean source at `64115f5702c74998560d
 | IDF | esp32s3, 100 kHz | 1 | `012e242f40c845a3010c7bd02ad76fae8ddeef344439a4cc8432398dafa22ff2` | `2ab47ed453730df1915967b55f652727b9c8a07e232b8fb896af41be7fb94d9e` |
 | IDF | esp32s3, 100 kHz | 3 | `f5f387777b741c0d67f12fe2bb093b1147723ff1ba89d0d970dc1b7f18853005` | `ee6e491b86d1d341cc38ff478b0340ac8e40b3942b96c8e106e76cd94fd0c770` |
 
-Arduino application artifacts are `build/p55-64115f5/{default,edges}/build/{esp32s2dev,esp32s3dev}/firmware.{elf,bin}`. Native artifacts are `build/p55-64115f5/basic-<target>-<second>/tmp11x_observation.{elf,bin}`, where `second` is 0 or 1. The inventory is `build/p55-64115f5/images.json`. All seven BINs passed chip ID, source stamp and embedded ELF digest checks. Each ELF contains the shared parser, job service, result retrieval and its backend entry points. Both S2 Arduino entry objects call the TinyUSB CDC FIFO directly. Both stage 42 inventories remain in `build/p42-e336b2b/`. Earlier image inventories remain at `build/p53/images.json` for `cab6b38` and in `build/p38d/` for stage 38. [Stage 53 acceptance](reports/prompt_53.md#phase-d-acceptance) and [stage 38 acceptance](reports/prompt_38.md#phase-d-acceptance).
+Arduino application artifacts are `build/p55-64115f5/{default,edges}/build/{esp32s2dev,esp32s3dev}/firmware.{elf,bin}`. Native artifacts are `build/p55-64115f5/basic-<target>-<second>/tmp11x_observation.{elf,bin}`, where `second` is 0 or 1. The inventory is `build/p55-64115f5/images.json`. All seven BINs passed chip ID, source stamp and embedded ELF digest checks. Each ELF contains the shared parser, job service, result retrieval and its backend entry points. Both S2 Arduino entry objects call the TinyUSB CDC FIFO directly. Both stage 42 inventories remain in `build/p42-e336b2b/`. Earlier image inventories remain at `build/p53/images.json` for `cab6b38` and in `build/p38d/` for stage 38. [Stage 53 acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_53.md#phase-d-acceptance) and [stage 38 acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_38.md#phase-d-acceptance).
 
 A separate console test drove three framed requests through the actual shared firmware pump using the host device fixture. With TX stalled, the boot header remained queued and the sensor saw zero transfers. After job admission the owner serviced the deadline under a second output stall. Three-byte writes then delivered the requests and terminals in order, preserving an input suffix across frames.
 
@@ -106,7 +106,7 @@ and `-DTMP11X_SCL_HZ=400000`, then flash the 4 MB table as above.
 ## Stage 42 package consumer
 
 The standalone S3 Arduino sketch reads the linked version and TMP117 capabilities.
-The sketch linked locally from the independently packed `64115f5` archive. WinError 10013 blocked the local dependency download. The hosted S3 job later fetched the pinned GitHub revision `96634524` and linked the standalone sketch. [Local package acceptance](reports/prompt_55.md#phase-d-acceptance), [hosted package result](reports/prompt_43.md#phase-d-acceptance-on-7861da5)
+The sketch linked locally from the independently packed `64115f5` archive. WinError 10013 blocked the local dependency download. The hosted S3 job later fetched the pinned GitHub revision `96634524` and linked the standalone sketch. [Local package acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance), [hosted package result](reports/prompt_43.md#phase-d-acceptance-on-7861da5)
 
 ## Shared-core compatibility links
 
@@ -121,7 +121,7 @@ The P4 ON profile uses the 14 verified TMP1x2 blobs from `0791429f8fce1170e2082f
 | Direct TMP117 | esp32p4 | No | `33fa29a95aec728bab6b94a8ccf4a10f965baa3143cbd202ce0d418cbedcd4ca` | `d1f032b9e44d0f94dc0899a8658543097300ed2ab0fafd8b525a8e196db55bad` |
 | Routed TMP117 and TMP102 | esp32p4 | Yes | `4611508f521671d2cc4eceef548f0ce94c9aae7c9456aeadbf5a30e0928cc0c7` | `80a198771bfd4b9bca2441abc49c6eeef135e1ca1e056642c23f7f20b78dc0cd` |
 
-Artifacts and build logs are under `build/p55-64115f5/`. Minimal application artifacts are `minimal-<target>/tmp11x_minimal.{elf,bin}`. P4 application artifacts are `p4-<profile>/tmp11x_p4_shared_bus.{elf,bin}`, where `<profile>` is `default`, `OFF` or `ON`. The inventory is `build/p55-64115f5/compatibility-images.json`. Earlier records remain under `build/p38/`. [Stage 55 verification](reports/prompt_55.md#phase-d-acceptance).
+Artifacts and build logs are under `build/p55-64115f5/`. Minimal application artifacts are `minimal-<target>/tmp11x_minimal.{elf,bin}`. P4 application artifacts are `p4-<profile>/tmp11x_p4_shared_bus.{elf,bin}`, where `<profile>` is `default`, `OFF` or `ON`. The inventory is `build/p55-64115f5/compatibility-images.json`. Earlier records remain under `build/p38/`. [Stage 55 verification](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance).
 
 ## Stage 43 integration
 
@@ -206,7 +206,7 @@ The stage 67 push run built each profile from
 `35af3ec392790083417c39d9cd6c12bea9f93874`, including the new Arduino `bench`
 variant (400 kHz, `0x4B`) for S2 and S3. Its ten receipts matched the build
 definitions and were imported with the checker, which rechecked the ELF, BIN,
-map and source stamp. [Stage 67 report](reports/prompt_67.md)
+map and source stamp. [Stage 67 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_67.md)
 
 | Hosted profile | Bus | Mask | ELF SHA-256 | BIN SHA-256 |
 | --- | --- | --- | --- | --- |

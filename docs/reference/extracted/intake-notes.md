@@ -82,6 +82,6 @@ TMP117 page 18 and TMP119 page 20 describe four general-purpose EEPROM words,
 while their detailed maps (pages 25 and 32) show three plus offset. The detailed
 map governs exposed pointers; retain the inconsistent prose for source review.
 Read values are volatile shadow observations, not independent NVM verification.
-See the [per-prompt audit](../../reports/promptset-audit.md) for timing, command,
+See the [per-prompt audit](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/promptset-audit.md) for timing, command,
 diagnostic and HIL corrections. The optional TI source-code access gaps above
 do not block completed datasheet intake.

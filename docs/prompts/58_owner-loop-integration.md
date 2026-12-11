@@ -1,7 +1,7 @@
 # 58 — Improve owner-loop integration for shared-bus consumers
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Full chip-feature extension**. Type: **software**.
-Prerequisites: [57](57_verify-only-adoption.md), [28](28_cooperative-admission.md), [31](31_failure-recovery.md), [42](42_package-docs.md).
+Prerequisites: [57](57_verify-only-adoption.md), [28](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/28_cooperative-admission.md), [31](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/31_failure-recovery.md), [42](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/42_package-docs.md).
 Produces: `consumer-integration`.
 Consumes: `adopt-api`, `job-lifecycle`, `fault-closure`, `package-qualification`, `register-fake`.
 

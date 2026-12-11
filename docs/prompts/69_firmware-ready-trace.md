@@ -1,7 +1,7 @@
 # 69 — Add a firmware-timed DATA_READY trace and model-specific timing verdicts
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Firmware, CLI and runner integrations**. Type: **software**.
-Prerequisites: [67](67_hil-runner-campaigns.md), [38](38_cli-device-operations.md).
+Prerequisites: [67](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/67_hil-runner-campaigns.md), [38](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/38_cli-device-operations.md).
 Produces: `ready-trace`.
 Consumes: `hil-runner-campaigns`, `hil-runner-images`, `hil-runner`, `cli-complete`, `firmware-cli-handoff`, `ci-record`.
 

@@ -51,7 +51,7 @@ packaged [LICENSE](../LICENSE).
 
 OPT4001 at [`441ef579d7fa3f7bca7665f52632fdaddd306300`](https://github.com/janhavelka/OPT4001/tree/441ef579d7fa3f7bca7665f52632fdaddd306300)
 provided a clean-package precedent through `tools/check_clean_consumer_package.py`.
-The template was a structural precedent. [Stage 10 checks](reports/prompt_10.md).
+The template was a structural precedent. [Stage 10 checks](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_10.md).
 
 ## Portable value types
 
@@ -65,7 +65,7 @@ and retains the original MIT notice in [LICENSE](../LICENSE).
 | `include/TMP1x2/Config.h` | [Config.h](../include/TMP11x/Config.h) adapts the callback/context and typed settings conventions. TMP11x defines its own BOM selection, cycle and averaging selectors, timing policy and limit values. |
 | `include/TMP1x2/TMP1x2.h`, `test/helpers/test_helpers.cpp` | `DriverState` reuses the passive state vocabulary. The sample and tests use separate value and freshness fields and Release-active checks as precedents. TMP11x defines the acquisition, time, trust, ID and offset evidence and tests the TI-derived model rows independently. |
 
-[Stage 11 sources and checks](reports/prompt_11.md).
+[Stage 11 sources and checks](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_11.md).
 
 ## Stage 12 transport
 
@@ -81,7 +81,7 @@ s.r.o., Jan Havelka MIT notice retained in [LICENSE](../LICENSE).
 frame lengths, access policy and timeout grant. The native suite checks the
 actual callback count and allows alternate device states after a failed
 transfer. The command table and fake use TMP11x register facts.
-[Transport tests](../test/test_register_transport.cpp), [stage 12 evidence](reports/prompt_12.md).
+[Transport tests](../test/test_register_transport.cpp), [stage 12 evidence](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_12.md).
 
 ## Selected future reuse
 

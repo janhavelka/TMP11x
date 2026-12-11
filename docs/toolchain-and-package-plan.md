@@ -165,7 +165,7 @@ The seven preparation recommendations above remain relevant: shared AGENTS/CLAUD
 instructions, explicit execution scope, current-branch ownership, structural
 schema/parity checks, lightweight fixtures, artifact-based completion and targeted
 source refresh are all retained. Their presence does not prove implementation.
-The new [audit](prompts/audit.md) identifies refinements, not grounds to discard
+The new [audit](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/audit.md) identifies refinements, not grounds to discard
 the already verified preparation work.
 
 - TOOL-1 is reproduced and fixed in the wrapper and inventory above. Official

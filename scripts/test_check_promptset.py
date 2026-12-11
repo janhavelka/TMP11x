@@ -60,7 +60,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertEqual(validate(self.root), [])
 
     def test_missing_stage(self):
-        (self.root / "docs/prompts/12_i2c-register-transport.md").unlink()
+        (self.root / "docs/prompts/57_verify-only-adoption.md").unlink()
         self.assertTrue(any("missing stage file" in s for s in validate(self.root)))
 
     def test_forward_dependency(self):
@@ -97,7 +97,7 @@ class PromptsetCheckerTests(unittest.TestCase):
                 path.write_text(original, encoding="utf-8")
 
     def test_missing_required_section(self):
-        path = self.root / "docs/prompts/1_ecosystem-core-audit.md"
+        path = self.root / "docs/prompts/57_verify-only-adoption.md"
         path.write_text(path.read_text(encoding="utf-8").replace("## Source audit", "## Sources"), encoding="utf-8")
         self.assertTrue(any("missing heading Source audit" in s for s in validate(self.root)))
 
@@ -108,9 +108,9 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertTrue(any("broken link" in s for s in validate(self.root)))
 
     def test_prose_dependency_mismatch(self):
-        path = self.root / "docs/prompts/2_tooling-peer-audit.md"
+        path = self.root / "docs/prompts/65_audit-64.md"
         path.write_text(path.read_text(encoding="utf-8").replace(
-            "Prerequisites: [1](1_ecosystem-core-audit.md).", "Prerequisites: None."), encoding="utf-8")
+            "Prerequisites: [64](64_hil-nonvolatile-bus.md).", "Prerequisites: None."), encoding="utf-8")
         self.assertTrue(any("prose prerequisites differ" in s for s in validate(self.root)))
 
     def test_index_mismatch(self):
@@ -145,13 +145,14 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertTrue(any("bad dependencies" in s for s in validate(self.root)))
 
     def test_title_mismatch(self):
-        path = self.root / "docs/prompts/1_ecosystem-core-audit.md"
+        path = self.root / "docs/prompts/57_verify-only-adoption.md"
         path.write_text(path.read_text(encoding="utf-8").replace(
-            "# 1 — Audit current sensor-driver ownership and APIs", "# 1 — Wrong task"), encoding="utf-8")
+            "# 57 — Implement verify-only adoption of an already configured sensor", "# 57 — Wrong task"),
+            encoding="utf-8")
         self.assertTrue(any("title differs" in s for s in validate(self.root)))
 
     def test_empty_stage(self):
-        (self.root / "docs/prompts/1_ecosystem-core-audit.md").write_text("", encoding="utf-8")
+        (self.root / "docs/prompts/57_verify-only-adoption.md").write_text("", encoding="utf-8")
         self.assertTrue(any("title differs" in s for s in validate(self.root)))
 
     def edit_handoff(self, stage, field, value, sync_prose=True):
@@ -160,8 +161,8 @@ class PromptsetCheckerTests(unittest.TestCase):
         item = next(item for item in info["prompts"] if item["id"] == stage)
         item[field] = value
         path.write_text(json.dumps(info), encoding="utf-8")
-        if sync_prose:
-            prompt = self.root / "docs/prompts" / item["file"]
+        prompt = self.root / "docs/prompts" / item["file"]
+        if sync_prose and prompt.is_file():
             label = field.capitalize() + ":"
             text = label + " " + (", ".join(f"`{v}`" for v in value) or "None") + "."
             prompt.write_text(re.sub(rf"^{label}.*$", text,
@@ -205,7 +206,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertTrue(any("duplicate consumes artifact ID" in s for s in validate(self.root)))
 
     def test_handoff_prose_mismatch(self):
-        self.edit_handoff(2, "consumes", [], sync_prose=False)
+        self.edit_handoff(65, "consumes", [], sync_prose=False)
         self.assertTrue(any("prose consumes differs" in s for s in validate(self.root)))
 
     def test_handoff_inventory_mismatch(self):
@@ -245,6 +246,49 @@ class PromptsetCheckerTests(unittest.TestCase):
                 duplicate = original.replace(f'"{field}":', f'"{field}": [], "{field}":', 1)
                 path.write_text(duplicate, encoding="utf-8")
                 self.assertTrue(any("duplicate JSON key" in s for s in validate(self.root)))
+
+    def retired_text(self, relative):
+        return (self.root / relative).read_text(encoding="utf-8")
+
+    def test_retired_stage_files_must_be_absent(self):
+        for name in ("docs/prompts/1_ecosystem-core-audit.md", "docs/reports/prompt_1.md"):
+            with self.subTest(name=name):
+                (self.root / name).write_text("# restored\n", encoding="utf-8")
+                self.assertTrue(any("prompt 1: retired stage file or report still present" in s
+                                    for s in validate(self.root)))
+                (self.root / name).unlink()
+
+    def test_retired_references_need_permalinks(self):
+        path = self.root / "docs/variants.md"
+        original = self.retired_text("docs/variants.md")
+        for text in ("[Stage 5](prompts/5_register-ledger.md)", "See `docs/reports/prompt_5.md`."):
+            with self.subTest(text=text):
+                path.write_text(original + "\n" + text + "\n", encoding="utf-8")
+                self.assertTrue(any("retired path named outside a permalink" in s
+                                    for s in validate(self.root)))
+        path.write_text(original, encoding="utf-8")
+        self.assertEqual(validate(self.root), [])
+
+    def test_retired_index_row_uses_permalink(self):
+        path = self.root / "docs/prompts/README.md"
+        text = self.retired_text("docs/prompts/README.md")
+        row = next(line for line in text.splitlines() if line.startswith("| 1 |"))
+        relative = re.sub(r"\(https://[^)]*\)", "(1_ecosystem-core-audit.md)", row)
+        path.write_text(text.replace(row, relative), encoding="utf-8")
+        self.assertTrue(any("prompt 1: README index differs" in s for s in validate(self.root)))
+
+    def test_retired_manifest_fields(self):
+        path = self.root / "docs/prompts/SEQUENCE.json"
+        info = json.loads(path.read_text(encoding="utf-8"))
+        for commit in (None, "abc", "A" * 40):
+            with self.subTest(commit=commit):
+                info["retired_commit"] = commit
+                path.write_text(json.dumps(info), encoding="utf-8")
+                self.assertTrue(any("40-digit lowercase retired_commit" in s for s in validate(self.root)))
+        info["retired_commit"] = "0" * 40
+        info["prompts"][0]["retired"] = "yes"
+        path.write_text(json.dumps(info), encoding="utf-8")
+        self.assertTrue(any("retired must be true" in s for s in validate(self.root)))
 
     def test_fixture_excludes_repository_and_pdf_bytes(self):
         self.assertFalse((self.root / ".git").exists())
