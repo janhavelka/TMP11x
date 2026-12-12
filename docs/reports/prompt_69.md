@@ -1,10 +1,10 @@
 # Stage 69 — Firmware-timed DATA_READY trace
 
-**PARTIAL, phase c, 2026-12-12.** All four S3 flash sets from `47de01b`
+**PARTIAL, phase d, 2026-12-13.** All four S3 flash sets from `47de01b`
 are archived and their receipts imported. The [host rehearsal](#archive-import-and-host-rehearsal)
 passed schedule qualification and 20 repetitions with the retained IDF
-application selected. [Independent review](#independent-review) is complete.
-Clean-source acceptance remains open.
+application selected. The [late-start correction](#phase-d-acceptance)
+needs a fresh clean-source acceptance receipt.
 
 ## Inputs and source audit
 
@@ -292,6 +292,57 @@ as `<fixture>`. The archived IDF application remained a selection input.
 | Repeat the archived IDF `--closure-bin` command above using temporary evidence | Qualification and 20 restored repetitions passed |
 | `python -B tools/test_check_firmware_image.py -q`, `python -B scripts/check_references.py`, `scripts/pio.cmd --version` | 6 tests, 14 pinned PDFs and managed Core 6.2.0 |
 
-Phase d needs the wrapper's clean-source acceptance receipt for the resulting
-revision. No physical port opened. Stage 70 owns authorized timing trials.
-The COM18 restoration hold remains open.
+## Phase d acceptance
+
+The subject and ten paths in `commit_20261212-084204.json` match the diff
+from `94eae95` to `42a353e23bcac2baccd0304db020d316d5571f04`. The wrapper
+committed at 08:51:39 Prague time on December 12 and verified upstream
+equality at 08:51:42. Both refs still matched at entry. The December 13
+receipt `local-checks/20261213-001204-acceptance-30672/receipt.json`
+records clean source and matching fingerprints at `42a353e`. Git whitespace,
+MinGW Release configure and build, and all 48 native tests passed with
+CMake 4.0.1 and GCC 15.1.0 in `build/agent-loop/local-verification/host`.
+All eight jobs passed in [CI for that revision](https://github.com/janhavelka/TMP11x/actions/runs/48949185671).
+
+The separate [firmware CI run](https://github.com/janhavelka/TMP11x/actions/runs/48647021973)
+at `47de01b` still reports eight successful jobs. Both S3 artifact IDs
+and ZIP digests match the handoff. Repeating the four `check_fixture_flash.py`
+checks verified the archived manifests and their contents. The 34 files
+account for all four sets. Inventory rows 49–52 match the receipts exactly
+and rows 1–48 remain unchanged.
+
+Two fresh read-only reviews covered the final diff. The restoration review
+found no blocker. Both guarded routes stop on lost continuity and leave
+the durable hold open. The timing review found that the decoder accepted
+contradictory late-start counts. On a copy of the archived qualification,
+setting `late_starts=789` despite on-time polls still yielded PASS. So did
+moving poll 2 to 2001–2114 µs, allowing 999–1001 µs spacing and 1114 µs
+separation, and keeping the count at zero.
+
+The [decoder](../../tools/hil_tmp11x_trace_pages.py) now counts each known
+poll once across overlapping records. Unpublished polls bound the possible
+additional late starts. Zero late starts require whole-slot spacing, and
+constant whole-slot spacing preserves the initial offset. The checks reject
+contradictions before fitting a period. A late start by itself remains valid.
+
+Focused checks on the edit over `42a353e` used Python 3.12.10 and the
+wrapper's existing fixture in the host directory above.
+
+- `test/test_hil_fixture.py` function `trace_trial(<fixture>, "1.0.0")`
+  via asyncio failed before the fix on a false zero and passed afterwards.
+  The regression accepts a visible late poll with or without an additional
+  late poll outside the published windows and brackets.
+- Offline `decode_trace` and `estimate_trace` replay passed all 21 unchanged
+  captures and rejected both contradictions. The decoder also accepted
+  102 synthetic schedules with on-time, uniformly late and mixed starts.
+- Repeating the archived IDF `--closure-bin` command above with temporary
+  evidence passed qualification and 20 restored repetitions over pipes.
+- `python -B scripts/check_references.py` verified 14 PDFs.
+  `scripts/pio.cmd --version` reported managed Core 6.2.0.
+  `python -B scripts/check_promptset.py` and `git diff --check HEAD` passed.
+
+The decoder and regression changed after the acceptance run. Phase d
+remains open for the wrapper's full receipt on the new commit. No firmware
+changed and no physical port opened. Stage 70 owns authorized timing trials.
+COM18 run `093250` remains held pending authorized live verification of
+witness `093959`.

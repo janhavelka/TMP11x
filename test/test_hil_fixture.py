@@ -71,16 +71,34 @@ async def trace_trial(executable, library):
         assert sum(r["kind"] == "window" for r in rows) == 32
         # One microsecond early puts poll 2 in poll 1's slot. The modified
         # spacing and duration bounds alone still allow these timestamps.
-        reused_slot = [dict(r) for r in rows]
-        reused_slot[1].update(min_spacing_us="999", max_spacing_us="1001", max_separation_us="1451", late_starts="1")
-        poll = next(r for r in reused_slot if r["kind"] == "window" and r["poll"] == "2")
+        shifted = [dict(r) for r in rows]
+        shifted[1].update(min_spacing_us="999", max_spacing_us="1001", max_separation_us="1451", late_starts="1")
+        poll = next(r for r in shifted if r["kind"] == "window" and r["poll"] == "2")
         poll.update(start_us="1999", end_us="2449")
         try:
-            decode_trace("OK", len(result["pages"]), reused_slot)
+            decode_trace("OK", len(result["pages"]), shifted)
         except ProtocolError as error:
             assert "slot" in str(error)
         else:
             raise AssertionError("accepted two polls in one slot")
+        # One microsecond late stays in slot 2. A second late poll could
+        # lie outside the windows and READY brackets.
+        poll.update(start_us="2001", end_us="2451")
+        for late in (1, 2):
+            shifted[1]["late_starts"] = str(late)
+            decode_trace("OK", len(result["pages"]), shifted)
+        # Even with no visible late polls, non-integral slot spacing
+        # requires one somewhere. Constant 1 ms spacing preserves phase.
+        jitter = [rows[0], shifted[1], *rows[2:]]
+        for publication, late, reason in ((shifted, 0, "late"), (shifted, count, "late"),
+                                          (jitter, 0, "on-time"), (rows, 1, "fixed")):
+            damaged = [publication[0], {**publication[1], "late_starts": str(late)}, *publication[2:]]
+            try:
+                decode_trace("OK", len(result["pages"]), damaged)
+            except ProtocolError as error:
+                assert reason in str(error)
+            else:
+                raise AssertionError(f"accepted contradictory late start count {late}")
         for damaged in (rows[:-1], [*rows[:-1], rows[-2]], [*rows[:-1], {**rows[-1], "cleared": "0"}],
                         [rows[0], {**rows[1], "max_read_us": "449"}, *rows[2:]]):
             try:

@@ -138,7 +138,7 @@ def decode_trace(status, pages, rows):
                                   for idx, (_, _, raw, _) in known.items())):
         raise ProtocolError("successful trace has truncated evidence")
     minimum_duration = value(schedule, "min_read_us")
-    if (minimum_duration > summary.max_read_us or value(schedule, "late_starts") > polls
+    if (minimum_duration > summary.max_read_us
             or ((summary.indications != nready) != (status == "WORK_LIMIT"))):
         raise ProtocolError("invalid trace timing or overflow counters")
     prior = None
@@ -160,6 +160,18 @@ def decode_trace(status, pages, rows):
                     or (distance == 1 and read_status == "OK" and end - a > summary.max_gap_us)):
                 raise ProtocolError("trace read timing differs from schedule")
         prior = idx, start, end
+    # Count overlapping observations once. Unpublished starts may be late
+    # or on time, subject to the spacing extrema over the entire capture.
+    late = value(schedule, "late_starts")
+    known_late = sum(start % interval != 0 for start, _, _, _ in known.values())
+    if not known_late <= late <= known_late + polls - len(known):
+        raise ProtocolError("late start count contradicts trace polls")
+    shortest, longest = summary.min_spacing_us, summary.max_spacing_us
+    if late == 0 and (shortest % interval or longest % interval):
+        raise ProtocolError("on-time starts require whole-slot spacing")
+    # Constant whole-slot spacing preserves the initial offset throughout.
+    if shortest == longest and shortest % interval == 0 and late not in (0, polls):
+        raise ProtocolError("late start count contradicts fixed slot spacing")
     if polls and summary.skipped_slots == 0:
         expected = [w * stride + j for w in range(4) for j in range(8) if w * stride + j < polls]
         if [r["poll"] for r in windows] != expected:
