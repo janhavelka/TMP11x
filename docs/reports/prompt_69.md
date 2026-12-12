@@ -1,10 +1,10 @@
 # Stage 69 — Firmware-timed DATA_READY trace
 
-**PARTIAL, phase d, 2026-12-13.** All four S3 flash sets from `47de01b`
-are archived and their receipts imported. The [host rehearsal](#archive-import-and-host-rehearsal)
-passed schedule qualification and 20 repetitions with the retained IDF
-application selected. The [late-start correction](#phase-d-acceptance)
-needs a fresh clean-source acceptance receipt.
+**COMPLETE, 2026-12-13.** All 48 native tests and eight hosted jobs
+passed on [`96c7b16`](#final-verification). All four S3 flash sets from
+`47de01b` are archived. The [host rehearsal](#archive-import-and-host-rehearsal)
+passed schedule qualification and 20 restored repetitions with the archived
+400 kHz IDF application selected. Stage 70 owns physical timing.
 
 ## Inputs and source audit
 
@@ -341,8 +341,51 @@ wrapper's existing fixture in the host directory above.
   `scripts/pio.cmd --version` reported managed Core 6.2.0.
   `python -B scripts/check_promptset.py` and `git diff --check HEAD` passed.
 
-The decoder and regression changed after the acceptance run. Phase d
-remains open for the wrapper's full receipt on the new commit. No firmware
-changed and no physical port opened. Stage 70 owns authorized timing trials.
-COM18 run `093250` remains held pending authorized live verification of
-witness `093959`.
+### Final verification
+
+The subject and five paths in `commit_20261213-001204.json` match the
+correction from `42a353e` to `96c7b16d19ed5d4d2b7bc48e8d123050c1f97d3a`.
+The wrapper committed at 00:20:57 Prague time on December 13 and verified
+`main` and `origin/main` at that SHA at 00:21:01. The closure edits cover
+documentation only.
+
+Receipt `local-checks/20261213-002103-acceptance-30848/receipt.json`
+records clean source, matching fingerprints and four zero exits at
+`96c7b16`. With `H=build/agent-loop/local-verification/host`, the wrapper
+ran the following checks using CMake 4.0.1 and MinGW GCC 15.1.0.
+
+```text
+git diff --check HEAD
+cmake -S . -B <H> -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_BUILD_TESTS=ON
+cmake --build <H> --config Release --parallel 4
+ctest --test-dir <H> -C Release -j 4 --output-on-failure --no-tests=error
+```
+
+All 48 tests passed, including `cli_trace_cpp`, `hil_runner_fixture`,
+`hil_runner_campaigns`, `hil_runner_trace_sweep` and the firmware image
+regressions. [Push CI 49039601215](https://github.com/janhavelka/TMP11x/actions/runs/49039601215)
+passed all eight jobs at the same SHA. These covered GCC 13, Clang 18,
+PlatformIO 6.2.0 S2, S3 and package builds, and ESP-IDF 5.5.5 S2, S3 and P4.
+
+Two independent reviewers checked the corrected counter logic against
+the firmware scheduler and the regression against CTest registration and
+the acceptance log. Neither found a blocker. Replaying all 21 hash-checked
+archived captures on this revision returned PASS. The decoder rejected
+both contradictory counts above and accepted the shifted poll with either
+one or two reported late starts.
+
+All four archived flash sets passed `check_fixture_flash.py` again. The
+48 historical rows and four imported receipts matched. The stock
+`--closure-bin` command above passed qualification and 20 restored
+repetitions using the accepted host fixture over pipes. Python 3.12.10
+verified all 14 pinned PDFs and the 70-stage promptset. The managed
+PlatformIO launcher reported Core 6.2.0. The closure diff passed
+`git diff --check HEAD`.
+
+Stage 70 can consume `ready-trace` through the [shared CLI](../../examples/common/CliTrace.cpp),
+[stock runner](../../tools/hil_tmp11x_runner.py), [period estimator](../../tools/hil_tmp11x_trace.py)
+and [archived images](../firmware-cli-handoff.md#stage-69-trace-images).
+The image build remains `47de01b` and the inventory import remains
+`94eae95`. No physical port opened. The stage 41 inconclusive timing
+results stand. COM18 run `093250` remains held pending authorized live
+verification of witness `093959`.
