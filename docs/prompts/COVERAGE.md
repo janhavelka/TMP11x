@@ -33,7 +33,7 @@ row disappears merely because it is application-owned or lacks hardware.
 | Full native tested behavior | 32–33 | Registered strict CTest/native suite |
 | Arduino, IDF, P4 examples | 34–36 | Full target links; unavailable BLOCKED |
 | Shared CLI + Python HIL | 37–39 | Native CLI and runner negative tests |
-| Real exact-part hardware qualification | 40–41 | Raw fixture transcript, restoration evidence |
+| Real exact-part hardware qualification | 40–41 | Raw fixture transcripts and restoration evidence by unit and image. [Audit 54](../reports/prompt_54.md#phase-d-acceptance) records the remaining physical gates. |
 | Register-write-free observation startup | 8; 14; 26; 34–40 | Bound-only diagnostics; no hidden init/reset; destructive reads disclosed |
 | Restorable campaign state | 7; 17; 39; 41 | Stable writable masks/canonical modes; no replay of flags or commands |
 | Packages, docs, one CI checkpoint, audit | 42–44 | Isolated consumers, exact CI SHA, final audit |
