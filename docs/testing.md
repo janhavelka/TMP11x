@@ -120,7 +120,7 @@ Add `--campaign <names>` with names from `mode`, `avg`, `limits`, `offset`, `rec
 | Campaign | Steps and evidence |
 | --- | --- |
 | `mode` | Shutdown, three managed one-shots, each with a fresh sample and exactly two attributed writes, and the CONFIG MOD readback after each. MOD=11 is accepted as shutdown only after such a completed shot. MOD during a shot stays NOT RUN: the CLI owns the instance for the whole shot. |
-| `avg` | CONV 0, then bounds on the mean conversion time at AVG 1, 8, 32 and 64 from the READY polls and the reads before them, against 13–17.5 ms per conversion; bounds that straddle a limit are INCONCLUSIVE. At AVG 64 the runner writes shutdown about half a block after READY, bracketed by device ticks, then requires no READY and an unchanged TEMP for 1.5 blocks. After resume the first block must take at least three quarters of a block, showing the aborted block did not continue. |
+| `avg` | At CONV 0, bound the constant READY block period and divide by AVG (1, 8, 32 or 64). The derived per-conversion limits are 13.5–17 ms for TMP116/N and 13–17.5 ms for TMP117/M/N and TMP119. Bounds that straddle a limit are INCONCLUSIVE. At AVG 64, bracket a fresh READY and verify that shutdown fell entirely within the middle half of the block. Require no READY and unchanged TEMP for 1.5 blocks. After resume, PASS requires timing consistent only with a fresh first block. Ambiguous timing or a possible missed first indication is INCONCLUSIVE. |
 | `limits` | Needs continuous mode and a zero hardware offset. From the measured TEMP: alert-mode HIGH latch, acknowledging read and re-arm, LOW latch, then therm HIGH kept by reads, the hysteresis band and release. A block ending between a READY read and its follow-up read is skipped. If the guarded limit write clears therm HIGH inside the band, hold and release are INCONCLUSIVE. It then sets each alert polarity and DATA_READY routing combination and verifies the register. Limits and comparator are restored in the order that keeps therm limits ordered. The ALERT pin level stays NOT RUN. |
 | `offset` | TMP117/M/N and TMP119 only, with a captured raw preimage. A managed ±1 °C offset (downward at the top of the range) must shift TEMP by 128 counts; restoration writes the exact raw word through the guarded offset path, reads it back, then releases management. |
 | `recover` | `invalidate` must change no transfer counter and must clear initialization and trust; `recover` replays the owned profile. Power loss and reconnect stay NOT RUN without a controlled power route. |
@@ -398,8 +398,9 @@ the requested independent repetitions. Compare the number of completed,
 qualified repetitions with the frozen plan. An incomplete repetition keeps
 the cell unresolved unless a complete repetition fails the timing criterion.
 The interpreter retains partial captures and checks the published transfer
-deltas against independent counter reads. A contradiction in write counts
-or profile attribution holds further writes. The manifest hashes the raw
+deltas against independent counter reads. A sensor transport failure, identity
+mismatch or contradictory counter or profile evidence blocks further writes,
+including restoration. The manifest hashes the raw
 serial transcript and per-capture evidence. For guarded averaging there is
 one evidence file per campaign iteration. With `--archive-raw`, these files
 stay in the acquisition directory.

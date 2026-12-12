@@ -288,8 +288,10 @@ The durable archive root is
 It contains `Arduino\address`, `Arduino\bench`, `IDF\address` and
 `IDF\bench`. Keep each directory intact. Before use, rerun the checker
 on that directory and compare its printed manifest digest to the table.
-The inventory import follows `aa36dd0` and adds the four receipts in
-Git blob `df141ee798c9a7a3f444717778599832838fb72d`.
+Inventory commit `94eae959d8346ff883f9e986661e191eb630b832` added the four
+receipts in Git blob `df141ee798c9a7a3f444717778599832838fb72d`. The wrapper
+verified `main` and `origin/main` at that commit on 2026-12-12 at 08:34:58
+Prague time. The firmware source remains `47de01b`.
 
 ```text
 python -B tools/check_fixture_flash.py <profile-directory> <Arduino|IDF> <address|bench> <built-sha>

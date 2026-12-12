@@ -1,9 +1,10 @@
 # Stage 69 — Firmware-timed DATA_READY trace
 
-**PARTIAL, phase b, 2026-12-12.** All four S3 flash sets from `47de01b`
+**PARTIAL, phase c, 2026-12-12.** All four S3 flash sets from `47de01b`
 are archived and their receipts imported. The [host rehearsal](#archive-import-and-host-rehearsal)
 passed schedule qualification and 20 repetitions with the retained IDF
-application selected. Independent review and clean-source acceptance remain.
+application selected. [Independent review](#independent-review) is complete.
+Clean-source acceptance remains open.
 
 ## Inputs and source audit
 
@@ -243,6 +244,54 @@ transcript and all 21 traces.
 `git diff --check HEAD` passed for this import.
 `scripts/pio.cmd --version` reported managed Core 6.2.0. Read-only TMP1x2
 at `0d5b1ab` was clean with no change to the cited CLI since `8823c98`.
-The wrapper owns the receipt import commit and sync after `aa36dd0`.
-Record that revision during phase c and check the final native suite in
-phase d. No physical port opened. Stage 70 owns live timing.
+
+## Independent review
+
+The eight paths in `commit_20261212-082704.json` match the diff from
+`aa36dd0` to `94eae959d8346ff883f9e986661e191eb630b832`, the phase c input.
+The wrapper recorded the import at 08:34:54 Prague time on December 12
+and verified upstream equality at 08:34:58. The inventory blob is
+`df141ee798c9a7a3f444717778599832838fb72d`. Repeating the four archive
+checks above confirmed the manifest digests, the 48 unchanged rows and
+the four exact receipt matches. CI run 48647021973 covers the firmware
+at `47de01b`. This review changed host code, tests and documentation only.
+
+Two independent read-only reviews covered the changes from `3ed40c1`
+through `ae09b58` and `47de01b` and the resulting implementation at
+`94eae95`. One examined scheduling, destructive CONFIG reads, publication
+and both owner loops. The other examined inference, admission, restoration
+and evidence. Rechecking the pinned timing tables above and flag clearing
+on TMP116 p. 13, TMP117 p. 14 and TMP119 p. 16 confirmed the assumptions.
+
+- Both reviews found that only the final poll had to match the slot count.
+  Moving poll 2 to 1999 µs in a copy of the archived qualification and
+  adjusting the spacing bounds gave PASS despite two polls sharing slot 1.
+  The decoder now checks every known poll, including READY predecessors.
+  Cumulative missed slots must stay nonnegative, never decrease and never
+  exceed the published count. Replay rejected the altered trace and retained
+  PASS for all 21 unchanged captures.
+- A short second CONFIG transfer in the guarded sweep previously allowed
+  restoration and returned exit 3. Transport errors and identity mismatches
+  now break continuity even with matching counters. The fixture returned
+  exit 2, retained the partial publication and possible flag consumption,
+  skipped further sensor access and left restoration OPEN with no restore steps.
+- The six-model CLI test now bootstraps while holding a result, retrieves
+  its last page again and checks that a new boot rejects the old session
+  and has no result for its token. The [campaign guide](../testing.md)
+  now describes the per-model limits and the AVG 64 resume decision.
+
+Focused checks passed on the edited tree with Python 3.12.10 and the
+existing `build/agent-loop/local-verification/host/tmp11x_cli_fixture.exe`
+as `<fixture>`. The archived IDF application remained a selection input.
+
+| Check | Result |
+| --- | --- |
+| MinGW GCC 15.1.0, first trace compile command above with output `build/p69/review-trace.exe`, then run that executable | Six models passed |
+| `test/test_hil_fixture.py` function `trace_trial(<fixture>, "1.0.0")` via Python asyncio | Complete, damaged and short captures passed |
+| `python -B test/test_hil_trace_sweep.py <fixture> -q` and `python -B test/test_hil_campaigns.py <fixture> -q` | 7 sweep and 36 campaign tests passed |
+| Repeat the archived IDF `--closure-bin` command above using temporary evidence | Qualification and 20 restored repetitions passed |
+| `python -B tools/test_check_firmware_image.py -q`, `python -B scripts/check_references.py`, `scripts/pio.cmd --version` | 6 tests, 14 pinned PDFs and managed Core 6.2.0 |
+
+Phase d needs the wrapper's clean-source acceptance receipt for the resulting
+revision. No physical port opened. Stage 70 owns authorized timing trials.
+The COM18 restoration hold remains open.

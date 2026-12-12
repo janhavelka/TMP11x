@@ -173,9 +173,11 @@ class TraceSweep(unittest.TestCase):
             self.assertIn("volatile-trace", self.invoke("serial", options)[1]["reason"])
             port.assert_not_called()
 
-    def run_pipe(self, options, expected_exit=0):
+    def run_pipe(self, options, expected_exit=0, *, short_at=None):
         plan = self.authorize(options)
         transport = FixturePort(self.executable, self.source, self.elf)
+        if short_at is not None:
+            transport.image_args.extend(["--short-at", str(short_at)])
         revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, capture_output=True, text=True, check=True)
         with patch.object(hil, "open_port", return_value=transport), \
                 patch.object(hil.subprocess, "run", return_value=revision), \
@@ -263,6 +265,23 @@ class TraceSweep(unittest.TestCase):
         self.assertEqual([r["samples"] for r in timing], [1, 8, 32, 64])
         self.assertTrue(all(r["method"] == "firmware-trace" and r["verdict"] == "PASS" for r in timing))
         self.assertTrue(all("publication" not in r for r in summary["campaigns"]["avg"]["avg"]["timing"]))
+
+    def test_short_capture_read_holds_guarded_sweep(self):
+        self.receipt(["observe", "volatile-cycle", "trace"])
+        # The closure fixture has 96 reads before trace admission. Fail poll two.
+        _, summary, path, _ = self.run_pipe(["--trace-sweep", "guarded"], expected_exit=2, short_at=98)
+        cell, = summary["trace_sweep"]
+        self.assertEqual(cell["repetitions"], [])
+        outcome = json.loads(path.with_name(cell["qualification"]["evidence"]).read_bytes())["outcome"]
+        trace = outcome["trace"]
+        self.assertEqual((trace["polls"], trace["capture_status"]), (2, "I2C_SHORT_TRANSFER"))
+        self.assertEqual(trace["xfer_delta"], trace["published_xfer_delta"])
+        self.assertEqual(trace["publication"][3]["possible_cleared"], "57344")
+        self.assertIsNone(trace["profile_after"])
+        self.assertTrue(outcome["continuity_lost"])
+        self.assertEqual((outcome["restore_steps"], summary["restoration"]), ([], "BLOCKED"))
+        held, = self.docs.glob("hil/*/*/restoration.json")
+        self.assertEqual(json.loads(held.read_bytes())["status"], "OPEN")
 
     def test_inconsistent_capture_holds_guarded_sweep(self):
         from hil_tmp11x_trace_pages import read_trace_pages

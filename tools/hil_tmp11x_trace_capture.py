@@ -2,7 +2,7 @@
 
 import asyncio
 
-from hil_tmp11x_observations import check_config
+from hil_tmp11x_observations import TRANSPORT_ERRORS, check_config
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 from hil_tmp11x_trace import TraceLimits, estimate_trace, schedule_qualified
 from hil_tmp11x_trace_pages import read_trace_pages
@@ -109,6 +109,10 @@ async def _capture(session, cell, identity, expected_config, verify_scope):
         reason = "inconsistent_transfer_counts"
     elif changed:
         reason = "observed_profile_mismatch"
+    elif summary.capture_status in TRANSPORT_ERRORS or summary.capture_status == "IDENTITY_MISMATCH":
+        # A successful page request only confirms delivery. The failed
+        # sensor transfer breaks continuity even when both counters agree.
+        reason = "partial_capture"
     else:
         if verify_scope() is False:
             raise ContinuityLost("fixture scope denied before trace readback")

@@ -50,7 +50,13 @@ void completeTrace(Model model) {
   }
   // A repeated page is available even after its first publication. A stop
   // parsed after the final poll discards the completed result.
+  const auto bootstrap = h.send(request(1, "version", 0));
+  CHECK(field(bootstrap, "session", "37") && field(bootstrap, "last_req", std::to_string(h.next)));
   CHECK(field(h.run("trace-page 1 9"), "record", "77"));
+  Harness rebooted(model, [](Fixture& f) { return f.platform(99); });
+  CHECK(field(rebooted.send(request(h.next + 1, "trace-page 1 9", 37)), "reason", "session"));
+  checkStatus(rebooted, "trace-page 1 9", "RESULT_NOT_AVAILABLE");
+  CHECK(rebooted.f.bus.trace.empty());
   checkStatus(h, "trace-page 1 10", "INVALID_PARAM");
   CHECK(field(h.run("stop"), "capture_status", "OK"));
   checkStatus(h, "trace-page 1 0", "RESULT_NOT_AVAILABLE");

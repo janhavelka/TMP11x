@@ -69,6 +69,18 @@ async def trace_trial(executable, library):
         assert result["verdict"] == "PASS" and result["usable_brackets"] >= 41, result
         rows = result["publication"]
         assert sum(r["kind"] == "window" for r in rows) == 32
+        # One microsecond early puts poll 2 in poll 1's slot. The modified
+        # spacing and duration bounds alone still allow these timestamps.
+        reused_slot = [dict(r) for r in rows]
+        reused_slot[1].update(min_spacing_us="999", max_spacing_us="1001", max_separation_us="1451", late_starts="1")
+        poll = next(r for r in reused_slot if r["kind"] == "window" and r["poll"] == "2")
+        poll.update(start_us="1999", end_us="2449")
+        try:
+            decode_trace("OK", len(result["pages"]), reused_slot)
+        except ProtocolError as error:
+            assert "slot" in str(error)
+        else:
+            raise AssertionError("accepted two polls in one slot")
         for damaged in (rows[:-1], [*rows[:-1], rows[-2]], [*rows[:-1], {**rows[-1], "cleared": "0"}],
                         [rows[0], {**rows[1], "max_read_us": "449"}, *rows[2:]]):
             try:
@@ -88,6 +100,7 @@ async def trace_trial(executable, library):
         identity = (await session.observe("identity")).terminal["raw"]
         partial = await capture_trace(session, cell, identity=identity, expected_config=0, verify_scope=lambda: True)
         assert partial["reason"] == "partial_capture" and not partial["capture_complete"]
+        assert partial["continuity_lost"] and partial["profile_after"] is None
         assert not partial["schedule_qualified"] and partial["capture_status"] == "I2C_SHORT_TRANSFER"
         assert partial["xfer_delta"]["reads"] == 2 and partial["release"]["status"] == "OK"
         assert partial["publication"][3]["possible_cleared"] == "57344"

@@ -142,7 +142,14 @@ def decode_trace(status, pages, rows):
             or ((summary.indications != nready) != (status == "WORK_LIMIT"))):
         raise ProtocolError("invalid trace timing or overflow counters")
     prior = None
+    skipped = 0
     for idx, (start, end, _, read_status) in sorted(known.items()):
+        # One dispatch per slot. Even across unpublished polls the cumulative
+        # number of skipped slots can only increase, up to the final count.
+        missed_before = start // interval - idx
+        if not skipped <= missed_before <= summary.skipped_slots:
+            raise ProtocolError("trace poll contradicts slot accounting")
+        skipped = missed_before
         if (not minimum_duration <= end - start <= summary.max_read_us or start >= deadline - wire_us
                 or (status == "OK" and end >= deadline)):
             raise ProtocolError("physical read exceeds published maximum duration")
