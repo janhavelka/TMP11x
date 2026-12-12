@@ -246,9 +246,10 @@ direct `0x4B` device on the 4 MiB ESP32-S3 fixture. Both backends produce
 an application receipt with `observe`, `volatile-cycle` and `trace`.
 CI built and checked all four flash sets from
 `47de01bbf27e56115a9bc16c66d6ec6cc711f695`. The link jobs printed the
-SHA-256 of each `flash-set.json` and application BIN. Archive
-verification and inventory import are pending. The inventory currently holds
-48 historical rows. [Arduino S3 job](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/job/149511825534) · [ESP-IDF S3 job](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/job/149511825574)
+SHA-256 of each `flash-set.json` and application BIN. On 2026-12-12 all four
+archived sets matched these digests. The [inventory](accepted-images.json)
+keeps its 48 earlier rows and adds these four receipts in table order.
+[Arduino S3 job](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/job/149511825534) · [ESP-IDF S3 job](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/job/149511825574)
 
 | Backend | Direct 0x4B profile | CI manifest SHA-256 | Application BIN SHA-256 |
 | --- | --- | --- | --- |
@@ -257,8 +258,12 @@ verification and inventory import are pending. The inventory currently holds
 | IDF | `address`, 100 kHz | `bb29fcff3f8d08c1b4616745b37d074fddeb4478196de52bfc4c7bd16f8035fe` | `d2408f933d4ff075e776bae35e495cb6b1275b4ee605907a956fbb2813eed269` |
 | IDF | `bench`, 400 kHz | `10c17015ae24a8dfe8a94d16eb930087932cead9cb6d1baeef24985fdd6c40f8` | `fa2722ada43209aa1f7f7d776110f53c7bc81255751a263af5a3bebd7a3676c2` |
 
-After import, match the four new inventory rows to the application column.
-The host closure rehearsal uses the IDF `bench` application.
+All four builds predate release 1.0.0. For a live session with one of
+these images use `--library 0.1.0`, the full build revision above for
+`--firmware` and that row's ELF SHA-256 for `--build`. The
+[host rehearsal](reports/prompt_69.md#archive-import-and-host-rehearsal)
+verified the IDF `bench` BIN and emulated its source and ELF identity
+over pipes. The host executable reported its own linked version, 1.0.0.
 
 GitHub lists the Arduino ZIP SHA-256 as `f9a4f43ffdfcae9947a05b8e46ff7ca6aca7fc8047d68d2e4cf27199d372b520`
 and the IDF ZIP SHA-256 as `2bc48d3eef4c65ed1166921338eb1d1d0620290370e8ca37b085c621cdc5c012`. Both expire
@@ -278,13 +283,13 @@ Each profile's `flash-set.json` records the build SHA, bus rate, addresses,
 flash offsets and the size and SHA-256 of every file, including the ELF, map
 and application receipt. The CI log prints the manifest digest.
 
-Retain the complete four verified profile directories in the fixture archive
-at `C:\Users\Honza\agent-loop-logs\TMP11x\firmware\stage69\<built-sha>\<backend>\<profile>\`.
-For each retained directory, run the following command and match its printed
-digest to the exact-SHA CI job. The checker recomputes the digests from the
-archived bytes. Import the verified application using the existing
-`check_firmware_image.py --from-receipt` procedure. Record the verified
-archive location and subsequent inventory-import commit here.
+The durable archive root is
+`C:\Users\Honza\agent-loop-logs\TMP11x\firmware\stage69\47de01bbf27e56115a9bc16c66d6ec6cc711f695\`.
+It contains `Arduino\address`, `Arduino\bench`, `IDF\address` and
+`IDF\bench`. Keep each directory intact. Before use, rerun the checker
+on that directory and compare its printed manifest digest to the table.
+The inventory import follows `aa36dd0` and adds the four receipts in
+Git blob `df141ee798c9a7a3f444717778599832838fb72d`.
 
 ```text
 python -B tools/check_fixture_flash.py <profile-directory> <Arduino|IDF> <address|bench> <built-sha>

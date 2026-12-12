@@ -1,9 +1,9 @@
 # Stage 69 — Firmware-timed DATA_READY trace
 
-**PARTIAL, phase b, 2026-12-10.** The stock runner completed the 20-repetition
-primary rehearsal over pipes with a synthetic S3 IDF receipt. CI qualified
-all four S3 flash sets at `47de01b`. The durable archive, inventory import
-and rehearsal with the imported IDF application remain open.
+**PARTIAL, phase b, 2026-12-12.** All four S3 flash sets from `47de01b`
+are archived and their receipts imported. The [host rehearsal](#archive-import-and-host-rehearsal)
+passed schedule qualification and 20 repetitions with the retained IDF
+application selected. Independent review and clean-source acceptance remain.
 
 ## Inputs and source audit
 
@@ -63,8 +63,7 @@ immutable timed brackets.
   method applies the cleared-poll rule.
 - New image receipts require the trace command and schedule markers in the
   verified binary. Import and selection check consistency. Historical
-  receipts remain usable for their original routes. No trace receipt has
-  been imported.
+  receipts remain usable for their original routes.
 - Serial mutations check the persistent preimage before opening the port
   and again after obtaining it. The stock runner can restore an attributable
   interrupted setter or reverify an explicitly identified, previously
@@ -167,26 +166,83 @@ local copies of those manifests. [Firmware handoff](../firmware-cli-handoff.md#s
 `python -B tools/test_check_firmware_image.py -q` passed all six checks.
 The inventory validator read 48 historical rows. The image selector
 accepted the archived IDF `d104df5` 400 kHz application for observation
-and raised `TraceUnavailable` for the guarded sweep. The pipe rehearsal
-with the hosted stage 69 application awaits receipt import.
+and raised `TraceUnavailable` for the guarded sweep.
 
 The wrapper synchronized the four documentation paths at `ff27133` on
 December 10 at 22:17:10 Prague time. Its parent `47de01b` is the firmware
 revision. For each fixture profile, the matching S3 job log identifies the
 linked application and ELF immediately before the flash-set digest. All four
-BIN and ELF identities are absent from the 48-row inventory, which matches
-the inventory at the firmware revision. The firmware handoff now pairs each
-application digest with its manifest for checking the eventual import.
+BIN and ELF identities were absent from the 48-row inventory at that point.
+The wrapper synchronized the application digest table at `c50c190` on
+December 10 at 22:31:20 Prague time.
 The December 10 download retry encountered a Windows socket denial on both
 the GitHub API and the connector file host. A digest search of the checkout
 and external run archive found neither ZIP nor any matching application BIN.
 
-## Remaining phase b work
+## Archive import and host rehearsal
 
-Retrieve the two ZIPs from run 48647021973 into the workspace. Check the
-four extracted profiles, copy them into the named archive and repeat the
-flash-set checks there against the recorded CI hashes. Import the four
-receipts, then run `TraceSweep.test_primary_closure` with `--closure-bin`
-pointing to the retained 400 kHz IDF application. Record the archive,
-rehearsal and resulting import commit before handing off phase c for
-independent integrated review. Stage 70 owns physical timing.
+The December 12 input was `aa36dd04897d32464409d2555742aff6835c1382`.
+Git and the 08:19:25 Prague wrapper receipt confirmed `main` and
+`origin/main` at the stage 54 closure. The push run for the **firmware**
+revision `47de01bbf27e56115a9bc16c66d6ec6cc711f695` still reports eight
+successful jobs. The S3 artifact IDs and GitHub ZIP digests match the
+[firmware handoff](../firmware-cli-handoff.md#stage-69-trace-images).
+The local inputs were extracted directories under `build/p69/ci-47de01b`.
+Each retained source revision, ELF, BIN and manifest digest matched
+the corresponding S3 job log.
+
+With Python 3.12.10, `python -B tools/check_fixture_flash.py <dir> <backend> <profile> <firmware-sha>`
+passed for Arduino and IDF, each at `address` and `bench`, before and after
+copying to the handoff's durable archive. All 34 files matched byte for
+byte. Each directory contained exactly its manifest and listed files.
+The four archived applications passed the following import.
+
+```text
+python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision 47de01bbf27e56115a9bc16c66d6ec6cc711f695 --from-receipt <image-receipt.json> --record docs/accepted-images.json
+```
+
+Rows 1–48 equal `git show ff27133:docs/accepted-images.json`. Rows 49–52
+match the four archived receipts, ELF and BIN hashes and CI profile definitions.
+Inventory SHA-256 is `01470fec64a794d06d19480b5d8e7fd00a22c8b92a84859295843ed0650b783c`.
+`accepted_image` admitted both sweep forms for each new BIN and rejected
+24 substitutions of address, speed or source. All six
+`python -B tools/test_check_firmware_image.py -q` tests passed.
+
+The wrapper's MinGW Release fixture from the stage 54 acceptance build
+at `f8a61ae` reports 1.0.0, matching this checkout. Only documentation
+changed between that build and `aa36dd0`. The archived images and earlier
+`build/p69/closure-fixture.exe` use 0.1.0. With the same emulated source
+and ELF identity, `ExpectedTarget.check_version` accepted each host boot
+with its own version and refused the other version.
+
+```text
+python -B test/test_hil_trace_sweep.py build/agent-loop/local-verification/host/tmp11x_cli_fixture.exe --closure-bin <archive-root>/IDF/bench/tmp11x_observation.bin --evidence-dir <rehearsal-root> TraceSweep.test_primary_closure
+```
+
+The stock runner checked the archived 400 kHz IDF application and the
+pending inventory. Only the compiled host fixture ran, over pipes.
+The reviewed plan used seed 69, TMP117 at `0x4B`, AVG 1, CONV 000,
+1 ms slots and a 798 ms deadline. Schedule qualification and **20/20**
+repetitions passed. Across 21 distinct trace requests, each captured
+789 polls with zero skipped slots and 50–51 usable brackets. Each fit
+contained the 15.5 ms stimulus. Published and independent counters agreed
+on 16,569 CONFIG reads and zero capture data writes. Each trial restored
+its own hardware baseline and returned to bound-only state.
+
+The rehearsal root is
+`C:\Users\Honza\agent-loop-logs\TMP11x\rehearsals\20261212-082704-47de01b`.
+Below `test_primary_closure`, both `raw` and `review/docs/hil` contain
+`2026-12-12-host-rehearsal/072910-3b98171786f6`. The review manifest
+SHA-256 is `2c0e193b278be4e9282a4a0f7652a163fb67d022822edb533d443fbc6c9adeef`.
+Rechecking all 23 review hashes and 22 external files passed. The review
+directory holds the VERIFIED disposition. The acquisition retains the
+transcript and all 21 traces.
+
+`python -B scripts/check_references.py` verified 14 pinned PDFs.
+`python -B scripts/check_promptset.py` passed for 70 stages and
+`git diff --check HEAD` passed for this import.
+`scripts/pio.cmd --version` reported managed Core 6.2.0. Read-only TMP1x2
+at `0d5b1ab` was clean with no change to the cited CLI since `8823c98`.
+The wrapper owns the receipt import commit and sync after `aa36dd0`.
+Record that revision during phase c and check the final native suite in
+phase d. No physical port opened. Stage 70 owns live timing.

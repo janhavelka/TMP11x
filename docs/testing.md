@@ -407,8 +407,11 @@ stay in the acquisition directory.
 `hil_runner_trace_sweep` runs the stock serial entry point over pipes using
 a synthetic image receipt. To exercise the imported S3 IDF 400 kHz BIN,
 run `python -B test/test_hil_trace_sweep.py <fixture-executable> --closure-bin <application.bin> TraceSweep.test_primary_closure`.
-The receipt, BIN, live announcement and counters go through the stock checks.
-The compiled host fixture supplies the boot announcement and ADC stimulus.
+The runner checks the archived BIN and receipt. The host fixture emulates
+the image's source and ELF identity, supplies the ADC stimulus and reports
+its own linked library version. Use a fixture built from the current checkout.
+The [stage 69 images](firmware-cli-handoff.md#stage-69-trace-images) themselves
+link 0.1.0. The pipe test does not execute the ESP32-S3 binary.
 
 Before a stock serial mutation, the runner looks for an open baseline for
 the fixture or port in the acquisition directory and the repository HIL
