@@ -15,6 +15,7 @@ row disappears merely because it is application-owned or lacks hardware.
 | TMP116/TMP117/TMP119 capability selection | 4–5; 13; 32 | Per-model identity and capability fixtures |
 | Framework-independent C++17, I2C ownership | 8–12; 28–30; 42 | Native linked no-SDK/installed consumer |
 | Ordinary-route protected writes and addresses | 7; 18; 23–26; 31–33; 56–61; 44 | Forbid writes to EEPROM_UL and mapped data words and callbacks at 0x00/0x0C. Guard and shadow reads are allowed. |
+| Explicit EEPROM programming | 56, 60–61, 64 | [Commissioning policy](../eeprom-and-reset-policy.md#commissioning-and-power-on-defaults) requires verified locked shutdown before unlock and forbids conversions while unlocked. The [ledger review](../reports/prompt_56.md#phase-b-reconciliation-after-release) covers planned writes. Stage 60 owns enforcement and stage 64 owns fixture evidence. |
 | Correct signed measurement and thresholds | 16–17; 21–22; 32–33 | Independent raw literal vectors |
 | Startup and EEPROM-busy lock | 6–9; 14; 18–21; 23–25; 29–32; 41 | Operation-local 0x04 guard, internal FIRST_ACK/lifecycle invalidation and deterministic I2C traces; fixture evidence stays separate |
 | Conversion cycle, average, mode, one-shot | 6; 20–21; 30 | Correct register/timing and fresh samples |

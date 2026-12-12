@@ -69,10 +69,12 @@ BEH-5, BEH-7, API-10, SAF-4, SAF-5, SAF-6 and TOOL-8 in [audit](https://github.c
   (mask `0x07FC`), THIGH and TLOW on every model; OFFSET at `0x07` on
   TMP117/M/N and TMP119 only for an engaged managed target; the mapped data
   words only with the traceability acknowledgement below. Unmanaged
-  calibration is never selected or programmed. Because the live effect of an
-  unlocked CONFIG write is unknown and TI forbids conversions while EUN=1,
-  program only a shutdown start (stored MOD=01) and refuse a continuous-start
-  request before unlock. A continuous start needs model-scoped evidence (TI
+  calibration is never selected or programmed. TI directs applications to
+  avoid conversions while unlocked (TMP116 p.17, TMP117 p.18, TMP119 p.20).
+  Library policy forbids conversions while EUN=1. The live effect of an
+  unlocked CONFIG write is unknown, so program only a shutdown start
+  (stored MOD=01) and refuse a continuous-start request before unlock.
+  A continuous start needs model-scoped evidence (TI
   or a recorded stage 64 fixture observation) that an unlocked CONFIG write
   leaves the live mode in shutdown through BUSY=0 and the reload; with it,
   program CONFIG last.

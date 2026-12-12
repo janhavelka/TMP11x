@@ -278,8 +278,11 @@ SNIS236 pp.8,20–21,32–39.
    immediately before unlock and require locked/idle under the same
    ownership. Write only `04=8000` (hex), then read
    back `04` to confirm unlock and idle before issuing a location write.
-   A foreign unlock cannot be adopted. While unlocked, prohibit conversion,
-   one-shot, Soft_Reset, and every write while BUSY. Never send a relock word.
+   A foreign unlock cannot be adopted. SBOS740A p.17 says applications
+   must avoid conversions while unlocked. SNOSD82D p.18 and SNIS236 p.20
+   direct applications to avoid them. The library forbids conversions
+   on all six models while unlocked. Do not issue a one-shot or Soft_Reset
+   while unlocked. Never write while BUSY. Never send a relock word.
 5. Issue one selected location per write. Wait at least 7 ms from the last
    possible write before checking BUSY in `04`, with subsequent polls at
    least 1 ms apart. Seven milliseconds is typical programming time. TI

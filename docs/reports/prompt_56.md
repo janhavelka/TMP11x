@@ -1,6 +1,6 @@
 # 56 — Full chip-feature contract
 
-**PARTIAL · [phase d awaits clean-source acceptance](#phase-d-acceptance).** The December 5
+**PARTIAL · [Phase b reconciliation](#phase-b-reconciliation-after-release) awaits review and clean-source acceptance.** The December 5
 intake records the original proposals. The [phase-c review](#phase-c-independent-review)
 records the corrections to the [phase-b contract](#phase-b-delivery).
 
@@ -139,7 +139,7 @@ Family rows also cover their selected BOM grades.
 
 | Confirmed facts or unresolved wording | Exact pages |
 | --- | --- |
-| Electrical tables give 7 ms typical programming, 1,000 minimum and 50,000 typical writes, ten years minimum retention. No programming maximum or endurance scope is stated. The programming flows show unlock, individual writes, wait, BUSY polling, general-call reload and readback. Conversions are prohibited while unlocked. | 6,17–18 / 7,18–19 / 8,20–21 |
+| Electrical tables give 7 ms typical programming, 1,000 minimum and 50,000 typical writes, ten years minimum retention. No programming maximum or endurance scope is stated. The programming flows show unlock, individual writes, wait, BUSY polling, general-call reload and readback. TI directs applications to avoid conversions while unlocked. The library prohibits them on all six models. | 6,17–18 / 7,18–19 / 8,20–21 |
 | Stored CONFIG bits 10:2 exclude MOD1. The maps include limits, the per-model data words and OFFSET where supported. TMP117/119 overview lists omit OFFSET. General-purpose word warnings do not establish an ID layout. Original raw words matter even for locked scratch. | 17,24,26–31 / 18,25,27–32 / 20,32,34–39 |
 | Startup and general-call reload take about 1.5 ms typical. TMP116 contradicts itself on BUSY during load. Ignored writes cover every register on TMP116 and only CONFIG/limits in the other two descriptions. The addressed reset is absent on TMP116 and specified as 2 ms on TMP117/119. No addressed relock or reload guarantee. | 5,17,21,25–26,29,35 / 7,18,22,26–28,34 / 8,20,24,29,33–35 |
 | The pointer is retained. Reset pointer and flags describe an individual device that reset. An aggregate ACK cannot attribute them. TMP117/119 separately describe the interface-state reset on STOP. | 19–22,26 / 20–23,27 / 22–25,34 |
@@ -467,3 +467,39 @@ readback case in stage 60, the TMP117 reset wait in `src/Reset.cpp` and
 the alias guard in stage 59, and the TMP119 shutdown effects in the
 commissioning policy and stage 60. The wrapper must commit the corrected
 33 paths and record passing acceptance on that revision before closure.
+
+## Phase b reconciliation after release
+
+On December 13 the wrapper verified `main` and `origin/main` at input
+`b60dd6f8437ec3cd84fcce6e20c7312d81709b37`. The December 10 receipts
+confirm the contract at `0f63115` and the outstanding acceptance record
+at `3ed40c1`. The latter changed only the report, index and progress.
+The [earlier acceptance](#phase-d-acceptance) used a modified manifest.
+
+From `0f63115` through v1.0.0 (`a2bfb87`) to this input, the pinned PDFs,
+ledger, validator, regressions and `src/` are unchanged. Only the generated
+version header changed under `include/`. The API, commissioning and owner
+guides distinguish the planned operations from the shipped interfaces.
+`checkWrite` still denies protected words and `Reset::issueCommand` still
+requires verified trust. The ledger retains 12, 11 and 11 planned records
+for TMP116, TMP117 and TMP119 respectively, with no fixture observations.
+
+Three fresh reviewers checked the page ranges in prompt 56. The lead
+verified the conversion guidance directly. SBOS740A p.17 says “must avoid”
+and SNOSD82D p.18 and SNIS236 p.20 say “Avoid”. The prompt and commissioning
+policy now identify the uniform prohibition as library policy. Locked
+shutdown, readback and the final guard remain mandatory. The live effect
+of an unlocked CONFIG write remains unknown pending model-specific evidence.
+
+The clean local FieldCore-node checkout at `2592659` adds mux transport
+and binding types to `include/TunnelMonitor/i2c/I2cOwnerTransport.h` since
+`34592b5`. It still separates status, write effect and completion time.
+Route selection and invalidation stay with the owner.
+
+The five [phase b checks](#phase-b-delivery) passed with Python 3.12.10
+on this documentation change. They covered 70 stages, 40 promptset tests,
+six BOM selections, 35 ledger tests and 14 PDF hashes. The package link
+check passed for 45 files and `git diff --check HEAD` passed. Managed
+PlatformIO reported 6.2.0. COMMON batches CI. Phase c reviews this change.
+Phase d still needs a passing wrapper receipt with `clean_source: true`
+on the reviewed revision before stage 57. No hardware work was performed.
