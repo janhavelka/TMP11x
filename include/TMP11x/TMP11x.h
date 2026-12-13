@@ -143,7 +143,7 @@ struct RegisterObservation {
   std::uint16_t readClearMask{};             ///< Flag positions acknowledged by this read, including clear flags.
   ConfigTrust trust = ConfigTrust::UNKNOWN;  ///< Live profile trust after recording this word.
   bool startupReady = false;                 ///< The driver holds startup timing evidence for the target.
-  std::uint32_t profileGeneration{};         ///< Last verified generation, zero before any verified replay.
+  std::uint32_t profileGeneration{};         ///< Last verified generation, initially zero before replay or adoption.
 
   /// Static register label for this BOM model, or UNKNOWN for an unmapped selection.
   const char* name() const noexcept;
@@ -381,9 +381,9 @@ class TMP11x {
   /// Copy the selected target, hooks, transport policy and desired settings without I/O.
   /// INVALID_CONFIG preserves the previous target and evidence. Acceptance starts
   /// a new observation history. A known EEPROM unlock still blocks mutation.
-  /// If a reset interval is outstanding at this address, begin() waits the full
-  /// interval on the new clock before reading identity.
-  /// Checks all settings, including ordered THERM limits. Hardware verification requires begin().
+  /// A pending reset at this address restarts its wait on the new clock.
+  /// Checks all settings, including ordered THERM limits. Use begin() to apply
+  /// the target or adopt() to verify a live profile without data writes.
   Status bind(const Config& config) noexcept;
 
   /// Validate the candidate profile, clock and operation budget before replacing the binding,
@@ -443,7 +443,7 @@ class TMP11x {
   /// with UNKNOWN trust and no unresolved dirty fields. TMP116/N refuse without I2C.
   /// Requires a free slot and clock. One operationTimeoutMs covers identity, startup,
   /// EEPROM guard, flag-clearing CONFIG read and command using the observed stable bits.
-  /// OK reports command acknowledgement only. Any attempt leaves trust UNKNOWN and
+  /// OK reports command acknowledgement only. Any command write attempt leaves trust UNKNOWN and
   /// retains the rounded 2 ms wait for the next initialization, adoption or reset.
   /// Inspect getAlertStatus() for historical flags. No replay or post-reset readback.
   Status resetUnverified();
@@ -600,7 +600,8 @@ class TMP11x {
   /// Requires a free slot and clock. operationTimeoutMs covers both callbacks.
   /// Replace @p out on every call, including an ambiguous write or late acknowledgement.
   /// No sample is produced. Check ConfigurationObservation::triggerReady on a later
-  /// CONFIG read under exclusive ownership. A premature retrigger loses attribution.
+  /// CONFIG read under exclusive ownership. After adoption, exclude any outstanding
+  /// shot before relying on this evidence. A premature retrigger loses attribution.
   Status triggerOneShot(TriggerResult& out);
 
   /// Acquire one conversion block in verified shutdown. Guard and compare CONFIG,
@@ -631,7 +632,7 @@ class TMP11x {
 
   /// Whether this instance holds an accepted target. All inspectors are bus-silent.
   bool isBound() const noexcept { return _config.model != Model::UNSELECTED; }
-  /// Whether managed initialization has succeeded since binding or invalidation.
+  /// Whether initialization by replay or adoption remains in effect.
   /// Inspect configTrust() separately after a failed replay.
   bool isInitialized() const noexcept { return _live.initialized; }
   /// Copy the current initialization flag and tracked transport history without calling any hooks.

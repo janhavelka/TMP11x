@@ -71,7 +71,8 @@ read or bus action. If a poll already observed timeout, the timeout record
 owns the slot. A failed take leaves `out` untouched. A matching take copies
 the token, kind/read kind, terminal job status, last physical status/validity,
 callback count, possible writes and read effects, and any timely successful
-sample. When the last callback returned a complete read, the result also
+sample. For ADOPT it includes the adoption evidence even after cancellation
+or expiry. When the last callback returned a complete read, the result also
 copies its pointer, raw word and completion time/validity into `lastRead`.
 It stays available on timeout. A write, failed or short read, or zero
 callbacks leaves `lastRead` empty. A cancelled job with no callbacks has
@@ -117,7 +118,8 @@ recover explicitly under restored power and exclusive ownership.
 | Register snapshot, EEPROM snapshot | Optional | ID first. At most 10 reads for a full dump, 6 or 5 for lock plus four or three shadows including ID. Stop at first failure. |
 | Managed readConfiguration, readLimits, readTemperatureOffset, verifyConfiguration | Optional | Respect initialization and model gates. At most 1, 2, 1 and 3–4 tracked reads respectively. |
 | `readLatest`, `tryReadFresh` | Optional | One tracked TEMP for latest. Untimed continuous try uses at most three tracked callbacks and never waits. |
-| Both begin overloads, adopt, configure/setters, recover, supported reset | Required | `operationTimeoutMs` bounds the entire synchronous operation. Check a replacement binding's clock before installation. |
+| Both begin overloads, adopt, configure/setters, recover, reset and resetUnverified | Required | `operationTimeoutMs` bounds the entire synchronous operation. Check a replacement binding's clock before installation. |
+| `triggerOneShot` | Required | One EEPROM_UL read and at most one CONFIG write within `operationTimeoutMs`. BUSY at the sensor ends the call with `MEASUREMENT_NOT_READY`. |
 | `readFreshBlocking`, `readOneShotBlocking`, all starts and active poll, including a LATEST job | Required | Explicit whole-operation timeout, including time between owner turns. |
 
 With no hook, clock-optional observations carry invalid timestamps. Managed

@@ -33,7 +33,9 @@ and an operation budget of at least one tick before replacing the binding.
 `begin()` and `recover()` establish startup timing from their own compatible
 ID read when proof is missing. They verify CONFIG and both limits. In shutdown
 on capable models they write and verify managed OFFSET, or read the existing
-calibration when unmanaged. `end()` clears observations while retaining
+calibration when unmanaged. To initialize without writing, use
+[`adopt()` or `startAdopt()`](#stage-57-adoption-trigger-and-reset-contract)
+with a matching live profile. `end()` clears observations while retaining
 the binding and desired settings. `unbind()` also drops the binding.
 Both operations succeed on an empty instance and invoke zero callbacks.
 The operation table describes the active-job and pending-result guards.
@@ -50,7 +52,7 @@ can install a different binding.
 | --- | --- |
 | `model`, `i2cAddress` | Select one of `Model::{TMP116,TMP116N,TMP117,TMP117M,TMP117N,TMP119}` from the BOM. Supply the unshifted seven-bit address `0x48–0x4B` of the known target. |
 | `i2cWrite`, `i2cWriteRead`, `i2cUser` | Both synchronous callbacks are required. One opaque context serves both. A stateless function may use `nullptr`. |
-| `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply and reset, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
+| `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, trigger-only issuance and reset, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
 | `readAlertPin`, `gpioUser` | Optional `Status (*)(bool& high, void*)` reading the physical GPIO level. The context identifies the pin. A missing hook makes this observation unavailable. No pin setup or interrupt handling occurs. |
 | `offlineThreshold` | Positive consecutive tracked failure count at which health becomes OFFLINE. |
@@ -202,7 +204,9 @@ zero physical outcomes.
 | `IdentityInfo` | Selected BOM model and bound address, complete raw ID when available, recognized group, revision and its validity, compatibility with the selection. The group describes the complete observed word even on a mismatch with the selection. TMP116/N requires exactly `0x1116` and has no decoded revision. TMP117/M/N and TMP119 require low 12 bits `0x117` and expose the high nibble, including zero or an unfamiliar revision. Compatible family, exact ordering code and physical authentication are distinct claims. |
 | `HealthSnapshot` | `DriverState`, initialized flag, saturating total successes/failures and consecutive failures, last physical fault/status, observation time and validity. Start at `UNINIT` on accepted bind or teardown. Each tracked terminal success sets `READY` and clears the streak. Each tracked failure increments it and sets `DEGRADED` below the threshold or `OFFLINE` at/above it. Preserve the last fault across success. |
 | `SettingsSnapshot` | Desired settings, observed raw/decoded fields with per-field validity and times, last verified generation/time, current trust (`UNKNOWN`, `DIRTY` or `VERIFIED`), first unresolved dirty reason and affected fields. Partial observations stay partial. A detected stable mismatch leaves the target intact. |
-| `ConfigurationObservation` | One complete CONFIG word with decoded stable fields, observed MOD, BUSY, DATA_READY and mode-specific HIGH/LOW, observation time/validity and read effects. Preserve the raw MOD even when accepting a continuous alias or an owned one-shot. |
+| `ConfigurationObservation` | One complete CONFIG word with decoded stable fields, observed MOD, BUSY, DATA_READY and mode-specific HIGH/LOW, observation time/validity and read effects. Preserve the raw MOD even when accepting a continuous alias or an owned one-shot. `triggerReady` distinguishes attribution to a trigger-only request from raw DATA_READY. |
+| `AdoptionEvidence` | Complete settings words, first failed pointer when known, observed flags, possible loss and separate live and stored-default match claims. An ADOPT job returns this record in `OperationResult::adoption` even on cancellation. |
+| `TriggerResult` | Acknowledgement, optional write completion tick and profile generation at dispatch. Issuance alone supplies no sample. |
 | `Sample` | `uint16_t raw`, `int16_t counts`, `double celsius`, `uint32_t observedAtMs`, `bool timestampValid`, `ReadKind acquisitionKind`, `bool freshConversion`, `uint32_t profileGeneration`, `ConfigTrust configTrust` and `OffsetProvenance offset`. TMP116/N reports `UNAVAILABLE`. On offset-capable parts, latest reads report `UNKNOWN` and confirmed fresh conversions carry `OBSERVED_UNMANAGED` or `VERIFIED_MANAGED` with valid signed counts. |
 | `AlertStatus` | Pending alert-mode HIGH/LOW events, separately observed therm HIGH level and validity, source of CONFIG read, generation/mode, observation time/validity and possible history loss. A mixed/unknown marker bounds the record when events span profiles, modes or uncertain observations. |
 | `RegisterObservation`, `RegisterSnapshot`, `EepromSnapshot` | Selected model, identity evidence, ordered pointers and complete raw words, time validity, read effects and uncertainty per observation. Preserve completed prefix and first unsuccessful pointer in a failed composite. Report only available fields. EEPROM snapshot records lock/busy and one-based indexed shadows. |
@@ -224,14 +228,19 @@ fault code, signed detail and static message across subsequent successes.
 clock at the respective callback returns. Each has its own validity flag
 (`lastSuccessMsValid` or `lastErrorMsValid`) so a tick of zero is usable.
 
-All output references stay unchanged on failure, including a rejected start
-token, failed sample, scalar read and unmatched result token. There are two
-evidence-bearing exceptions. An explicit ID read (`readIdentity` or
-`readRegister(0x0F, …)`) returns the complete incompatible word alongside
-`IDENTITY_MISMATCH`. An admitted diagnostic snapshot
-returns a labelled partial snapshot on transfer failure or mismatch, including
-an incompatible ID when received. Precondition rejection preserves its
-output. Private observations, physical health, potential write effects and
+Output references normally stay unchanged on failure, including a rejected
+start token, failed sample, scalar read and unmatched result token.
+Several operations return evidence even on failure.
+
+- An explicit ID read (`readIdentity` or `readRegister(0x0F, …)`) returns
+  the complete incompatible word alongside `IDENTITY_MISMATCH`.
+- An admitted diagnostic snapshot returns a labelled partial snapshot on
+  transfer failure or mismatch, including an incompatible ID when received.
+  Precondition rejection preserves its output.
+- `adopt(candidate, evidence)` and `triggerOneShot(out)` replace their
+  evidence on every call, even on local refusal.
+
+Private observations, physical health, potential write effects and
 flag bookkeeping survive a composite failure. A `takeResult` of a
 matching terminal token succeeds at retrieval even when the job's own
 status in the returned record is failure.
@@ -241,11 +250,9 @@ Clear initialization, startup proof, profile trust, live alert level and
 ready/trigger evidence. Retain the mismatch, desired settings, transport
 history and historical samples/events. While the selected target is known
 incompatible, refuse I2C to every other pointer. An explicit ID check,
-including the first step of begin/recover or a dump, can establish compatibility
-again. Verified begin/recover restores managed operation. The specified
-verify-only adoption after explicit invalidation is not implemented in
-v1.0.0. A failed
-transfer supplies no complete ID for a comparison.
+including the ID step of replay, adoption or a dump, can establish compatibility
+again. Restore managed operation by verified replay or by adopting a matching
+profile when eligible. A failed transfer supplies no complete ID for a comparison.
 
 ## Operation gates
 
@@ -541,8 +548,10 @@ synchronous contract and yields `INVALID_CONFIG`.
 Every complete live read of CONFIG, either limit or a supported offset
 updates the corresponding observation, including a diagnostic word in a
 partly failed dump. Compare owned fields against their verified values or,
-during apply/readback, the values expected at that step. A mismatch latches
-dirty, preserves the target and invalidates current ready evidence. A live
+during apply/readback, the values expected at that step. A mismatch against
+an owned field latches dirty, preserves the target and invalidates current
+ready evidence. Adoption compares an uncommitted candidate separately.
+A candidate mismatch leaves the bound profile's trust unchanged. A live
 observation API returns its observed data on a complete read.
 `verifyConfiguration()` reports `CONFIG_MISMATCH` on drift. Apply
 verification or acquisition stops on drift. A later matching diagnostic
@@ -557,7 +566,7 @@ timeout, with TLOW drift and the completed CONFIG/TLOW prefix in the snapshot.
 Replay preflight preserves this mask. The first replay write attempt clears it.
 A matching scan of an already dirty profile returns `CONFIG_DIRTY`. A clean
 scan updates `verifiedAtMs` while keeping the generation established by
-replay. Explicit invalidation preserves both as historical evidence.
+replay or adoption. Explicit invalidation preserves both as historical evidence.
 
 During begin/recover, initial reads establish the starting values for
 replay. Verification compares values at the step where they must already
@@ -579,6 +588,8 @@ their original calibration.
 Once the owner restores stable power and exclusive access, explicit recovery
 observes the calibration and verifies the owned profile. The first observation
 after bind, invalidation or reset establishes a new comparison baseline.
+Adoption takes its own live calibration baseline even if a diagnostic or
+failed adoption previously observed a different unmanaged offset.
 In all cases an unmanaged offset stays outside the replay target.
 
 The device instance has a stable identity and cannot be copied, moved or

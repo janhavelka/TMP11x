@@ -33,7 +33,7 @@ target is correct or `begin(config)` with the intended ordered profile.
 After adopting crossed alert limits, use `configure()` to change the limits
 and mode together.
 
-## An unverified reset succeeded but reads still require initialization
+## An unverified reset succeeded but managed reads still require initialization
 
 `resetUnverified()` reports command acknowledgement. It leaves trust
 UNKNOWN. Use `adopt()` to compare live registers or `recover()` to apply
@@ -43,8 +43,11 @@ For `CONFIG_DIRTY`, use recovery to repair the profile.
 
 ## A trigger was acknowledged but completion is uncertain
 
-Check `triggerReady` on the CONFIG observation that consumed READY. An
-asserted shared line, a prior READY or MOD=01 cannot identify this shot.
+Check `TriggerResult::completedAtMs` first. An absent value means no trigger
+write was attempted. A late ACK can set `acknowledged` even when the call
+returns `OPERATION_TIMEOUT`. Check `triggerReady` on the CONFIG observation
+that consumed READY. An asserted shared line, a prior READY or MOD=01
+cannot identify this shot.
 Check for an intervening TEMP read, a premature retrigger, a failed CONFIG
 read or changed routing or polarity. After an ambiguous write, recover the
 dirty profile before another shot. For a fresh sample with a new shutdown

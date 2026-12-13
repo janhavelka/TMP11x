@@ -227,13 +227,13 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | R02 | Configuration captures HIGH/LOW on every live CONFIG read. `getAlertStatus` inspects the retained events and therm level. Only `takeAlertEvents` drains the event record. | Shared read effect in jobs, inspect/take local | `config` and `status` each read CONFIG and disclose its effects |
 | R03 | Measurement consumes eligible DATA_READY once after the generation baseline. CONFIG/TEMP observation bookkeeping includes diagnostic reads. | READ continuous fresh/one-shot | `read --fresh`, `config`, `dump` |
 | R04 | Configuration tests BUSY at `0x04` and in any CONFIG read. BUSY ends an untimed fresh attempt. Only a timed path can wait for a new safe `0x04` within budget. A transfer failure ends the attempt. | All apply and fresh jobs | `begin`, `recover`, `read --fresh`, `status` |
-| R05 | Configuration owns the two replayable modes and canonical CC alias. Measurement owns the single explicit OS trigger. | CONFIGURE or READ one-shot | `mode`, `shutdown`, `oneshot` |
+| R05 | Configuration owns the two replayable modes and canonical CC alias. Measurement owns managed one-shot and trigger-only issuance. | CONFIGURE or READ one-shot. Trigger-only is synchronous. | `mode`, `shutdown`, `oneshot`. Stage 61 owns trigger-only. |
 | R06 | Configuration `setCycle` selects one of eight CONV codes. Timing estimates combine cycle and averaging. | CONFIGURE, estimates local | `cycle`, `config` |
 | R07 | Configuration `setAveraging` selects the block size. Measurement schedules the OS poll from the count and model-specific active-time bound. | CONFIGURE, READ | `avg`, `oneshot` |
 | R08 | Configuration `setAlert` selects alert/therm. CONFIG observation decodes flags in their observed mode. | CONFIGURE, alert inspection local | `alert`, `config`, `status` |
 | R09 | Configuration `setAlert` selects polarity. Optional GPIO reader reports the physical level of the open-drain pin. | CONFIGURE, GPIO sampled by owner | `alert`, `config` |
 | R10 | Configuration `setAlert` routes threshold or DATA_READY to ALERT. Compare routing independently of the returned flags. | CONFIGURE | `alert`, `config` |
-| R11 | Configuration `reset` issues addressed bit 1 on TMP117/M/N or TMP119. TMP116/N refuses. Ordinary CONFIG writes zero the command. | Sync explicit command, excluded from replay | `reset`, `config` |
+| R11 | `reset()` uses verified settings and `resetUnverified()` uses live CONFIG to issue addressed bit 1 on TMP117/M/N or TMP119. TMP116/N refuses both. Ordinary CONFIG writes zero the command. | Sync explicit commands, excluded from replay | `reset`, `config`. Stage 61 owns unverified reset. |
 | R12 | Configuration `setLimits` and `readLimits` write/verify and observe both signed limits in THIGH/TLOW. | CONFIGURE, full replay | `limits`, `dump`, `recover` |
 | R13 | Configuration owns EUN/BUSY policy. Diagnostics report the raw `0x04` word. Every data write to this pointer is denied. | Guard in apply/fresh jobs, diagnostic sync | `dump`, guarded setters |
 | R14 | Diagnostics `readEepromWord`, `readEepromSnapshot` on TMP116/N map indices 1–4 to `05/06/07/08` hex. | Sync bounded shadow reads | `eeprom`, `dump` |
@@ -266,6 +266,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | F18 | Each sensor callback has a finite transport timeout. Timed operations also clip it to the remaining whole-operation budget and recheck the clock on return. The exclusive owner retains physical health, uncertain effects and terminal job identity across cancellation. | `health`, `xfer`, `job cancel`, `job result`. Health/counter queries and result handling are local. |
 | F19 | Host tests check all six BOM selections and TMP114/TMP118 negative responders. Mismatch ends the attempt with no alternate-family scan. | Identity in apply jobs, sync observation. `bind`, `identity`, authorized `discover`. |
 | F20 | Host tests cover native consumers. CI links ESP32-S2/S3/P4 targets and exercises the installed package at the exact commit. Physical fixture qualification used ESP32-S3. ESP32-P4 hardware was not tested. | Application/build evidence, no sensor job. `version`, `bus`, `xfer` identify the run. |
+| F21 | `adopt()` compares a live profile without writes. A timely match starts a verified generation. A stored-default claim additionally requires owner evidence of a known reload and uninterrupted ownership without writes since. | ADOPT via `startAdopt()`. Stage 61 owns synchronous adoption, job start and evidence reporting in the CLI. |
 
 ## Ordinary operation boundaries
 

@@ -342,3 +342,55 @@ Python 3.12.10 passed `python -B scripts/check_references.py` (14 PDFs),
 reported 6.2.0 via `scripts/pio.cmd --version`. No physical transfers.
 Final documentation, full UBSan trap and wrapper Release evidence,
 independent review and acceptance remain open.
+
+## Phase b, documentation and full host checks, 2026-12-13
+
+The forbidden-frame commit matched the requested six paths and subject.
+The wrapper's Release receipt `20261213-020723-native-40680` passed 51/51
+tests on the edited tree over `d3380bd` (`clean_source=false`). It committed
+at 02:08:26 and confirmed main equal to origin/main at 02:08:30. This
+documentation checkpoint starts at `f9e511bb93849441ecbe147c80cb71f083f3dccb`.
+The receipt predates these documentation and public header comment edits.
+
+Checked the stage diff from `3ab09fbe89b9a1bf90ea9bc8d73b982148179747`
+against the [operation contracts](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract).
+Corrected the failure-output rules for adoption and trigger evidence, the
+binding and initialization comments, the generation comparison after
+adoption, and the synchronous clock budgets. The README and troubleshooting
+guide distinguish a live match, trigger acknowledgement and attributable
+READY. No executable behavior changed in this slice.
+
+The [architecture map](../architecture.md#register-to-interface-map) and
+[coverage rows](../feature-coverage.md) identify the public routes.
+Stage 61 owns adoption and its job start/result, trigger-only issuance
+and CONFIG attribution, unverified addressed reset and corresponding
+CLI and runner checks. The current CLI formatter recognizes ADOPT.
+Stage 60 owns the separate power-on image.
+
+### Full UBSan trap build
+
+PowerShell with CMake/CTest 4.0.1, MinGW GCC 15.1.0, Python 3.12.10 and
+Doxygen 1.13.2. Used a separate Release build with trapping enabled.
+All 38 generated C++ flags files under `build/p57/trap/CMakeFiles` include
+both sanitizer options. The core and adoption suite also show `-O3 -DNDEBUG`.
+
+```powershell
+cmake -S . -B build/p57/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error"
+cmake --build build/p57/trap --config Release --parallel 6
+cmake -E chdir build/p57/trap ctest -C Release --output-on-failure --no-tests=error
+cmake --build build/p57/trap --config Release --parallel 6
+cmake -E chdir build/p57/trap ctest -C Release --parallel 3 --output-on-failure --no-tests=error
+```
+
+The first build passed 51/51 in 151.81 s. Rebuilt after the public header
+comment changes and passed 51/51 again in 59.89 s. Logs under `build/p57`
+are `configure.log`, `build.log`, `ctest.log`, `build-docs.log` and
+`ctest-docs.log`, respectively. The run includes the stage suites,
+register ledger and regressions, public Doxygen checks and package consumers.
+`python -B scripts/check_references.py` verified 14 PDFs.
+`python -B scripts/check_promptset.py` and `git diff --check HEAD` passed.
+`scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
+
+Ready for independent review. Verify the wrapper receipt for these edits
+before relying on the next commit. Acceptance remains open. COMMON batches
+remote CI. No MCU links or physical fixture work in this checkpoint.

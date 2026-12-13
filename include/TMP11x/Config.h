@@ -156,7 +156,8 @@ struct Config {
   I2cWriteReadFn i2cWriteRead = nullptr;    ///< Required combined write/read callback.
   void* i2cUser = nullptr;                  ///< Borrowed context shared by both bus callbacks.
   std::uint32_t i2cTimeoutMs = 50;          ///< Per-callback cap in ms, in [1, INT32_MAX].
-  std::uint32_t operationTimeoutMs = 1000;  ///< Synchronous apply/reset budget in ms, in [1, INT32_MAX].
+  /// Whole-call budget in ms for synchronous apply, adoption, trigger-only and reset operations, in [1, INT32_MAX].
+  std::uint32_t operationTimeoutMs = 1000;
   NowMsFn nowMs = nullptr;                  ///< Optional for observations, required for timed work.
   void* timeUser = nullptr;                 ///< Borrowed clock context.
   std::uint32_t clockResolutionMs = 1;      ///< Clock tick in whole ms, in [1, INT32_MAX].

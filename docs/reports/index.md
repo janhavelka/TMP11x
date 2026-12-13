@@ -16,7 +16,7 @@ last commit that contains it.
 | [43 — software CI checkpoint](prompt_43.md#phase-d-acceptance) | COMPLETE | Eight hosted jobs passed on `208715c`. Windows, GCC and Clang each passed 45 tests. Both package routes and 12 firmware links passed. | Stage 44 consumes this checkpoint. Physical qualification remains open. |
 | [69 — firmware-timed READY trace](prompt_69.md#final-verification) | COMPLETE | All 48 native tests and eight CI jobs passed at `96c7b16`. Four archived S3 flash sets match `47de01b`. All 21 host captures passed replay. | Stage 70 requires an authorized fixture for physical timing. |
 | [56 — full chip-feature contract](prompt_56.md#clean-source-acceptance) | COMPLETE | Three independent datasheet reviews confirmed the corrected contract. Clean-source acceptance passed all 48 native tests at `f56c85a`. | Stages 57–61 implement the contract. Stage 64 owns fixture evidence. |
-| [57 — verify-only adoption](prompt_57.md) | PARTIAL | Focused six-model UBSan trap tests passed for adoption, trigger-only issuance, unverified reset, crossed limits and forbidden frames. | Full verification, review and acceptance. |
+| [57 — verify-only adoption](prompt_57.md) | PARTIAL | [Full UBSan trap suite](prompt_57.md#full-ubsan-trap-build) passed 51/51, including six-model adoption, trigger-only issuance, unverified reset, crossed limits and forbidden frames. | Independent review and acceptance. |
 | [Review of prompts 69 and 70](audit-prompts-69-70.md) | COMPLETE | Two independent audits of the new trace and timing prompts; every finding accepted | Stages 69 and 70 answer the open questions |
 
 See [PROGRESS.md](../prompts/PROGRESS.md) for scheduled audit stages and

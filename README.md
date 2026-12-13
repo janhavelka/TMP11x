@@ -200,8 +200,10 @@ An observed EEPROM unlock requires external correction.
 For a sensor that stayed powered through an MCU restart, call `bind(cfg)`
 and then `sensor.adopt(cfg.settings, evidence)` with a `TMP11x::AdoptionEvidence`
 object. This checks the live profile without writing data or interrupting
-conversion. CONFIG reads can clear flags. Only a complete match enables
-managed measurements. A mismatch leaves the previous target intact.
+conversion. CONFIG reads can clear flags. Only a complete, timely match enables
+managed measurements. A mismatch leaves the previous target intact. A match
+alone says nothing about stored defaults. Use `recover()` to repair a dirty
+profile after restoring stable power and exclusive access.
 See [adoption evidence](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-57-adoption-trigger-and-reset-contract).
 
 Initialization and recovery verify CONFIG and both limits. On TMP117/M/N and
@@ -259,9 +261,9 @@ successful `getLastSample(sample)` on the same instance. Check
 `sample.freshConversion`, verified trust both at acquisition and now,
 current initialization, and equality between `sample.profileGeneration` and
 `getSettingsSnapshot().verifiedGeneration`. The comparison assumes fewer
-than 2³² successful profile replays since acquisition. If the application
-saves its own copies, it must also track which instance and binding history
-produced each one.
+than 2³² successful profile replays and adoptions combined since acquisition.
+If the application saves its own copies, it must also track which instance
+and binding history produced each one.
 
 On a confirmed fresh conversion, `sample.offset` records the calibration in
 effect and whether the driver manages it. TMP116/N reports `UNAVAILABLE`.
@@ -296,8 +298,9 @@ Check the returned status before proceeding.
 Under exclusive ownership, use `readConfiguration(observation)` to check
 `observation.triggerReady`. This requires a clear shutdown boundary before
 issuance and a later matching CONFIG read with DATA_READY set. A shared
-ALERT level alone cannot identify a completed shot. If a previous shot
-might still be running, use the managed one-shot path above.
+ALERT level alone cannot identify a completed shot. After a warm restart,
+shutdown readback alone cannot rule out a previous shot. If one might
+still be running, use the managed one-shot path above.
 
 ### Missed DATA_READY indications
 
