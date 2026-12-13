@@ -106,7 +106,71 @@ Python 3.12.10 passed `python -B scripts/check_references.py`,
 `python -B tools/check_register_ledger.py` and
 `python -B tools/test_check_register_ledger.py` (35 tests).
 The managed PlatformIO wrapper still reports 6.2.0.
-The next slice is trigger-only attribution (F06). Unverified addressed
-reset, mode-change limit ordering, ordinary-route denials, the full Release
-and UBSan trap suites, review and acceptance remain open. COMMON batches
-remote CI. No hardware run or fixture claim.
+
+## Phase b, trigger-only one-shot, 2026-12-13
+
+PARTIAL. The 19 cooperative adoption paths and subject matched the change
+from `b7f0bd2` to `6f81e0d7f7f8e6710af61cf8c23216ebb829395a`.
+The wrapper passed 49 native tests on the edited tree over `b7f0bd2`,
+committed at 01:28:01 and verified main equal to origin/main at 01:28:04.
+This slice uses `6f81e0d` as its base.
+
+Rechecked one-shot, ALERT routing and CONFIG effects in SBOS740A
+pp.14–16,26, SNOSD82D pp.15–17,27–28 and SNIS236 pp.17–19,34–35.
+MOD readback and retrigger behavior during an active shot remain uncertain.
+The three MOD ledger entries now describe the implemented issuance route.
+
+`triggerOneShot(TriggerResult&)` in `src/Acquisition.cpp` uses the verified
+shutdown profile, reads EEPROM_UL once and writes MOD=11 once on a safe
+guard. The result records physical acknowledgement, completion tick and
+generation. The operation has no TEMP transfer or sample publication.
+`src/DeviceEvidence.cpp` distinguishes owned MOD readback from permission
+to attribute READY. A clear shutdown boundary plus a later matching READY
+observation permits `ConfigurationObservation::triggerReady` once. The owner
+must exclude any outstanding shot at adoption. A managed acquisition still
+writes shutdown and establishes its own CONFIG baseline.
+
+`trigger_cpp` in `test/test_trigger.cpp` checks all six selections, including
+literal guard and trigger frames, prelatched READY, late prior completion,
+consecutive triggers, shared pin and route/polarity mismatches, destructive
+reads, deadline and ambiguous writes, job and lifecycle interlocks, and
+transitions between managed and trigger-only operation. Stage 61 owns
+the trigger command, issuance fields and CONFIG attribution in the CLI.
+
+### Focused checks on the trigger changes
+
+MinGW GCC 15.1.0, PowerShell in the existing `build/p57` profile. All 14
+executables passed under UBSan trap. The second group reused the objects.
+
+```powershell
+$flags = '-std=c++17','-O2','-DNDEBUG','-Wall','-Wextra','-Wpedantic','-Werror','-fsanitize=undefined','-fsanitize-undefined-trap-on-error','-Iinclude','-Isrc'
+$objects = foreach ($source in (Get-ChildItem src -Filter *.cpp) + (Get-Item test/support/FakeTmp11xDevice.cpp)) {
+  $obj = "build/p57/$($source.BaseName).o"
+  g++ @flags -c $source.FullName -o $obj
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  $obj
+}
+foreach ($suite in 'trigger','acquisition','measurement_jobs','job_lifecycle','adoption','reset','configuration_jobs') {
+  g++ @flags "test/test_$suite.cpp" $objects -o "build/p57/$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  & ".\build\p57\$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  Write-Output "PASS $suite"
+}
+foreach ($suite in 'latest','apply','configuration','diagnostics','trust','conversion_settings','averaging_blocks') {
+  g++ @flags "test/test_$suite.cpp" $objects -o "build/p57/$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  & ".\build\p57\$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  Write-Output "PASS $suite"
+}
+```
+
+Python 3.12.10 passed `python -B scripts/check_references.py` (14 PDFs),
+`python -B tools/check_register_ledger.py` (six models) and
+`python -B tools/test_check_register_ledger.py` (35 tests).
+`scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
+Next implement unverified addressed reset. Mode-change limit ordering,
+ordinary-route denials, the full Release and UBSan trap suites, review and
+acceptance remain open. COMMON batches remote CI. No hardware run or
+fixture claim.

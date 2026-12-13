@@ -37,6 +37,7 @@ struct ConfigurationObservation {
   std::uint16_t readClearMask{};   ///< Flag positions acknowledged by the read, even if their value was zero.
   std::uint32_t observedAtMs = 0;  ///< Optional completion tick supplied by the read owner.
   bool timestampValid = false;     ///< True when the read owner supplied the tick, including zero.
+  bool triggerReady = false;       ///< This read acknowledged READY attributable to a prior triggerOneShot() call.
 
   /// Original two-bit MOD code, including the continuous alias (2) and one-shot (3).
   std::uint8_t rawMode() const noexcept;

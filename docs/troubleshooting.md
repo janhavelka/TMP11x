@@ -24,6 +24,15 @@ already have consumed READY or alert flags. A DIRTY profile needs verified
 replay through `recover()` or `begin()`, both of which write settings.
 For `EEPROM_UNSAFE`, resolve the external unlock before invalidating state.
 
+## A trigger was acknowledged but completion is uncertain
+
+Check `triggerReady` on the CONFIG observation that consumed READY. An
+asserted shared line, a prior READY or MOD=01 cannot identify this shot.
+Check for an intervening TEMP read, a premature retrigger, a failed CONFIG
+read or changed routing or polarity. After an ambiguous write, recover the
+dirty profile before another shot. For a fresh sample with a new shutdown
+boundary, use `readOneShotBlocking()` or the managed one-shot job.
+
 ## A temperature repeats or readiness disappears
 
 `read` observes stored TEMP. The same code can result from several consecutive conversions. TEMP reads acknowledge DATA_READY. CONFIG reads also acknowledge HIGH and LOW in alert mode. A short transfer can consume evidence even when no complete word reaches the application. Check the retained alert and sample snapshots before issuing another live diagnostic. An initial `0x8000` needs conversion evidence before it can be interpreted as a fresh measurement.

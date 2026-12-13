@@ -47,6 +47,7 @@ Status Reset::issueCommand() {
   const auto encoding = encodeConfiguration(binding.model, binding.settings, stableWord);
   if (!encoding.ok()) return encoding;
 
+  _device._live.shot = TMP11x::ShotState::UNKNOWN;
   _budget.start(binding, binding.operationTimeoutMs);
   const auto guard = readGuard();
   if (!guard.ok()) return guard;

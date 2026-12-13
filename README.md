@@ -287,6 +287,18 @@ use one whole-operation deadline. Each successful fresh read records the
 verified settings generation. Failed reads preserve the previous sample.
 [Polling, deadlines and precision](https://github.com/janhavelka/TMP11x/blob/main/docs/device-behavior.md#polling-and-deadlines).
 
+To issue a shot without waiting, call `sensor.triggerOneShot(result)` with a
+`TMP11x::TriggerResult` in verified shutdown. The call checks EEPROM_UL and
+writes one trigger when safe. It leaves the cached sample unchanged.
+`result.acknowledged` records physical issuance, even on a late return.
+Check the returned status before proceeding.
+
+Under exclusive ownership, use `readConfiguration(observation)` to check
+`observation.triggerReady`. This requires a clear shutdown boundary before
+issuance and a later matching CONFIG read with DATA_READY set. A shared
+ALERT level alone cannot identify a completed shot. If a previous shot
+might still be running, use the managed one-shot path above.
+
 ### Missed DATA_READY indications
 
 DATA_READY is one flag. It is set when a conversion updates TEMP, and every

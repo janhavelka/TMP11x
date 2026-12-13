@@ -21,17 +21,22 @@ std::optional<SettingsField> fieldFor(std::uint8_t pointer) noexcept {
 
 }  // namespace
 
-Status DeviceEvidence::readTimedGuard(OperationBudget& budget) {
+Status DeviceEvidence::readGuard(OperationBudget& budget) {
   std::uint16_t raw = 0;
   const auto result = readWord(RegisterTransport::tracked(device), command::eepromUnlock, raw, budget.remainingMs);
   const auto guard = result.status.ok() ? observeGuard(raw, result.completedMs) : result.status;
   const auto status = budget.finishTransfer(result);
-  if (!status.ok()) return status;
+  return status.ok() ? guard : status;
+}
+
+Status DeviceEvidence::readTimedGuard(OperationBudget& budget) {
+  const auto guard = readGuard(budget);
   return guard.is(Err::MEASUREMENT_NOT_READY) ? budget.waitForUs(1000) : guard;
 }
 
 Status DeviceEvidence::observeGuard(std::uint16_t raw, std::optional<std::uint32_t> tick) noexcept {
   if (raw & command::unlock) device._eepromUnsafe = true;
+  if (device._eepromUnsafe) device._live.shot = TMP11x::ShotState::UNKNOWN;
   const bool busy = (raw & command::unlockBusy) != 0;
   if (busy) observeBusy(tick);
   if (device._eepromUnsafe) return Status::Error(Err::EEPROM_UNSAFE, "Observed unlocked EEPROM");
@@ -44,6 +49,7 @@ void DeviceEvidence::observeBusy(std::optional<std::uint32_t> tick) noexcept {
     live.guardInterruption = eepromBusy;
   }
   live.guardBusyMs = tick;
+  if (live.shot != TMP11x::ShotState::MANAGED) live.shot = TMP11x::ShotState::UNKNOWN;
   live.readyPending = false;
 }
 
@@ -52,11 +58,13 @@ void DeviceEvidence::loseReadiness() noexcept {
   live.readyPending = false;
   live.baselineMs.reset();
   live.readyHistoryUncertain = true;
+  live.shot = TMP11x::ShotState::UNKNOWN;
 }
 
 void DeviceEvidence::markDirty(DirtyReason reason, SettingsField field) noexcept {
   auto& live = device._live;
   live.trust = ConfigTrust::DIRTY;
+  live.shot = TMP11x::ShotState::UNKNOWN;
   if (live.dirtyReason == DirtyReason::NONE) live.dirtyReason = reason;
   live.affectedFields |= static_cast<std::uint8_t>(field);
   live.readyPending = false;
@@ -72,6 +80,8 @@ void DeviceEvidence::observeTemperature(const TransferResult& transfer) noexcept
   }
   auto& live = device._live;
   live.readyPending = false;
+  // TEMP clears READY without revealing whether a shot had finished.
+  if (live.shot == TMP11x::ShotState::TRIGGER_ONLY) live.shot = TMP11x::ShotState::UNKNOWN;
   // This TEMP read acknowledged DATA_READY. A later indication belongs after it.
   if (!live.baselineMs && live.trust == ConfigTrust::VERIFIED &&
       device._config.settings.mode == Mode::CONTINUOUS) {
@@ -93,13 +103,22 @@ void DeviceEvidence::captureConfig(std::uint16_t raw, std::optional<std::uint32_
   // A matching preflight still observes the current generation until the first write.
   if (config.eepromBusy) {
     observeBusy(tick);
+  } else if (!timely && config.dataReady && live.shot == TMP11x::ShotState::TRIGGER_ONLY) {
+    live.shot = TMP11x::ShotState::UNKNOWN;
   } else if (timely && live.trust == ConfigTrust::VERIFIED) {
     if (config.mode == ObservedMode::CONTINUOUS) {
       if (live.baselineMs) live.readyPending |= config.dataReady;
       else live.baselineMs = tick;  // The first observation only establishes a boundary.
-    } else if (live.trigger == OwnedTrigger::CONFIRMED) {
-      // A new explicit shot always clears residual evidence at its SD boundary.
-      live.readyPending |= config.dataReady;
+    } else if (live.trigger == OwnedTrigger::CONFIRMED && config.dataReady) {
+      // Only a shot issued across a clear boundary can establish the next one.
+      // Trigger-only READY belongs to this observation, never to a managed read.
+      if (live.shot == TMP11x::ShotState::TRIGGER_ONLY) {
+        live.config->triggerReady = true;
+        live.shot = TMP11x::ShotState::QUIESCENT;
+      } else if (live.shot == TMP11x::ShotState::MANAGED) {
+        live.readyPending = true;
+        live.shot = TMP11x::ShotState::QUIESCENT;
+      }
     }
   }
   if (source == ConfigReadSource::ACQUISITION && live.baselineMs &&
@@ -199,6 +218,7 @@ void DeviceEvidence::observeWrite(std::uint8_t pointer, std::uint16_t raw,
   if (live.trust == ConfigTrust::DIRTY) live.affectedFields |= static_cast<std::uint8_t>(*field);
   if (pointer == command::config) {
     live.config.reset();
+    live.shot = TMP11x::ShotState::UNKNOWN;
     device._alerts.thermHigh.reset();
     live.readyPending = false;
     if (transfer.status.ok()) {

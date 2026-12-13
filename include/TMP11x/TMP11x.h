@@ -255,6 +255,13 @@ struct Sample {
   OffsetProvenance offset{};                       ///< Hardware-offset evidence at observation.
 };
 
+/// Physical issuance evidence for one triggerOneShot() call. No conversion result is implied.
+struct TriggerResult {
+  bool acknowledged = false;                  ///< The trigger callback returned OK, even if late.
+  std::optional<std::uint32_t> completedAtMs;  ///< Trigger callback completion tick, absent if no write was attempted.
+  std::uint32_t profileGeneration = 0;         ///< Verified generation at the attempted write.
+};
+
 /// Owner request. READ also carries a ReadKind selector.
 enum class OperationKind : std::uint8_t {
   INITIALIZE,         ///< Initialize the bound sensor with its desired profile.
@@ -574,6 +581,14 @@ class TMP11x {
   /// releases the bus. All failures preserve @p out and the previous sample.
   Status readFreshBlocking(Sample& out, std::uint32_t timeoutMs);
 
+  /// Issue one trigger from verified shutdown. Read EEPROM_UL once, then write MOD=11
+  /// only if locked and idle. EEPROM BUSY returns MEASUREMENT_NOT_READY without waiting.
+  /// Requires a free slot and clock. operationTimeoutMs covers both callbacks.
+  /// Replace @p out on every call, including an ambiguous write or late acknowledgement.
+  /// No sample is produced. Check ConfigurationObservation::triggerReady on a later
+  /// CONFIG read under exclusive ownership. A premature retrigger loses attribution.
+  Status triggerOneShot(TriggerResult& out);
+
   /// Acquire one conversion block in verified shutdown. Guard and compare CONFIG,
   /// write explicit shutdown, consume stale readiness, then trigger exactly once.
   /// Poll after the model's upper active estimate and require new DATA_READY.
@@ -686,6 +701,9 @@ class TMP11x {
   Status validateAdoption(ReloadEvidence reload) const noexcept;
   Status finishJob(Status status) noexcept;
 
+  // Separate conversion attribution from permission to accept MOD=11 readback.
+  enum class ShotState : std::uint8_t { UNKNOWN, QUIESCENT, MANAGED, TRIGGER_ONLY };
+
   // Current device knowledge expires on teardown or incompatible identity.
   // A pending FIRST_ACK origin belongs only to the operation that read the ID.
   struct LiveState {
@@ -710,6 +728,7 @@ class TMP11x {
     bool readyPending = false;
     bool readyHistoryUncertain = false;
     OwnedTrigger trigger = OwnedTrigger::NONE;
+    ShotState shot = ShotState::UNKNOWN;
 
     DirtyReason unresolvedDirtyReason() const noexcept {
       if (trust == ConfigTrust::DIRTY && dirtyReason == DirtyReason::NONE) return DirtyReason::INCOMPLETE_APPLY;

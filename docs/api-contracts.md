@@ -252,8 +252,8 @@ transfer supplies no complete ID for a comparison.
 ### Stage 57 adoption, trigger and reset contract
 
 Synchronous `adopt(const SensorSettings&)` and the cooperative
-`startAdopt()` job are available after v1.0.0. Trigger-only and
-unverified reset remain planned.
+`startAdopt()` job are available after v1.0.0, along with synchronous
+`triggerOneShot()`. Unverified reset remains planned.
 Use `adopt(candidate, evidence)` to replace an `AdoptionEvidence` record
 on each attempt. Optional fields distinguish completed reads from missing
 ones, including when a complete read arrived late. `failedPointer` identifies
@@ -303,7 +303,7 @@ needs verified replay to repair.
    establishes a reload of this target and no writes since under continuous
    ownership. The separate power-on image covers the other stored words.
 
-The trigger-only operation requires a free instance, verified desired
+`triggerOneShot(TriggerResult& out)` requires a free instance, verified desired
 shutdown, startup proof and a new `04` guard on every trigger. Write the
 verified stable word with MOD=11 once. Record ACKed issuance, completion
 time and generation. Issuance produces no sample. For an attributable
@@ -315,6 +315,18 @@ DATA_READY-routed pin can only schedule the check. Retriggering before
 observing prior completion or an ambiguous write loses attribution until
 a new quiescent boundary. No timer, MOD readback or prior READY proves a
 new shot. Managed one-shot keeps its guarded shutdown and baseline read.
+
+The call replaces `out` even on failure. An absent `completedAtMs` means
+no write was attempted. Otherwise the tick and `profileGeneration` describe
+the attempted write. A late ACK sets `acknowledged` and returns
+`OPERATION_TIMEOUT`. A failed write leaves the profile DIRTY.
+`ConfigurationObservation::triggerReady` marks the first timely matching,
+BUSY-clear CONFIG read that acknowledged attributable READY. Inspect the
+returned observation or the latest CONFIG in `getSettingsSnapshot()`.
+A subsequent CONFIG read replaces that observation. The raw `dataReady`
+field can be true without attribution. `readLatest()` retains its existing
+freshness rules. After a warm restart the owner must exclude an outstanding
+shot before relying on an adopted shutdown boundary.
 
 Admission and trigger dispatch share the owner's serialization. An active
 job or pending result refuses an independent trigger, rebind, recovery,
@@ -427,6 +439,7 @@ words always use individual checked transfers.
 | `configure(const Config&)`, `setMode(Mode)`, `setCycle(Cycle)`, `setAveraging(Averaging)`, `setLimits(Limits)`, `setAlert(AlertMode, Polarity, PinFunction)`, `setTemperatureOffset(double celsius)` | Initialized, verified, free, stable power, clock, valid candidate and capability. Configure compares every binding field, including callback/context identities and transport policy. `setMode(SHUTDOWN)` is the explicit shutdown operation. | Tracked guarded apply, including for limit-only or pin-only changes. The offset setter validates/quantizes the Celsius request and opts into management. Use configure with disengaged offset to release it. On known drift use recover. |
 | `readLatest(Sample&)`, `readTemperature(double& celsius)` | Initialized and free, including dirty. Either desired mode. | One tracked TEMP. Both forms cache the complete sample with freshness false and an optional completion timestamp. The scalar form copies Celsius on success. |
 | `tryReadFresh(Sample&)` | Initialized, verified clean, retained startup proof, desired continuous and free. | Untimed, at most three tracked callbacks (guard, CONFIG if needed, TEMP if eligible). One attempt. A wait condition returns immediately. |
+| `triggerOneShot(TriggerResult&)` | Free, verified shutdown, startup proof, clock, exclusive ownership. | One tracked EEPROM_UL read and at most one CONFIG write within `operationTimeoutMs`. EEPROM BUSY gives `MEASUREMENT_NOT_READY`. |
 | `readFreshBlocking(Sample&, uint32_t timeoutMs)`, `readOneShotBlocking(Sample&, uint32_t timeoutMs)` | Same trust/ownership as try-fresh, clock and positive bounded deadline. Continuous for the former, shutdown for the latter. | Tracked, paced continuous observation or one guarded trigger followed by polling. Each step uses at most one callback. |
 | `reset()` | Initialized, free, supported model, verified stable CONFIG, valid startup proof, clock and guard. | One addressed command plus bounded observations described below. No replay on return. Later explicit recover can reapply the retained target. |
 | `getSettingsSnapshot()`, `healthSnapshot()`, `isOnline()`, `getLastSample(Sample&)`, `getAlertStatus()`, `takeAlertEvents(AlertStatus&)` | Memory-only, available even while a job/result owns the slot. Missing sample yields not-ready. | Zero sensor callbacks. Only take drains the captured alert events/loss indication. It leaves therm observation and hardware alone. A sample-age query needs a valid timestamp and the same clock epoch. |
@@ -709,7 +722,7 @@ and per-model evidence](eeprom-and-reset-policy.md).
   output and cache. Blocking and cooperative fresh requests pace CONFIG
   checks at the nominal CONV × AVG table period within the whole deadline.
   Time, a changed temperature or a GPIO transition supplies no fresh proof.
-- **Owned one-shot.** Require desired shutdown, initialization and verified
+- **Managed one-shot.** Require desired shutdown, initialization and verified
   clean settings locally. Read `0x04`, then CONFIG and compare all owned
   stable CONFIG fields **before any CONFIG write**. Mismatch or unowned
   MOD=11 latches dirty with zero CONFIG writes. Write guarded SD to abort
@@ -725,7 +738,7 @@ and per-model evidence](eeprom-and-reset-policy.md).
   or invalidation/rebind. All other fields must still match. A late trigger
   retains physical ownership and returns timeout. An ambiguous SD/trigger
   invalidates trust and cannot establish verified shutdown or a new owned
-  trigger. Cancel/timeout performs no restore or retrigger. A later explicit
+  trigger. Cancel/timeout performs no restore or retrigger. A later managed
   shot must pass its own preflight and SD/baseline boundary.
 - **Every CONFIG/TEMP reader.** Compare observed CONFIG against the expected
   stable fields for the current step when known. On drift, retain its flags,

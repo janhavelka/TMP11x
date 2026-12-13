@@ -6,6 +6,9 @@ Added `adopt()` and cooperative `startAdopt()` to verify a live profile
 without writing data. The evidence overload and the job result report
 partial observations and consumed flags.
 
+Added guarded `triggerOneShot()` with issuance evidence and
+`ConfigurationObservation::triggerReady` for later completion checks.
+
 ## 1.0.0 — 2026-12-11
 
 First release. The public C++17 API under `include/TMP11x/` is stable from

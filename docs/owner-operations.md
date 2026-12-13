@@ -307,7 +307,17 @@ The timed variant paces readiness checks from the baseline or preceding
 poll at the nominal CONV × AVG table period. A
 latest read requires no guard and has no fresh-conversion claim.
 
-**Owned one-shot.** Under the guard compare every stable CONFIG field
+**Trigger only.** Call `triggerOneShot(result)` only with a free slot.
+The bound clock limits the guard and trigger to `operationTimeoutMs`.
+EEPROM BUSY ends the call after one guard read. An ACK records issuance
+and leaves the slot free. Keep the device under exclusive ownership across
+turns. Use an ALERT event to schedule a CONFIG read and inspect
+`triggerReady` on that observation. TEMP can clear READY without observing
+it. An intervening acquisition, failed destructive read, BUSY or premature
+retrigger can lose attribution. A managed shot establishes its own boundary.
+[Issuance and attribution](api-contracts.md#stage-57-adoption-trigger-and-reset-contract).
+
+**Managed one-shot.** Under the guard compare every stable CONFIG field
 before writing anything. Only an earlier physically successful owned
 trigger permits MOD=11 here. Write guarded SD, read matching SD CONFIG
 to consume stale readiness, then issue exactly one MOD=11 write. Desired
@@ -328,7 +338,7 @@ matching remaining stable fields, through completion, cancellation and
 timeout. Retain that provenance until a successful explicit SD write or
 invalidation of device knowledge. A failed ambiguous SD/trigger leaves
 the effect uncertain and trust dirty. Neither a failed write nor a later
-MOD value establishes a new trigger. A later shot requires its own guard,
+MOD value establishes a new trigger. A later managed shot requires its own guard,
 SD and baseline. Cancel performs zero rollback or retrigger writes.
 
 **Every observation.** All job transfers are tracked. Count one physical

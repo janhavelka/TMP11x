@@ -101,8 +101,11 @@ operation owner's startup and locked-idle evidence before calling the adapter.
 Stable CONFIG accepts only bits in `0x07FC`, including canonical continuous
 and shutdown modes. The private apply engine reads EEPROM_UL before writing,
 renews the guard after an observed BUSY, and verifies the final CONFIG before
-publishing a generation. Acquisition uses a separate typed write permission
-for MOD=11 after explicit shutdown and its CONFIG baseline read. Guarded
+publishing a generation. Managed acquisition uses a typed MOD=11 write
+after explicit shutdown and its CONFIG baseline read. Trigger-only issuance
+uses the same write permission with a new guard in verified shutdown.
+The driver tracks permission to accept MOD=11 readback separately from
+the clear boundary needed to attribute READY. Guarded
 replay issues a managed OFFSET write only for an engaged target on a
 capable model, then reads back the full word before the CONFIG baseline.
 
@@ -246,7 +249,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | F03 | Transport emits one explicit pointer per word even though the pointer is retained. Controller ACKs the MSB, NACKs the LSB, then STOP. Data writes are pointer/MSB/LSB. | Every transfer uses the same framing. `xfer` reports adapter attempts, including neutral traffic. |
 | F04 | Board controls 1–400 kHz bus. Sensor does not drive SCL. The 20–40 ms held-line/no-clock timeout is independent of callback and job budgets. STOP/interface reset details differ for TMP116. | Job deadline clips each adapter call. `bus` and `xfer` report board state. |
 | F05 | Begin/recover establishes missing FIRST_ACK proof under stable power, waits the 3 ms policy interval, checks lock/busy, then verifies actual writes. Initial TEMP validity is separate. | INITIALIZE/RECOVER. `begin`, `recover`, `invalidate`. |
-| F06 | `setMode`/`setCycle`/`setAveraging` cover 32 CC combinations. Managed OS from desired SD uses one trigger and AVG-dependent timing. Aborted partial blocks supply no result. | CONFIGURE, READ one-shot. `mode`, `cycle`, `avg`, `oneshot`. |
+| F06 | `setMode`/`setCycle`/`setAveraging` cover 32 CC combinations. Managed OS from desired SD uses one trigger and AVG-dependent timing. `triggerOneShot` records issuance only. Aborted partial blocks supply no result. | CONFIGURE, READ one-shot. `mode`, `cycle`, `avg`, `oneshot`. Stage 61 owns the trigger-only command. |
 | F07 | Apply establishes SD, an observed baseline and a verified mode for every profile change, including limit-only. Same-value CONFIG writes have undocumented conversion effects. | CONFIGURE/RECOVER. `mode`, `cycle`, `avg`, `recover`. |
 | F08 | A single combined TEMP transfer preserves framing. Byte coherence at a concurrent CC update is unresolved. Completed owned OS under exclusive ownership yields stable TEMP. | All READ kinds. `read`, `read --fresh`, `oneshot`. |
 | F09 | Alert-mode thresholds are strict excursions. CONFIG acknowledges the flags, and a later excursion can reassert. Therm HIGH holds at equality and in the band, LOW is zero. GPIO observation is separate. TMP116 block-end comparison is inferred. | CONFIGURE, retained status local. `limits`, `alert`, `status`. |

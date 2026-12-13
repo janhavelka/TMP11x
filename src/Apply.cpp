@@ -32,6 +32,7 @@ Status Apply::start() {
 }
 
 void ApplySteps::prepare(bool replayingTarget) {
+  if (replayingTarget) device._live.shot = TMP11x::ShotState::UNKNOWN;
   if (adoption) state.afterGuard = Phase::ADOPT_CONFIG;
   state.replayingTarget = replayingTarget;
   state.shutdown = candidate;
@@ -104,6 +105,8 @@ void ApplySteps::finish(Status status) noexcept {
   ++live.profileGeneration;
   live.baselineMs = live.config->observedAtMs;
   live.verifiedAtMs = live.baselineMs;
+  live.shot = live.config->mode == ObservedMode::SHUTDOWN ? TMP11x::ShotState::QUIESCENT
+                                                         : TMP11x::ShotState::UNKNOWN;
   live.readyHistoryUncertain = false;
   live.readyPending = false;
   live.trust = ConfigTrust::VERIFIED;

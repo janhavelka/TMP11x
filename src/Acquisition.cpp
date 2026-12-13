@@ -62,6 +62,8 @@ Status AcquisitionSteps::validateProfile(const TMP11x& device, ReadKind kind) {
 }
 
 Status AcquisitionSteps::prepare() {
+  // An admitted acquisition takes ownership even if cancelled before its first transfer.
+  if (device._live.shot == TMP11x::ShotState::TRIGGER_ONLY) device._live.shot = TMP11x::ShotState::UNKNOWN;
   if (kind == ReadKind::LATEST) {
     state.phase = Phase::TEMP;
     return Status::Ok();
@@ -192,6 +194,7 @@ Status AcquisitionSteps::writeConfig() {
   const auto result = writeWord(RegisterTransport::tracked(device), command::config, word,
                                 {purpose, device._live.startupReady, state.lockedIdle}, budget.remainingMs);
   DeviceEvidence{device}.observeWrite(command::config, word, result);
+  if (trigger && result.status.ok()) device._live.shot = TMP11x::ShotState::MANAGED;
   const auto status = finish(result);
   if (!status.ok()) return status;
   state.phase = trigger ? Phase::POLL : Phase::BASELINE;
@@ -225,3 +228,37 @@ Status AcquisitionSteps::dispatch(Sample& out) {
 }
 
 }  // namespace TMP11x::detail
+
+namespace TMP11x {
+
+Status TMP11x::triggerOneShot(TriggerResult& out) {
+  out = {};
+  if (jobOccupied()) return jobBusy;
+  const auto admission = detail::AcquisitionSteps::validateProfile(*this, ReadKind::ONE_SHOT);
+  if (!admission.ok()) return admission;
+  const auto timing = detail::OperationBudget::validateTiming(_config);
+  if (!timing.ok()) return timing;
+  std::uint16_t word = 0;
+  const auto encoded = encodeConfiguration(_config.model, _config.settings, word);
+  if (!encoded.ok()) return encoded;
+  word |= command::modeMask;
+
+  detail::OperationBudget budget;
+  budget.start(_config, _config.operationTimeoutMs);
+  detail::DeviceEvidence evidence{*this};
+  const auto guard = evidence.readGuard(budget);
+  if (!guard.ok()) return guard;
+  const auto due = budget.beforeDispatch(_config.nowMs(_config.timeUser));
+  if (!due.ok()) return due;
+  const bool quiescent = _live.shot == ShotState::QUIESCENT;
+  const auto transfer = detail::writeWord(detail::RegisterTransport::tracked(*this), command::config, word,
+      {detail::WritePurpose::ONE_SHOT, _live.startupReady, guard.ok()}, budget.remainingMs);
+  evidence.observeWrite(command::config, word, transfer);
+  if (transfer.attempted) {
+    out = {transfer.status.ok(), transfer.completedMs, _live.profileGeneration};
+    if (quiescent && out.acknowledged) _live.shot = ShotState::TRIGGER_ONLY;
+  }
+  return budget.finishTransfer(transfer);
+}
+
+}  // namespace TMP11x

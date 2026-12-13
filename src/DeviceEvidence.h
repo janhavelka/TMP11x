@@ -12,7 +12,8 @@ struct DeviceEvidence {
 
   // Record a complete EEPROM_UL word, including when its callback was late.
   Status observeGuard(std::uint16_t raw, std::optional<std::uint32_t> tick) noexcept;
-  // One tracked guard read. A timely BUSY schedules the next paced read on this budget.
+  // One tracked guard read. Only callers that wait schedule a paced BUSY recheck.
+  Status readGuard(OperationBudget& budget);
   Status readTimedGuard(OperationBudget& budget);
 
   // Compare owned registers, including managed OFFSET, and check unmanaged calibration continuity.

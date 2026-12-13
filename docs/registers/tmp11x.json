@@ -178,7 +178,7 @@
               "nvm_mask": 1024,
               "role": "mode",
               "read": "Writing binary 10 selects continuous conversion and reads back 00. One-shot MOD readback during and after conversion is unspecified.",
-              "write": "Only MOD0 (bit 10) is EEPROM-storable. Stable profile modes are continuous and shutdown. Managed one-shot uses a guarded shutdown write and status baseline before the trigger. The planned trigger-only operation from verified shutdown needs its own 0x04 guard. An acknowledged trigger proves issuance. Fresh attribution requires a quiescent clear boundary and a later addressed CONFIG observation of READY under uninterrupted ownership.",
+              "write": "Only MOD0 (bit 10) is EEPROM-storable. Stable profile modes are continuous and shutdown. Managed one-shot uses a guarded shutdown write and status baseline before the trigger. The trigger-only operation from verified shutdown needs its own 0x04 guard. An acknowledged trigger proves issuance. Fresh attribution requires a quiescent clear boundary and a later addressed CONFIG observation of READY under uninterrupted ownership.",
               "encodings": {
                 "0": "continuous",
                 "1": "shutdown (aborts active conversion)",
@@ -705,7 +705,7 @@
               "nvm_mask": 1024,
               "role": "mode",
               "read": "Writing binary 10 selects continuous conversion and reads back 00. One-shot MOD readback during and after conversion is unspecified.",
-              "write": "Only MOD0 (bit 10) is EEPROM-storable. Stable profile modes are continuous and shutdown. Managed one-shot uses a guarded shutdown write and status baseline before the trigger. The planned trigger-only operation from verified shutdown needs its own 0x04 guard. An acknowledged trigger proves issuance. Fresh attribution requires a quiescent clear boundary and a later addressed CONFIG observation of READY under uninterrupted ownership.",
+              "write": "Only MOD0 (bit 10) is EEPROM-storable. Stable profile modes are continuous and shutdown. Managed one-shot uses a guarded shutdown write and status baseline before the trigger. The trigger-only operation from verified shutdown needs its own 0x04 guard. An acknowledged trigger proves issuance. Fresh attribution requires a quiescent clear boundary and a later addressed CONFIG observation of READY under uninterrupted ownership.",
               "encodings": {
                 "0": "continuous",
                 "1": "shutdown (aborts active conversion)",
@@ -1256,7 +1256,7 @@
               "nvm_mask": 1024,
               "role": "mode",
               "read": "Writing binary 10 selects continuous conversion and reads back 00. One-shot MOD readback during and after conversion is unspecified.",
-              "write": "Only MOD0 (bit 10) is EEPROM-storable. Stable profile modes are continuous and shutdown. Managed one-shot uses a guarded shutdown write and status baseline before the trigger. The planned trigger-only operation from verified shutdown needs its own 0x04 guard. An acknowledged trigger proves issuance. Fresh attribution requires a quiescent clear boundary and a later addressed CONFIG observation of READY under uninterrupted ownership.",
+              "write": "Only MOD0 (bit 10) is EEPROM-storable. Stable profile modes are continuous and shutdown. Managed one-shot uses a guarded shutdown write and status baseline before the trigger. The trigger-only operation from verified shutdown needs its own 0x04 guard. An acknowledged trigger proves issuance. Fresh attribution requires a quiescent clear boundary and a later addressed CONFIG observation of READY under uninterrupted ownership.",
               "encodings": {
                 "0": "continuous",
                 "1": "shutdown (aborts active conversion)",
