@@ -453,3 +453,60 @@ cmake -E chdir build/p57/trap ctest -C Release --parallel 3 --output-on-failure 
 `scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
 COMMON batches CI. No firmware or hardware runs. Phase d must verify
 clean-source acceptance on the revision containing the fix.
+
+## Clean-source acceptance
+
+**COMPLETE, 2026-12-14.** The phase c commit
+`9e02d0392fd501d987cf421a489ecff4a9944951` matches the requested subject
+and all nine paths over `0dea8b9`. The wrapper committed the fix at
+02:33:49 on December 13 and verified `main` equal to `origin/main` at
+02:33:51 Prague time. Both refs still pointed to that commit at acceptance.
+The earlier native receipt `20261213-023235-native-47752` covered the edits
+before commit. The following two runs cover the committed fix.
+
+| Local profile | Result | Evidence |
+|---|---|---|
+| Release | PASS 51/51 in 60.15 s | Wrapper receipt `local-checks/20261214-001203-acceptance-61468/receipt.json` records clean source, matching fingerprints and exit 0 for whitespace, configure, build and tests. |
+| Release with UBSan trap | PASS 51/51 in 60.12 s | Reconfigured and rebuilt `build/p57/trap`. All 38 generated C++ flags files included both sanitizer options and `-O3 -DNDEBUG`. Logs under `build/p57` are `accept-configure.log`, `accept-build.log` and `accept-ctest.log`. |
+
+Both runs passed the same 51 distinct registrations. On TMP116/N,
+TMP117/M/N and TMP119, `adoption_cpp` confirmed zero data writes and
+refusal after an unresolved write even when the live words match.
+`configuration_jobs_cpp` checked crossed limits, `trigger_cpp` distinguished
+issuance from attributable READY and `unverified_reset_cpp` checked the
+four supported models and both bus-silent refusals. `register_transport_cpp`
+accepted guard and shadow reads and rejected the injected EEPROM and
+bus-wide frames. Both runs also passed the six-model ledger, 35 ledger
+regressions, public Doxygen, CLI and offline runner checks, version checks
+and package consumers.
+
+Commands used CMake/CTest 4.0.1, MinGW GCC 15.1.0, Python 3.12.10 and
+Doxygen 1.13.2. The wrapper ran the first three commands.
+
+```powershell
+cmake -S . -B build/agent-loop/local-verification/host -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_BUILD_TESTS=ON
+cmake --build build/agent-loop/local-verification/host --config Release --parallel 4
+ctest --test-dir build/agent-loop/local-verification/host -C Release -j 4 --output-on-failure --no-tests=error
+cmake -S . -B build/p57/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error"
+cmake --build build/p57/trap --config Release --parallel 6
+cmake -E chdir build/p57/trap ctest -C Release --parallel 3 --output-on-failure --no-tests=error
+```
+
+`python -B scripts/check_references.py` verified 14 pinned PDFs.
+`python -B scripts/test_check_references.py` passed nine regressions and
+`python -B scripts/test_check_promptset.py` passed 40.
+`scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
+TMP1x2 stayed clean at the revision under [Inputs](#inputs).
+FieldCore-node advanced to `10e4d6edb2e3014d5e532607ae74ed004002d5f0`
+with a clean checkout. Its `include/TunnelMonitor/i2c/I2cOwnerTransport.h`
+was unchanged from `2592659c`.
+
+The [coverage table](../feature-coverage.md) now records local results
+under host tests for R11, F06 and F21. Hosted results at `208715c` cover
+only the earlier suites. COMMON batches remote CI for stage 57.
+Firmware links and physical tests were NOT RUN. The closure edits passed
+`python -B scripts/check_promptset.py` (70 stages) and `git diff --check HEAD`.
+
+This closes `adopt-api` in [TMP11x.h](../../include/TMP11x/TMP11x.h).
+Stage 58 consumes the accepted API. Stage 60 owns the power-on image,
+stage 61 the CLI and runner routes, and stage 64 the fixture evidence.
