@@ -430,6 +430,48 @@ void failedJobs(Model model) {
   }
 }
 
+void unresolvedWrite(Model model) {
+  enum class Loss { INVALIDATE, PROBE, RECOVER, END };
+  for (auto loss : {Loss::INVALIDATE, Loss::PROBE, Loss::RECOVER, Loss::END}) {
+    Fixture f(model);
+    CHECK(f.device.adopt(f.candidate).ok());
+    // The first shutdown write reached the device despite the NACK. The live
+    // registers now match the new target, but replay has never verified it.
+    f.bus.script.resize(6);
+    f.bus.script.back().status = Status::Error(Err::I2C_NACK_DATA, "ambiguous shutdown");
+    f.bus.script.back().failedWriteWord = 0x0620;
+    CHECK(f.device.setMode(Mode::SHUTDOWN).is(Err::I2C_NACK_DATA));
+    f.candidate.mode = Mode::SHUTDOWN;
+    CHECK(f.chip.words[1] == 0x0620);
+    const auto dirty = f.device.getSettingsSnapshot();
+    CHECK(dirty.dirtyReason == DirtyReason::AMBIGUOUS_WRITE);
+    CHECK(dirty.affectedFields == static_cast<std::uint8_t>(SettingsField::CONFIG));
+    f.bus.trace.clear();
+    if (loss == Loss::INVALIDATE) {
+      CHECK(f.device.invalidateDeviceState().ok());
+    } else if (loss == Loss::END) {
+      CHECK(f.device.end().ok());
+    } else {
+      const auto id = f.chip.words[15];
+      f.chip.words[15] = 0;
+      CHECK((loss == Loss::PROBE ? f.device.probe() : f.device.recover()).is(Err::IDENTITY_MISMATCH));
+      f.trace(1);
+      f.chip.words[15] = id;
+      f.bus.trace.clear();
+    }
+    CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::UNKNOWN);
+    CHECK(f.device.adopt(f.candidate).is(Err::CONFIG_DIRTY));
+    CHECK(f.device.startAdopt(f.candidate, 0, 1000, f.token).is(Err::CONFIG_DIRTY));
+    CHECK(f.device.resetUnverified().is(f.count == 5 ? Err::UNSUPPORTED : Err::CONFIG_DIRTY));
+    f.trace(0);
+    const auto retained = f.device.getSettingsSnapshot();
+    CHECK(retained.dirtyReason == dirty.dirtyReason && retained.affectedFields == dirty.affectedFields);
+    CHECK(f.device.recover().ok());
+    CHECK(f.device.invalidateDeviceState().ok());
+    CHECK(f.device.adopt(f.candidate).ok());
+  }
+}
+
 void pendingReset(Model model) {
   Fixture f(model);
   if (f.count == 5) return;
@@ -464,6 +506,7 @@ int main() {
     cooperativeMatch(model);
     interruptedJobs(model);
     failedJobs(model);
+    unresolvedWrite(model);
     pendingReset(model);
   }
 }

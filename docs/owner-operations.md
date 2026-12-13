@@ -29,7 +29,7 @@ token. Borrowed callback contexts must outlive the binding.
 | `startInitialize(…)` | Bound, including a previously failed initialization. | Check ID, establish missing startup proof, guard, apply and verify the bound target. |
 | `startRecover(…)` | Bound, including dirty, offline or invalidated. | Check ID, renew missing proof and replay the entire owned target. |
 | `startConfigure(const Config& candidate, …)` | Initialized, clean and verified. Identical binding, valid candidate settings and capabilities. | Check ID and guard, then apply and verify the copied candidate. |
-| `startAdopt(const SensorSettings& candidate, …)` | Uninitialized, UNKNOWN trust, valid candidate and no sticky EEPROM unlock. | Check identity, startup and guard. Compare the copied candidate with zero data writes. |
+| `startAdopt(const SensorSettings& candidate, …)` | Uninitialized, UNKNOWN trust, valid candidate, no unresolved dirty fields and no sticky EEPROM unlock. | Check identity, startup and guard. Compare the copied candidate with zero data writes. |
 | `startRead(ReadKind::LATEST, …)` | Initialized in either desired mode. Dirty settings are permitted. | One TEMP read with observed trust and `freshConversion=false`. |
 | `startRead(ReadKind::CONTINUOUS_FRESH, …)` | Initialized, verified clean, startup proof, desired continuous. | Guard, obtain eligible current-generation readiness, read TEMP. |
 | `startRead(ReadKind::ONE_SHOT, …)` | Initialized, verified clean, startup proof, desired shutdown. | Guard, check stable fields, establish the SD boundary and trigger once. |

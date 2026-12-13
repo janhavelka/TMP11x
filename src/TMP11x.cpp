@@ -22,6 +22,7 @@ Status TMP11x::bind(const Config& config) noexcept {
 
   _config = config;
   if (_pendingReset) _pendingReset->originMs.reset();  // An accepted binding starts a new clock epoch.
+  _live = {};
   clearObservations();
   return Status::Ok();
 }
@@ -166,9 +167,14 @@ void TMP11x::clearLiveState() noexcept {
   if (_live.startupReady) _alerts.possibleLoss = true;
   const auto generation = _live.profileGeneration;
   const auto verifiedAt = _live.verifiedAtMs;
+  // Losing live proof cannot resolve a fault on the retained target.
+  const auto reason = _live.unresolvedDirtyReason();
+  const auto affected = _live.affectedFields;
   _live = {};
   _live.profileGeneration = generation;
   _live.verifiedAtMs = verifiedAt;
+  _live.dirtyReason = reason;
+  _live.affectedFields = affected;
   _alerts.thermHigh.reset();
 }
 
@@ -283,7 +289,6 @@ Status TMP11x::verifyConfiguration() {
 }
 
 void TMP11x::clearObservations() noexcept {
-  _live = {};
   _alerts = {};
   _lastSample.reset();
   _health = {};
@@ -304,6 +309,9 @@ bool TMP11x::isOnline() const noexcept {
 
 Status TMP11x::end() noexcept {
   if (jobOccupied()) return jobBusy;
+  clearLiveState();
+  _live.profileGeneration = 0;
+  _live.verifiedAtMs.reset();
   clearObservations();
   return Status::Ok();
 }
@@ -311,6 +319,7 @@ Status TMP11x::end() noexcept {
 Status TMP11x::unbind() noexcept {
   if (jobOccupied()) return jobBusy;
   _config = {};
+  _live = {};
   clearObservations();
   return Status::Ok();
 }

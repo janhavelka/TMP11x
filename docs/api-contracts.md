@@ -282,8 +282,12 @@ valid candidate, clock, UNKNOWN trust, clear initialized flag and no sticky
 EEPROM-unsafe observation are required. Refuse occupied slots with `BUSY`,
 DIRTY with `CONFIG_DIRTY` (including initialized DIRTY), and an otherwise
 initialized instance with `INVALID_CONFIG`. All three refusals are bus-silent.
-A fresh binding or explicit invalidation can establish UNKNOWN. Known DIRTY
-needs verified replay to repair.
+A fresh binding or explicit invalidation can establish UNKNOWN. Invalidation,
+an incompatible ID, unmanaged offset drift and `end()` retain the first
+unresolved dirty reason and affected fields on the existing binding.
+While that reason remains, both adoption routes and supported
+`resetUnverified()` return `CONFIG_DIRTY` without I²C. Only successful
+guarded replay clears the fault on that target.
 
 1. Honor any pending reset wait, then verify compatible identity. If startup
    proof is absent, use completion of that ID read as FIRST_ACK

@@ -394,3 +394,62 @@ register ledger and regressions, public Doxygen checks and package consumers.
 Ready for independent review. Verify the wrapper receipt for these edits
 before relying on the next commit. Acceptance remains open. COMMON batches
 remote CI. No MCU links or physical fixture work in this checkpoint.
+
+## Phase c independent review
+
+2026-12-13. Reviewed the 33 paths from `3ab09fbe89b9a1bf90ea9bc8d73b982148179747`
+through `0dea8b97e268736911c0336af796dac0768c1ad8`. The latter matched
+the 11 paths and subject requested over `f9e511b`. Wrapper receipt
+`20261213-021449-native-73504` passed 51/51 Release tests on that edited
+tree (`clean_source=false`). The wrapper committed at 02:16:05 and verified
+main equal to origin/main at 02:16:08. That receipt predates the fix below.
+
+Two independent read-only reviews ran in parallel. One traced synchronous
+and cooperative adoption, generation changes, calibration, cancellation and
+crossed limits. The other checked trigger attribution, reset commands,
+destructive reads, EEPROM protection and model gates. The lead checked
+the stage diff, public API and Doxygen, ledger, F06/F21, test registration,
+literal traces and stage 61 handoff against the stage 56 contract.
+Rechecked the CONFIG, guard, reset, limit and one-shot evidence in SBOS740A
+pp.14–15,17,24,26,28–29, SNOSD82D pp.15–16,18,25,27–30 and SNIS236
+pp.17–18,20,32,34–37. The clean sibling revisions under Inputs were unchanged.
+
+Both reviews found that invalidation or a temporary incompatible ID could
+erase the reason a dirty profile needed replay. The lead also found the
+same gap in `end()`, which keeps the binding. In
+[`unresolvedWrite`](../../test/test_adoption.cpp), the simulated sensor
+applies shutdown even though the callback reports a data NACK. The first run failed at
+the expected `CONFIG_DIRTY` refusal after invalidation. The live registers
+matched, so the old implementation allowed adoption without recovery.
+
+[`clearLiveState()`](../../src/TMP11x.cpp) now retains the first unresolved
+reason and affected fields while clearing live trust. Offset drift uses that
+same path. End still clears history and restarts generation numbering.
+An accepted binding starts a new target history. On all six models the
+test checks invalidation, ID mismatch during probe or recovery, and end.
+Both adoption routes and supported unverified reset refuse without I²C.
+TMP116/N retain their reset refusal. Successful replay clears the fault
+and permits adoption after a later invalidation.
+
+### Review checks
+
+Used the [UBSan trap profile](#full-ubsan-trap-build) with CMake/CTest
+4.0.1, MinGW GCC 15.1.0, Python 3.12.10 and Doxygen 1.13.2. The focused
+test passed after the repair. The final rebuild and full suite passed
+51/51 in 60.01 s on the edited tree over `0dea8b9`. Logs are
+`build/p57/review-build.log` and `build/p57/review-ctest.log`.
+
+```powershell
+cmake --build build/p57/trap --config Release --target tmp11x_adoption_test --parallel 6
+cmake -E chdir build/p57/trap ctest -C Release -R '^adoption_cpp$' --output-on-failure --no-tests=error
+cmake --build build/p57/trap --config Release --parallel 6
+cmake -E chdir build/p57/trap ctest -C Release --parallel 3 --output-on-failure --no-tests=error
+```
+
+`python -B scripts/check_references.py` verified 14 PDFs.
+`python -B tools/check_register_ledger.py` passed all six models and
+`python -B tools/test_check_register_ledger.py` passed 35 regressions.
+`python -B scripts/check_promptset.py` and `git diff --check HEAD` passed.
+`scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
+COMMON batches CI. No firmware or hardware runs. Phase d must verify
+clean-source acceptance on the revision containing the fix.

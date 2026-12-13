@@ -194,7 +194,7 @@ struct SettingsSnapshot {
   std::optional<LimitObservation> low;             ///< Last complete TLOW since invalidation or write.
   std::optional<LimitObservation> high;            ///< Last complete THIGH since invalidation or write.
   ConfigTrust trust = ConfigTrust::UNKNOWN;        ///< Current live profile trust.
-  DirtyReason dirtyReason = DirtyReason::NONE;     ///< First unresolved cause, retained across unmanaged offset drift.
+  DirtyReason dirtyReason = DirtyReason::NONE;     ///< First unresolved cause, retained while the target needs replay.
   std::uint8_t affectedFields = 0;                 ///< Owned registers written or found different while dirty.
   /// Fields completed by the last verification or post-reset scan, including late complete reads.
   /// Explicit invalidation or the first replay write attempt clears this mask.
@@ -405,6 +405,7 @@ class TMP11x {
 
   /// Verify and adopt an already configured sensor under stable power and exclusive ownership.
   /// Requires a free, bound, uninitialized instance with UNKNOWN trust and a clock.
+  /// Unresolved dirty fields return CONFIG_DIRTY even after invalidation. Use recover() first.
   /// Reads ID, EEPROM_UL, CONFIG, both limits and supported OFFSET without data writes.
   /// Library policy permits crossed ALERT limits. A THERM candidate with low > high
   /// returns INVALID_CONFIG before I2C. A live mismatch never repairs either limit.
@@ -487,8 +488,9 @@ class TMP11x {
   Status setAlert(AlertMode mode, Polarity polarity, PinFunction pinFunction);
 
   /// Report loss of stable power or exclusive access. Drops initialization, startup proof
-  /// and live observations without calling any hooks. Keeps the target, health, last
-  /// verification and historical samples/events. Marks possible alert history loss. After external
+  /// and live observations without calling any hooks. Keeps unresolved dirty fields,
+  /// target, health, last verification and historical samples/events.
+  /// Marks possible alert history loss. After external
   /// correction of an EEPROM unlock, this permits a fresh locked/idle check. Requires a binding.
   Status invalidateDeviceState() noexcept;
 
@@ -520,8 +522,9 @@ class TMP11x {
   Status verifyConfiguration();
 
   /// Clear local observations, initialization and startup proof, keeping the bound
-  /// target and desired settings. An outstanding addressed-reset wait still applies
-  /// before the next managed identity read. Safe to repeat. The physical power mode is untouched.
+  /// target, desired settings and any unresolved dirty fields. An outstanding addressed-reset
+  /// wait still applies before the next managed identity read. Safe to repeat.
+  /// The physical power mode is untouched.
   Status end() noexcept;
 
   /// Clear local evidence and release the binding and its borrowed hooks without I/O.
