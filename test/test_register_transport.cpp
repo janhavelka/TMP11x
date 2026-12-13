@@ -154,40 +154,51 @@ void forbiddenFrameControls(const TransferTrace& id, const TransferTrace& lowWri
   }
 }
 
-void forbiddenFixtureTransfers() {
-  FakeTmp11xDevice chip{Model::TMP116N};
+void forbiddenFixtureTransfers(Model model, const TransferTrace& guard, const WireSequence& expected) {
+  FakeTmp11xDevice chip{model};
   FakeTmp11xBus bus;
-  CHECK(bus.attach(0x49, chip));
+  CHECK(bus.attach(0x4B, chip));
   auto expectForbidden = [&](auto transfer) {
+    const auto before = bus.trace.size();
     try {
       transfer();
     } catch (const std::logic_error& error) {
       CHECK(std::string_view(error.what()).find("Forbidden fixture transfer") == 0);
+      CHECK(bus.trace.size() == before + 1);
+      // Replace the real trigger after its valid guard. A count check alone
+      // would miss a protected write at the same address and length.
+      CHECK(!matchesSequence({guard, bus.trace.back()}, expected));
       return;
     }
-    CHECK(!bus.trace.empty() && !bus.trace.back().tx.empty());
+    CHECK(bus.trace.size() == before + 1);
     const auto& frame = bus.trace.back();
     std::fprintf(stderr, "Fixture returned a status for forbidden transfer to 0x%02X, "
-                         "pointer 0x%02X (TX %zu, RX %zu)\n",
-                 unsigned(frame.address), unsigned(frame.tx.front()), frame.txLen, frame.rxLen);
+                         "model %u (TX %zu, RX %zu)\n",
+                 unsigned(frame.address), unsigned(model), frame.txLen, frame.rxLen);
     std::exit(EXIT_FAILURE);
   };
   std::uint8_t rx[2]{};
   const std::uint8_t reset = 0x06, unlock[]{0x04, 0x80, 0x00}, limitWord[]{0x02, 0x12, 0x34};
   expectForbidden([&] { bus.write(0x00, &reset, 1, 50, &bus); });
   expectForbidden([&] { bus.write(0x00, limitWord, 3, 50, &bus); });  // Valid shape, forbidden address.
+  expectForbidden([&] { bus.writeRead(0x0C, nullptr, 0, rx, 1, 50, &bus); });  // Pointerless ARA.
   expectForbidden([&] { bus.writeRead(0x0C, &reset, 1, rx, 2, 50, &bus); });
-  expectForbidden([&] { bus.writeRead(0x49, limitWord, 3, rx, 2, 50, &bus); });  // Permitted pointer, bad shape.
-  expectForbidden([&] { bus.writeRead(0x49, unlock, 3, rx, 2, 50, &bus); });
+  expectForbidden([&] { bus.writeRead(0x4B, limitWord, 3, rx, 2, 50, &bus); });  // Permitted pointer, bad shape.
+  expectForbidden([&] { bus.writeRead(0x4B, unlock, 3, rx, 2, 50, &bus); });
   for (const std::uint8_t foreignPointer : {0x0B, 0x0C}) {
-    for (const std::uint8_t address : {0x49, 0x48}) {  // Populated and absent routes.
+    for (const std::uint8_t address : {0x4B, 0x48}) {  // Populated and absent routes.
       expectForbidden([&] { bus.writeRead(address, &foreignPointer, 1, rx, 2, 50, &bus); });
     }
   }
-  expectForbidden([&] { bus.write(0x49, unlock, 3, 50, &bus); });
+  const std::uint8_t relock[]{0x04, 0, 0};
+  expectForbidden([&] { bus.write(0x4B, unlock, 3, 50, &bus); });
+  expectForbidden([&] { bus.write(0x4B, relock, 3, 50, &bus); });
   for (const std::uint8_t pointer : {0x05, 0x06, 0x07, 0x08}) {
-    const std::uint8_t data[]{pointer, 0, 0};
-    expectForbidden([&] { bus.write(0x49, data, 3, 50, &bus); });
+    if (pointer == 0x07 && model != Model::TMP116 && model != Model::TMP116N) continue;
+    const std::uint8_t zero[]{pointer, 0, 0};
+    const std::uint8_t data[]{pointer, 0x0E, 0x20};  // Only the pointer differs from the trigger.
+    expectForbidden([&] { bus.write(0x4B, zero, 3, 50, &bus); });
+    expectForbidden([&] { bus.write(0x4B, data, 3, 50, &bus); });
   }
   const std::uint8_t shadow[]{0x07, 0, 0};
   expectForbidden([&] { bus.write(0x48, shadow, 3, 50, &bus); });  // Unpopulated route.
@@ -229,6 +240,8 @@ void publicRoutesPreserveEeprom() {
     apply.insert(apply.end(), {{1}, {1, 0x02, 0x20}, {1}});
     forbiddenFrameControls(bus.trace.at(0), bus.trace.at(7));
     checkTrace(apply);
+    CHECK(device.recover().ok());
+    checkTrace(apply);
     Sample latest;
     CHECK(device.readLatest(latest).ok());
     checkTrace({{0}});
@@ -248,6 +261,42 @@ void publicRoutesPreserveEeprom() {
       CHECK(device.setTemperatureOffset(0.0).is(Err::UNSUPPORTED));
       checkTrace({});
     }
+
+    CHECK(device.invalidateDeviceState().ok());
+    if (fourShadows) {
+      CHECK(device.resetUnverified().is(Err::UNSUPPORTED));
+      checkTrace({});
+    } else {
+      CHECK(device.resetUnverified().ok());
+      checkTrace({{0x0F}, {4}, {1}, {1, 0x02, 0x22}});
+    }
+
+    // Supply a known live shutdown profile, independent of any reset effects.
+    chip.applyConfigWord(0x0620);
+    auto candidate = config.settings;
+    candidate.mode = Mode::SHUTDOWN;
+    WireSequence adoption{{0x0F}, {4}, {1}, {2}, {3}};
+    if (!fourShadows) adoption.push_back({7});
+    CHECK(device.adopt(candidate).ok());
+    checkTrace(adoption);
+    CHECK(device.invalidateDeviceState().ok());
+    OperationToken token;
+    CHECK(device.startAdopt(candidate, tick, 1000, token).inProgress());
+    checkTrace({});
+    auto status = device.poll(tick, 1);
+    for (unsigned turn = 1; status.inProgress() && turn < 32; ++turn) status = device.poll(tick, 1);
+    CHECK(status.ok());
+    checkTrace(adoption);
+    OperationResult result;
+    CHECK(device.takeResult(token, result).ok() && result.status.ok() && !result.writePossible);
+    checkTrace({});
+
+    TriggerResult trigger;
+    CHECK(device.triggerOneShot(trigger).ok() && trigger.acknowledged);
+    const WireSequence shot{{4}, {1, 0x0E, 0x20}};
+    const auto guard = bus.trace.at(0);
+    checkTrace(shot);
+    forbiddenFixtureTransfers(model, guard, shot);
   }
 }
 
@@ -662,7 +711,6 @@ int main() {
   registerAccessByModel();
   protectedWritesDenyEveryPayload();
   invalidWritePurposes();
-  forbiddenFixtureTransfers();
   addressedResetAdmission();
   publicRoutesPreserveEeprom();
   bindingAndBudget();

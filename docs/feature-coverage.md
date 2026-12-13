@@ -161,6 +161,13 @@ The [native test registration](../CMakeLists.txt), [public API](../include/TMP11
 and [shared CLI route table](../examples/common/Tmp11xCli.cpp) identify
 the executable entry points.
 
+For F06, F21 and X01–X03, [six-model transport tests](../test/test_register_transport.cpp)
+check the guard and shadow reads separately from data writes. Both adoption
+paths read only. The trigger and supported unverified reset write CONFIG
+at the bound address. The fake bus rejects injected EEPROM writes, general
+call and alert response. Replacing the trigger with each rejected frame
+also fails the literal trace comparison.
+
 A bound-only register dump can observe every mapped register, including status
 and reserved bits. Stable settings have typed setters or full-profile
 `configure`. Live `readConfiguration`, `readLimits` and supported

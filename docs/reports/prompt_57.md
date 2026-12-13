@@ -279,3 +279,66 @@ Python 3.12.10 passed `python -B scripts/check_references.py` (14 PDFs),
 `scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
 Ordinary-route denial traces, full Release and UBSan trap suites,
 independent review and acceptance remain open. No fixture work.
+
+## Phase b, forbidden frames on ordinary routes, 2026-12-13
+
+The crossed-limit commit matched the requested subject and 12 paths from
+`bbbfa19`. Receipt `20261213-020129-native-65424` passed 51 native tests on
+the edited tree over that base. The wrapper committed at 02:02:42 and
+confirmed main equal to origin/main at 02:02:45. This slice starts at
+`d3380bd05d32d145f5be83f4cada2f7941f3e997`.
+
+Rechecked the register maps, unlock bit, EEPROM data words, general call
+and SMBus alert response against SBOS740A pp.17,21,23–24,29–30,
+SNOSD82D pp.18,22,24–25,30–31 and SNIS236 pp.20,24,26,32,37–38.
+The [ordinary-route exclusions](../eeprom-and-reset-policy.md#transcript-vectors-for-implementation)
+remain in force. No runtime or fixture policy changed.
+
+Extended the registered [register_transport_cpp](../../test/test_register_transport.cpp)
+suite on all six models. `publicRoutesPreserveEeprom` compares exact frames
+at address `0x4B` and checks that words `04` through `08` retain their
+seeded values, including unmanaged calibration. Initialization and recovery
+use the same guarded sequence. The snapshot reads ID, lock and every
+mapped shadow. Both adoption paths read `0F 04 01 02 03` and only the four
+OFFSET-capable models append `07`. Job admission and take have empty traces.
+Unverified reset issues `R0F R04 R01 W01=0222` or refuses with no callbacks
+on TMP116/N. Trigger-only issuance produces `R04 W01=0E20`.
+
+`forbiddenFixtureTransfers` requires the fake bus to reject each injected
+attempt and record it once. Substituting that frame after the real trigger
+guard must also fail the two-frame comparison. Controls include unlock
+and relock at `04`, writes of zero and `0E20` to each mapped shadow,
+`W(00, 06)` and a pointerless one-byte read at `0C`. The `0E20` cases
+change only the pointer. Pointer `07` is EEPROM3 only on TMP116/N.
+The existing exhaustive payload sweep still checks transport refusal
+before the callback.
+
+### Focused checks on ordinary routes
+
+MinGW GCC 15.1.0, PowerShell, working tree over `d3380bd`. Rebuilt
+`build/p57` objects with the `$flags` and `$objects` commands in
+[the reset checks](#focused-checks-on-the-reset-changes). All six suites
+passed under UBSan trap.
+
+```powershell
+g++ @flags test/test_command_table.cpp test/test_register_transport.cpp $objects -o build/p57/register_transport.exe
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+.\build\p57\register_transport.exe
+if ($LASTEXITCODE) {exit $LASTEXITCODE}
+Write-Output 'PASS register_transport'
+foreach ($suite in 'adoption','trigger','unverified_reset','eeprom','configuration_jobs') {
+  g++ @flags "test/test_$suite.cpp" $objects -o "build/p57/$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  & ".\build\p57\$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  Write-Output "PASS $suite"
+}
+```
+
+Python 3.12.10 passed `python -B scripts/check_references.py` (14 PDFs),
+`python -B tools/check_register_ledger.py` (six models),
+`python -B tools/test_check_register_ledger.py` (35 tests) and
+`python -B scripts/check_promptset.py` (70 stages). Managed PlatformIO
+reported 6.2.0 via `scripts/pio.cmd --version`. No physical transfers.
+Final documentation, full UBSan trap and wrapper Release evidence,
+independent review and acceptance remain open.
