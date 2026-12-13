@@ -403,7 +403,17 @@ branch. A root device remains visible with any selected branch. Two devices
 at the same address require separate downstream channels. Check the complete
 address inventory, including other root and downstream devices. The app
 assumes exclusive control of the mux and controller. A changed route costs
-one selector write, capped at 250 ms inside the callback deadline. Polling
+one selector write, capped at 250 ms inside the callback deadline. Call
+`SharedBus::invalidateRoute()` after any foreign selection, mux reset or
+other loss of route continuity, before returning control to the consumer.
+The next access must select again. A failed selection invalidates the
+previous route. A completed selector can remain cached if the remaining
+grant is too small to start the target. A failed physical target transfer
+retires the bus and its route. If the sensor itself lost power or exclusive
+ownership, also [invalidate its evidence](owner-operations.md#slot-and-result-lifetime).
+
+The owner skips TMP117 jobs until their `nextPollAtMs` tick and offers the
+turn to the other device. A turn issues at most one sensor callback and
 releases the bus during conversions. Cancellation leaves an applied mux mask
 or volatile sensor write in hardware.
 

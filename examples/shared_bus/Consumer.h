@@ -27,6 +27,11 @@ inline TMP11x::Status startShot(TMP11x::TMP11x& driver, TMP11x::OperationToken& 
   return driver.startRead(TMP11x::ReadKind::ONE_SHOT, 0, jobMs, token);
 }
 inline bool pollDone(TMP11x::TMP11x& driver) { return !driver.poll(0, 1).inProgress(); }
+inline bool due(const TMP11x::TMP11x& driver, std::uint32_t now) {
+  const auto wake = driver.getOperationSnapshot().nextPollAtMs;
+  // This owner services each five-second job well within half a clock wrap.
+  return !wake || now - *wake <= INT32_MAX;
+}
 inline void observe(Receipt& receipt, const TMP11x::OperationResult& result) {
   receipt.writePossible |= result.writePossible;  // Initialization and the shot share this receipt.
   if (!result.sample) return;
@@ -43,6 +48,8 @@ inline TMP1x2::Status startShot(TMP1x2::TMP1x2& driver, TMP1x2::OperationToken& 
   return driver.startRead(0, jobMs, token);  // Shutdown profile requests a one-shot.
 }
 inline bool pollDone(TMP1x2::TMP1x2& driver) { return driver.poll(0, 1).done; }
+// Leave the peer's independent wait policy to its own poll implementation.
+inline bool due(const TMP1x2::TMP1x2&, std::uint32_t) { return true; }
 inline void observe(Receipt& receipt, const TMP1x2::OperationResult& result) {
   receipt.writePossible |= result.hardwareEffectPossible;
   if (!result.hasSample) return;
@@ -90,8 +97,10 @@ struct DeviceJob {
     phase = Phase::done;
   }
   bool active() const { return phase == Phase::initialize || phase == Phase::shot; }
-  void poll() {
-    if (active() && pollDone(driver)) finish();
+  bool pollIfDue(std::uint32_t now) {
+    if (!active() || !due(driver, now)) return false;
+    if (pollDone(driver)) finish();
+    return true;
   }
   void cancel() {
     if (active()) {
@@ -159,9 +168,14 @@ class Consumer {
     return a && b;
   }
   void poll() {
-    if (secondaryTurn_) secondary_.poll();
-    else primary_.poll();
-    secondaryTurn_ = secondPresent_ && !secondaryTurn_;
+    const auto now = firstBinding_.nowMs();
+    if (secondaryTurn_ && secondary_.pollIfDue(now)) {
+      secondaryTurn_ = false;
+    } else if (primary_.pollIfDue(now)) {
+      secondaryTurn_ = secondPresent_;
+    } else if (secondPresent_ && !secondaryTurn_) {
+      secondary_.pollIfDue(now);
+    }
   }
   void cancel(unsigned index) {
     if (index == 0) primary_.cancel();

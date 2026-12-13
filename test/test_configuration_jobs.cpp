@@ -142,8 +142,9 @@ std::string transcript(const Fixture& f) {
   return result;
 }
 
-std::string initialTrace(bool offset) {
-  return std::string("R0F R04 R01 R03 R02 W01=0620 R01 W03=FE00 R03 W02=FE80 R02") +
+std::string initialTrace(bool offset, bool busy = false) {
+  return std::string(busy ? "R0F R04 R04 R01 " : "R0F ") +
+         "R04 R01 R03 R02 W01=0620 R01 W03=FE00 R03 W02=FE80 R02" +
          (offset ? " R07" : "") + " R01 W01=0220 R01";
 }
 
@@ -314,44 +315,51 @@ void profileReplayParity() {
   }
 }
 
-void startupAndGuardAcrossTurns() {
-  Fixture f(Model::TMP116);
+void startupAndGuardAcrossTurns(Model model) {
+  Fixture f(model);
   f.config.clockResolutionMs = 10;
   f.tick = 40;
   CHECK(f.device.bind(f.config).ok());
   CHECK(f.device.startInitialize(0, 39, f.token).inProgress());
   f.tick = 50;
   CHECK(f.poll(1).is(Err::OPERATION_TIMEOUT));  // Earliest safe guard is exactly expiry.
+  CHECK(!f.device.getOperationSnapshot().nextPollAtMs);
   CHECK(f.take(Err::OPERATION_TIMEOUT, OperationKind::INITIALIZE).callbackCount == 1);
   f.bus.trace.clear();
   CHECK(f.device.startInitialize(0, 5000, f.token).inProgress());
   CHECK(f.poll(1).inProgress() && transcript(f) == "R0F");
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == 70u);
   f.tick = 60;
   CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == 70u);
   CHECK(f.device.cancel().is(Err::CANCELLED));
+  CHECK(!f.device.getOperationSnapshot().nextPollAtMs);
   f.take(Err::CANCELLED, OperationKind::INITIALIZE);
 
   f.bus.trace.clear();
   f.tick = 100;
   CHECK(f.device.startRecover(0, 5000, f.token).inProgress());
   CHECK(f.poll(1).inProgress() && transcript(f) == "R0F");
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == 120u);
   f.tick = 110;
   CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
   f.tick = 120;
   f.chip.words[4] = 0x4000;
   CHECK(f.poll(255).inProgress() && transcript(f) == "R0F R04");
+  CHECK(f.device.getSettingsSnapshot().startupReady && f.device.getOperationSnapshot().nextPollAtMs == 140u);
   f.chip.words[4] = 0;
   f.tick = 130;
   CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 2);
   f.tick = 140;
   f.chip.words[1] = 0xB220;  // HIGH/ready plus BUSY revokes the guard.
   CHECK(f.poll(255).inProgress() && transcript(f) == "R0F R04 R04 R01");
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == 160u);
   f.chip.words[1] = 0x0220;
   f.tick = 150;
   CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 4);
   f.tick = 160;
   CHECK(f.finish().ok());
-  CHECK(transcript(f) == "R0F R04 R04 R01 R04 R01 R03 R02 W01=0620 R01 W03=FE00 R03 W02=FE80 R02 R01 W01=0220 R01");
+  CHECK(transcript(f) == initialTrace(f.hasOffset, true));
   auto result = f.take(Err::OK, OperationKind::RECOVER);
   CHECK((result.observedFlags & 0xA000) == 0xA000 && f.device.getAlertStatus().pendingHigh);
   Sample sample;
@@ -366,11 +374,11 @@ void startupAndGuardAcrossTurns() {
   f.chip.words[4] = 0;
   CHECK(f.device.invalidateDeviceState().ok());
   f.bus.trace.clear();
-  f.chip.words[15] = 0x0117;
+  f.chip.words[15] = f.hasOffset ? 0x1116 : 0x0117;
   CHECK(f.device.startRecover(0, 5000, f.token).inProgress());
   CHECK(f.finish().is(Err::IDENTITY_MISMATCH) && transcript(f) == "R0F");
   f.take(Err::IDENTITY_MISMATCH, OperationKind::RECOVER);
-  f.chip.words[15] = 0x1116;
+  f.chip.words[15] = f.hasOffset ? 0x2117 : 0x1116;
   f.bus.trace.clear();
   CHECK(f.device.startRecover(0, 5000, f.token).inProgress());
   CHECK(f.finish().ok());
@@ -381,8 +389,8 @@ void startupAndGuardAcrossTurns() {
   f.take(Err::OK, OperationKind::CONFIGURE);
 }
 
-void pendingAddressedReset() {
-  Fixture f;
+void pendingAddressedReset(Model model) {
+  Fixture f(model);
   f.begin();
   f.bus.script.resize(2);
   f.bus.script.back().status = Status::Error(Err::I2C_NACK_DATA, "ambiguous reset");
@@ -392,8 +400,10 @@ void pendingAddressedReset() {
   CHECK(f.device.startRecover(0, 500, f.token).inProgress());
   f.tick += 2;
   CHECK(f.poll(255).inProgress() && f.bus.trace.empty());
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 1);
   ++f.tick;
   CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 4);
   f.tick += 3;
   CHECK(f.poll(255).inProgress() && transcript(f) == "R0F");
   ++f.tick;
@@ -401,25 +411,28 @@ void pendingAddressedReset() {
   f.take(Err::OK, OperationKind::RECOVER);
 }
 
-void busyFinalVerification() {
-  Fixture f;
+void busyFinalVerification(Model model) {
+  Fixture f(model);
   f.begin();
   const auto before = f.device.getSettingsSnapshot();
   auto candidate = f.config;
   candidate.settings.limits = {-640, 3200};
   CHECK(f.device.startConfigure(candidate, 0, 1000, f.token).inProgress());
-  f.pendingThrough(14);  // The desired mode write has completed.
+  const std::size_t finalRead = f.hasOffset ? 15 : 14;
+  f.pendingThrough(finalRead - 1);  // The desired mode write has completed.
   CHECK(f.bus.trace.back().tx == (std::vector<std::uint8_t>{1, 2, 0x20}));
   f.chip.words[1] |= 0xB000;
-  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 15);
+  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == finalRead);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 2);
   const auto dirty = f.device.getSettingsSnapshot();
   CHECK(dirty.trust == ConfigTrust::DIRTY && dirty.verifiedGeneration == before.verifiedGeneration);
   ++f.tick;
-  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == 15);
+  CHECK(f.poll(255).inProgress() && f.bus.trace.size() == finalRead);
   ++f.tick;
   f.chip.words[1] &= 0xEFFF;
-  CHECK(f.poll(255).ok() && f.bus.trace.size() == 17);
-  CHECK(f.bus.trace[15].tx == std::vector<std::uint8_t>{4} && f.bus.trace[16].tx == std::vector<std::uint8_t>{1});
+  CHECK(f.poll(255).ok() && f.bus.trace.size() == finalRead + 2);
+  CHECK(f.bus.trace[finalRead].tx == std::vector<std::uint8_t>{4});
+  CHECK(f.bus.trace[finalRead + 1].tx == std::vector<std::uint8_t>{1});
   const auto result = f.take(Err::OK, OperationKind::CONFIGURE);
   CHECK(result.observedFlags == 0xA000 && result.lastRead && result.lastRead->raw == 0x0220);
   CHECK(result.lastRead->trust == ConfigTrust::VERIFIED && result.lastRead->profileGeneration == before.verifiedGeneration + 1);
@@ -758,9 +771,11 @@ void waitAndDispatchBounds() {
 int main() {
   profileReplayParity();
   crossedLimitTransitions();
-  startupAndGuardAcrossTurns();
-  pendingAddressedReset();
-  busyFinalVerification();
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    startupAndGuardAcrossTurns(model);
+    busyFinalVerification(model);
+    if (model != Model::TMP116 && model != Model::TMP116N) pendingAddressedReset(model);
+  }
   interruptEveryApplyPhase(OperationKind::CONFIGURE);
   interruptEveryApplyPhase(OperationKind::RECOVER);
   deadlineAtFirstWrite();

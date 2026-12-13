@@ -251,6 +251,12 @@ preserves `age`. A sample read at tick `0xFFFFFFFE` has age 3 ms at tick 1.
 The owner must rebind when the clock restarts and query while the unwrapped
 millisecond readings differ by less than 2³².
 
+Health ticks wrap on the same schedule. If the owner keeps 64-bit time,
+extend each new valid sample or health timestamp while its age is known to
+be less than one wrap. Read `now64` in the same floor-clock epoch. Compute
+`age = uint32_t(now64 - tick32)` and store `now64 - age` alongside the
+sample or event. Keep that stamp when reusing the cached value.
+
 After reconfiguration, drift, invalidation or reset, the cached sample keeps
 its original acquisition kind, generation, trust and offset. Each accepted
 bind, `end()` or `unbind()` clears the cache and restarts generation numbering.
@@ -396,7 +402,9 @@ Drift returns `CONFIG_MISMATCH`. A transfer error stops the scan.
 
 `getSettingsSnapshot()` uses no bus or clock callbacks. It shows the desired
 profile, the last complete observation of each register, and the generation
-and time of the last full verification. After a failed scan, `verificationReads`
+and time of the last full verification. It also exposes a detected EEPROM
+unlock (`eepromUnsafe`), retained startup proof (`startupReady`) and
+unconsumed READY evidence (`readyPending`). After a failed scan, `verificationReads`
 identifies the registers read before the failure. While dirty, a latest
 temperature read carries that trust in its sample. Call `recover()` to
 replay and verify the retained target.
@@ -471,6 +479,13 @@ after that point retains the target for explicit recovery. Take the terminal
 result with the matching token before starting another operation. While the
 slot is occupied, `getOperationSnapshot()` inspects it without calling the bus or
 clock.
+
+Check `operationActive()` before scheduling service. For an active job,
+an empty `nextPollAtMs` in the snapshot means poll now. Otherwise the value
+is the earliest useful tick in the bound clock, including zero at wrap.
+The hint reflects the last service. Only a poll advances the job or
+observes expiry. A free slot and a job awaiting `takeResult` both have an
+empty hint. Use `resultPending()` to distinguish them.
 
 `startAdopt(candidate, nowMs, timeoutMs, token)` copies the expected
 settings for a bound, uninitialized sensor with UNKNOWN trust. Polling

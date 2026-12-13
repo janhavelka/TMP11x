@@ -255,7 +255,7 @@ Status Cli::stopWatch() {
     reply_.terminal.number("watch_req", watch_.request);
     reply_.terminal.number("completed", watch_.index);
     if (watch_.token.issuer) {
-      if (device_.getOperationSnapshot().state == OperationState::ACTIVE) device_.cancel();
+      if (device_.operationActive()) device_.cancel();
       OperationResult result{};
       const auto taken = device_.takeResult(watch_.token, result);
       if (!taken.ok()) return taken;
@@ -275,16 +275,16 @@ void Cli::service() {
   }
   if (trace_.token) serviceTrace();
   else if (watch_.remaining) serviceWatch();
-  else if (automatic_ && device_.getOperationSnapshot().state == OperationState::ACTIVE) device_.poll(0, 1);
+  else if (automatic_ && device_.operationActive()) device_.poll(0, 1);
 }
 
 void Cli::serviceWatch() {
   const auto& clock = *platform_.discoveryBinding;
-  if (watch_.token.issuer && device_.getOperationSnapshot().state == OperationState::ACTIVE) {
+  if (watch_.token.issuer && device_.operationActive()) {
     device_.poll(0, 1);
   }
   if (pending()) return;  // A completed poll retains its result while the console drains.
-  if (watch_.token.issuer && device_.getOperationSnapshot().state == OperationState::ACTIVE) return;
+  if (watch_.token.issuer && device_.operationActive()) return;
   const auto now = clock.nowMs(clock.timeUser);
   if (!watch_.token.issuer && watch_.index && now - watch_.lastTick < watch_.interval) return;
   reply_.reset();

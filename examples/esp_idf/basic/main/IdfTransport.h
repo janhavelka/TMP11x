@@ -113,6 +113,7 @@ class Transport {
   Attempts snapshot() const { return counts_; }
   // A selector using this same controller can also observe a terminal fault.
   void retire() { retired_ = true; }
+  bool retired() const { return retired_; }
 
   static bool tmp117Writable(std::uint8_t reg) {
     const auto access = TMP11x::command::accessFor(TMP11x::Model::TMP117, reg);

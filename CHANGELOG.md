@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Added `OperationSnapshot::nextPollAtMs`, `operationActive()` and
+`resultPending()` for cooperative scheduling. The settings snapshot exposes
+EEPROM unlock, startup and READY evidence. The shared-bus example skips
+parked jobs and invalidates cached mux routes after faults or lost continuity.
+
 Added `adopt()` and cooperative `startAdopt()` to verify a live profile
 without writing data. The evidence overload and the job result report
 partial observations and consumed flags.

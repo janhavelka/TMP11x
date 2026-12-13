@@ -87,6 +87,19 @@ job. If the deadline has elapsed since the last service, inspection still
 reports ACTIVE. A subsequent cancel returns `CANCELLED`. A subsequent poll
 instead observes expiry and retains `OPERATION_TIMEOUT`, even at budget zero.
 
+Use `operationActive()` and `resultPending()` to test the slot directly.
+Only ACTIVE can have a `nextPollAtMs` hint. An empty optional on ACTIVE
+means poll now. An engaged optional gives the earliest useful service tick
+in the bound epoch. A snapshot taken after that tick still shows the same
+hint until service. In particular, zero is a valid wake tick.
+
+The [shared-bus consumer](../examples/shared_bus/Consumer.h) schedules
+five-second jobs and checks each device within half a wrap. Under that
+bound, `uint32_t(now - wake) <= INT32_MAX` means the wake tick is due.
+If the scheduling gap could exceed that bound, service the slot directly
+while the [deadline arithmetic](#deadline-arithmetic) still applies.
+Cancel and take the result if clock continuity is lost.
+
 An `OperationToken` identifies the issuing live instance and a nonzero
 32-bit admission serial. Compare both for a retained result. Two sensors
 can each issue serial 1. A scheduler keeps the issuing instance and token
@@ -131,6 +144,23 @@ restart or change of epoch requires rebind.
 An owner needing older ages tracks them in a wider timebase. A cache read
 preserves the acquisition time, generation, offset provenance and freshness
 of the original sample.
+
+Sample completion and the health fields `lastSuccessMs` and `lastErrorMs`
+wrap every 2³² ms (about 49.7 days). Check the corresponding validity
+flag. When a new observation arrives, read the owner's 64-bit monotonic
+milliseconds rounded down to the same resolution in the same epoch.
+If the elapsed floor interval is known to be less than one wrap, extend
+the tick once and retain the result with that observation.
+
+```cpp
+const auto ageMs = static_cast<std::uint32_t>(now64 - tick32);
+const std::uint64_t completedMs = now64 - ageMs;
+```
+
+For example, tick `0xFFFFFFFE` at `now64 = 0x100000001` is three
+milliseconds old. Subtract the saved completion time from later 64-bit
+readings to compute age across wraps. An old cached sample or last error first seen after
+an unknown gap has no recoverable absolute time from the low word alone.
 
 ### Deadline arithmetic
 
@@ -397,18 +427,17 @@ can span many short transactions. [Exact-part timing rows and prose](device-beha
 
 ## Planned stage 58 owner interface
 
-v1.0.0 does not implement this interface. Its operation snapshot has no
-wake time and its status set has no `I2C_NOT_STARTED`. The following are
-software decisions for the existing serialized owner and
-32-bit monotonic clock. The conversion estimates come from the electrical
+Since v1.0.0 the working tree has added the wait hint, passive state and
+route invalidation. The pre-START refusal and first continuous check below
+remain planned. The conversion estimates come from the electrical
 and mode tables (SBOS740A pp.5,13–14,27, SNOSD82D pp.6,14–15,28,
 SNIS236 pp.7,16–17,35).
 
 | Consumer question | Contract |
 | --- | --- |
-| When should I service the slot? | The passive operation snapshot reports FREE or RESULT_PENDING with no wake time, ACTIVE runnable with poll-now, or ACTIVE waiting with an engaged `nextPollAtMs`. Compute it at service time as `previousMs + waitMs` modulo 2³². Zero is a valid wake tick. Honor clock resolution and cap the wait at the deadline. Service at expiry returns `OPERATION_TIMEOUT`. Inspection calls neither clock nor bus. `operationActive()` and `resultPending()` project this same slot. |
+| When should I service the slot? | The passive snapshot derives `nextPollAtMs` from the last service as `previousMs + waitMs` modulo 2³². A required wait reaching or passing expiry ends the job with `OPERATION_TIMEOUT` immediately. No wake tick is published in that case. |
 | Did the target write start? | Reserve adapter status `I2C_NOT_STARTED` for positive knowledge that no target START occurred. Charge the callback/owner turn and any separate mux selection. Charge zero physical target attempts or health failures. On the first apply write preserve the previous target and trust. Leave `writePossible` clear. A later refusal preserves any earlier write and dirty evidence. Reset retains its pre-dispatch invalidation but schedules no wait for this status. After target START a failure is ambiguous. Expiry never licenses another write. |
-| What can I inspect while parked? | Expose the sticky EEPROM-unsafe observation, whether startup is proven, and unconsumed READY evidence for the current generation. Each is a passive snapshot of retained state. |
+| What can I inspect while parked? | `getSettingsSnapshot()` reports `eepromUnsafe` across rebind until external correction and explicit invalidation, retained proof in `startupReady`, and unconsumed READY evidence in `readyPending`. A job can hold that evidence for its own TEMP read. Inspection never consumes it or grants access to the sensor. |
 | When can a continuous sample first be ready? | After a known continuous-mode entry, use the active-conversion estimate plus scheduling slack for the first CONFIG check. Pace later checks by the configured cycle. Adoption establishes a read boundary without a known mode-entry time. Only observed READY can qualify a sample. |
 | Can the board reuse its mux selection? | Use a selection verified by this owner while ownership and route continuity hold. Invalidate the cache on failed selection, target transfer failure or continuity loss, and foreign selection. Suppress target traffic when routing fails. The board owns route state across devices. |
 

@@ -47,11 +47,22 @@ class SharedBus {
   Attempts snapshot() const { return transport_.snapshot(); }
   int muxAddress() const { return muxAddress_; }
 
+  /// Notify the owner of a foreign selection or lost mux continuity before the next callback.
+  void invalidateRoute() { selectedChannel_ = unknownChannel; }
+  /// A failed or late target transfer permanently retires the transport and its route.
+  bool routeSelected(int channel) const {
+    return !transport_.retired() && selectedChannel_ != unknownChannel && selectedChannel_ == channel;
+  }
+
   class Binding {
    public:
     Binding(SharedBus& bus, Endpoint endpoint) : bus_(bus), endpoint_(endpoint) {}
     Binding(const Binding&) = delete;
     Binding& operator=(const Binding&) = delete;
+
+    std::uint32_t nowMs() const {
+      return static_cast<std::uint32_t>(bus_.hardware_.nowUs() / 1000);
+    }
 
     TMP11x::Config tmp117Config() & {
       TMP11x::Config c{};
@@ -88,9 +99,7 @@ class SharedBus {
       c.i2cTimeoutMs = 1000;
       c.i2cUser = this;
       c.timeUser = this;
-      c.nowMs = [](void* ctx) {
-        return static_cast<std::uint32_t>(static_cast<Binding*>(ctx)->bus_.hardware_.nowUs() / 1000);
-      };
+      c.nowMs = [](void* ctx) { return static_cast<Binding*>(ctx)->nowMs(); };
     }
     using Policy = bool (*)(std::uint8_t);
     static Status invalidBinding() { return Status::Error(Err::INVALID_CONFIG, "Address differs from binding"); }
@@ -134,12 +143,18 @@ class SharedBus {
 
  private:
   Status select(Endpoint endpoint, tmp11x_idf::timing::Deadline deadline, Attempts& counts, Handle& handle) {
-    if (!validTopology(endpoint, nullptr, muxAddress_))
+    if (!validTopology(endpoint, nullptr, muxAddress_)) {
+      invalidateRoute();
       return Status::Error(Err::INVALID_CONFIG, "Invalid mux topology");
+    }
     handle = hardware_.device(endpoint.address);
-    if (!handle) return Status::Error(Err::INVALID_CONFIG, "Missing device handle");
-    if (muxAddress_ == -1 || selectedChannel_ == endpoint.channel) return Status::Ok();
+    if (!handle) {
+      invalidateRoute();
+      return Status::Error(Err::INVALID_CONFIG, "Missing device handle");
+    }
+    if (muxAddress_ == -1 || routeSelected(endpoint.channel)) return Status::Ok();
 
+    invalidateRoute();
     const auto start = hardware_.nowUs();
     const auto grant = std::min<std::uint64_t>(deadline.remainingUs(start) / 1000, muxBudgetMs);
     // The existing three-byte write allowance also bounds the one-byte selector frame.
@@ -150,12 +165,8 @@ class SharedBus {
     auto status = hardware_.selectMask(&mask_, sdkMs);
     if (hardware_.nowUs() - start >= std::uint64_t(grant) * 1000)
       status = Status::Error(Err::I2C_TIMEOUT, "Mux deadline reached", status.detail);
-    if (status.ok()) {
-      selectedChannel_ = endpoint.channel;
-    } else {
-      selectedChannel_ = unknownChannel;
-      transport_.retire();
-    }
+    if (status.ok()) selectedChannel_ = endpoint.channel;
+    else transport_.retire();
     return status;
   }
 

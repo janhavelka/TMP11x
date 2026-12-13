@@ -4,7 +4,11 @@ One `TMP11x::TMP11x` instance owns the observations, desired profile and
 operation slot for one bound sensor. The board owns access to that sensor
 and its bus. Synchronous calls drive the same resumable register steps as
 cooperative jobs. The application can service another target while a
-conversion or startup interval runs. [Public API and operation gates](api-contracts.md).
+conversion or startup interval runs. The operation snapshot projects the
+remaining wait from the same deadline budget used by `poll`. The
+[shared-bus example](../examples/shared_bus/Consumer.h) schedules one
+eligible job per turn and owns the mux cache outside the driver.
+[Public API and operation gates](api-contracts.md).
 
 ## Code and package boundaries
 

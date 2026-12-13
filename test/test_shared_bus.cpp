@@ -19,6 +19,7 @@ struct Hardware {
   FakeTmp11xDevice chips[2]{FakeTmp11xDevice(TMP11x::Model::TMP117), FakeTmp11xDevice(TMP11x::Model::TMP117)};
   FakeTmp11xBus routes[2];
   std::uint64_t us = UINT64_C(0xFFFFFFF8) * 1000;
+  mutable unsigned clockCalls{};
   unsigned mask{}, lookupUs{}, muxUs{}, sensorUs{};
   int muxError{}, muxTimeoutMs{};
   std::uint8_t* sdkBuffer{};
@@ -31,7 +32,7 @@ struct Hardware {
       CHECK(routes[i].attach(0x48, chips[i]));
     }
   }
-  std::uint64_t nowUs() const { return us; }
+  std::uint64_t nowUs() const { ++clockCalls; return us; }
   Handle device(std::uint8_t addr) {
     us += lookupUs;
     return addr == 0x48 ? addr : 0;
@@ -90,6 +91,26 @@ struct Fixture {
   }
 };
 
+void parkUntilWake() {
+  Fixture f;
+  f.hw.us = UINT64_C(0xFFFFFFFC) * 1000;
+  f.start();
+  f.turn();  // First ID. Wake tick wraps to zero.
+  f.hw.advance();
+  f.turn();  // Second ID. Wake at tick 2.
+  const auto calls = f.hw.clockCalls;
+  f.turn();  // Both parked. Only the owner's clock runs.
+  CHECK(f.hw.clockCalls == calls + 1 && f.bus.snapshot().reads == 2);
+  f.turn();  // First guard at zero.
+  CHECK(f.hw.routes[0].trace.size() == 2 && f.hw.routes[0].trace.back().tx[0] == 4);
+  f.turn();  // Give the second device's unused turn to the first.
+  CHECK(f.hw.routes[0].trace.size() == 3 && f.hw.routes[1].trace.size() == 1);
+  f.turn();
+  CHECK(f.hw.routes[1].trace.size() == 2 && f.hw.routes[1].trace.back().tx[0] == 4);
+  f.finish();
+  CHECK(f.app.ok());
+}
+
 void interleavedShots() {
   Fixture f;
   f.start();
@@ -135,6 +156,45 @@ void cancelOneDevice(CancelAt boundary) {
   if (afterShot) CHECK(f.hw.chips[0].words[0] == 3200);  // Abandoned conversion can complete.
 }
 
+void routeContinuity() {
+  Fixture f;
+  auto a = f.bus.binding(first);
+  auto b = f.bus.binding(second);
+  const auto readId = [](const TMP11x::Config& config, std::uint32_t ms = 1000) {
+    const std::uint8_t ptr = 15;
+    std::uint8_t rx[2]{};
+    return config.i2cWriteRead(0x48, &ptr, 1, rx, 2, ms, config.i2cUser);
+  };
+  CHECK(readId(a.tmp117Config()).ok() && f.bus.routeSelected(0));
+  CHECK(readId(a.tmp117Config()).ok() && f.bus.snapshot().muxWrites == 1);
+  for (auto mask : {0u, 2u}) {  // Mux reset, then a foreign selection of the other channel.
+    f.hw.mask = mask;
+    const auto writes = f.bus.snapshot().muxWrites;
+    f.bus.invalidateRoute();
+    CHECK(!f.bus.routeSelected(0) && !f.bus.routeSelected(1));
+    CHECK(readId(a.tmp117Config()).ok() && f.hw.mask == 1 && f.bus.routeSelected(0));
+    CHECK(f.bus.snapshot().muxWrites == writes + 1 && f.hw.routes[1].trace.empty());
+  }
+  f.hw.lookupUs = 70001;
+  CHECK(readId(b.tmp117Config(), 200).is(Err::I2C_TIMEOUT));  // Insufficient selector grant.
+  CHECK(!f.bus.routeSelected(0) && !f.bus.routeSelected(1) && f.bus.snapshot().muxWrites == 3);
+  f.hw.lookupUs = 0;
+  CHECK(readId(a.tmp117Config()).ok() && f.bus.snapshot().muxWrites == 4);
+  f.hw.muxError = 259;
+  CHECK(readId(b.tmp117Config()).is(Err::I2C_ERROR));
+  CHECK(!f.bus.routeSelected(0) && !f.bus.routeSelected(1) && f.hw.routes[1].trace.empty());
+}
+
+void failedTargetWrite() {
+  Fixture f;
+  auto a = f.bus.binding(first);
+  const auto config = a.tmp117Config();
+  f.hw.routes[0].script.push_back({Status::Error(Err::I2C_NACK_DATA, "target NACK")});
+  const std::uint8_t frame[]{1, 0x06, 0x20};
+  CHECK(config.i2cWrite(0x48, frame, 3, 1000, config.i2cUser).is(Err::I2C_NACK_DATA));
+  CHECK(f.bus.snapshot().muxWrites == 1 && f.bus.snapshot().dataWrites == 1 && !f.bus.routeSelected(0));
+}
+
 void failedRouteOrTransfer(unsigned scenario) {
   Fixture f;
   auto a = f.bus.binding(first);
@@ -147,6 +207,7 @@ void failedRouteOrTransfer(unsigned scenario) {
   else f.hw.sensorUs = 1000001;
   const auto status = config.i2cWriteRead(0x48, &ptr, 1, rx, 2, 1000, config.i2cUser);
   CHECK(status.is(scenario ? Err::I2C_TIMEOUT : Err::I2C_ERROR));
+  CHECK(!f.bus.routeSelected(0));
   if (scenario == 0) CHECK(status.detail == 259);
   CHECK(f.bus.snapshot().reads == (scenario == 2 ? 1U : 0U));
   CHECK(f.bus.snapshot().muxWrites == 1 && rx[0] == 0xAA && rx[1] == 0x55);
@@ -169,6 +230,7 @@ void successfulRouteConsumesGrant() {
   };
   f.hw.muxUs = 100000;
   CHECK(read(200).is(Err::I2C_TIMEOUT));  // Only 100 ms remain for the addressed read.
+  CHECK(f.bus.routeSelected(0));  // Selector succeeded and the target never started.
   CHECK(f.hw.mask == 1 && f.bus.snapshot().muxWrites == 1 && f.bus.snapshot().reads == 0);
   CHECK(rx[0] == 0xAA && rx[1] == 0x55);
   CHECK(read(200).ok() && rx[0] == 0x21 && rx[1] == 0x17);
@@ -268,6 +330,9 @@ int main() {
   collisions();
   rootAndDownstream();
   singleDirectSensor();
+  routeContinuity();
+  failedTargetWrite();
+  parkUntilWake();
   interleavedShots();
   cancelOneDevice(CancelAt::firstRoute);
   cancelOneDevice(CancelAt::initialized);

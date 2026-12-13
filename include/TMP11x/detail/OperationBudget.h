@@ -1,5 +1,7 @@
 #pragma once
 
+#include <optional>
+
 #include "TMP11x/Config.h"
 
 namespace TMP11x::detail {
@@ -35,6 +37,13 @@ struct OperationBudget {
   void advance(std::uint32_t now) noexcept;
 
   bool waiting() const noexcept { return _waitMs != 0; }
+
+  // waitForUs admits only waits strictly inside the deadline. Advancing
+  // the budget shortens the wait by the same amount as the elapsed time.
+  std::optional<std::uint32_t> nextPollAtMs() const noexcept {
+    if (!waiting()) return std::nullopt;
+    return previousMs + _waitMs;
+  }
 
  private:
   std::uint32_t _resolutionMs = 1;

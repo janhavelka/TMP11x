@@ -42,7 +42,7 @@ the [stage 56 contract record](../reports/prompt_56.md) and the
 | [70](70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | NOT_STARTED — requires authorized access to the stage 41 fixtures. The COM18 restoration hold remains open. |
 | [56](56_full-feature-contract.md) | Policy, ledger and API contract for every chip feature | COMPLETE — [Clean-source acceptance](../reports/prompt_56.md#clean-source-acceptance) passed 48/48 native tests at `f56c85a`. Three independent datasheet reviews confirmed the contract. Stages 57–61 own implementation. |
 | [57](57_verify-only-adoption.md) | Verify-only adoption, unverified reset, trigger-only one-shot | COMPLETE — [Clean-source acceptance](../reports/prompt_57.md#clean-source-acceptance) passed 51/51 tests in both Release and UBSan trap builds at `9e02d03`, including the six-model regression for unresolved writes. |
-| [58](58_owner-loop-integration.md) | Wait hint and owner-loop integration for shared-bus consumers | NOT_STARTED |
+| [58](58_owner-loop-integration.md) | Wait hint and owner-loop integration for shared-bus consumers | PARTIAL — [Wait hints, passive state and route invalidation](../reports/prompt_58.md) have focused host coverage. Pre-START write refusal, first continuous check, review and acceptance remain. |
 | [62](62_audit-56-58.md) | Audit prompts 56–58 | NOT_STARTED |
 | [59](59_bus-level-commands.md) | General-call reset, SMBus alert response, pointer-retained reads | NOT_STARTED |
 | [60](60_eeprom-programming.md) | EEPROM programming, power-on defaults, general-purpose words | NOT_STARTED |

@@ -275,8 +275,14 @@ void guards(Model model) {
   Fixture retry(model);
   retry.chip.words[1] = 0xBE20;
   retry.renew = true;
+  retry.manualClock = true;
   retry.start();
-  retry.through(3);
+  CHECK(retry.device.poll(0, 1).inProgress());
+  CHECK(retry.device.getOperationSnapshot().nextPollAtMs == 4u);
+  retry.tick = 4;
+  CHECK(retry.device.poll(0, 2).inProgress());
+  retry.trace(3);
+  CHECK(retry.device.getOperationSnapshot().nextPollAtMs == 6u);
   retry.tick += 2;
   CHECK(retry.device.poll(0, 255).ok());
   retry.take(Err::OK);
@@ -485,6 +491,7 @@ void pendingReset(Model model) {
   ++f.tick;
   CHECK(f.device.poll(0, 255).inProgress());
   f.trace(0);  // Two ticks since the possible reset. Wait for the rounded third tick.
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 1);
   ++f.tick;
   CHECK(f.device.poll(0, 255).inProgress());
   f.trace(1);

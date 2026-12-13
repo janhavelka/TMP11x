@@ -189,7 +189,8 @@ Status TMP11x::invalidateDeviceState() noexcept {
 
 SettingsSnapshot TMP11x::getSettingsSnapshot() const noexcept {
   return {_config.settings, _live.config, _live.low, _live.high, _live.trust, _live.unresolvedDirtyReason(),
-          _live.affectedFields, _live.verificationReads, _live.profileGeneration, _live.verifiedAtMs, _live.offset};
+          _live.affectedFields, _live.verificationReads, _live.profileGeneration, _live.verifiedAtMs, _live.offset,
+          _eepromUnsafe, _live.startupReady, _live.readyPending};
 }
 
 Status TMP11x::requireInitialized() const noexcept {

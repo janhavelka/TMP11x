@@ -202,6 +202,9 @@ struct SettingsSnapshot {
   std::uint32_t verifiedGeneration = 0;            ///< Generation established by the last full replay or adoption.
   std::optional<std::uint32_t> verifiedAtMs;       ///< Last successful full check, including read-only verification.
   std::optional<OffsetObservation> offset;          ///< Last complete OFFSET, including the word that exposed drift.
+  bool eepromUnsafe{};  ///< Observed EEPROM unlock, sticky across rebind until explicit device invalidation.
+  bool startupReady{};  ///< The required startup wait has been established for this device.
+  bool readyPending{};  ///< Unconsumed DATA_READY evidence for the current generation, possibly held by a job.
 };
 
 /// Owner evidence for interpreting a successful comparison of live settings.
@@ -300,6 +303,10 @@ struct OperationSnapshot {
   std::optional<ReadKind> readKind;               ///< Selector for a READ request.
   std::optional<Status> terminalStatus;           ///< Present only while the result is pending.
   bool writePossible{};                          ///< A mutating callback has been attempted in this job.
+  /// ACTIVE with no tick means poll now. A waiting job reports its earliest
+  /// service tick from the last poll, modulo 2^32, including zero. FREE and
+  /// RESULT_PENDING never have a wake tick. Only poll checks elapsed time.
+  std::optional<std::uint32_t> nextPollAtMs{};
 };
 
 /// Terminal job evidence retained until a matching take, including on timeout or cancellation.
@@ -375,8 +382,12 @@ class TMP11x {
   /// Copy the retained record to @p out and release the slot on a matching token.
   /// Returns OK even for a failed job. A failed take preserves the slot and output.
   Status takeResult(OperationToken token, OperationResult& out) noexcept;
-  /// Copy stored identity and terminal status without reading time or advancing the job.
+  /// Copy slot identity, wait hint and terminal status without reading time or advancing the job.
   OperationSnapshot getOperationSnapshot() const noexcept;
+  /// True while the slot needs poll service, including during a wait.
+  bool operationActive() const noexcept { return _job.state == OperationState::ACTIVE; }
+  /// True while a terminal result owns the slot until a matching takeResult().
+  bool resultPending() const noexcept { return _job.state == OperationState::RESULT_PENDING; }
 
   /// Copy the selected target, hooks, transport policy and desired settings without I/O.
   /// INVALID_CONFIG preserves the previous target and evidence. Acceptance starts

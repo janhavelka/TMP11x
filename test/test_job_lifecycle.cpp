@@ -338,6 +338,7 @@ void passiveSnapshotAtExpiry(Model model) {
   Fixture f{model};
   const auto free = f.device.getOperationSnapshot();
   CHECK(free.state == OperationState::FREE && !free.kind && !free.readKind && !free.terminalStatus);
+  CHECK(!free.nextPollAtMs && !f.device.operationActive() && !f.device.resultPending());
   CHECK(free.token == OperationToken{} && f.clockCalls == 0);
   f.begin();
   for (bool cancel : {true, false}) {
@@ -347,6 +348,7 @@ void passiveSnapshotAtExpiry(Model model) {
     auto calls = f.clockCalls;
     for (unsigned i = 0; i < 2; ++i) {
       const auto active = f.device.getOperationSnapshot();
+      CHECK(!active.nextPollAtMs && f.device.operationActive() && !f.device.resultPending());
       CHECK(active.state == OperationState::ACTIVE && active.kind == OperationKind::READ &&
             active.readKind == ReadKind::LATEST && active.token == token && !active.terminalStatus);
     }
@@ -360,6 +362,7 @@ void passiveSnapshotAtExpiry(Model model) {
     calls = f.clockCalls;
     for (unsigned i = 0; i < 2; ++i) {
       const auto terminal = f.device.getOperationSnapshot();
+      CHECK(!terminal.nextPollAtMs && !f.device.operationActive() && f.device.resultPending());
       CHECK(terminal.state == OperationState::RESULT_PENDING && terminal.kind == OperationKind::READ);
       CHECK(terminal.readKind == ReadKind::LATEST && terminal.token == token && terminal.terminalStatus &&
             terminal.terminalStatus->is(expected));
@@ -368,9 +371,64 @@ void passiveSnapshotAtExpiry(Model model) {
     const auto result = f.take(token);
     CHECK(result.status.is(expected) && result.callbackCount == 0 && !result.lastPhysicalStatus && !result.lastRead);
     const auto empty = f.device.getOperationSnapshot();
+    CHECK(!empty.nextPollAtMs && !f.device.operationActive() && !f.device.resultPending());
     CHECK(empty.state == OperationState::FREE && empty.token == OperationToken{} && !empty.kind && !empty.readKind);
     CHECK(!empty.terminalStatus && f.bus.trace.empty() && f.clockCalls == calls);
   }
+}
+
+void parkedSnapshot(Model model) {
+  Fixture f{model};
+  CHECK(f.device.bind(f.config).ok());
+  OperationToken token{};
+  f.tick = 0xFFFFFFFBu;
+  f.callbackMs = 1;
+  CHECK(f.device.startInitialize(99, 10, token).inProgress());
+  CHECK(f.device.poll(99, 1).inProgress());  // FIRST_ACK at 0xFFFFFFFC.
+  CHECK(f.device.operationActive() && !f.device.resultPending());
+  for (auto tick : {UINT32_MAX, 0u}) {
+    f.tick = tick;
+    const auto calls = f.clockCalls;
+    const auto waiting = f.device.getOperationSnapshot();
+    CHECK(waiting.state == OperationState::ACTIVE && waiting.nextPollAtMs == 0u);
+    CHECK(!f.device.getSettingsSnapshot().startupReady && f.clockCalls == calls);
+    CHECK(f.device.poll(99, 0).inProgress());
+    CHECK(f.device.getOperationSnapshot().nextPollAtMs.has_value() == (tick != 0));
+  }
+  CHECK(f.bus.trace.size() == 1 && f.device.poll(99, 1).inProgress());
+  CHECK(f.bus.trace.size() == 2 && f.device.getSettingsSnapshot().startupReady);
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  CHECK(f.take(token).callbackCount == 2);
+
+  CHECK(f.device.invalidateDeviceState().ok());
+  CHECK(f.device.startInitialize(0, 4, token).inProgress());
+  CHECK(f.device.poll(0, 1).is(Err::OPERATION_TIMEOUT));  // Only 3 ms remain of the required 4.
+  CHECK(f.device.resultPending() && !f.device.getOperationSnapshot().nextPollAtMs);
+  CHECK(f.take(token).callbackCount == 1);
+}
+
+void passiveSettings(Model model) {
+  Fixture f{model};
+  f.begin();
+  f.chip.words[1] |= 0x2000;
+  ConfigurationObservation observation;
+  CHECK(f.device.readConfiguration(observation).ok());
+  const auto calls = f.clockCalls;
+  const auto s = f.device.getSettingsSnapshot();
+  CHECK(s.startupReady && s.readyPending && !s.eepromUnsafe);
+  CHECK(f.device.getSettingsSnapshot().readyPending && f.clockCalls == calls && f.bus.trace.size() == 1);
+  Sample sample;
+  CHECK(f.device.readLatest(sample).ok() && !f.device.getSettingsSnapshot().readyPending);
+
+  RegisterObservation word;
+  f.chip.words[4] = 0x8000;
+  CHECK(f.device.readRegister(4, word).ok() && f.device.getSettingsSnapshot().eepromUnsafe);
+  f.chip.words[4] = 0;
+  CHECK(f.device.bind(f.config).ok());
+  CHECK(f.device.readRegister(4, word).ok());
+  const auto rebound = f.device.getSettingsSnapshot();
+  CHECK(!rebound.startupReady && !rebound.readyPending && rebound.eepromUnsafe);
+  CHECK(f.device.invalidateDeviceState().ok() && !f.device.getSettingsSnapshot().eepromUnsafe);
 }
 
 void resultTakenExactlyOnce() {
@@ -1010,6 +1068,8 @@ int main() {
   }
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
     passiveSnapshotAtExpiry(model);
+    parkedSnapshot(model);
+    passiveSettings(model);
     allocationFreePublicOperations(model);
   }
   resultTakenExactlyOnce();

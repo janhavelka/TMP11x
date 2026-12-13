@@ -239,14 +239,18 @@ void sharedBusShots(Model model, bool shutdownReadback) {
     f.frame(1, 0x0620);
     f.frame(-1, 0x0E20);
     const bool tmp116 = model == Model::TMP116 || model == Model::TMP116N;
+    CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + (tmp116 ? 137u : 141u));
     f.tick += tmp116 ? 136 : 140;  // Upper estimate for eight sub-conversions.
     f.waitTurn();                  // An extra floor tick is required.
+    CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 1);
     ++f.tick;
     for (unsigned i = 0; i < 7; ++i) CHECK(f.chip.addOneShotConversion(3200));
     CHECK(!(f.chip.words[1] & 0x2000));
     CHECK(f.chip.addOneShotConversion(3200));
     f.frame(1, shutdownReadback ? 0xA620 : 0xAE20);
+    CHECK(!f.device.getOperationSnapshot().nextPollAtMs && f.device.getSettingsSnapshot().readyPending);
     f.frame(0, 0x0C80, Err::OK);
+    CHECK(!f.device.getSettingsSnapshot().readyPending && !f.device.getOperationSnapshot().nextPollAtMs);
     AlertStatus alerts;
     if (shot == 0) CHECK(f.device.takeAlertEvents(alerts).ok() && alerts.pendingHigh);
     const auto result = f.take(Err::OK, ReadKind::ONE_SHOT, 7);
@@ -314,9 +318,9 @@ void ambiguousTrigger() {
   CHECK(f.bus.trace.size() == 5);
 }
 
-void guardAndPreflight() {
+void guardAndPreflight(Model model) {
   for (const auto drift : {0x0640, 0x0E20}) {
-    Fixture f;
+    Fixture f{Mode::SHUTDOWN, model};
     f.begin();
     f.chip.words[1] = static_cast<std::uint16_t>(drift);
     f.start(ReadKind::ONE_SHOT);
@@ -326,7 +330,7 @@ void guardAndPreflight() {
     CHECK(f.device.configTrust() == ConfigTrust::DIRTY);
   }
   for (const auto raw : {0xC000, 0x4000}) {
-    Fixture f;
+    Fixture f{Mode::SHUTDOWN, model};
     f.begin();
     f.chip.words[4] = static_cast<std::uint16_t>(raw);
     f.start(ReadKind::ONE_SHOT, 6);
@@ -348,11 +352,12 @@ void guardAndPreflight() {
     }
   }
 
-  Fixture f;
+  Fixture f{Mode::SHUTDOWN, model};
   f.begin();
   f.chip.words[4] = 0x4000;
   f.start(ReadKind::ONE_SHOT);
   f.frame(4, 0x4000);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 2);
   f.chip.words[4] = 0;
   ++f.tick;
   f.waitTurn();
@@ -360,6 +365,7 @@ void guardAndPreflight() {
   f.frame(4, 0);
   f.chip.words[1] = 0xB620;  // CONFIG BUSY revokes the first safe guard.
   f.frame(1, 0xB620);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 2);
   f.chip.words[1] = 0x0620;
   ++f.tick;
   f.waitTurn();
@@ -530,8 +536,8 @@ void interruptEveryReadPhase() {
                              {-1, 0x0C00}, {1, 0x0C00, 20}, {1, 0x6C00, 6}, {0, 0x0C80}});
 }
 
-void missedOneShot() {
-  Fixture f;
+void missedOneShot(Model model) {
+  Fixture f{Mode::SHUTDOWN, model};
   f.begin();
   Device observer;
   CHECK(observer.bind(f.config).ok());
@@ -541,6 +547,7 @@ void missedOneShot() {
   CHECK(observer.readRegister(1, word).ok() && word.raw == 0xAE20);
   f.tick += 141;
   f.frame(1, 0x0E20);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 6);
   f.tick += 5;
   f.waitTurn();
   ++f.tick;
@@ -612,11 +619,13 @@ void recoverAfterOutsideAccess() {
   f.start(ReadKind::CONTINUOUS_FRESH);
   f.frame(4, 0);
   f.frame(1, 0xA000);
+  CHECK(!f.device.getOperationSnapshot().nextPollAtMs && f.device.getSettingsSnapshot().readyPending);
   RegisterObservation word;
   CHECK(observer.readRegister(0, word).ok() && word.raw == 0x0C80);
   const auto count = f.bus.trace.size();
   CHECK(f.device.cancel().is(Err::CANCELLED));
   const auto abandoned = f.take(Err::CANCELLED, ReadKind::CONTINUOUS_FRESH, 2);
+  CHECK(!f.device.getSettingsSnapshot().readyPending);
   CHECK(abandoned.observedFlags == 0xA000);
   CHECK(f.device.invalidateDeviceState().ok());
   CHECK(f.device.startRead(ReadKind::CONTINUOUS_FRESH, 0, 100, f.token).is(Err::NOT_INITIALIZED));
@@ -656,13 +665,17 @@ void continuousEvidence(Model model) {
   f.start(ReadKind::CONTINUOUS_FRESH);
   f.frame(4, 0);
   f.frame(1, 0xA000);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 17);
+  CHECK(!f.device.getSettingsSnapshot().readyPending);
   ++f.tick;
   f.waitTurn();
   f.tick += 50;
   f.frame(1, 0);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 17);
   CHECK(f.chip.addContinuousConversion(3200));
   f.tick += 50;
   f.frame(1, 0xA000);
+  CHECK(!f.device.getOperationSnapshot().nextPollAtMs && f.device.getSettingsSnapshot().readyPending);
   f.frame(0, 0x0C80, Err::OK);
   const auto first = f.take(Err::OK, ReadKind::CONTINUOUS_FRESH, 5);
   CHECK(first.sample->freshConversion && first.sample->acquisitionKind == ReadKind::CONTINUOUS_FRESH);
@@ -722,17 +735,17 @@ int main() {
   for (const auto model : models) {
     dirtyLatestDeadlines(model);
     continuousEvidence(model);
+    guardAndPreflight(model);
+    missedOneShot(model);
     for (const bool shutdownReadback : {false, true}) sharedBusShots(model, shutdownReadback);
   }
   for (const bool timeout : {false, true}) {
     for (const bool shutdownReadback : {false, true}) interruptedTrigger(timeout, shutdownReadback);
   }
-  guardAndPreflight();
   ambiguousTrigger();
   interruptEveryReadPhase();
   busyWorkLimit();
   blockingTimeoutBeforeJob();
   recoverAfterOutsideAccess();
-  missedOneShot();
   lateOrFailedObservation();
 }

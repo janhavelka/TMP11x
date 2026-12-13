@@ -209,7 +209,8 @@ OperationSnapshot TMP11x::getOperationSnapshot() const noexcept {
   if (!jobOccupied()) return {};
   OperationSnapshot snapshot{_job.state, _job.result.token, _job.result.kind, _job.result.readKind, std::nullopt,
                              _job.result.writePossible};
-  if (_job.state == OperationState::RESULT_PENDING) snapshot.terminalStatus = _job.result.status;
+  if (resultPending()) snapshot.terminalStatus = _job.result.status;
+  else snapshot.nextPollAtMs = _job.budget.nextPollAtMs();
   return snapshot;
 }
 
