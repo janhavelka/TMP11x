@@ -12,9 +12,9 @@ types, callback signatures and device gates are defined in the
 Synchronous `adopt()` requires a free slot and uses `operationTimeoutMs`.
 On a warm restart bind first, then compare the expected live settings under
 exclusive ownership. A successful comparison establishes a CONFIG boundary
-without a known mode-entry time. The cooperative adoption job remains planned.
+without a known mode-entry time.
 
-All four job kinds use the same register phases as the synchronous methods.
+All five job kinds use the same register phases as the synchronous methods.
 READ keeps its acquisition phase, guard and deadline in the sensor's slot
 while the application services other sensors.
 
@@ -29,6 +29,7 @@ token. Borrowed callback contexts must outlive the binding.
 | `startInitialize(…)` | Bound, including a previously failed initialization. | Check ID, establish missing startup proof, guard, apply and verify the bound target. |
 | `startRecover(…)` | Bound, including dirty, offline or invalidated. | Check ID, renew missing proof and replay the entire owned target. |
 | `startConfigure(const Config& candidate, …)` | Initialized, clean and verified. Identical binding, valid candidate settings and capabilities. | Check ID and guard, then apply and verify the copied candidate. |
+| `startAdopt(const SensorSettings& candidate, …)` | Uninitialized, UNKNOWN trust, valid candidate and no sticky EEPROM unlock. | Check identity, startup and guard. Compare the copied candidate with zero data writes. |
 | `startRead(ReadKind::LATEST, …)` | Initialized in either desired mode. Dirty settings are permitted. | One TEMP read with observed trust and `freshConversion=false`. |
 | `startRead(ReadKind::CONTINUOUS_FRESH, …)` | Initialized, verified clean, startup proof, desired continuous. | Guard, obtain eligible current-generation readiness, read TEMP. |
 | `startRead(ReadKind::ONE_SHOT, …)` | Initialized, verified clean, startup proof, desired shutdown. | Guard, check stable fields, establish the SD boundary and trigger once. |
@@ -116,8 +117,8 @@ recover explicitly under restored power and exclusive ownership.
 | Register snapshot, EEPROM snapshot | Optional | ID first. At most 10 reads for a full dump, 6 or 5 for lock plus four or three shadows including ID. Stop at first failure. |
 | Managed readConfiguration, readLimits, readTemperatureOffset, verifyConfiguration | Optional | Respect initialization and model gates. At most 1, 2, 1 and 3–4 tracked reads respectively. |
 | `readLatest`, `tryReadFresh` | Optional | One tracked TEMP for latest. Untimed continuous try uses at most three tracked callbacks and never waits. |
-| Both begin overloads, configure/setters, recover, supported reset | Required | `operationTimeoutMs` bounds the entire synchronous operation. Check a replacement binding's clock before installation. |
-| `readFreshBlocking`, `readOneShotBlocking`, all four starts and active poll, including a LATEST job | Required | Explicit whole-operation timeout, including time between owner turns. |
+| Both begin overloads, adopt, configure/setters, recover, supported reset | Required | `operationTimeoutMs` bounds the entire synchronous operation. Check a replacement binding's clock before installation. |
+| `readFreshBlocking`, `readOneShotBlocking`, all starts and active poll, including a LATEST job | Required | Explicit whole-operation timeout, including time between owner turns. |
 
 With no hook, clock-optional observations carry invalid timestamps. Managed
 initialization itself needs a clock. Tick zero is valid with a valid stamp.
@@ -242,6 +243,17 @@ it supplies no diagnosis of a broken clock. An owner withholding all transfer
 budget on a frozen clock can inspect or cancel its parked job.
 
 ## Register steps, observations and publication
+
+**Adopt.** The slot owns the candidate and optional `ReloadEvidence` passed
+after it. Honor any pending reset wait, then verify ID, startup and lock.
+Read CONFIG, THIGH, TLOW and supported OFFSET. BUSY in CONFIG consumes flags
+and requires a renewed guard before comparing again. Only a timely match
+publishes the new generation, using the matching CONFIG tick as its boundary.
+Cancellation, expiry and mismatch preserve the old target and generation.
+Take the result to inspect `result.adoption`, including completed words from partial scans,
+historical flags and the first failed pointer. The
+[reload conditions](api-contracts.md#stage-57-adoption-trigger-and-reset-contract)
+apply across all owner turns.
 
 **Initialize, configure and recover.** Start from the bound target or copied
 candidate. Begin/recover with missing startup proof use the completion of the

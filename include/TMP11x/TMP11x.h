@@ -261,6 +261,7 @@ enum class OperationKind : std::uint8_t {
   CONFIGURE,          ///< Apply and verify the admitted candidate settings.
   RECOVER,            ///< Replay the owned profile after loss of trust.
   READ,               ///< Acquire a sample using the admitted ReadKind.
+  ADOPT,              ///< Verify a copied candidate without writing settings.
 };
 
 /// An active request and its unconsumed terminal result both own the device.
@@ -308,6 +309,7 @@ struct OperationResult {
   std::optional<RegisterObservation> lastRead;    ///< Complete word only when the last callback was a successful read.
   std::optional<Sample> sample;                   ///< Measurement from a timely successful READ.
   bool readyAtAdmission = false;                 ///< A continuous-fresh job began with same-generation DATA_READY evidence.
+  std::optional<AdoptionEvidence> adoption;       ///< Present for ADOPT, including partial scans and cancellation.
 };
 
 /// One application-owned sensor and its evidence. Serialize all access, including
@@ -336,6 +338,15 @@ class TMP11x {
   /// Requires an initialized, verified profile. The candidate becomes desired at
   /// the first mutating callback and stays dirty until verified. See startInitialize().
   Status startConfigure(const Config& candidate, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
+  /// Copy a candidate for verify-only adoption. Requires the same uninitialized,
+  /// UNKNOWN profile as adopt(). Poll reads the sensor without data writes.
+  /// Only timely success changes the target. See OperationResult::adoption.
+  Status startAdopt(const SensorSettings& candidate, std::uint32_t nowMs, std::uint32_t timeoutMs,
+                    OperationToken& token);
+  /// As startAdopt(), with explicit owner evidence about the last reload.
+  /// Maintain exclusive ownership through completion. Timing and token rules follow startInitialize().
+  Status startAdopt(const SensorSettings& candidate, ReloadEvidence reload, std::uint32_t nowMs,
+                    std::uint32_t timeoutMs, OperationToken& token);
   /// Request an initialized sensor's stored TEMP (LATEST), a new continuous result
   /// (CONTINUOUS_FRESH), or one guarded conversion in desired shutdown (ONE_SHOT).
   /// Fresh reads require verified settings. LATEST permits dirty settings and
@@ -639,6 +650,7 @@ class TMP11x {
     };
     Phase phase = Phase::IDENTITY;
     Phase afterGuard = Phase::CURRENT_CONFIG;
+    ReloadEvidence reload = ReloadEvidence::UNKNOWN;
     SensorSettings shutdown{};
     bool replayingTarget = false;
     bool lockedIdle = false;
@@ -671,6 +683,7 @@ class TMP11x {
   static constexpr auto jobBusy = Status::Error(Err::BUSY, "Operation or result owns the device");
   bool jobOccupied() const noexcept { return _job.state != OperationState::FREE; }
   Status validateSameBinding(const Config& candidate) const noexcept;
+  Status validateAdoption(ReloadEvidence reload) const noexcept;
   Status finishJob(Status status) noexcept;
 
   // Current device knowledge expires on teardown or incompatible identity.

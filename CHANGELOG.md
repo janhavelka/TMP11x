@@ -2,8 +2,9 @@
 
 ## Unreleased
 
-Added synchronous `adopt()` to verify a live profile without writing data.
-The evidence overload reports partial observations and consumed flags.
+Added `adopt()` and cooperative `startAdopt()` to verify a live profile
+without writing data. The evidence overload and the job result report
+partial observations and consumed flags.
 
 ## 1.0.0 — 2026-12-11
 

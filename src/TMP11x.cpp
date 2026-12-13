@@ -52,6 +52,13 @@ Status TMP11x::adopt(const SensorSettings& candidate) {
 
 Status TMP11x::adopt(const SensorSettings& candidate, AdoptionEvidence& out, ReloadEvidence reload) {
   out = {};
+  const auto admission = validateAdoption(reload);
+  if (!admission.ok()) return admission;
+  detail::Apply apply{*this, candidate, out, reload};
+  return apply.run();
+}
+
+Status TMP11x::validateAdoption(ReloadEvidence reload) const noexcept {
   if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   if (_live.unresolvedDirtyReason() != DirtyReason::NONE) {
@@ -63,10 +70,7 @@ Status TMP11x::adopt(const SensorSettings& candidate, AdoptionEvidence& out, Rel
   if (reload != ReloadEvidence::UNKNOWN && reload != ReloadEvidence::SAME_TARGET_UNCHANGED) {
     return Status::Error(Err::INVALID_PARAM, "Unknown reload evidence");
   }
-  detail::Apply apply{*this, candidate, out};
-  const auto status = apply.run();
-  out.comparedDefaultsMatch = status.ok() && reload == ReloadEvidence::SAME_TARGET_UNCHANGED;
-  return status;
+  return Status::Ok();
 }
 
 Status TMP11x::reset() {

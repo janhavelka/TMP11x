@@ -44,18 +44,25 @@ void ApplySteps::prepare(bool replayingTarget) {
 }
 
 Status ApplySteps::admitJob(TMP11x& device, OperationKind kind, const Config& config,
-                            std::uint32_t timeoutMs, OperationToken& token) {
+                            std::uint32_t timeoutMs, OperationToken& token, ReloadEvidence reload) {
   const auto status = Operations{device}.admit(kind, ReadKind::LATEST, config, timeoutMs, dispatchJob, token);
   if (status.inProgress()) {
-    auto& job = device._job;
-    ApplySteps{device, job.apply, job.staged, job.budget}.prepare(kind != OperationKind::CONFIGURE);
+    if (kind == OperationKind::ADOPT) {
+      device._job.result.adoption.emplace();
+      device._job.apply.reload = reload;
+    }
+    forJob(device).prepare(kind == OperationKind::INITIALIZE || kind == OperationKind::RECOVER);
   }
   return status;
 }
 
-Status ApplySteps::dispatchJob(TMP11x& device, std::uint32_t) {
+ApplySteps ApplySteps::forJob(TMP11x& device) noexcept {
   auto& job = device._job;
-  return ApplySteps{device, job.apply, job.staged, job.budget}.dispatch();
+  return {device, job.apply, job.staged, job.budget, job.result.adoption ? &*job.result.adoption : nullptr};
+}
+
+Status ApplySteps::dispatchJob(TMP11x& device, std::uint32_t) {
+  return forJob(device).dispatch();
 }
 
 Status Apply::run() {
@@ -67,26 +74,21 @@ Status Apply::run() {
 Status Apply::step() {
   if (!_status.inProgress()) return _status;
   const auto& binding = _device._config;
+  ApplySteps steps{_device, _state, _candidate, _budget, _adoption};
   _status = _budget.beforeDispatch(binding.nowMs(binding.timeUser));
   if (_status.ok()) {
-    _status = ApplySteps{_device, _state, _candidate, _budget, _adoption}.dispatch();
+    _status = steps.dispatch();
     if (_status.ok() || _status.inProgress()) {
       _budget.advance(binding.nowMs(binding.timeUser));
       if (!_budget.remainingMs) _status = OperationBudget::timeout;
     }
     _status = _budget.afterDispatch(_status);
   }
-  if (!_status.inProgress()) {
-    if (_adoption && _status.ok()) {
-      _device._config.settings = _candidate;
-      _adoption->liveMatch = true;
-    }
-    ApplySteps::finish(_device, _status);
-  }
+  if (!_status.inProgress()) steps.finish(_status);
   return _status;
 }
 
-void ApplySteps::finish(TMP11x& device, Status status) {
+void ApplySteps::finish(Status status) noexcept {
   auto& live = device._live;
   if (!status.ok()) {
     live.dirtyReason = live.unresolvedDirtyReason();
@@ -94,6 +96,11 @@ void ApplySteps::finish(TMP11x& device, Status status) {
   }
   // The matching CONFIG is already recorded. Only timely terminal
   // success can use it as the baseline for a new verified generation.
+  if (adoption) {
+    device._config.settings = candidate;
+    adoption->liveMatch = true;
+    adoption->comparedDefaultsMatch = state.reload == ReloadEvidence::SAME_TARGET_UNCHANGED;
+  }
   ++live.profileGeneration;
   live.baselineMs = live.config->observedAtMs;
   live.verifiedAtMs = live.baselineMs;

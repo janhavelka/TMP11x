@@ -251,8 +251,9 @@ transfer supplies no complete ID for a comparison.
 
 ### Stage 57 adoption, trigger and reset contract
 
-Synchronous `adopt(const SensorSettings&)` is available after v1.0.0.
-The cooperative job, trigger-only and unverified reset remain planned.
+Synchronous `adopt(const SensorSettings&)` and the cooperative
+`startAdopt()` job are available after v1.0.0. Trigger-only and
+unverified reset remain planned.
 Use `adopt(candidate, evidence)` to replace an `AdoptionEvidence` record
 on each attempt. Optional fields distinguish completed reads from missing
 ones, including when a complete read arrived late. `failedPointer` identifies
@@ -260,8 +261,10 @@ a failed transfer or comparison. A refusal or expiry between steps can
 leave it empty. `observedFlags` includes earlier BUSY words. The CONFIG
 time establishes the boundary for subsequent READY observations.
 
-By default only `liveMatch` can become true. Passing
-`ReloadEvidence::SAME_TARGET_UNCHANGED` as the third argument asserts the
+The cooperative result retains the same evidence in `OperationResult::adoption`.
+By default a match establishes only `liveMatch`. Passing
+`ReloadEvidence::SAME_TARGET_UNCHANGED` as the third argument of `adopt`
+or the second argument of `startAdopt` asserts the
 reload and ownership conditions below. Only then can a successful comparison
 set `comparedDefaultsMatch`. This excludes unmanaged calibration and all
 general-purpose words.
@@ -415,11 +418,12 @@ words always use individual checked transfers.
 | --- | --- | --- |
 | `bind(const Config&)`, `end()`, `unbind()` | Free. Validate the complete new binding/profile before changing the instance. | Zero callbacks. Accepted bind installs target directly, discards old observations and starts uninitialized with unknown trust. End clears observations, health, startup and initialization, retaining binding and desired settings. Unbind also drops the binding. Teardown may be called on an empty instance. |
 | `begin(const Config&)`, `begin()`, `recover()` | Free and clock. The first overload checks the candidate's required clock and validates its binding/profile before replacing the instance. The other two need an existing binding. Dirty, invalidated and previously failed instances may recover. | Tracked identity, startup, operation guard and full replay. Accepted replacement persists even if subsequent initialization fails. Teardown sends no shutdown command. |
+| `adopt(candidate[, evidence[, reload]])` | Bound, free, uninitialized, UNKNOWN trust, valid settings, stable power, clock and no sticky EEPROM unlock. | Tracked identity, startup, guard and read-only comparison. Only a complete timely match installs the candidate. |
 | `invalidateDeviceState()` | Bound and free. | Zero callbacks. Clear startup origin/proof, initialized, live trust, current ready baseline, outstanding shot provenance and live alert level. Retain binding, target, health and historical samples/events under their original provenance. |
 | `readIdentity(IdentityInfo&)`, `probe()` | Bound, free, known authorized target. | One neutral ID read at `0x0F`. Probe returns compatibility status. No initialization/guard or clock required. |
 | `readRegister(uint8_t pointer, RegisterObservation&)`, `readEepromWord(uint8_t index, uint16_t&)` | Bound, free, mapped pointer or valid one-based shadow index. | One neutral word read. A lone observation can have unknown identity/startup/profile/freshness. Label pointer `0x07` by selected model. EEPROM words accept every bit pattern. Unsupported requests reject locally. |
 | `readRegisterSnapshot(RegisterSnapshot&)`, `readEepromSnapshot(EepromSnapshot&)` | Bound and free. | Neutral bounded dump. Read ID first, stop on error/mismatch. Full dump then reads permitted pointers `0x00` through `0x08` in ascending order, for ten callbacks including ID. EEPROM snapshot then reads `0x04` and exactly four or three mapped shadows, for six or five callbacks. No data writes. |
-| `readConfiguration(ConfigurationObservation&)`, `readLimits(Limits&)`, `readTemperatureOffset(int16_t&)`, `verifyConfiguration()` | Initialized, bound, free. Offset requires capability. | Tracked reads. CONFIG alone consumes flags. Read both limits, or one offset, as requested. Verify reads CONFIG and both limits, adding supported offset. Compare owned fields and record actual unmanaged calibration. Partial reads update observed validity. Verification reports drift and can confirm an already clean profile. Repair of dirty or invalidated state requires full verified replay. |
+| `readConfiguration(ConfigurationObservation&)`, `readLimits(Limits&)`, `readTemperatureOffset(int16_t&)`, `verifyConfiguration()` | Initialized, bound, free. Offset requires capability. | Tracked reads. CONFIG alone consumes flags. Read both limits, or one offset, as requested. Verify reads CONFIG and both limits, adding supported offset. Compare owned fields and record actual unmanaged calibration. Partial reads update observed validity. Verification reports drift and can confirm an already clean profile. Repair of dirty state requires full verified replay. |
 | `configure(const Config&)`, `setMode(Mode)`, `setCycle(Cycle)`, `setAveraging(Averaging)`, `setLimits(Limits)`, `setAlert(AlertMode, Polarity, PinFunction)`, `setTemperatureOffset(double celsius)` | Initialized, verified, free, stable power, clock, valid candidate and capability. Configure compares every binding field, including callback/context identities and transport policy. `setMode(SHUTDOWN)` is the explicit shutdown operation. | Tracked guarded apply, including for limit-only or pin-only changes. The offset setter validates/quantizes the Celsius request and opts into management. Use configure with disengaged offset to release it. On known drift use recover. |
 | `readLatest(Sample&)`, `readTemperature(double& celsius)` | Initialized and free, including dirty. Either desired mode. | One tracked TEMP. Both forms cache the complete sample with freshness false and an optional completion timestamp. The scalar form copies Celsius on success. |
 | `tryReadFresh(Sample&)` | Initialized, verified clean, retained startup proof, desired continuous and free. | Untimed, at most three tracked callbacks (guard, CONFIG if needed, TEMP if eligible). One attempt. A wait condition returns immediately. |
@@ -428,7 +432,7 @@ words always use individual checked transfers.
 | `getSettingsSnapshot()`, `healthSnapshot()`, `isOnline()`, `getLastSample(Sample&)`, `getAlertStatus()`, `takeAlertEvents(AlertStatus&)` | Memory-only, available even while a job/result owns the slot. Missing sample yields not-ready. | Zero sensor callbacks. Only take drains the captured alert events/loss indication. It leaves therm observation and hardware alone. A sample-age query needs a valid timestamp and the same clock epoch. |
 | `readAlertPinLevel(bool& high)` | Bound with GPIO hook. Owner-serialized. | One optional GPIO observation, zero I2C. Exposes the physical level, independent of pending events and fresh evidence. |
 | `OperationSnapshot getOperationSnapshot() const` | Any slot state, including unbound. Owner-serialized. | Return the stored slot metadata by value. Inspection reads no clock, performs no I2C and preserves the job and its result. |
-| `startInitialize`, `startConfigure`, `startRecover`, `startRead` | Free, bound, clock and the corresponding synchronous gates. INITIALIZE reuses binding. Configure validates binding equality and a copied candidate. | Admission has zero I2C. Only a subsequent poll executes the shared engine. |
+| `startInitialize`, `startConfigure`, `startRecover`, `startRead`, `startAdopt` | Free, bound, clock and the corresponding synchronous gates. Configure validates binding equality. Configure and adopt copy the candidate. | Admission has zero I2C. Only a subsequent poll executes the shared engine. |
 | `poll(nowMs, maxTransfers)`, `cancel()`, `takeResult(token, out)` | Active job for work/cancel, matching terminal token for take. | Poll spends at most the caller's callback budget. Cancel and take use zero. Terminal ownership persists until matching take, even on timeout or cancellation. |
 
 `getSettingsSnapshot()`, `healthSnapshot()` and `getAlertStatus()` return
@@ -556,10 +560,11 @@ In all cases an unmanaged offset stays outside the replay target.
 
 The device instance has a stable identity and cannot be copied, moved or
 assigned. Tokens and retained result values can be copied. Jobs use
-`OperationKind::{INITIALIZE,CONFIGURE,RECOVER,READ}` and an explicit
+`OperationKind::{INITIALIZE,CONFIGURE,RECOVER,READ,ADOPT}`. READ also takes
 `ReadKind::{LATEST,CONTINUOUS_FRESH,ONE_SHOT}`. Start signatures take
 `(uint32_t nowMs, uint32_t timeoutMs, OperationToken& token)`, prepended
-by `const Config&` for configure or `ReadKind` for read. `poll(uint32_t
+by `const Config&` for configure, `ReadKind` for read, or `const SensorSettings&`
+and optional `ReloadEvidence` for adopt. `poll(uint32_t
 nowMs, uint8_t maxTransfers)` returns pending while work remains. Start and
 poll retain the peer's `nowMs` argument for source familiarity. The hook
 alone governs deadlines, timestamps and due times. During active or retained

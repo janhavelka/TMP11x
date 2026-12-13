@@ -42,6 +42,7 @@ const char* jobName(OperationKind kind) {
     case OperationKind::CONFIGURE: return "CONFIGURE";
     case OperationKind::RECOVER: return "RECOVER";
     case OperationKind::READ: return "READ";
+    case OperationKind::ADOPT: return "ADOPT";
   }
   return "UNKNOWN";
 }

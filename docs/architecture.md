@@ -126,8 +126,9 @@ Initialize and recover use a resumable full-profile apply with a single
 physical callback per step, which also maintains trust, observation and
 invalidation. Typed settings submit to that engine. It covers offset,
 including unmanaged calibration provenance in the acquisition engine.
-Synchronous adoption shares the reset wait, ID and guard phases. It branches
-to a read-only comparison and commits the target after the final deadline check.
+Synchronous and cooperative adoption share the reset wait, ID and guard phases.
+Both compare the live profile without writes and commit the target after the
+final deadline check.
 The public `configure` checks the binding and
 passes the candidate settings to that same apply engine. Cache inspection
 copies the last published sample. Only an age query calls the bound clock.
@@ -135,7 +136,7 @@ The [native consumer](../examples/native_consumer/read_temperature.h) uses
 public initialization and latest-read operations. Each device owns one
 fixed-size slot and a lifetime admission serial. The slot keeps a copy of
 the target and the last physical callback's evidence. A matching take
-releases the retained result. Initialize, configure and recover store the
+releases the retained result. Initialize, configure, recover and adopt store the
 Apply phase and its budget in the slot. Their synchronous counterparts drive
 the same phases with local storage. LATEST, CONTINUOUS_FRESH and ONE_SHOT
 likewise drive the shared Acquisition phases. The read job stages its decoded
@@ -253,7 +254,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | F11 | Desired, observed, verified and dirty settings cover CONFIG, both limits and opt-in supported offset. Recover verifies every owned field and observes supported unmanaged calibration. | INITIALIZE/CONFIGURE/RECOVER. `settings`, `config`, `recover`. |
 | F12 | After power loss or outside reset/write/ARA, invalidate affected assumptions and preserve historical evidence. Addressed reset has its own device gate, encoding, wait and observations. | Invalidation local, reset sync, RECOVER for explicit replay. `invalidate`, `reset`, `recover`. |
 | F13 | Read current EEPROM shadows in index and byte order, accepting zero or arbitrary words. Owner retains the shipment lot and independently establishes provenance. | Sync bounded snapshot. `eeprom`, `dump`. |
-| F14 | One slot for INITIALIZE, CONFIGURE, RECOVER, READ. Each accepted start returns a token. `getOperationSnapshot()` exposes stored slot state for the passive `jobs` query. A request acknowledgement and a terminal job result have separate records. Observation firmware starts with bind only. | `job start init/configure/recover/read/tryfresh/oneshot`, `job step`, `job auto`, `jobs`, `job result`. |
+| F14 | One slot for INITIALIZE, CONFIGURE, RECOVER, READ and ADOPT. Each accepted start returns a token. `getOperationSnapshot()` exposes stored slot state for the passive `jobs` query. A request acknowledgement and a terminal job result have separate records. Observation firmware starts with bind only. | `job start init/configure/recover/read/tryfresh/oneshot`, `job step`, `job auto`, `jobs`, `job result`. Stage 61 owns adoption commands. |
 | F15 | ID-first dumps record order, incomplete prefixes and destructive read effects. A TMP116/N or TMP117-family mismatch stops after one ID callback. | Explicit bounded diagnostics sync. `identity`, `status`, `config`, `dump`. |
 | F16 | Board integrator owns logic levels, pulls, local bypass, package mounting, thermal paths, strain, leakage and bus activity during conversion. | No sensor job. `bus` reports adapter configuration. [Board guide](board-integration.md). |
 | F17 | Public value gives raw word, signed counts and °C. Accuracy depends on exact grade, supply, temperature range, averaging, timing and assembly. | READ. `read` reports observation. Physical accuracy needs an independent reference. |

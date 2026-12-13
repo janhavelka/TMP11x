@@ -60,8 +60,53 @@ Python 3.12.10 passed `python -B scripts/check_references.py` (14 PDFs),
 `python -B tools/test_check_register_ledger.py` (35 tests).
 `scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
 
-Next integrate cooperative adoption with cancellation and deadline tests.
-Remaining work includes trigger-only attribution, unverified addressed
+## Phase b, cooperative adoption, 2026-12-13
+
+PARTIAL. The 18 synchronous adoption paths and subject matched the change
+from `3ab09fb` to `b7f0bd2ea7391c3e2943c7e050946f9076a4df51`.
+The wrapper passed 49 native tests on the edited tree over `3ab09fb`,
+committed at 01:19:47 and verified main equal to origin/main at 01:19:50.
+This second slice uses `b7f0bd2` as its base with the same silicon inputs.
+
+`startAdopt(candidate, nowMs, timeoutMs, token)` also accepts explicit
+`ReloadEvidence` after the candidate. The owner slot copies both inputs.
+`src/Apply.cpp` uses the same reset wait, guard, comparison and terminal
+commit as synchronous adoption. `src/Operations.cpp` publishes
+`OperationResult::adoption` even for a cancelled scan. A last word received
+at expiry retains its physical status without publishing the candidate.
+The common CLI formatter recognizes ADOPT. Stage 61 owns the synchronous
+adoption command and job start, result and help routes.
+
+The following focused commands passed on this working tree with MinGW
+GCC 15.1.0 and UBSan trap. The CLI check compiled one translation unit.
+
+```powershell
+$sources = (Get-ChildItem src -Filter *.cpp).FullName
+$flags = '-std=c++17','-O2','-DNDEBUG','-Wall','-Wextra','-Wpedantic','-Werror','-fsanitize=undefined','-fsanitize-undefined-trap-on-error','-Iinclude','-Isrc'
+foreach ($suite in 'adoption','job_lifecycle','configuration_jobs') {
+  g++ @flags "test/test_$suite.cpp" test/support/FakeTmp11xDevice.cpp $sources -o "build/p57/$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  & ".\build\p57\$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  Write-Output "PASS $suite"
+}
+g++ @flags -c examples/common/CliObservations.cpp -o build/p57/CliObservations.o
+```
+
+`adoption_cpp` exercised six-model literal traces, copied settings, BUSY
+renewal, failure at each read, cancellation and zero-budget expiry before
+each read, and late callback versus late publication. The first reset-wait
+test failed because its auto-advancing clock reached the third tick inside
+one poll. The revised test holds the clock at tick two and advances to
+tick three explicitly on all four reset-capable models. All three suites
+passed again. `job_lifecycle_cpp` covers slot ownership and rejected
+admissions. `configuration_jobs_cpp` checks the existing replay routes.
+
+Python 3.12.10 passed `python -B scripts/check_references.py`,
+`python -B tools/check_register_ledger.py` and
+`python -B tools/test_check_register_ledger.py` (35 tests).
+The managed PlatformIO wrapper still reports 6.2.0.
+The next slice is trigger-only attribution (F06). Unverified addressed
 reset, mode-change limit ordering, ordinary-route denials, the full Release
-and UBSan trap suites and review. Stage 61 owns CLI routes. COMMON batches
+and UBSan trap suites, review and acceptance remain open. COMMON batches
 remote CI. No hardware run or fixture claim.

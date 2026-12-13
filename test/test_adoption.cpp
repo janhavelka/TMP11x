@@ -23,10 +23,12 @@ struct Fixture {
   Config binding;
   SensorSettings candidate;
   AdoptionEvidence evidence;
+  OperationToken token;
   std::size_t count;
   std::uint32_t tick = 0;
   std::size_t expireAt = 0;
   bool renew = false;
+  bool manualClock = false;
 
   explicit Fixture(Model model) : chip(model), count(model == Model::TMP116 || model == Model::TMP116N ? 5 : 6) {
     binding.model = model;
@@ -39,7 +41,7 @@ struct Fixture {
       auto& f = *static_cast<Fixture*>(user);
       if (f.renew && f.bus.trace.size() == 3) f.chip.words[1] = 0x0220;
       if (f.expireAt && f.bus.trace.size() == f.expireAt) f.tick = 1000;
-      return f.tick++;
+      return f.manualClock ? f.tick : f.tick++;
     };
     binding.settings.mode = Mode::SHUTDOWN;
     candidate.limits = {-256, 384};
@@ -53,6 +55,10 @@ struct Fixture {
   }
 
   void trace(std::size_t length, const std::uint8_t* expected = sequence) const {
+    if (bus.trace.size() != length) {
+      std::fprintf(stderr, "Model %u at tick %u: expected %zu callbacks, saw %zu\n",
+                   unsigned(binding.model), unsigned(tick), length, bus.trace.size());
+    }
     CHECK(bus.trace.size() == length);
     for (std::size_t i = 0; i < length; ++i) {
       const auto& frame = bus.trace[i];
@@ -67,6 +73,38 @@ struct Fixture {
     CHECK(!s.affectedFields && s.dirtyReason == DirtyReason::NONE);
     CHECK(s.desired.mode == Mode::SHUTDOWN && s.desired.limits.lowCounts == -32768);
     CHECK(!s.desired.managedOffsetCounts && !evidence.liveMatch && !evidence.comparedDefaultsMatch);
+  }
+
+  void start(ReloadEvidence reload = ReloadEvidence::UNKNOWN) {
+    CHECK(device.startAdopt(candidate, reload, UINT32_MAX, 1000, token).inProgress());
+    const auto active = device.getOperationSnapshot();
+    CHECK(active.state == OperationState::ACTIVE && active.kind == OperationKind::ADOPT);
+    CHECK(active.token == token && !active.readKind && !active.writePossible);
+    trace(0);
+  }
+
+  void through(std::size_t reads) {
+    for (unsigned turn = 0; bus.trace.size() < reads && turn < 32; ++turn) {
+      const auto before = bus.trace.size();
+      CHECK(device.poll(0, 1).inProgress());
+      CHECK(bus.trace.size() <= before + 1);
+    }
+    trace(reads);
+  }
+
+  OperationResult take(Err expected) {
+    const auto calls = bus.trace.size();
+    CHECK(device.poll(0, 255).is(expected));
+    CHECK(device.getOperationSnapshot().state == OperationState::RESULT_PENDING);
+    OperationResult result;
+    CHECK(device.takeResult({}, result).is(Err::TOKEN_MISMATCH));
+    CHECK(device.takeResult(token, result).ok());
+    CHECK(bus.trace.size() == calls && result.callbackCount == calls);
+    CHECK(result.kind == OperationKind::ADOPT && result.status.is(expected) && result.token == token);
+    CHECK(result.adoption && !result.sample && !result.readKind && !result.writePossible);
+    evidence = *result.adoption;
+    CHECK(evidence.liveMatch == result.status.ok() && evidence.observedFlags == result.observedFlags);
+    return result;
   }
 };
 
@@ -162,15 +200,21 @@ void admission(Model model) {
   CHECK(f.device.adopt(f.candidate).is(Err::BUSY));
   OperationResult result;
   CHECK(f.device.takeResult(token, result).ok());
+  CHECK(!result.adoption);
+  const auto saved = token;
   CHECK(f.device.adopt(f.candidate, f.evidence, static_cast<ReloadEvidence>(255)).is(Err::INVALID_PARAM));
+  CHECK(f.device.startAdopt(f.candidate, static_cast<ReloadEvidence>(255), 0, 100, token).is(Err::INVALID_PARAM));
   if (f.count == 5) {
     f.candidate.managedOffsetCounts = 0;
     CHECK(f.device.adopt(f.candidate).is(Err::UNSUPPORTED));
+    CHECK(f.device.startAdopt(f.candidate, 0, 100, token).is(Err::UNSUPPORTED));
     f.candidate.managedOffsetCounts.reset();
   }
   f.candidate.alertMode = AlertMode::THERM;
   f.candidate.limits = {384, -256};
   CHECK(f.device.adopt(f.candidate).is(Err::INVALID_CONFIG));
+  CHECK(f.device.startAdopt(f.candidate, 0, 100, token).is(Err::INVALID_CONFIG));
+  CHECK(token == saved && f.device.getOperationSnapshot().state == OperationState::FREE);
   f.candidate.alertMode = AlertMode::ALERT;
   f.trace(0);
   f.chip.words[2] = 0xFF00;
@@ -186,6 +230,7 @@ void guards(Model model) {
   CHECK(f.evidence.failedPointer == 4);
   f.chip.words[4] = 0;
   CHECK(f.device.adopt(f.candidate).is(Err::EEPROM_UNSAFE));
+  CHECK(f.device.startAdopt(f.candidate, 0, 100, f.token).is(Err::EEPROM_UNSAFE));
   f.trace(2);
   f.unchanged();
 
@@ -196,6 +241,17 @@ void guards(Model model) {
   constexpr std::uint8_t renewed[] = {15, 4, 1, 4, 1, 2, 3, 7};
   busy.trace(busy.count + 2, renewed);
   CHECK(busy.evidence.observedFlags == 0xA000 && busy.evidence.config && busy.evidence.config->raw == 0x0220);
+
+  Fixture retry(model);
+  retry.chip.words[1] = 0xBE20;
+  retry.renew = true;
+  retry.start();
+  retry.through(3);
+  retry.tick += 2;
+  CHECK(retry.device.poll(0, 255).ok());
+  retry.take(Err::OK);
+  retry.trace(retry.count + 2, renewed);
+  CHECK(retry.evidence.observedFlags == 0xA000 && retry.evidence.config && retry.evidence.config->raw == 0x0220);
 
   Fixture locked(model);
   locked.chip.words[4] = 0x4000;
@@ -217,6 +273,155 @@ void guards(Model model) {
   startup.unchanged();
 }
 
+void cooperativeMatch(Model model) {
+  Fixture f(model);
+  if (f.count == 6) f.candidate.managedOffsetCounts = -2;
+  const auto expected = f.candidate;
+  f.start(ReloadEvidence::SAME_TARGET_UNCHANGED);
+  f.candidate = f.binding.settings;  // The slot must own its candidate.
+  CHECK(f.device.poll(0, 0).inProgress());
+  f.trace(0);
+  f.through(f.count - 1);
+  f.unchanged();
+  AlertStatus alerts;
+  CHECK(f.device.takeAlertEvents(alerts).ok() && alerts.pendingHigh && alerts.mixedOrUnknown);
+  CHECK(f.device.poll(0, 1).ok());
+  const auto result = f.take(Err::OK);
+  f.trace(f.count);
+  CHECK(result.lastRead && result.lastRead->pointer == sequence[f.count - 1]);
+  CHECK(result.lastRead->profileGeneration == 1 && result.lastRead->trust == ConfigTrust::VERIFIED);
+  CHECK(result.observedFlags == 0xA000 && result.readClearMask == 0xE000);
+  CHECK(f.evidence.comparedDefaultsMatch && !f.evidence.failedPointer);
+  CHECK(f.evidence.config && f.evidence.low && f.evidence.high && f.evidence.offset.has_value() == (f.count == 6));
+  const auto s = f.device.getSettingsSnapshot();
+  CHECK(f.device.isInitialized() && s.trust == ConfigTrust::VERIFIED && s.verifiedGeneration == 1);
+  CHECK(s.verifiedAtMs == f.evidence.config->observedAtMs && s.desired.mode == expected.mode);
+  CHECK(s.desired.limits.lowCounts == -256 && s.desired.managedOffsetCounts == expected.managedOffsetCounts);
+  Sample sample;
+  CHECK(f.device.tryReadFresh(sample).is(Err::MEASUREMENT_NOT_READY));
+
+  CHECK(f.device.invalidateDeviceState().ok());
+  f.bus.trace.clear();
+  CHECK(f.device.startAdopt(expected, 0, 1000, f.token).inProgress());
+  CHECK(f.device.poll(0, 255).inProgress());
+  f.trace(1);  // FIRST_ACK wait parks even with callbacks left.
+  f.tick += 4;
+  CHECK(f.device.poll(0, 255).ok());
+  f.take(Err::OK);
+  f.trace(f.count);
+  CHECK(!f.evidence.comparedDefaultsMatch && !f.evidence.observedFlags);
+  CHECK(f.device.getSettingsSnapshot().verifiedGeneration == 2);
+}
+
+void interruptedJobs(Model model) {
+  for (std::size_t stop = 0; stop < 6; ++stop) {
+    for (bool cancel : {false, true}) {
+      Fixture f(model);
+      if (stop == f.count) return;
+      auto prior = f.candidate;
+      prior.mode = Mode::SHUTDOWN;
+      f.chip.words[1] = 0x0620;
+      CHECK(f.device.adopt(prior).ok());
+      CHECK(f.device.invalidateDeviceState().ok());
+      const auto before = f.device.getSettingsSnapshot();
+      f.chip.words[1] = 0xAA20;
+      f.bus.trace.clear();
+      f.start(ReloadEvidence::SAME_TARGET_UNCHANGED);
+      f.through(stop);
+      f.tick += 1000;
+      const auto expected = cancel ? Err::CANCELLED : Err::OPERATION_TIMEOUT;
+      CHECK((cancel ? f.device.cancel() : f.device.poll(0, 0)).is(expected));
+      const auto result = f.take(expected);
+      f.trace(stop);
+      CHECK(!f.evidence.comparedDefaultsMatch && !f.evidence.failedPointer);
+      CHECK(f.evidence.config.has_value() == (stop >= 3) && f.evidence.high.has_value() == (stop >= 4));
+      CHECK(f.evidence.low.has_value() == (stop >= 5) && !f.evidence.offset);
+      CHECK(result.observedFlags == (stop >= 3 ? 0xA000 : 0));
+      CHECK(result.lastRead.has_value() == (stop != 0));
+      const auto after = f.device.getSettingsSnapshot();
+      CHECK(!f.device.isInitialized() && after.trust == ConfigTrust::UNKNOWN && !after.affectedFields);
+      CHECK(after.desired.mode == Mode::SHUTDOWN && after.desired.limits.lowCounts == -256);
+      CHECK(after.verifiedGeneration == 1 && after.verifiedAtMs == before.verifiedAtMs);
+    }
+  }
+}
+
+void failedJobs(Model model) {
+  Fixture incompatible(model);
+  incompatible.chip.words[15] = 0;
+  incompatible.start();
+  CHECK(incompatible.device.poll(0, 255).is(Err::IDENTITY_MISMATCH));
+  incompatible.take(Err::IDENTITY_MISMATCH);
+  incompatible.trace(1);
+  incompatible.unchanged();
+  CHECK(incompatible.evidence.failedPointer == 15);
+
+  Fixture mismatch(model);
+  ++mismatch.candidate.limits.lowCounts;
+  mismatch.start();
+  mismatch.through(4);
+  CHECK(mismatch.device.poll(0, 1).is(Err::CONFIG_MISMATCH));
+  const auto result = mismatch.take(Err::CONFIG_MISMATCH);
+  mismatch.trace(5);
+  mismatch.unchanged();
+  CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->ok());
+  CHECK(mismatch.evidence.failedPointer == 3 && mismatch.evidence.low && !mismatch.evidence.offset);
+
+  for (std::size_t i = 0; i < mismatch.count; ++i) {
+    Fixture f(model);
+    f.start();
+    f.through(i);
+    f.bus.script.push_back({Status::Error(Err::I2C_BUS, "failed adoption read"), 0, true});
+    // The guard can still be parked after ID.
+    f.tick += 4;
+    CHECK(f.device.poll(0, 1).is(Err::I2C_BUS));
+    const auto failed = f.take(Err::I2C_BUS);
+    f.trace(i + 1);
+    f.unchanged();
+    CHECK(f.evidence.failedPointer == sequence[i] && f.evidence.possibleLoss == (i == 2));
+    CHECK(!failed.lastRead && failed.possibleReadClearMask == (i == 2 ? 0xE000 : 0));
+    CHECK(f.device.getAlertStatus().possibleLoss == (i == 2));
+  }
+
+  for (bool lateCallback : {false, true}) {
+    Fixture f(model);
+    f.start(ReloadEvidence::SAME_TARGET_UNCHANGED);
+    f.through(f.count - 1);
+    // Complete at expiry, or one tick earlier with expiry at publication.
+    f.tick = lateCallback ? 998 : 997;
+    CHECK(f.device.poll(0, 1).is(Err::OPERATION_TIMEOUT));
+    const auto late = f.take(Err::OPERATION_TIMEOUT);
+    f.trace(f.count);
+    f.unchanged();
+    CHECK(late.lastPhysicalStatus && late.lastPhysicalStatus->ok() && late.lastRead);
+    CHECK(late.lastRead->observedAtMs == (lateCallback ? 1000u : 999u));
+    CHECK(late.lastRead->trust == ConfigTrust::UNKNOWN && !late.lastRead->profileGeneration);
+    CHECK(f.evidence.low && f.evidence.offset.has_value() == (f.count == 6));
+  }
+}
+
+void pendingReset(Model model) {
+  Fixture f(model);
+  if (f.count == 5) return;
+  CHECK(f.device.adopt(f.candidate).ok());
+  f.bus.script.resize(2);
+  f.bus.script.back().status = Status::Error(Err::I2C_NACK_DATA, "ambiguous addressed reset");
+  CHECK(f.device.reset().is(Err::I2C_NACK_DATA));
+  f.bus.trace.clear();
+  f.manualClock = true;
+  f.start();
+  ++f.tick;
+  CHECK(f.device.poll(0, 255).inProgress());
+  f.trace(0);  // Two ticks since the possible reset. Wait for the rounded third tick.
+  ++f.tick;
+  CHECK(f.device.poll(0, 255).inProgress());
+  f.trace(1);
+  f.tick += 4;
+  CHECK(f.device.poll(0, 255).ok());
+  f.take(Err::OK);
+  f.trace(f.count);
+}
+
 }  // namespace
 
 int main() {
@@ -225,5 +430,9 @@ int main() {
     failures(model);
     admission(model);
     guards(model);
+    cooperativeMatch(model);
+    interruptedJobs(model);
+    failedJobs(model);
+    pendingReset(model);
   }
 }

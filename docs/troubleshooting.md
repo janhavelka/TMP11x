@@ -15,7 +15,10 @@ For an address NACK, check supply, ground, ADD0, the seven-bit address and the s
 ## Adoption stops before initialization
 
 Inspect `AdoptionEvidence::failedPointer` and the complete words returned by
-`adopt(candidate, evidence)`. A mismatch stops the scan. Verify the profile,
+`adopt(candidate, evidence)`. For a cooperative scan, take the terminal
+result with the original token and inspect `result.adoption`. A timeout
+can retain the final word even though the candidate was never installed.
+A mismatch stops the scan. Verify the profile,
 including limit counts and any managed offset, before retrying. CONFIG may
 already have consumed READY or alert flags. A DIRTY profile needs verified
 replay through `recover()` or `begin()`, both of which write settings.

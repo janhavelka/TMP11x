@@ -146,6 +146,7 @@ void admissionPreservesBinding() {
       case OperationKind::CONFIGURE: status = f.device.startConfigure(candidate, 99, timeout, token); break;
       case OperationKind::RECOVER: status = f.device.startRecover(99, timeout, token); break;
       case OperationKind::READ: status = f.device.startRead(read, 99, timeout, token); break;
+      case OperationKind::ADOPT: status = f.device.startAdopt(candidate.settings, 99, timeout, token); break;
     }
     CHECK(status.is(expected));
     CHECK(token == sentinel && f.device.getOperationSnapshot().state == OperationState::FREE);
@@ -160,16 +161,19 @@ void admissionPreservesBinding() {
   f.config.nowMs = nullptr;
   CHECK(f.device.bind(f.config).ok());
   reject(OperationKind::INITIALIZE, latest, f.config, 100, Err::CLOCK_REQUIRED);
+  reject(OperationKind::ADOPT, latest, f.config, 100, Err::CLOCK_REQUIRED);
   reject(read, latest, f.config, 100, Err::CLOCK_REQUIRED);
   f.config.nowMs = Fixture::now;
   f.config.clockResolutionMs = 10;
   CHECK(f.device.bind(f.config).ok());
   for (auto timeout : {0u, 9u, 0x80000000u}) {
     reject(OperationKind::INITIALIZE, latest, f.config, timeout, Err::INVALID_PARAM);
+    reject(OperationKind::ADOPT, latest, f.config, timeout, Err::INVALID_PARAM);
     reject(read, latest, f.config, timeout, Err::INVALID_PARAM);
   }
   f.config.clockResolutionMs = 1;
   f.begin();
+  reject(OperationKind::ADOPT, latest, f.config, 100, Err::INVALID_CONFIG);
   using Change = void (*)(Config&, Fixture&);
   const Change changes[]{
       [](Config& c, Fixture&) { c.model = Model::TMP119; },
@@ -219,6 +223,7 @@ void admissionPreservesBinding() {
   f.bus.trace.clear();
   token = sentinel;
   reject(configure, latest, f.config, 100, Err::CONFIG_DIRTY);
+  reject(OperationKind::ADOPT, latest, f.config, 100, Err::CONFIG_DIRTY);
   reject(read, ReadKind::CONTINUOUS_FRESH, f.config, 100, Err::CONFIG_DIRTY);
   CHECK(f.device.startRead(latest, 0, 100, token).inProgress());
   CHECK(token.serial == 2 && f.device.cancel().is(Err::CANCELLED));
@@ -251,6 +256,10 @@ void occupiedInstanceRejectsLiveCalls(OperationKind kind) {
   if (kind == OperationKind::CONFIGURE) CHECK(f.device.startConfigure(f.config, 0, 100, token).inProgress());
   if (kind == OperationKind::RECOVER) CHECK(f.device.startRecover(0, 100, token).inProgress());
   if (kind == OperationKind::READ) CHECK(f.device.startRead(ReadKind::CONTINUOUS_FRESH, 0, 100, token).inProgress());
+  if (kind == OperationKind::ADOPT) {
+    CHECK(f.device.invalidateDeviceState().ok());
+    CHECK(f.device.startAdopt(f.config.settings, 0, 100, token).inProgress());
+  }
   const auto health = f.device.healthSnapshot();
   const auto settings = f.device.getSettingsSnapshot();
   auto rejected = token;
@@ -268,6 +277,8 @@ void occupiedInstanceRejectsLiveCalls(OperationKind kind) {
     CHECK(d.setAlert(AlertMode::THERM, Polarity::ACTIVE_HIGH, PinFunction::THRESHOLD).is(Err::BUSY));
     CHECK(d.startInitialize(0, 0, rejected).is(Err::BUSY) && d.startRecover(0, 0, rejected).is(Err::BUSY));
     CHECK(d.startConfigure(invalid, 0, 0, rejected).is(Err::BUSY));
+    CHECK(d.adopt(invalid.settings).is(Err::BUSY));
+    CHECK(d.startAdopt(invalid.settings, 0, 0, rejected).is(Err::BUSY));
     CHECK(d.startRead(static_cast<ReadKind>(99), 0, 0, rejected).is(Err::BUSY) && rejected == token);
     ConfigurationObservation config{};
     config.raw = 123;
@@ -303,7 +314,8 @@ void occupiedInstanceRejectsLiveCalls(OperationKind kind) {
     CHECK(snap.state == state && snap.token == token && snap.kind == kind);
     if (kind == OperationKind::READ) CHECK(snap.readKind == ReadKind::CONTINUOUS_FRESH);
     else CHECK(!snap.readKind);
-    CHECK(d.isBound() && d.isInitialized() && d.isOnline() && d.identityInfo().raw == 0x1116);
+    CHECK(d.isBound() && d.identityInfo().raw == 0x1116);
+    CHECK(d.isInitialized() == (kind != OperationKind::ADOPT) && d.isOnline() == d.isInitialized());
     CHECK(d.healthSnapshot().totalSuccess == health.totalSuccess && d.healthSnapshot().totalFailures == health.totalFailures);
     CHECK(d.getSettingsSnapshot().verifiedGeneration == settings.verifiedGeneration && d.configTrust() == settings.trust);
     CHECK(d.getLastSample(sample).ok() && sample.raw == cached.raw);
@@ -992,7 +1004,8 @@ void allocationFreePublicOperations(Model model) {
 
 int main() {
   admissionPreservesBinding();
-  for (auto kind : {OperationKind::INITIALIZE, OperationKind::CONFIGURE, OperationKind::RECOVER, OperationKind::READ}) {
+  for (auto kind : {OperationKind::INITIALIZE, OperationKind::CONFIGURE, OperationKind::RECOVER,
+                    OperationKind::READ, OperationKind::ADOPT}) {
     occupiedInstanceRejectsLiveCalls(kind);
   }
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {

@@ -15,10 +15,12 @@ struct ApplySteps {
   void prepare(bool replayingTarget);
   Status dispatch();
   void commitTarget() const;
-  static void finish(TMP11x& device, Status status);
+  void finish(Status status) noexcept;
 
   static Status admitJob(TMP11x& device, OperationKind kind, const Config& config,
-                         std::uint32_t timeoutMs, OperationToken& token);
+                         std::uint32_t timeoutMs, OperationToken& token,
+                         ReloadEvidence reload = ReloadEvidence::UNKNOWN);
+  static ApplySteps forJob(TMP11x& device) noexcept;
   static Status dispatchJob(TMP11x& device, std::uint32_t remainingMs);
 
  private:
@@ -41,8 +43,10 @@ struct Apply {
   }
   Apply(TMP11x& device, const SensorSettings& candidate) noexcept
       : _device(device), _candidate(candidate) {}
-  Apply(TMP11x& device, const SensorSettings& candidate, AdoptionEvidence& evidence) noexcept
-      : _device(device), _candidate(candidate), _adoption(&evidence) {}
+  Apply(TMP11x& device, const SensorSettings& candidate, AdoptionEvidence& evidence, ReloadEvidence reload) noexcept
+      : _device(device), _candidate(candidate), _adoption(&evidence) {
+    _state.reload = reload;
+  }
   Apply(const Apply&) = delete;
   Apply& operator=(const Apply&) = delete;
 

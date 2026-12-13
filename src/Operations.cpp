@@ -18,7 +18,7 @@ Status detail::Operations::admit(OperationKind kind, ReadKind readKind, const Co
   if (!device.isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   const bool reading = kind == OperationKind::READ;
   if (reading && readKind > ReadKind::ONE_SHOT) return Status::Error(Err::INVALID_PARAM, "Unknown read kind");
-  if (!step || kind > OperationKind::READ) return Status::Error(Err::UNSUPPORTED, "Operation engine unavailable");
+  if (!step || kind > OperationKind::ADOPT) return Status::Error(Err::UNSUPPORTED, "Operation engine unavailable");
   const auto& binding = device._config;
   if (!isValidInterval(timeoutMs) || timeoutMs < binding.clockResolutionMs) {
     return Status::Error(Err::INVALID_PARAM, "Timeout must cover at least one clock tick");
@@ -38,7 +38,7 @@ Status detail::Operations::admit(OperationKind kind, ReadKind readKind, const Co
   if (configure && device.configTrust() != ConfigTrust::VERIFIED) {
     return Status::Error(Err::CONFIG_DIRTY, "Verified profile required");
   }
-  const auto& settings = configure ? candidate.settings : binding.settings;
+  const auto& settings = (configure || kind == OperationKind::ADOPT) ? candidate.settings : binding.settings;
   const auto profile = validateSettings(binding.model, settings);
   if (!profile.ok()) return profile;
   if (!reading && device._eepromUnsafe) return Status::Error(Err::EEPROM_UNSAFE, "Observed unlocked EEPROM");
@@ -113,6 +113,20 @@ Status TMP11x::startConfigure(const Config& candidate, std::uint32_t, std::uint3
   return detail::ApplySteps::admitJob(*this, OperationKind::CONFIGURE, candidate, timeoutMs, token);
 }
 
+Status TMP11x::startAdopt(const SensorSettings& candidate, std::uint32_t nowMs, std::uint32_t timeoutMs,
+                          OperationToken& token) {
+  return startAdopt(candidate, ReloadEvidence::UNKNOWN, nowMs, timeoutMs, token);
+}
+
+Status TMP11x::startAdopt(const SensorSettings& candidate, ReloadEvidence reload, std::uint32_t,
+                          std::uint32_t timeoutMs, OperationToken& token) {
+  const auto admission = validateAdoption(reload);
+  if (!admission.ok()) return admission;
+  auto config = _config;
+  config.settings = candidate;
+  return detail::ApplySteps::admitJob(*this, OperationKind::ADOPT, config, timeoutMs, token, reload);
+}
+
 Status TMP11x::startRead(ReadKind kind, std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
   return detail::Operations{*this}.admit(OperationKind::READ, kind, _config, timeoutMs,
                                         detail::AcquisitionSteps::dispatchJob, token);
@@ -126,7 +140,7 @@ Status TMP11x::finishJob(Status status) noexcept {
   if (status.ok() && result.kind == OperationKind::READ && result.sample) _lastSample = result.sample;
   else result.sample.reset();
   if (_job.step == detail::ApplySteps::dispatchJob) {
-    detail::ApplySteps::finish(*this, status);
+    detail::ApplySteps::forJob(*this).finish(status);
     if (status.ok()) {
       result.lastRead->trust = _live.trust;
       result.lastRead->profileGeneration = _live.profileGeneration;

@@ -442,6 +442,12 @@ result with the matching token before starting another operation. While the
 slot is occupied, `getOperationSnapshot()` inspects it without calling the bus or
 clock.
 
+`startAdopt(candidate, nowMs, timeoutMs, token)` copies the expected
+settings for a bound, uninitialized sensor with UNKNOWN trust. Polling
+compares the live registers without data writes. Only timely success
+installs the candidate. After `takeResult`, inspect `result.adoption` for
+completed reads and flag evidence even on cancellation or timeout.
+
 `startRead(kind, nowMs, timeoutMs, token)` uses the same polling loop. Choose
 `LATEST` for one stored TEMP word, including when an initialized device has
 dirty settings. Choose `CONTINUOUS_FRESH` for the next eligible result from
