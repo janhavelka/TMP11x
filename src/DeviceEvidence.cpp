@@ -145,7 +145,10 @@ Status DeviceEvidence::observeRegister(std::uint8_t pointer, std::uint16_t raw,
       return Status::Error(Err::UNSUPPORTED, "Selected model has no temperature offset");
     }
     const bool managed = expected && expected->managedOffsetCounts.has_value();
-    const bool drift = !managed && live.offset && !live.offsetContinuityLost && live.offset->raw != raw;
+    // Adoption establishes calibration from the live word. An earlier diagnostic
+    // or failed candidate scan supplied no owned calibration baseline.
+    const bool drift = source != ConfigReadSource::ADOPTION && !managed && live.offset &&
+                       !live.offsetContinuityLost && live.offset->raw != raw;
     // An unexplained calibration change also breaks continuity of the profile
     // and its ready evidence. Keep the word that exposed the change.
     if (drift) {

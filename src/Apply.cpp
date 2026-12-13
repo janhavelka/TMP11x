@@ -27,11 +27,12 @@ Status Apply::start() {
   if (_device._eepromUnsafe) return _status = unsafe;
 
   _budget.start(binding, binding.operationTimeoutMs);
-  ApplySteps{_device, _state, _candidate, _budget}.prepare(_replayingTarget);
+  ApplySteps{_device, _state, _candidate, _budget, _adoption}.prepare(_replayingTarget);
   return _status = pending;
 }
 
 void ApplySteps::prepare(bool replayingTarget) {
+  if (adoption) state.afterGuard = Phase::ADOPT_CONFIG;
   state.replayingTarget = replayingTarget;
   state.shutdown = candidate;
   state.shutdown.mode = Mode::SHUTDOWN;
@@ -68,14 +69,20 @@ Status Apply::step() {
   const auto& binding = _device._config;
   _status = _budget.beforeDispatch(binding.nowMs(binding.timeUser));
   if (_status.ok()) {
-    _status = ApplySteps{_device, _state, _candidate, _budget}.dispatch();
+    _status = ApplySteps{_device, _state, _candidate, _budget, _adoption}.dispatch();
     if (_status.ok() || _status.inProgress()) {
       _budget.advance(binding.nowMs(binding.timeUser));
       if (!_budget.remainingMs) _status = OperationBudget::timeout;
     }
     _status = _budget.afterDispatch(_status);
   }
-  if (!_status.inProgress()) ApplySteps::finish(_device, _status);
+  if (!_status.inProgress()) {
+    if (_adoption && _status.ok()) {
+      _device._config.settings = _candidate;
+      _adoption->liveMatch = true;
+    }
+    ApplySteps::finish(_device, _status);
+  }
   return _status;
 }
 
@@ -85,7 +92,7 @@ void ApplySteps::finish(TMP11x& device, Status status) {
     live.dirtyReason = live.unresolvedDirtyReason();
     return;
   }
-  // The final matching CONFIG is already recorded. Only timely terminal
+  // The matching CONFIG is already recorded. Only timely terminal
   // success can use it as the baseline for a new verified generation.
   ++live.profileGeneration;
   live.baselineMs = live.config->observedAtMs;
@@ -105,6 +112,7 @@ Status ApplySteps::readIdentityStep() {
   const auto result = detail::readIdentity(RegisterTransport::tracked(device), device._identity, budget.remainingMs);
   if (result.status.is(Err::IDENTITY_MISMATCH)) device.clearLiveState();
   const auto status = budget.finishTransfer(result.transfer);
+  if (adoption && (!status.ok() || !result.status.ok())) adoption->failedPointer = command::deviceId;
   if (!status.ok()) return status;
   if (!result.status.ok()) return result.status;
 
@@ -116,9 +124,56 @@ Status ApplySteps::readIdentityStep() {
 Status ApplySteps::readGuard() {
   device._live.startupReady = true;  // step() has completed any required FIRST_ACK wait.
   const auto status = DeviceEvidence{device}.readTimedGuard(budget);
+  if (adoption && !status.ok() && !status.inProgress()) adoption->failedPointer = command::eepromUnlock;
   if (!status.ok()) return status;
   state.lockedIdle = true;
   state.phase = state.afterGuard;
+  return pending;
+}
+
+Status ApplySteps::readAdoptionWord(std::uint8_t pointer) {
+  std::uint16_t raw = 0;
+  const auto transfer = readWord(RegisterTransport::tracked(device), pointer, raw, budget.remainingMs);
+  const auto status = budget.finishTransfer(transfer);
+  // Record physical effects without comparing against the bound target. Candidate
+  // mismatch has no authority to mark any of its fields dirty.
+  const auto observed = DeviceEvidence{device}.observeRegister(
+      pointer, raw, transfer, nullptr, ConfigReadSource::ADOPTION, status.ok());
+  const auto& live = device._live;
+  if (observed.ok()) {
+    if (pointer == command::config) {
+      adoption->config = live.config;
+      adoption->observedFlags |= raw & (command::highFlag | command::lowFlag | command::dataReady);
+    } else if (pointer == command::highLimit) adoption->high = live.high;
+    else if (pointer == command::lowLimit) adoption->low = live.low;
+    else adoption->offset = live.offset;
+  } else if (pointer == command::config && transfer.attempted) {
+    adoption->possibleLoss = true;
+  }
+  if (!status.ok() || !observed.ok()) {
+    adoption->failedPointer = pointer;
+    return status.ok() ? observed : status;
+  }
+  if (pointer == command::config && (raw & command::configBusy)) {
+    state.lockedIdle = false;
+    state.phase = Phase::GUARD;
+    const auto wait = budget.waitForUs(1000);
+    if (!wait.inProgress()) adoption->failedPointer = pointer;
+    return wait;
+  }
+  if (pointer != command::offset || candidate.managedOffsetCounts) {
+    const auto match = compareExpectedRegister(device._config.model, candidate, pointer, raw);
+    if (!match.ok()) {
+      adoption->failedPointer = pointer;
+      return match;
+    }
+  }
+  if (pointer == command::config) state.phase = Phase::ADOPT_HIGH;
+  else if (pointer == command::highLimit) state.phase = Phase::ADOPT_LOW;
+  else if (pointer == command::lowLimit &&
+           command::accessFor(device._config.model, command::offset) == command::Access::GUARDED_OFFSET) {
+    state.phase = Phase::ADOPT_OFFSET;
+  } else return Status::Ok();
   return pending;
 }
 
@@ -281,6 +336,10 @@ Status ApplySteps::dispatch() {
     }
     case Phase::IDENTITY: return readIdentityStep();
     case Phase::GUARD: return readGuard();
+    case Phase::ADOPT_CONFIG: return readAdoptionWord(command::config);
+    case Phase::ADOPT_HIGH: return readAdoptionWord(command::highLimit);
+    case Phase::ADOPT_LOW: return readAdoptionWord(command::lowLimit);
+    case Phase::ADOPT_OFFSET: return readAdoptionWord(command::offset);
     case Phase::CURRENT_CONFIG:
     case Phase::VERIFY_SHUTDOWN:
     case Phase::BASELINE:

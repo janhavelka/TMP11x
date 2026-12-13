@@ -218,6 +218,10 @@ if(TMP11X_BUILD_TESTS)
   target_link_libraries(tmp11x_configuration_jobs_test PRIVATE TMP11x)
   add_test(NAME configuration_jobs_cpp COMMAND tmp11x_configuration_jobs_test)
 
+  add_executable(tmp11x_adoption_test test/test_adoption.cpp test/support/FakeTmp11xDevice.cpp)
+  target_link_libraries(tmp11x_adoption_test PRIVATE TMP11x)
+  add_test(NAME adoption_cpp COMMAND tmp11x_adoption_test)
+
   add_executable(tmp11x_measurement_jobs_test
     test/test_measurement_jobs.cpp
     test/support/FakeTmp11xDevice.cpp)
@@ -276,7 +280,7 @@ if(TMP11X_BUILD_TESTS)
                  tmp11x_conversion_settings_test tmp11x_averaging_blocks_test tmp11x_acquisition_test
                  tmp11x_limits_test tmp11x_alert_comparator_test tmp11x_eeprom_test tmp11x_reset_test
                  tmp11x_reset_outcomes_test tmp11x_diagnostics_test tmp11x_sync_api_test tmp11x_job_lifecycle_test
-                 tmp11x_configuration_jobs_test tmp11x_measurement_jobs_test tmp11x_arduino_adapter_test
+                 tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_measurement_jobs_test tmp11x_arduino_adapter_test
                  tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_cli
                  tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test)
     set_target_properties(${target} PROPERTIES

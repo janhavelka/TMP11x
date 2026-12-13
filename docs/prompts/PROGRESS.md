@@ -17,7 +17,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Unattended runs, December 9–10.** Each READY soak, the COM18 watch and the COM3 one-shot soak collected 28,800 samples. The one-shot samples spanned 9 h 11 min. Both 20-iteration endurance runs restored the baseline. AVG 1 timing was inconclusive in every COM3 iteration. COM18 had one inconclusive averaging result with no recorded cause. Two firmware mismatches stopped before sensor traffic. COM18 reboot run `093250` failed and `093338` stopped before writing. A separate session verified the restored profile, but the runner still requires authorized live readback. Three MCU reboot trials passed with the sensor powered. [COM3 unattended](../hil/2026-12-10-likal-coils-u2-com3/README.md) · [COM18 unattended](../hil/2026-12-10-likal-coils-com18/README.md)
 
 **Last completed stage:** 56 (full chip-feature contract).
-**Last update:** 2026-12-13. Stage 56 passed clean-source acceptance at `f56c85a`. [Development history](../development-history.md)
+**Last update:** 2026-12-13. Stage 57 started with synchronous adoption. [Development history](../development-history.md)
 
 Finished stages 1–33, 36–39, 42, 45–51, 53, 55, 66 and 67 were retired on
 2026-12-11 after a per-stage audit confirmed their implementation at
@@ -41,7 +41,7 @@ the [stage 56 contract record](../reports/prompt_56.md) and the
 | [69](69_firmware-ready-trace.md) | Firmware-timed DATA_READY trace and model-specific timing verdicts | COMPLETE — All 48 native tests and eight CI jobs passed at `96c7b16`. Four S3 flash sets are archived. The IDF 400 kHz host rehearsal passed qualification and 20 restored repetitions. [Acceptance](../reports/prompt_69.md#final-verification) |
 | [70](70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | NOT_STARTED — requires authorized access to the stage 41 fixtures. The COM18 restoration hold remains open. |
 | [56](56_full-feature-contract.md) | Policy, ledger and API contract for every chip feature | COMPLETE — [Clean-source acceptance](../reports/prompt_56.md#clean-source-acceptance) passed 48/48 native tests at `f56c85a`. Three independent datasheet reviews confirmed the contract. Stages 57–61 own implementation. |
-| [57](57_verify-only-adoption.md) | Verify-only adoption, unverified reset, trigger-only one-shot | NOT_STARTED |
+| [57](57_verify-only-adoption.md) | Verify-only adoption, unverified reset, trigger-only one-shot | PARTIAL — [Synchronous adoption](../reports/prompt_57.md) passed focused six-model UBSan trap tests. Cooperative adoption, trigger, reset and remaining verification are open. |
 | [58](58_owner-loop-integration.md) | Wait hint and owner-loop integration for shared-bus consumers | NOT_STARTED |
 | [62](62_audit-56-58.md) | Audit prompts 56–58 | NOT_STARTED |
 | [59](59_bus-level-commands.md) | General-call reset, SMBus alert response, pointer-retained reads | NOT_STARTED |

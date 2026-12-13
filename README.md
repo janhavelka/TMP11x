@@ -197,6 +197,13 @@ transiently change the ALERT pin. A failed write can leave the target dirty
 and partially applied. Use the returned status to decide when to recover.
 An observed EEPROM unlock requires external correction.
 
+For a sensor that stayed powered through an MCU restart, call `bind(cfg)`
+and then `sensor.adopt(cfg.settings, evidence)` with a `TMP11x::AdoptionEvidence`
+object. This checks the live profile without writing data or interrupting
+conversion. CONFIG reads can clear flags. Only a complete match enables
+managed measurements. A mismatch leaves the previous target intact.
+See [adoption evidence](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-57-adoption-trigger-and-reset-contract).
+
 Initialization and recovery verify CONFIG and both limits. On TMP117/M/N and
 TMP119 they also read the live calibration in shutdown and preserve it by default. The final CONFIG
 read consumes DATA_READY. A subsequent `readLatest` reports the stored word
@@ -466,7 +473,7 @@ TMP116/N, TMP117M/N and TMP119 have native fixture tests only. The ALERT pin
 level, ESP32-P4 hardware, adapter callback wall time and post-fault
 quiescence, and the firmware-timed DATA_READY trace on hardware are not
 physically qualified. EEPROM programming, general-purpose EEPROM word
-writes, general-call reset, SMBus alert response, verify-only adoption and
+writes, general-call reset, SMBus alert response and
 pointer-retained reads are specified but not implemented. The library
 refuses them before any I²C transfer.
 

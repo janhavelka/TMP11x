@@ -10,6 +10,7 @@ struct ApplySteps {
   TMP11x::ApplyState& state;
   const SensorSettings& candidate;
   OperationBudget& budget;
+  AdoptionEvidence* adoption = nullptr;
 
   void prepare(bool replayingTarget);
   Status dispatch();
@@ -24,6 +25,7 @@ struct ApplySteps {
   using Phase = TMP11x::ApplyState::Phase;
   Status readIdentityStep();
   Status readGuard();
+  Status readAdoptionWord(std::uint8_t pointer);
   Status readConfig();
   Status readLimit(std::uint8_t pointer);
   Status readOffset();
@@ -39,6 +41,8 @@ struct Apply {
   }
   Apply(TMP11x& device, const SensorSettings& candidate) noexcept
       : _device(device), _candidate(candidate) {}
+  Apply(TMP11x& device, const SensorSettings& candidate, AdoptionEvidence& evidence) noexcept
+      : _device(device), _candidate(candidate), _adoption(&evidence) {}
   Apply(const Apply&) = delete;
   Apply& operator=(const Apply&) = delete;
 
@@ -54,6 +58,7 @@ struct Apply {
  private:
   TMP11x& _device;
   SensorSettings _candidate;
+  AdoptionEvidence* _adoption = nullptr;
   TMP11x::ApplyState _state{};
   OperationBudget _budget;
   Status _status = Status::Error(Err::INVALID_PARAM, "Apply has not started");

@@ -251,8 +251,22 @@ transfer supplies no complete ID for a comparison.
 
 ### Stage 57 adoption, trigger and reset contract
 
-v1.0.0 does not implement the adoption, trigger-only and unverified reset
-operations specified here. Apply the same admission and evidence rules
+Synchronous `adopt(const SensorSettings&)` is available after v1.0.0.
+The cooperative job, trigger-only and unverified reset remain planned.
+Use `adopt(candidate, evidence)` to replace an `AdoptionEvidence` record
+on each attempt. Optional fields distinguish completed reads from missing
+ones, including when a complete read arrived late. `failedPointer` identifies
+a failed transfer or comparison. A refusal or expiry between steps can
+leave it empty. `observedFlags` includes earlier BUSY words. The CONFIG
+time establishes the boundary for subsequent READY observations.
+
+By default only `liveMatch` can become true. Passing
+`ReloadEvidence::SAME_TARGET_UNCHANGED` as the third argument asserts the
+reload and ownership conditions below. Only then can a successful comparison
+set `comparedDefaultsMatch`. This excludes unmanaged calibration and all
+general-purpose words.
+
+Apply the same admission and evidence rules
 to synchronous adoption and its cooperative job. A free bound instance,
 valid candidate, clock, UNKNOWN trust, clear initialized flag and no sticky
 EEPROM-unsafe observation are required. Refuse occupied slots with `BUSY`,

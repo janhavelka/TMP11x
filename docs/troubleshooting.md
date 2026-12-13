@@ -12,6 +12,15 @@ Use the reply's `session` and an ID greater than `last_req` to frame a `bus` req
 
 For an address NACK, check supply, ground, ADD0, the seven-bit address and the selected mux route. A responding address can belong to another device. On `IDENTITY_MISMATCH`, inspect the observed ID word and verify the BOM and routing before issuing a settings command. The device ID only narrows the family. [Model and package selection](https://github.com/janhavelka/TMP11x/blob/main/docs/variants.md).
 
+## Adoption stops before initialization
+
+Inspect `AdoptionEvidence::failedPointer` and the complete words returned by
+`adopt(candidate, evidence)`. A mismatch stops the scan. Verify the profile,
+including limit counts and any managed offset, before retrying. CONFIG may
+already have consumed READY or alert flags. A DIRTY profile needs verified
+replay through `recover()` or `begin()`, both of which write settings.
+For `EEPROM_UNSAFE`, resolve the external unlock before invalidating state.
+
 ## A temperature repeats or readiness disappears
 
 `read` observes stored TEMP. The same code can result from several consecutive conversions. TEMP reads acknowledge DATA_READY. CONFIG reads also acknowledge HIGH and LOW in alert mode. A short transfer can consume evidence even when no complete word reaches the application. Check the retained alert and sample snapshots before issuing another live diagnostic. An initial `0x8000` needs conversion evidence before it can be interpreted as a fresh measurement.

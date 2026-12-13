@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+Added synchronous `adopt()` to verify a live profile without writing data.
+The evidence overload reports partial observations and consumed flags.
+
 ## 1.0.0 — 2026-12-11
 
 First release. The public C++17 API under `include/TMP11x/` is stable from

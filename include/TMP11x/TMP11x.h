@@ -35,6 +35,7 @@ enum class ConfigReadSource : std::uint8_t {
   ACQUISITION,   ///< Freshness preflight, shutdown baseline or readiness poll.
   RESET,         ///< Profile readback after an addressed reset command.
   DIAGNOSTIC,    ///< A health-neutral scalar read or ordered register dump.
+  ADOPTION,      ///< Verify-only comparison before accepting a live profile.
 };
 
 /// Origin of the first pending alert-mode event. Later observations may add either flag.
@@ -197,9 +198,28 @@ struct SettingsSnapshot {
   /// Fields completed by the last verification or post-reset scan, including late complete reads.
   /// Explicit invalidation or the first replay write attempt clears this mask.
   std::uint8_t verificationReads = 0;
-  std::uint32_t verifiedGeneration = 0;            ///< Generation established by the last full replay.
+  std::uint32_t verifiedGeneration = 0;            ///< Generation established by the last full replay or adoption.
   std::optional<std::uint32_t> verifiedAtMs;       ///< Last successful full check, including read-only verification.
   std::optional<OffsetObservation> offset;          ///< Last complete OFFSET, including the word that exposed drift.
+};
+
+/// Owner evidence for interpreting a successful comparison of live settings.
+enum class ReloadEvidence : std::uint8_t {
+  UNKNOWN,                 ///< No claim about nonvolatile contents.
+  SAME_TARGET_UNCHANGED,   ///< Known reload of this target, exclusive ownership and no writes since.
+};
+
+/// Observations from one adoption attempt. Absent fields had no complete read.
+struct AdoptionEvidence {
+  std::optional<ConfigurationObservation> config; ///< Last complete CONFIG, possibly BUSY.
+  std::optional<LimitObservation> high;            ///< THIGH at comparison.
+  std::optional<LimitObservation> low;             ///< TLOW at comparison.
+  std::optional<OffsetObservation> offset;         ///< Managed or unmanaged calibration on capable models.
+  std::optional<std::uint8_t> failedPointer;       ///< First failed read or comparison, if any.
+  std::uint16_t observedFlags{};                   ///< Historical HIGH, LOW and READY across all CONFIG reads.
+  bool possibleLoss{};                            ///< A failed CONFIG read may have consumed flags.
+  bool liveMatch{};                               ///< Complete, timely match accepted as the new profile.
+  bool comparedDefaultsMatch{};                   ///< Compared fields only, conditional on owner reload evidence.
 };
 
 /// Origin and trust of a sample's hardware-offset evidence.
@@ -363,6 +383,18 @@ class TMP11x {
   /// A failed write can leave partial changes and a DIRTY target. Recovery performs no reset
   /// or rollback. A known unlocked device requires external correction and invalidation.
   Status recover();
+
+  /// Verify and adopt an already configured sensor under stable power and exclusive ownership.
+  /// Requires a free, bound, uninitialized instance with UNKNOWN trust and a clock.
+  /// Reads ID, EEPROM_UL, CONFIG, both limits and supported OFFSET without data writes.
+  /// CONFIG can consume flags. Only a timely full match replaces the target and starts a generation.
+  Status adopt(const SensorSettings& candidate);
+
+  /// As adopt(candidate), replacing @p out with this attempt's evidence even on error.
+  /// Supply SAME_TARGET_UNCHANGED only after a known reload with uninterrupted ownership
+  /// and no intervening writes. Unmanaged calibration is observed but never compared.
+  Status adopt(const SensorSettings& candidate, AdoptionEvidence& out,
+               ReloadEvidence reload = ReloadEvidence::UNKNOWN);
 
   /// Apply candidate.settings under the existing binding. Requires initialization and verified trust.
   /// Every other Config field must equal the bound value. A mismatch returns INVALID_CONFIG
@@ -601,6 +633,7 @@ class TMP11x {
   struct ApplyState {
     enum class Phase {
       RESET_WAIT, IDENTITY, GUARD, CURRENT_CONFIG, CURRENT_LOW, CURRENT_HIGH, CURRENT_OFFSET,
+      ADOPT_CONFIG, ADOPT_HIGH, ADOPT_LOW, ADOPT_OFFSET,
       WRITE_SHUTDOWN, VERIFY_SHUTDOWN, WRITE_FIRST_LIMIT, VERIFY_FIRST_LIMIT, WRITE_SECOND_LIMIT,
       VERIFY_SECOND_LIMIT, WRITE_OFFSET, READ_OFFSET, ENABLE_THERM, BASELINE, WRITE_MODE, FINAL_CONFIG
     };

@@ -45,6 +45,30 @@ Status TMP11x::recover() {
   return begin();
 }
 
+Status TMP11x::adopt(const SensorSettings& candidate) {
+  AdoptionEvidence evidence;
+  return adopt(candidate, evidence);
+}
+
+Status TMP11x::adopt(const SensorSettings& candidate, AdoptionEvidence& out, ReloadEvidence reload) {
+  out = {};
+  if (jobOccupied()) return jobBusy;
+  if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
+  if (_live.unresolvedDirtyReason() != DirtyReason::NONE) {
+    return Status::Error(Err::CONFIG_DIRTY, "Recover the dirty profile before adoption");
+  }
+  if (_live.initialized || _live.trust != ConfigTrust::UNKNOWN) {
+    return Status::Error(Err::INVALID_CONFIG, "Adoption requires an uninitialized, unknown profile");
+  }
+  if (reload != ReloadEvidence::UNKNOWN && reload != ReloadEvidence::SAME_TARGET_UNCHANGED) {
+    return Status::Error(Err::INVALID_PARAM, "Unknown reload evidence");
+  }
+  detail::Apply apply{*this, candidate, out};
+  const auto status = apply.run();
+  out.comparedDefaultsMatch = status.ok() && reload == ReloadEvidence::SAME_TARGET_UNCHANGED;
+  return status;
+}
+
 Status TMP11x::reset() {
   if (jobOccupied()) return jobBusy;
   return detail::Reset{*this}.run();

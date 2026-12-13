@@ -126,6 +126,8 @@ Initialize and recover use a resumable full-profile apply with a single
 physical callback per step, which also maintains trust, observation and
 invalidation. Typed settings submit to that engine. It covers offset,
 including unmanaged calibration provenance in the acquisition engine.
+Synchronous adoption shares the reset wait, ID and guard phases. It branches
+to a read-only comparison and commits the target after the final deadline check.
 The public `configure` checks the binding and
 passes the candidate settings to that same apply engine. Cache inspection
 copies the last published sample. Only an age query calls the bound clock.

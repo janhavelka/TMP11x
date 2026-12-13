@@ -9,6 +9,11 @@ types, callback signatures and device gates are defined in the
 
 ## Admission
 
+Synchronous `adopt()` requires a free slot and uses `operationTimeoutMs`.
+On a warm restart bind first, then compare the expected live settings under
+exclusive ownership. A successful comparison establishes a CONFIG boundary
+without a known mode-entry time. The cooperative adoption job remains planned.
+
 All four job kinds use the same register phases as the synchronous methods.
 READ keeps its acquisition phase, guard and deadline in the sensor's slot
 while the application services other sensors.
