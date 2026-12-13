@@ -1,6 +1,7 @@
 # 56 — Full chip-feature contract
 
-**PARTIAL · [Phase c review](#phase-c-review-after-release) finished. Phase d awaits clean-source acceptance.** The December 5
+**COMPLETE · [Clean-source acceptance](#clean-source-acceptance) passed on December 13 at `f56c85a`.**
+Stages 57–61 implement the accepted contract. The December 5
 intake records the original proposals. The [phase-c review](#phase-c-independent-review)
 records the corrections to the [phase-b contract](#phase-b-delivery).
 
@@ -368,6 +369,9 @@ revision containing this review.
 
 ## Phase d acceptance
 
+The December 10 attempts below left the clean-source gate open.
+The [December 13 receipt](#clean-source-acceptance) closed it.
+
 The wrapper committed all 33 paths from the 15:42 request at 15:48:11 on
 December 10 and verified synchronization at 15:48:15. Local `main` and
 `origin/main` both pointed to `0f631151f2e8e4dbb07e46571dae98a84be838cb`
@@ -535,3 +539,40 @@ pinned PDFs). The package link check passed for 45 files and
 `git diff --check HEAD` passed. Managed PlatformIO reported 6.2.0.
 COMMON batches CI. No hardware was used. Phase d needs the wrapper's
 clean-source native acceptance on the commit containing this correction.
+
+## Clean-source acceptance
+
+**COMPLETE, 2026-12-13.** The seven documentation paths and subject in the
+phase c request match the diff from `23f0e08` to
+`f56c85a3b82b28dd81203d208f3d4c71f0dab191`. The wrapper committed the
+correction at 01:01:50 and verified `main` and `origin/main` at that SHA
+at 01:01:53 Prague time.
+
+Receipt `local-checks/20261213-010155-acceptance-63868/receipt.json`
+records `clean_source: true` on that commit. Git whitespace, configure,
+build and **48/48 native tests passed**, including the ledger validator
+and regressions, register transport, EEPROM, reset and alert comparator.
+The wrapper used CMake 4.0.1 and GNU C++ 15.1.0 in the following commands.
+
+```sh
+cmake -S . -B build/agent-loop/local-verification/host -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_BUILD_TESTS=ON
+cmake --build build/agent-loop/local-verification/host --config Release --parallel 4
+ctest --test-dir build/agent-loop/local-verification/host -C Release -j 4 --output-on-failure --no-tests=error
+```
+
+The five [phase b verification commands](#phase-b-delivery) passed again
+on this commit with Python 3.12.10. They checked 70 stages, 40 promptset
+regressions, six model selections, 35 ledger regressions and 14 pinned
+PDF hashes. Managed PlatformIO reported 6.2.0. COMMON batches remote CI
+for stage 56. No firmware or hardware runs were made.
+
+Three fresh reviewers confirmed the [phase c correction](#phase-c-review-after-release)
+against the assigned datasheet ranges. The lead checked the committed diff,
+the CONFIG decoder, retained alert evidence and comparator tests. The
+[ARA conflicts](../prompts/SILICON.md#stage-56-source-qualifications)
+remain open. No further corrections were required.
+
+This closes `full-feature-contract`. Stage 57 takes the
+[adoption, trigger and reset rules](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract).
+The ledger's opt-in operations remain planned. Stage 64 owns the
+unit-specific evidence gaps listed under [phase b](#phase-b-delivery).
