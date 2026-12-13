@@ -253,7 +253,7 @@ transfer supplies no complete ID for a comparison.
 
 Synchronous `adopt(const SensorSettings&)` and the cooperative
 `startAdopt()` job are available after v1.0.0, along with synchronous
-`triggerOneShot()`. Unverified reset remains planned.
+`triggerOneShot()` and `resetUnverified()`.
 Use `adopt(candidate, evidence)` to replace an `AdoptionEvidence` record
 on each attempt. Optional fields distinguish completed reads from missing
 ones, including when a complete read arrived late. `failedPointer` identifies
@@ -336,14 +336,19 @@ and starting a conflicting acquisition drops prior attribution. Accepted
 rebind, recover, invalidate, end, reset or foreign access discards prior
 shot evidence before a new target or generation can use it.
 
-Unverified addressed reset is one explicit synchronous operation. TMP116/N
+`resetUnverified()` requires a free slot, a clock and a bound,
+uninitialized instance with UNKNOWN trust. An unresolved dirty profile
+returns `CONFIG_DIRTY`. An initialized, verified profile returns
+`INVALID_CONFIG` and can use `reset()`. The operation is synchronous. TMP116/N
 returns `UNSUPPORTED` before I²C. On the other models require compatible
 ID, startup proof, a fresh locked/idle `04`, then BUSY-clear CONFIG.
 Preserve CONFIG read effects. BUSY voids the guard. Use the complete
 observed word to form `(raw & 0x07FC) | 0x0002`. This clears MOD1,
 status and reserved bits. Invalidate before command dispatch, retain the
 2 ms wait after a possible write and leave trust UNKNOWN. No reset with
-EUN set. Ordinary settings and replay never set the reset bit.
+EUN set. An ACK ends the call without post-command observation. Check
+`getAlertStatus()` for events captured by `RESET_PREFLIGHT`. Ordinary
+settings and replay never set the reset bit.
 
 Therm-mode low ≤ high and safe ordering of the two limit writes are
 mandatory library policy. Reject an inverted therm target before I²C.
@@ -442,6 +447,7 @@ words always use individual checked transfers.
 | `triggerOneShot(TriggerResult&)` | Free, verified shutdown, startup proof, clock, exclusive ownership. | One tracked EEPROM_UL read and at most one CONFIG write within `operationTimeoutMs`. EEPROM BUSY gives `MEASUREMENT_NOT_READY`. |
 | `readFreshBlocking(Sample&, uint32_t timeoutMs)`, `readOneShotBlocking(Sample&, uint32_t timeoutMs)` | Same trust/ownership as try-fresh, clock and positive bounded deadline. Continuous for the former, shutdown for the latter. | Tracked, paced continuous observation or one guarded trigger followed by polling. Each step uses at most one callback. |
 | `reset()` | Initialized, free, supported model, verified stable CONFIG, valid startup proof, clock and guard. | One addressed command plus bounded observations described below. No replay on return. Later explicit recover can reapply the retained target. |
+| `resetUnverified()` | Bound, free, supported model, uninitialized, UNKNOWN, no unresolved dirty fields, clock. | ID, startup wait, guard and CONFIG before one addressed command. Retains the reset wait. No replay or readback. |
 | `getSettingsSnapshot()`, `healthSnapshot()`, `isOnline()`, `getLastSample(Sample&)`, `getAlertStatus()`, `takeAlertEvents(AlertStatus&)` | Memory-only, available even while a job/result owns the slot. Missing sample yields not-ready. | Zero sensor callbacks. Only take drains the captured alert events/loss indication. It leaves therm observation and hardware alone. A sample-age query needs a valid timestamp and the same clock epoch. |
 | `readAlertPinLevel(bool& high)` | Bound with GPIO hook. Owner-serialized. | One optional GPIO observation, zero I2C. Exposes the physical level, independent of pending events and fresh evidence. |
 | `OperationSnapshot getOperationSnapshot() const` | Any slot state, including unbound. Owner-serialized. | Return the stored slot metadata by value. Inspection reads no clock, performs no I2C and preserves the job and its result. |
@@ -678,7 +684,7 @@ detail. [Cooperative owner operations](owner-operations.md).
    Reconfiguration of an already initialized target can therefore leave
    latest reads available with untrusted provenance. No rollback is implicit.
 
-Device reset uses the last verified stable settings with canonical MOD=00/01,
+`reset()` uses the last verified stable settings with canonical MOD=00/01,
 zero status/reserved bits and bit 1 set on TMP117/M/N or TMP119 only. Discard
 startup/guard, initialization, live profile/alert trust and shot/ready
 evidence immediately before the single command attempt. Preserve desired
@@ -693,9 +699,10 @@ words in `verificationReads`, including a complete late callback. It returns
 scan. An unsafe guard, transfer fault or exhausted budget stops dependent
 reads and returns that failure. Matching fields leave trust UNKNOWN, and
 owned drift latches DIRTY. Both outcomes preserve the historical verification
-time and generation. Keep initialization clear until verified replay or, from UNKNOWN after explicit invalidation, the specified verify-only adoption, which v1.0.0 does not implement.
-If the command fails or the reset interval cannot finish, a subsequent
-`begin()` or `recover()` on the retained binding waits out the remaining
+time and generation. Keep initialization clear until verified replay or
+successful adoption from UNKNOWN with no unresolved dirty fields.
+After `resetUnverified()`, a failed command or an incomplete reset wait,
+the next begin, recovery, adoption or unverified reset waits out the remaining
 command interval before its ID read, including after `end()`. If the same
 instance rebinds to that address while the wait is outstanding, the first
 managed operation starts a full reset wait in the new clock epoch. Managed

@@ -170,7 +170,59 @@ Python 3.12.10 passed `python -B scripts/check_references.py` (14 PDFs),
 `python -B tools/check_register_ledger.py` (six models) and
 `python -B tools/test_check_register_ledger.py` (35 tests).
 `scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
-Next implement unverified addressed reset. Mode-change limit ordering,
-ordinary-route denials, the full Release and UBSan trap suites, review and
-acceptance remain open. COMMON batches remote CI. No hardware run or
-fixture claim.
+The next checkpoint covers reset before initialization.
+
+## Phase b, unverified addressed reset, 2026-12-13
+
+The trigger checkpoint matched all 21 requested paths and the commit
+subject. The wrapper passed 50/50 native tests on the edited tree over
+`6f81e0d` (receipt `20261213-013604-native-12892`). The 01:37:43 commit
+and 01:37:46 synchronization receipts confirmed the base for this slice,
+`b67832dd3adff61739a78a2b7b0425a47bf6c207`.
+
+Rechecked the [stage 56 decision](prompt_56.md), SBOS740A pp.26–27,
+SNOSD82D pp.27–28,30 and SNIS236 pp.34–35,37 against the reset, apply,
+transport and flag paths. `resetUnverified()` accepts a free, bound,
+uninitialized instance with UNKNOWN trust. DIRTY requires recovery.
+Verified callers retain `reset()` and its post-command readback. The new
+operation ends at command return. ACK establishes issuance only. A possible
+write leaves a rounded 2 ms wait and UNKNOWN trust. Stage 61 owns the CLI.
+
+The registered [unverified_reset_cpp](../../test/test_unverified_reset.cpp)
+suite checks zero I2C on TMP116/N and literal frames on TMP117/M/N and
+TMP119. At address `49`, the trace `R0F=3117 R04=0000 R01=EDAD W01=05AE`
+uses live CONFIG. BUSY instead requires a renewed guard and CONFIG. The
+tests cover active and retained slots, incompatible ID, startup, sticky
+EUN, consumed alerts, failed and late callbacks, ambiguous reset effects
+and the retained wait through recovery and rebind.
+
+### Focused checks on the reset changes
+
+MinGW GCC 15.1.0 in PowerShell, `build/p57`. All eight executables passed
+under UBSan trap with warnings treated as errors.
+
+```powershell
+$flags = '-std=c++17','-O2','-DNDEBUG','-Wall','-Wextra','-Wpedantic','-Werror','-fsanitize=undefined','-fsanitize-undefined-trap-on-error','-Iinclude','-Isrc'
+$objects = foreach ($source in (Get-ChildItem src -Filter *.cpp) + (Get-Item test/support/FakeTmp11xDevice.cpp)) {
+  $obj = "build/p57/$($source.BaseName).o"
+  g++ @flags -c $source.FullName -o $obj
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  $obj
+}
+foreach ($suite in 'unverified_reset','reset','reset_outcomes','adoption','trigger','job_lifecycle','configuration_jobs','apply') {
+  g++ @flags "test/test_$suite.cpp" $objects -o "build/p57/$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  & ".\build\p57\$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  Write-Output "PASS $suite"
+}
+```
+
+`python -B scripts/check_references.py` verified 14 PDFs.
+`python -B tools/check_register_ledger.py` passed all six models,
+`python -B tools/test_check_register_ledger.py` passed 35 tests and
+`python -B scripts/check_promptset.py` passed 70 stages.
+`scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
+Mode-change limit ordering, ordinary-route denials, full Release and
+UBSan trap suites on the final revision, review and acceptance remain
+open. COMMON batches CI. No hardware run or fixture claim.

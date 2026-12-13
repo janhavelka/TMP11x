@@ -11,12 +11,15 @@ struct Reset {
   Reset(const Reset&) = delete;
   Reset& operator=(const Reset&) = delete;
 
-  Status run();
+  enum class Source { VERIFIED, OBSERVED };
+  Status run(Source source);
 
  private:
-  Status awaitDispatch(std::uint32_t delayUs = 0);
+  Status awaitDispatch(std::uint32_t delayUs = 0, std::uint32_t elapsedMs = 0);
   Status readGuard(std::uint32_t delayUs = 0);
-  Status issueCommand();
+  Status identifyAndGuard();
+  Status readCommandInput(std::uint16_t& stableWord);
+  Status issueCommand(Source source);
   Status readProfile();
   TMP11x& _device;
   OperationBudget _budget;

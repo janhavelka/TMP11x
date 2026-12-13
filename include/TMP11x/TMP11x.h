@@ -36,6 +36,7 @@ enum class ConfigReadSource : std::uint8_t {
   RESET,         ///< Profile readback after an addressed reset command.
   DIAGNOSTIC,    ///< A health-neutral scalar read or ordered register dump.
   ADOPTION,      ///< Verify-only comparison before accepting a live profile.
+  RESET_PREFLIGHT, ///< Live command input for resetUnverified().
 };
 
 /// Origin of the first pending alert-mode event. Later observations may add either flag.
@@ -433,6 +434,15 @@ class TMP11x {
   /// After any command attempt the device remains uninitialized. Historical alerts, samples
   /// and desired settings survive. Call recover() explicitly to replay the owned profile.
   Status reset();
+
+  /// Issue one addressed reset on a bound, uninitialized TMP117/M/N or TMP119
+  /// with UNKNOWN trust and no unresolved dirty fields. TMP116/N refuse without I2C.
+  /// Requires a free slot and clock. One operationTimeoutMs covers identity, startup,
+  /// EEPROM guard, flag-clearing CONFIG read and command using the observed stable bits.
+  /// OK reports command acknowledgement only. Any attempt leaves trust UNKNOWN and
+  /// retains the rounded 2 ms wait for the next initialization, adoption or reset.
+  /// Inspect getAlertStatus() for historical flags. No replay or post-reset readback.
+  Status resetUnverified();
 
   /// Select continuous conversion or shutdown on an initialized, verified device.
   /// All three conversion setters use the binding's operation deadline and tracked

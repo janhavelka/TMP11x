@@ -9,6 +9,9 @@ partial observations and consumed flags.
 Added guarded `triggerOneShot()` with issuance evidence and
 `ConfigurationObservation::triggerReady` for later completion checks.
 
+Added `resetUnverified()` for bound TMP117/M/N and TMP119 devices with
+UNKNOWN trust. It uses guarded live CONFIG and leaves verification to the caller.
+
 ## 1.0.0 — 2026-12-11
 
 First release. The public C++17 API under `include/TMP11x/` is stable from

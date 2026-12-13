@@ -24,6 +24,14 @@ already have consumed READY or alert flags. A DIRTY profile needs verified
 replay through `recover()` or `begin()`, both of which write settings.
 For `EEPROM_UNSAFE`, resolve the external unlock before invalidating state.
 
+## An unverified reset succeeded but reads still require initialization
+
+`resetUnverified()` reports command acknowledgement. It leaves trust
+UNKNOWN. Use `adopt()` to compare live registers or `recover()` to apply
+the desired settings. Both honor the reset wait. After a timeout or I2C
+error the command may have reached the device. Avoid automatic retries.
+For `CONFIG_DIRTY`, use recovery to repair the profile.
+
 ## A trigger was acknowledged but completion is uncertain
 
 Check `triggerReady` on the CONFIG observation that consumed READY. An

@@ -406,6 +406,14 @@ status and `getSettingsSnapshot()`. Even a matching readback leaves the
 device uninitialized. Call `recover()` when you want the desired settings
 applied and verified again. [Reset and recovery](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#startup-apply-and-reset).
 
+On the same supported parts, use `resetUnverified()` after binding when
+trust is UNKNOWN and there is no unresolved dirty profile. It checks ID,
+waits for startup, checks EEPROM lock and BUSY, then reads CONFIG to form
+the command. That read can clear flags. Check `getAlertStatus()` for events.
+Success means the command was acknowledged. Trust stays UNKNOWN. The next
+`adopt()` or `recover()` honors the reset interval, even after an uncertain
+write. Use adoption to check the live profile without writing.
+
 ## Inspect transport health
 
 `healthSnapshot()` copies the instance's tracked I2C history without calling

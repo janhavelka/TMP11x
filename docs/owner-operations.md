@@ -244,6 +244,15 @@ budget on a frozen clock can inspect or cancel its parked job.
 
 ## Register steps, observations and publication
 
+**Reset before initialization.** With UNKNOWN trust and no unresolved
+dirty fields, call `resetUnverified()` on TMP117/M/N or TMP119. Active
+jobs and retained results return `BUSY`. The operation deadline covers
+any prior reset wait, ID, startup, the EEPROM guard, CONFIG and command.
+A BUSY CONFIG consumes flags and requires another paced guard and CONFIG.
+The driver invalidates live state before dispatch. Even a late or ambiguous
+write leaves a pending reset interval. After an ACK, choose adoption for
+read-only verification or recovery for replay. Stage 61 owns the CLI route.
+
 **Adopt.** The slot owns the candidate and optional `ReloadEvidence` passed
 after it. Honor any pending reset wait, then verify ID, startup and lock.
 Read CONFIG, THIGH, TLOW and supported OFFSET. BUSY in CONFIG consumes flags

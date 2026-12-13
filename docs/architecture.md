@@ -109,12 +109,14 @@ the clear boundary needed to attribute READY. Guarded
 replay issues a managed OFFSET write only for an engaged target on a
 capable model, then reads back the full word before the CONFIG baseline.
 
-`detail::Reset` uses the verified settings encoder and its own CONFIG write
-purpose. One operation budget spans preflight, the command and all readback.
+`detail::Reset` shares a guarded CONFIG command between two operations.
+`resetUnverified()` takes its stable bits from a fresh BUSY-clear CONFIG
+and ends at command return. `reset()` uses the verified settings encoder.
+One operation budget spans preflight, the command and any readback.
 The reset interval starts at command completion. The startup interval starts
 at the subsequent compatible ID completion. Reset records the settings and
-alert evidence observed under the new guard. Only an explicit replay can
-establish the next verified generation. [Reset implementation](../src/Reset.cpp).
+alert evidence observed under the new guard. Replay or eligible adoption
+can establish the next verified generation. [Reset implementation](../src/Reset.cpp).
 
 | Owner | Exclusive decision and callers |
 | --- | --- |
