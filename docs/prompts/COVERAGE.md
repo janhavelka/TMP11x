@@ -19,7 +19,7 @@ row disappears merely because it is application-owned or lacks hardware.
 | Correct signed measurement and thresholds | 16–17; 21–22; 32–33 | Independent raw literal vectors |
 | Startup and EEPROM-busy lock | 6–9; 14; 18–21; 23–25; 29–32; 41 | Operation-local 0x04 guard, internal FIRST_ACK/lifecycle invalidation and deterministic I2C traces; fixture evidence stays separate |
 | Conversion cycle, average, mode, one-shot | 6; 20–21; 30 | Correct register/timing and fresh samples |
-| Alert DATA_READY and destructive-read semantics | 6; 21–22; 26; 30 | Event-flag consumption and stale-negative tests |
+| Alert DATA_READY and destructive-read semantics | 6; 21–22; 26; 30; 56; 59 | Check stale readiness and CONFIG read-clear masks (`0xE000` in alert mode, `0x2000` in therm mode). Keep [ARA pin effects](../eeprom-and-reset-policy.md#operation-boundaries) separate from flag evidence. |
 | TMP117/119 offset, not TMP116 offset | 4–5; 7–8; 16; 23; 25–26; 29; 32; 38; 41 | Opt-in management, unmanaged preservation, guard and TMP116 zero-I2C refusal |
 | Safe EEPROM-backed shadow observations | 7; 24; 32 | Variant word maps; ordinary data-shadow writes forbidden, explicit stage 60 writes separately gated; no immutable-ID claim |
 | Verified config, dirty trust, recovery | 18–19; 28–31 | Injected ambiguous-failure tests |

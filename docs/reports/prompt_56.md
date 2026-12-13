@@ -1,6 +1,6 @@
 # 56 — Full chip-feature contract
 
-**PARTIAL · [Phase b reconciliation](#phase-b-reconciliation-after-release) awaits review and clean-source acceptance.** The December 5
+**PARTIAL · [Phase c review](#phase-c-review-after-release) finished. Phase d awaits clean-source acceptance.** The December 5
 intake records the original proposals. The [phase-c review](#phase-c-independent-review)
 records the corrections to the [phase-b contract](#phase-b-delivery).
 
@@ -28,7 +28,7 @@ missing features below are the same on all three families unless noted.
 | EEPROM programming and power-on defaults | Excluded (X01). `Access::PROTECTED_WORD`, `checkWrite` and the sticky `_eepromUnsafe` latch refuse it. | Flow TMP116 pp.17–18, TMP117 pp.18–19, TMP119 pp.20–21 (Fig 7-8): startup complete, EUN=0/busy=0, volatile shutdown while locked, write `0x8000` to `0x04`, one location per write, wait 7 ms then poll busy at `0x04`, no write while busy, no conversion while unlocked, finish with a general-call reset after BUSY clears and read back. The live effect of an unlocked CONFIG write is unknown, so only shutdown-start defaults are safe until evidence exists; a busy deadline expiry establishes uncertainty, not completion. Programming time 7 ms typical with no maximum. Endurance 1,000 minimum, 50,000 typical; per-location scope unknown. Retention 10 years minimum. Storable: CONFIG bits 10:2 (MOD only 00/01, bits 15:12 and 1:0 zero), THIGH, TLOW, OFFSET on TMP117/TMP119 (map footnote; the p.20 list omits it) and the general-purpose words. |
 | General-purpose EEPROM words and unique ID | Read-only (`readEepromWord`, `readEepromSnapshot`). Volatile scratch writes and programming excluded. | Locked writes change only the register; unlocked writes program NVM. TI places a factory unique ID in the general-purpose EEPROM without documenting which words or bits hold it. TMP116 warns for EEPROM[4:1] (pp.17, 29). TMP117 and TMP119 warn for every general-purpose word in the overview and EEPROM1 prose (pp.18, 30 / 20, 37); EEPROM2 "functions the same as EEPROM1" though its table says only scratch pad (p.31 / 38); EEPROM3 prose names EEPROM[1] while its table says "this register" (p.32 / 39). Preserve every mapped word; expose raw words only. |
 | General-call reset | Excluded (X02). `isValidAddress` allows only `0x48`–`0x4B`; the transport allows only 3-byte register writes. | Address `0x00` write, then byte `0x06`; the part acknowledges the address and responds to the command byte. Internal registers reset to power-up values and reload from EEPROM, about 1.5 ms typical with no maximum (TMP116 pp.17, 21, 35; TMP117 pp.18, 22, 34; TMP119 pp.20, 24, 29). Writes are ignored during reload for all registers on TMP116 (p.17) but documented only for CONFIG and limits on TMP117/TMP119 (pp.18, 20). TMP116 BUSY may read clear during the load (p.17 versus pp.26, 29). EUN is cleared; TEMP reads `0x8000` until the first conversion. The pointer resets to `0x00` (pp.19 / 20 / 22) and CONFIG flags to 0 (pp.26 / 27 / 34) on a device that reset, but an aggregate or failed broadcast gives no per-device pointer or flag state. Reaches every responding device on the segment. TMP116 has no other reset. |
-| SMBus alert response | Excluded (X03). The read frame requires a pointer and a 2-byte reply. | One-byte read from `0x0C`. Only a device with active ALERT ACKs and returns `1001 0 A1 A0 Stat` (1 above THIGH, 0 below TLOW). Lowest address wins and its pin deasserts; repeat until NACK. No effect in therm mode. TMP116 p.21 says the winner clears its alert status, but Figure 23 shows LOW latched until a CONFIG read: record as a conflict. Both-flags and DATA_READY-routing cases unspecified. |
+| SMBus alert response | Excluded (X03). The read frame requires a pointer and a 2-byte reply. | One-byte read from `0x0C`. Only a device with active ALERT ACKs and returns `1001 0 A1 A0 Stat` (1 above THIGH, 0 below TLOW). The lowest address wins. With threshold routing, ARA releases the winning pin in alert mode and cannot clear it in therm mode (TMP116 pp.15–16, TMP117 pp.16–17, TMP119 pp.18–19). TMP116 p.21 says the winner clears its alert status, but Figure 23 shows LOW latched until a CONFIG read: record as a conflict. Both-flags and DATA_READY-routing cases unspecified. |
 | Pointer-retained reads | Excluded (X04). | The pointer is retained between transactions, so repeated reads of the same register need no pointer write (TMP116 pp.19–20, 22; TMP119 pp.22–25). TMP117/TMP119 reset the interface state on STOP; TMP116 does not say so. |
 | Addressed reset from an unverified device | Refused: `reset()` requires initialized and verified state (src/Reset.cpp:38–42). | TMP117/TMP119 Soft_Reset CONFIG[1], stated duration 2 ms (TMP117 p.28, TMP119 p.35), distinct from the ~1.5 ms typical POR/general-call reload. Whether it reloads EEPROM or clears EUN is undocumented. |
 | Therm limit ordering | Library rejects low > high in therm mode. | No ordering rule in the datasheets (TMP119 p.19). |
@@ -503,3 +503,35 @@ check passed for 45 files and `git diff --check HEAD` passed. Managed
 PlatformIO reported 6.2.0. COMMON batches CI. Phase c reviews this change.
 Phase d still needs a passing wrapper receipt with `clean_source: true`
 on the reviewed revision before stage 57. No hardware work was performed.
+
+## Phase c review after release
+
+On December 13 the six requested documentation changes landed at
+`23f0e083e4b916306ef44bbfc5b0978169626c8c` over `b60dd6f`. The wrapper
+verified upstream equality at 00:47:04. The [phase b comparison](#phase-b-reconciliation-after-release)
+with `0f63115`, `3ed40c1` and v1.0.0 still holds. The earlier 46-test
+receipt has `clean_source: false`. The ledger still lists 12/11/11 planned
+operations and no observations. The checked transport still rejects
+protected writes, and addressed reset still requires verified trust.
+
+Three fresh read-only reviewers checked the assigned pages of the pinned
+datasheets. The lead confirmed the conversion guidance on SBOS740A p.17,
+SNOSD82D p.18 and SNIS236 p.20. Keep verified locked shutdown, the final
+guard and refusal of continuous-start programming pending model-specific
+evidence. Stages 57–61 own implementation and stage 64 owns fixture evidence.
+
+All three reviewers found that X03 overstated what a CONFIG read clears.
+The lead verified SBOS740A pp.15–16,26, SNOSD82D pp.16–17,27 and SNIS236
+pp.18–19,34 against `src/Configuration.cpp`, `src/DeviceEvidence.cpp` and
+`test/test_alert_comparator.cpp`. The read clears DATA_READY in both modes.
+Only alert mode also clears HIGH and LOW. The corrected policy and API
+distinguish therm hysteresis from ARA pin release. The conflicting ARA
+status wording and unknown DATA_READY routing effects remain open.
+
+On the documentation changes over `23f0e08`, all five Python 3.12.10
+commands in the [phase b verification table](#phase-b-delivery) passed
+(70 stages, 40 promptset tests, six BOM models, 35 ledger tests and 14
+pinned PDFs). The package link check passed for 45 files and
+`git diff --check HEAD` passed. Managed PlatformIO reported 6.2.0.
+COMMON batches CI. No hardware was used. Phase d needs the wrapper's
+clean-source native acceptance on the commit containing this correction.

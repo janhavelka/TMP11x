@@ -371,8 +371,9 @@ meaning. General call and ARA capabilities belong to the bus transport.
   or bus fault still does. A later addressed transfer may expose a fault. Use
   per-device CONFIG reads for deterministic identification, retaining their
   read-clear effects. Admission is independent of one sensor's mode.
-  Report possible pin release separately from flags. Therm ARA cannot
-  clear the pin. Both-flags direction and DATA_READY routing are unknown.
+  Report possible pin release separately from flags. With threshold routing,
+  ARA cannot clear a therm assertion. The direction when both flags are set
+  and the effect of ARA under DATA_READY routing are unknown.
 - **Retained TEMP.** A two-byte receive at the unicast address requires a
   fully successful TEMP selection by this instance under continuous route
   and target ownership. Feed each retained read through normal TEMP evidence
