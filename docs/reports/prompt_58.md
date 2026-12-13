@@ -112,19 +112,94 @@ Doxygen 1.13.2 (105 HTML pages). The package link check passed for 45 files.
 python -B -c "from tools.check_package import ROOT,inventory,check_packaged_links; files=inventory(ROOT);check_packaged_links(files);print('Links PASS',len(files))"
 ```
 
+## Phase b, write refusal and first continuous check, 2026-12-14
+
+PARTIAL. The 24 paths and subject in the prior request matched
+`64732770fbe68b4ffdc8d0a5dffc434335b28007` over the stage baseline
+`8f2c0a9372aeddbd57b91c6ffa1c5cb7e4d0166c`. The wrapper recorded
+51/51 native tests on the edited parent tree and the commit at 00:39:02,
+then main equal to origin/main at 00:39:06. No deferred changes. This
+checkpoint tests edits over `64732770`. Its commit and sync are pending.
+
+### Consumer-integration changes
+
+- `include/TMP11x/{Status,Config,TMP11x}.h` and
+  `src/RegisterTransport.cpp` reserve `I2C_NOT_STARTED` for a write
+  callback that can prove the sensor transaction never began. On reads
+  the code normalizes to `I2C_ERROR` and retains possible read effects.
+  `src/Operations.cpp` charges a refused callback and its elapsed time,
+  retains `writeRefusal` even on deadline expiry and preserves the last
+  target status. `targetAttemptCount()` excludes the terminal refusal.
+  Neither tracked health nor any previous write evidence changes.
+- `src/Apply.cpp` installs a candidate on return from the first possible
+  write, including a late return or data NACK. `DeviceEvidence::observeWrite`
+  and trigger issuance already require an attempt. A first refusal keeps
+  the preflight observations and previous target. A later one leaves the
+  partial application dirty. Both addressed reset paths in `src/Reset.cpp`
+  invalidate live state before dispatch and skip the command wait only
+  when no attempt took place. Model, lock and busy gates still apply.
+- The Wire and IDF example transports distinguish staging, route and
+  budget refusals from faults after dispatch. A completed mux selection
+  can cost one board write with zero sensor writes. The CLI and offline
+  runner keep the refusal detail separate from physical status. Trials
+  stop on lost write access. The pinned TMP102 peer has no matching
+  status and retains its generic error mapping.
+- `src/Apply.cpp` saves the successful continuous-mode write tick.
+  `src/Acquisition.cpp` uses the existing upper active estimate plus
+  10 ms policy in `src/Timing.cpp` (`oneShotWindowUs`), then rounds up
+  and adds one tick. At AVG 8 and 1 ms resolution this gives 147 ms for
+  TMP116/N and 151 ms for the other four selections. The electrical
+  sources above support the active estimates. Extrapolation to continuous
+  mode is scheduling policy. Only observed CONFIG DATA_READY qualifies.
+  `src/DeviceEvidence.cpp` retires the entry time after a poll, observed
+  READY or lost readiness history. Adoption gives only a CONFIG boundary.
+  Later checks use the nominal period. One-shot trigger pacing is unchanged.
+
+### Focused checks on the combined edits
+
+Reused the Release UBSan trap build and both Release shared-bus builds
+above with CMake/CTest 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10.
+The combined run passed 30/30 including all CLI and offline runner tests.
+Both standalone consumers exited zero with fresh results. The pinned
+peer passed `shared_bus_peer_cpp` 1/1.
+
+```powershell
+cmake --build build/p58/trap --config Release --parallel 6 --target tmp11x_value_types_test tmp11x_register_transport_test tmp11x_configuration_jobs_test tmp11x_measurement_jobs_test tmp11x_trigger_test tmp11x_reset_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_health_test tmp11x_apply_test tmp11x_shared_bus_test tmp11x_idf_adapter_test tmp11x_arduino_adapter_test tmp11x_acquisition_test tmp11x_conversion_settings_test tmp11x_adoption_test tmp11x_job_lifecycle_test tmp11x_sync_api_test tmp11x_timing_test tmp11x_averaging_blocks_test tmp11x_cli_operations_test tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_trace_test *> build/p58/owner-build.log
+ctest --test-dir build/p58/trap -C Release -j 3 -R '^(value_types|register_transport|configuration_jobs|measurement_jobs|trigger|reset|unverified_reset|reset_outcomes|health|apply|shared_bus|idf_adapter|arduino_adapter|acquisition|conversion_settings|adoption|job_lifecycle|sync_api|timing|averaging_blocks)_cpp$|^cli_.*|^hil_runner_.*' --output-on-failure --no-tests=error *> build/p58/owner-tests.log
+cmake --build build/p58/single --config Release --parallel 6 *> build/p58/owner-single.log
+.\build\p58\single\tmp11x_shared_bus_consumer.exe
+cmake --build build/p58/paired --config Release --parallel 6 *> build/p58/owner-paired-build.log
+ctest --test-dir build/p58/paired -C Release --output-on-failure --no-tests=error
+.\build\p58\paired\tmp11x_shared_bus_consumer.exe
+```
+
+| Tests | Evidence |
+| --- | --- |
+| `configuration_jobs_cpp` | `refusedApplyWrite` covers first and later callbacks on six models, on time and at expiry, plus synchronous parity. `refusedReset` covers verified and unverified commands on four models. `deadlineAtFirstWrite` retains ambiguous NACK and late ACK evidence. |
+| `register_transport_cpp`, `trigger_cpp`, `measurement_jobs_cpp` | `terminalStatusesAndReadPublication`, `failures` and `guardAndPreflight` check invalid read status, no issuance tick on refusal and an earlier shutdown write before trigger refusal. |
+| `measurement_jobs_cpp`, `acquisition_cpp` | `firstContinuousCheck` compares mode entry, expiry, READY clear, cancellation, re-admission, verification that consumed READY and adoption on six models. `continuousPollingAcrossWrap` checks overdue service, two-ms ticks and subsequent cycle pacing. |
+| `shared_bus_cpp`, `arduino_adapter_cpp`, `idf_adapter_cpp` | `refusedTargetWrite` and `failedTargetWrite` separate mux selection, route retention, insufficient target time and target NACK. Wire short staging and retirement on both transports preserve sensor counters. |
+| `cli_operations_cpp`, `hil_runner_unit` | `writeRefusal` and `test_pre_start_refusal_keeps_previous_physical_status` check callback counts, numeric detail, late refusal and contradictory records. |
+
+Two independent read-only checks examined the diff over `64732770` in
+parallel. The refusal review found no blocking fault in the guard, reset,
+accounting or adapter paths. The precision review identified missing
+coverage when final verification itself consumes READY. Confirmed the
+branch in `captureConfig`, added the six-model regression to
+`firstContinuousCheck` and included it in the combined pass. Updated the
+owner and engineering pacing rules. These checks supplement phase c.
+
+Repeated the reference, ledger, ledger regression, Doxygen, package-link,
+promptset and whitespace commands above. All passed with the same counts.
+`python -B tools/check_version_sync.py` also exited zero. The artifact
+`consumer-integration` retains its existing manifest and handoff ownership.
+
 ### Remaining work
 
-- `writeFrame` still calls `ApplySteps::commitTarget` before dispatch.
-  `callbackResult` charges tracked failures, `recordWrite` sets
-  `writePossible`, `observeWrite` marks attempted errors ambiguous and
-  `Reset::issueCommand` retains a wait. Stage 58 must distinguish proven
-  pre-START refusal from a possible write, including earlier writes and
-  expiry, while preserving reset invalidation.
-- `src/Acquisition.cpp` still schedules continuous checks by nominal period.
-  Record known entry separately from adoption and later poll boundaries.
-  Exercise short first checks, cycle pacing and observed READY.
-- Independent review and acceptance remain open. Obtain the wrapper's
-  clean Release receipt, full UBSan trap run, package checks and affected
-  Arduino S2/S3 and native IDF S2/S3/P4 links on the reviewed source.
-  `scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
-  COMMON batches remote CI. No hardware runs. Stage 62 audits 56–58.
+- Phase c independently reviews the entire stage from `8f2c0a9`.
+  Phase d needs the wrapper's clean Release receipt, full UBSan trap run,
+  package checks and affected Arduino S2/S3 and native IDF S2/S3/P4 links
+  on the reviewed source. `scripts/pio.cmd --version` reported managed
+  PlatformIO 6.2.0. COMMON batches remote CI. No hardware runs.
+- Stage 62 audits 56–58 after acceptance. Stages 59 and 61 consume the
+  owner integration contract.

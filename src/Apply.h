@@ -14,7 +14,6 @@ struct ApplySteps {
 
   void prepare(bool replayingTarget);
   Status dispatch();
-  void commitTarget() const;
   void finish(Status status) noexcept;
 
   static Status admitJob(TMP11x& device, OperationKind kind, const Config& config,
@@ -33,6 +32,7 @@ struct ApplySteps {
   Status readOffset();
   Phase beforeBaseline() const noexcept;
   Status writeConfig(const SensorSettings& settings, Phase next);
+  void commitTarget() const;
   Status writeSettingWord(std::uint8_t pointer, Phase next);
 };
 

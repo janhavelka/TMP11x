@@ -56,16 +56,19 @@ to recognize a complete ID word independently of the selected BOM model.
 
 The private word helpers in `src/RegisterTransport.h` borrow the owner's
 `Config` for one call. The caller supplies the remaining budget and receives
-a status plus an `attempted` flag. A set flag counts one callback, including
-when the adapter reports failure. On a failed read the caller keeps the old
+a status plus an `attempted` flag. Only a local rejection or a write adapter's
+`I2C_NOT_STARTED` guarantee leaves this flag clear. On a failed read the caller keeps the old
 word, but TEMP or CONFIG may have consumed flags. A failed write may have
 changed the device. The operation owner uses the pointer, direction and
 attempt evidence to update observation history and configuration trust.
 
 Managed engines pass `detail::RegisterTransport::tracked(device)` to the
 word or identity helper. The frame helper records the normalized outcome
-on callback return, before any register comparison. Callers use the
-`attempted` flag for their work budget. Public `readIdentity` and `probe`
+on callback return, before any register comparison. Jobs charge every
+callback against the poll allowance and account elapsed time even on
+pre-START refusal. Only target attempts affect health. Apply installs its
+candidate on the first attempted write's return, before processing write
+effects and timeout. Public `readIdentity` and `probe`
 leave counters, fault history and clock untouched. Checked register
 observations use neutral transport and carry one optional completion tick
 for the word and its effects. Both full-map and EEPROM snapshots check
@@ -130,7 +133,7 @@ can establish the next verified generation. [Reset implementation](../src/Reset.
 | Measurement | One signed-word codec for TEMP, limits and offset. One acquisition engine owns the TEMP-to-Sample publication point, continuous-ready evidence, one-shot preflight/baseline/trigger sequence, and last-good sample. It asks configuration to compare CONFIG and enforce the guard. It never installs a new profile. |
 | Diagnostics | Shadow access maps a one-based word index through the selected capability. Diagnostics own model-specific labels, signed count interpretation and ID-first traversal. A ten-entry array holds the full-map observations in wire order. Applications render its completed prefix and the first unsuccessful pointer. The checked read path reuses the managed decoders and evidence bookkeeping. |
 
-Binding is bus-silent and transport health is tracked per callback.
+Binding is bus-silent and transport health is tracked per target attempt.
 Initialize and recover use a resumable full-profile apply with a single
 physical callback per step, which also maintains trust, observation and
 invalidation. Typed settings submit to that engine. It covers offset,

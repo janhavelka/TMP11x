@@ -57,6 +57,7 @@ void DeviceEvidence::loseReadiness() noexcept {
   auto& live = device._live;
   live.readyPending = false;
   live.baselineMs.reset();
+  live.continuousEntryMs.reset();
   live.readyHistoryUncertain = true;
   live.shot = TMP11x::ShotState::UNKNOWN;
 }
@@ -69,6 +70,7 @@ void DeviceEvidence::markDirty(DirtyReason reason, SettingsField field) noexcept
   live.affectedFields |= static_cast<std::uint8_t>(field);
   live.readyPending = false;
   live.baselineMs.reset();
+  live.continuousEntryMs.reset();
 }
 
 void DeviceEvidence::observeTemperature(const TransferResult& transfer) noexcept {
@@ -100,6 +102,8 @@ void DeviceEvidence::captureConfig(std::uint16_t raw, std::optional<std::uint32_
   alerts.lastConfigSource = source;
   alerts.lastConfigAtMs = tick;
   alerts.readClearMask = config.readClearMask;
+  // Verification or diagnostics can already have acknowledged the first block.
+  if (source == ConfigReadSource::ACQUISITION || config.dataReady) live.continuousEntryMs.reset();
   // A matching preflight still observes the current generation until the first write.
   if (config.eepromBusy) {
     observeBusy(tick);

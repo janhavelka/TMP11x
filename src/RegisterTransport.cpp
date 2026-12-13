@@ -2,7 +2,6 @@
 
 #include <algorithm>
 
-#include "Apply.h"
 #include "ModelDescriptor.h"
 #include "Operations.h"
 #include "TMP11x/CommandTable.h"
@@ -48,14 +47,16 @@ void incrementSaturating(Counter& counter) noexcept {
 
 // Called exactly once on return from either bus callback. Admission failures
 // and logical operation results never pass through this boundary.
-TransferResult callbackResult(RegisterTransport transport, Status rawStatus) {
-  const auto status = normalizeCallbackStatus(rawStatus);
-  if (transport.health == nullptr) return {status, true};
+TransferResult callbackResult(RegisterTransport transport, Status rawStatus, bool write) {
+  const bool refused = write && rawStatus.is(Err::I2C_NOT_STARTED);
+  const auto status = refused ? rawStatus : normalizeCallbackStatus(rawStatus);
+  if (transport.health == nullptr) return {status, !refused};
 
   auto& health = *transport.health;
   const auto& binding = transport.binding;
   std::optional<std::uint32_t> completedMs;
   if (binding.nowMs != nullptr) completedMs = binding.nowMs(binding.timeUser);
+  if (refused) return {status, false, completedMs};
   if (status.ok()) {
     incrementSaturating(health.totalSuccess);
     health.consecutiveFailures = 0;
@@ -150,7 +151,7 @@ TransferResult readFrame(RegisterTransport transport, const std::uint8_t* tx, st
   const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
   const auto status = binding.i2cWriteRead(binding.i2cAddress, tx, txLen, scratch,
                                            sizeof(scratch), grant, binding.i2cUser);
-  const auto result = callbackResult(transport, status);
+  const auto result = callbackResult(transport, status, false);
   if (transport.jobOwner) Operations{*transport.jobOwner}.recordRead(tx[0], decodeWord(scratch), result);
   if (result.status.ok()) {
     rx[0] = scratch[0];
@@ -173,9 +174,8 @@ TransferResult writeFrame(RegisterTransport transport, const std::uint8_t* tx, s
   const auto allowed = transport.authorizeJobTransfer(remainingMs);
   if (!allowed.ok()) return {allowed, false};
   const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
-  if (access.firstApplyWrite) access.firstApplyWrite->commitTarget();
   const auto status = binding.i2cWrite(binding.i2cAddress, tx, txLen, grant, binding.i2cUser);
-  const auto result = callbackResult(transport, status);
+  const auto result = callbackResult(transport, status, true);
   if (transport.jobOwner) Operations{*transport.jobOwner}.recordWrite(result);
   return result;
 }

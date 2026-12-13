@@ -17,7 +17,7 @@ last commit that contains it.
 | [69 — firmware-timed READY trace](prompt_69.md#final-verification) | COMPLETE | All 48 native tests and eight CI jobs passed at `96c7b16`. Four archived S3 flash sets match `47de01b`. All 21 host captures passed replay. | Stage 70 requires an authorized fixture for physical timing. |
 | [56 — full chip-feature contract](prompt_56.md#clean-source-acceptance) | COMPLETE | Three independent datasheet reviews confirmed the corrected contract. Clean-source acceptance passed all 48 native tests at `f56c85a`. | Stages 57–61 implement the contract. Stage 64 owns fixture evidence. |
 | [57 — verify-only adoption](prompt_57.md#clean-source-acceptance) | COMPLETE | Release and UBSan trap each passed 51/51 tests at `9e02d03`. Both covered the [replay fix](prompt_57.md#phase-c-independent-review) on all six models. | Stage 58 consumes the API. Stage 61 owns CLI integration and stage 64 owns physical qualification. |
-| [58 — owner-loop integration](prompt_58.md) | PARTIAL | Six-model wait and passive state tests, routed TMP117 tests and the pinned TMP102 peer passed locally. | Pre-START write refusal, first continuous check, review and acceptance remain. |
+| [58 — owner-loop integration](prompt_58.md) | PARTIAL | 30 focused UBSan tests and the pinned TMP102 peer passed. Six-model coverage includes passive state, wait hints, pre-START write refusals and first continuous checks. | Phase c review and acceptance remain. |
 | [Review of prompts 69 and 70](audit-prompts-69-70.md) | COMPLETE | Two independent audits of the new trace and timing prompts; every finding accepted | Stages 69 and 70 answer the open questions |
 
 See [PROGRESS.md](../prompts/PROGRESS.md) for scheduled audit stages and

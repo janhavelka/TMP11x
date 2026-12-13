@@ -206,8 +206,10 @@ class WireTransport {
 
   Status transfer(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                   std::uint8_t* rx, std::uint32_t start, std::uint32_t budgetMs) {
-    if (retired_) return Status::Error(Err::I2C_BUS, "Wire bus retired after transfer fault");
-    if (!wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, rx != nullptr)) return insufficient();
+    if (retired_) return Status::Error(rx ? Err::I2C_BUS : Err::I2C_NOT_STARTED, "Wire bus retired after transfer fault");
+    if (!wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, rx != nullptr)) {
+      return rx ? insufficient() : Status::Error(Err::I2C_NOT_STARTED, "Insufficient Wire callback budget");
+    }
     std::uint8_t word[2]{};
     auto result = prepare(address, tx, txLen, rx != nullptr, start, budgetMs);
     const bool dispatched = result.ok();
@@ -221,6 +223,7 @@ class WireTransport {
     if (!remaining(start, budgetMs)) {
       result = Status::Error(Err::I2C_TIMEOUT, "Wire callback deadline reached", result.detail);
     }
+    if (!rx && !dispatched) result.code = Err::I2C_NOT_STARTED;
     // Both addresses share Wire's SDK buffers. A fault after dispatch leaves
     // controller quiescence uncertain, so neither address can reuse them.
     retired_ = dispatched && !result.ok();

@@ -575,7 +575,7 @@ void continuousPollingAcrossWrap() {
   f.readsPerTick = 0;
   f.tick = baseline;
   f.beforeIo = [&](std::size_t index) {
-    if (index == 0) f.tick += 22;  // Bus released; initial poll now overdue.
+    if (index == 0) f.tick += 32;  // Bus released past the 30 ms rounded first check.
     if (index == 1) {
       f.tick += 2;  // Completion determines the next due tick.
       f.readsPerTick = 8;
@@ -584,10 +584,10 @@ void continuousPollingAcrossWrap() {
     if (index == 2) CHECK(f.chip.addContinuousConversion(3200));
   };
   Sample out;
-  CHECK(f.device.readFreshBlocking(out, 50).ok());
+  CHECK(f.device.readFreshBlocking(out, 60).ok());
   f.checkTrace({4, 1, 1, 0});
-  CHECK(f.dispatchTicks[1] == baseline + 22);
-  CHECK(f.dispatchTicks[2] == baseline + 24 + 18);  // q + ceil(15.5/q) * q.
+  CHECK(f.dispatchTicks[1] == baseline + 32);
+  CHECK(f.dispatchTicks[2] == baseline + 34 + 18);  // q + ceil(15.5/q) * q.
   CHECK(f.dispatchTicks[2] < baseline);  // Wrap occurred.
   checkFresh(f, out, ReadKind::CONTINUOUS_FRESH);
 }

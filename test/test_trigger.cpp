@@ -186,6 +186,16 @@ void failures(Model model) {
   f.trace(1);
   CHECK(!f.result.acknowledged && !f.result.completedAtMs);
 
+  Fixture refused(model);
+  refused.adopt();
+  refused.bus.script.resize(2);
+  refused.bus.script.back().status = Status::Error(Err::I2C_NOT_STARTED, "route refused");
+  CHECK(refused.sensor.triggerOneShot(refused.result).is(Err::I2C_NOT_STARTED));
+  refused.trace(2);
+  CHECK(!refused.result.acknowledged && !refused.result.completedAtMs && !refused.result.profileGeneration);
+  CHECK(refused.sensor.configTrust() == ConfigTrust::VERIFIED);
+  refused.issue();
+
   Fixture ambiguous(model);
   ambiguous.adopt();
   ambiguous.bus.script.resize(2);

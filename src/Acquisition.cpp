@@ -80,7 +80,10 @@ Status AcquisitionSteps::prepare() {
     ConversionTiming timing{};
     const auto status = getConversionTiming(binding.model, settings.cycle, settings.averaging, timing);
     if (!status.ok()) return status;
-    state.intervalUs = shot ? timing.activeEstimate.maxUs : timing.nominalPeriodUs;
+    // Continuous entry uses the same active upper estimate + 10 ms slack
+    // as the one-shot window. A managed trigger keeps its existing timing.
+    state.firstWaitUs = shot ? timing.activeEstimate.maxUs : timing.oneShotWindowUs;
+    state.intervalUs = shot ? 5000u : timing.nominalPeriodUs;
   }
   state.generation = device._live.profileGeneration;
   // A fresh request establishes its own guard.
@@ -147,12 +150,14 @@ Status AcquisitionSteps::preparePoll() {
     return pending;
   }
   if (!timed) return pending;
+  if (const auto entry = device._live.continuousEntryMs) {
+    return budget.waitForUs(state.firstWaitUs, budget.previousMs - *entry);
+  }
   // Credit time spent renewing the guard after a BUSY poll. In continuous
   // mode the verified generation's baseline can predate the operation.
   const auto origin = state.lastPollMs ? state.lastPollMs : device._live.baselineMs;
   if (!origin) return pending;  // Establish a boundary before waiting for a new block.
-  const auto intervalUs = kind == ReadKind::ONE_SHOT ? 5000u : state.intervalUs;
-  return budget.waitForUs(intervalUs, budget.previousMs - *origin);
+  return budget.waitForUs(state.intervalUs, budget.previousMs - *origin);
 }
 
 Status AcquisitionSteps::readGuard() {
@@ -199,7 +204,7 @@ Status AcquisitionSteps::writeConfig() {
   if (!status.ok()) return status;
   state.phase = trigger ? Phase::POLL : Phase::BASELINE;
   state.afterGuard = state.phase;
-  return trigger ? budget.waitForUs(state.intervalUs) : pending;
+  return trigger ? budget.waitForUs(state.firstWaitUs) : pending;
 }
 
 Status AcquisitionSteps::dispatch(Sample& out) {

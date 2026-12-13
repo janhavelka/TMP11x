@@ -78,6 +78,14 @@ completes pointer, MSB and LSB. The adapter checks lengths and reports a short
 transfer as an error even if the controller returned success. A status-only
 core cannot infer missing bytes from a buffer's contents.
 
+Only `i2cWrite` may return `I2C_NOT_STARTED`. It guarantees the adapter
+never started the target transaction, for example when route selection
+failed or used up the grant. Count separate mux traffic at board level.
+After a possible target START report the transport outcome, including
+an address NACK, short write or timeout. All such errors leave the write
+ambiguous. A combined read returning the write-only code becomes
+`I2C_ERROR` with the usual possible read effects.
+
 | `SensorSettings` field | Replay contract |
 | --- | --- |
 | `mode`, `cycle`, `averaging` | `Mode::{CONTINUOUS,SHUTDOWN}`, `Cycle` codes 0–7 in TI table order, `Averaging` for 1/8/32/64 conversions. Encode continuous as 00 and accept alias 10. One-shot and addressed reset each have a separate operation. |
@@ -213,8 +221,14 @@ zero physical outcomes.
 | `OperationResult` | Token, kind/read kind, terminal status, last physical status/validity, callback count, read effects and possible writes. If the last callback completed a word read, `lastRead` holds its `RegisterObservation` (pointer, raw word and completion timestamp/validity), even at expiry. A write, a failed/short read or zero callbacks leaves this field empty. Only a timely successful READ supplies a `Sample`. Result copies preserve the instance's alert events. |
 | `OperationSnapshot` | Slot state (`FREE`, `ACTIVE`, `RESULT_PENDING`). An occupied slot supplies its token and operation kind, plus the read kind for READ. Only a waiting ACTIVE slot has a `nextPollAtMs` tick. An ACTIVE slot without a tick can run immediately. Only a pending result supplies a terminal status. A free snapshot carries no previous operation. |
 
+`OperationResult::callbackCount` includes a refused write. A terminal
+`I2C_NOT_STARTED` sets `writeRefusal` and leaves `lastPhysicalStatus`,
+`writePossible` and health unchanged. `targetAttemptCount()` excludes
+this callback. A late refusal still records its detail when the logical
+result is `OPERATION_TIMEOUT`. Earlier writes and dirty evidence survive.
+
 `isOnline()` is a bus-silent `initialized && (state == READY || state ==
-DEGRADED)`. Tracked callbacks drive health even before initialization. A
+DEGRADED)`. Tracked target attempts drive health even before initialization. A
 successful managed ID transfer followed by a family mismatch counts one
 success. The mismatch ends the operation. Public probe and diagnostics are
 health-neutral on both success and failure. OFFLINE leaves admission open.
@@ -330,7 +344,8 @@ new shot. Managed one-shot keeps its guarded shutdown and baseline read.
 The call replaces `out` even on failure. An absent `completedAtMs` means
 no write was attempted. Otherwise the tick and `profileGeneration` describe
 the attempted write. A late ACK sets `acknowledged` and returns
-`OPERATION_TIMEOUT`. A failed write leaves the profile DIRTY.
+`OPERATION_TIMEOUT`. An ambiguous write leaves the profile DIRTY.
+`I2C_NOT_STARTED` leaves the profile verified and returns no issuance tick.
 `ConfigurationObservation::triggerReady` marks the first timely matching,
 BUSY-clear CONFIG read that acknowledged attributable READY. Inspect the
 returned observation or the latest CONFIG in `getSettingsSnapshot()`.
@@ -442,8 +457,8 @@ keeps the pin-versus-status conflicts and model-specific startup record.
 The following are member signatures in abbreviated C++ notation. Actions
 return `Status` unless a value/predicate is indicated. “Free” means no active
 job and no unconsumed terminal result. Local rejection uses zero sensor
-callbacks. “Tracked” means one health outcome per physical callback,
-including callbacks inside an otherwise failed operation. Reads of several
+callbacks. “Tracked” means one health outcome per target attempt,
+including attempts inside an otherwise failed operation. Reads of several
 words always use individual checked transfers.
 
 | Entry point | Required state | Work on acceptance |
@@ -670,8 +685,9 @@ detail. [Cooperative owner operations](owner-operations.md).
    carry it to the next operation.
 3. Read current stable fields/limits as needed for safe ordering. Establish
    explicit shutdown. A settings candidate becomes the retained desired
-   target immediately before the **first mutating callback attempt**,
-   including this SD write. A pre-write refusal/cancellation preserves the
+   target when the first possible write returns, including this SD write,
+   even after an ambiguous error or expiry. A refusal before START or
+   cancellation before the first attempt preserves the
    previous desired settings. Mark the profile dirty and discard current
    conversion evidence when mutation begins. Accepted bind installs its
    target earlier. Use canonical CONFIG words (stable bits 11:2, continuous
@@ -707,7 +723,8 @@ detail. [Cooperative owner operations](owner-operations.md).
 zero status/reserved bits and bit 1 set on TMP117/M/N or TMP119 only. Discard
 startup/guard, initialization, live profile/alert trust and shot/ready
 evidence immediately before the single command attempt. Preserve desired
-settings and historical events/samples. A failed attempt leaves uncertain
+settings and historical events/samples. `I2C_NOT_STARTED` leaves live
+state invalidated with no reset interval. A failed attempt leaves uncertain
 effects. Retain the clock-rounded 2 ms from completion of any possibly
 issued command before reset-dependent observation. On success establish a
 new postwait compatible ID/FIRST_ACK, wait the separately rounded 3 ms,
@@ -745,8 +762,12 @@ and per-model evidence](eeprom-and-reset-policy.md).
   old readiness without publishing it. Otherwise use one unconsumed ready
   observation of the same verified generation, or compare CONFIG and require
   DATA_READY set. Then read TEMP once. A not-ready try preserves caller
-  output and cache. Blocking and cooperative fresh requests pace CONFIG
-  checks at the nominal CONV × AVG table period within the whole deadline.
+  output and cache. For the first blocking or cooperative check after
+  entering continuous mode, allow the upper active estimate plus 10 ms
+  from mode-write completion, rounded up with one extra clock tick.
+  If verification consumed READY or adoption established the baseline,
+  use the nominal CONV × AVG period from that observation. Pace later
+  checks by the nominal period from poll completion within the same deadline.
   Time, a changed temperature or a GPIO transition supplies no fresh proof.
 - **Managed one-shot.** Require desired shutdown, initialization and verified
   clean settings locally. Read `0x04`, then CONFIG and compare all owned

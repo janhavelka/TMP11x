@@ -22,6 +22,7 @@ JOB_KINDS = {"init": ("INITIALIZE", "null"), "recover": ("RECOVER", "null"),
              "configure": ("CONFIGURE", "null"), "read": ("READ", "LATEST"),
              "tryfresh": ("READ", "CONTINUOUS_FRESH"), "oneshot": ("READ", "ONE_SHOT")}
 TERMINAL_STATUSES = TRANSPORT_ERRORS | {
+    "I2C_NOT_STARTED",
     "OK", "INVALID_PARAM", "INVALID_CONFIG", "NOT_BOUND", "NOT_INITIALIZED", "UNSUPPORTED",
     "CLOCK_REQUIRED", "BUSY", "IDENTITY_MISMATCH", "EEPROM_UNSAFE", "CONFIG_DIRTY", "CONFIG_MISMATCH",
     "MEASUREMENT_NOT_READY", "OPERATION_TIMEOUT", "WORK_LIMIT", "CANCELLED", "RESULT_NOT_AVAILABLE", "TOKEN_MISMATCH",
@@ -245,6 +246,15 @@ def _check_operation_evidence(op, read_kind):
             raise ProtocolError("flag evidence without a callback")
     trusts = {"VERIFIED", "DIRTY", "UNKNOWN"}
     last_raw = _nullable_integer(op, "last_raw", 0, 0xffff)
+    if op["op_status"] == "I2C_NOT_STARTED" or "write_refused_detail" in op or "target_attempts" in op:
+        detail = integer(op, "write_refused_detail", -(1 << 31), (1 << 31) - 1)
+        # Every write-capable job has a successful guard before its first write.
+        if (read_kind not in {"null", "ONE_SHOT"} or physical != "OK"
+                or last_raw is not None or "last_ptr" in op
+                or integer(op, "target_attempts", 1, U32_MAX) != callbacks - 1
+                or op["op_status"] not in {"I2C_NOT_STARTED", "OPERATION_TIMEOUT"}
+                or (op["op_status"] == "I2C_NOT_STARTED" and op["op_detail"] != str(detail))):
+            raise ProtocolError("inconsistent pre-START write refusal")
     if last_raw is not None:
         if physical != "OK" or op.get("last_trust") not in trusts:
             raise ProtocolError("invalid last read evidence")
@@ -450,7 +460,7 @@ class ObservationSession:
         end = reply.terminal
         status = end["status"]
         model = self.expected.model
-        if status not in TERMINAL_STATUSES:
+        if status not in TERMINAL_STATUSES or status == "I2C_NOT_STARTED":
             raise ProtocolError("unknown observation status")
         if command == "identity":
             _check_identity(end, cached_id, model)

@@ -2,6 +2,14 @@
 
 ## Unreleased
 
+Write adapters can report `I2C_NOT_STARTED` when no sensor transaction
+began. A refused first write preserves the previous settings and trust.
+Job results retain the refusal separately from the last physical status.
+
+Timed continuous reads schedule their first CONFIG check from a known
+mode entry using the active conversion estimate plus slack. Adoption and
+subsequent polls use the nominal cycle. Fresh samples still require READY.
+
 Added `OperationSnapshot::nextPollAtMs`, `operationActive()` and
 `resultPending()` for cooperative scheduling. The settings snapshot exposes
 EEPROM unlock, startup and READY evidence. The shared-bus example skips

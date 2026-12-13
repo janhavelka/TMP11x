@@ -71,7 +71,10 @@ read or bus action. If a poll already observed timeout, the timeout record
 owns the slot. A failed take leaves `out` untouched. A matching take copies
 the token, kind/read kind, terminal job status, last physical status/validity,
 callback count, possible writes and read effects, and any timely successful
-sample. For ADOPT it includes the adoption evidence even after cancellation
+sample. `writeRefusal` retains a terminal pre-START refusal even when
+timeout wins. `targetAttemptCount()` excludes that callback. The preceding
+target attempt supplies `lastPhysicalStatus`. For ADOPT the result includes
+the adoption evidence even after cancellation
 or expiry. When the last callback returned a complete read, the result also
 copies its pointer, raw word and completion time/validity into `lastRead`.
 It stays available on timeout. A write, failed or short read, or zero
@@ -218,8 +221,8 @@ Each timed callback, including the last, follows this order.
 1. Sample the hook and update remaining time. If expired, finish with
    `OPERATION_TIMEOUT` and zero further transfers. Check the phase's due
    time and work allowances before starting a callback.
-2. Pass `min(i2cTimeoutMs, remainingMs)` to exactly one callback. Commit
-   any first-write intent immediately before invoking it.
+2. Pass `min(i2cTimeoutMs, remainingMs)` to exactly one callback. Charge
+   the callback even if the adapter refuses a write before START.
 3. Resample on return. Account for the terminal physical status, complete
    observed words, possible mutation and destructive reads even on expiry.
    If expired, finish with `OPERATION_TIMEOUT`, including when the physical
@@ -282,7 +285,8 @@ jobs and retained results return `BUSY`. The operation deadline covers
 any prior reset wait, ID, startup, the EEPROM guard, CONFIG and command.
 A BUSY CONFIG consumes flags and requires another paced guard and CONFIG.
 The driver invalidates live state before dispatch. Even a late or ambiguous
-write leaves a pending reset interval. After an ACK, choose adoption for
+write leaves a pending reset interval. `I2C_NOT_STARTED` keeps the
+invalidation and skips that interval. After an ACK, choose adoption for
 read-only verification or recovery for replay. Stage 61 owns the CLI route.
 
 **Adopt.** The slot owns the candidate and optional `ReloadEvidence` passed
@@ -310,9 +314,9 @@ observation also cancels the guard. Retain its flags, check drift, then
 pace a guard renewal before dependent work. A transfer failure ends the
 attempt. Guard and FIRST_ACK have different lifetimes. [Safety and startup policy](eeprom-and-reset-policy.md#startup-and-operation-guard).
 
-Immediately before configure's first mutating callback, including guarded
-SD, retain the candidate as desired and mark the profile dirty. Before
-that point cancellation preserves the previous target and all actual read
+On return from configure's first possible write, including guarded SD,
+retain the candidate as desired and mark the profile dirty. Cancellation
+before dispatch or a proven refusal preserves the previous target and all actual read
 effects. Discard prior conversion evidence when mutation begins. Apply and
 verify stable CONFIG, both limits and supported managed offset in
 SD. A job may adopt crossed alert limits. To enter therm afterward, supply
@@ -346,9 +350,13 @@ HIGH/LOW events remain available to the alert consumer. A job also keeps
 its observed CONFIG flags in the result.
 An ambiguous CONFIG or TEMP read discards any saved
 ready evidence. The next fresh attempt needs a new eligible observation.
-The timed variant paces readiness checks from the baseline or preceding
-poll at the nominal CONV × AVG table period. A
-latest read requires no guard and has no fresh-conversion claim.
+After a verified continuous entry, the first timed check uses the mode
+write's completion tick and the active upper estimate plus 10 ms.
+Apply the normal clock rounding and extra tick. If verification already
+consumed READY, wait a nominal CONV × AVG period from that boundary.
+Adoption supplies only a boundary, so use the nominal period there too.
+After a poll, pace the next check from its completion by the nominal period.
+A latest read requires no guard and has no fresh-conversion claim.
 
 **Trigger only.** Call `triggerOneShot(result)` only with a free slot.
 The bound clock limits the guard and trigger to `operationTimeoutMs`.
@@ -385,7 +393,7 @@ MOD value establishes a new trigger. A later managed shot requires its own guard
 SD and baseline. Cancel performs zero rollback or retrigger writes.
 
 **Every observation.** All job transfers are tracked. Count one physical
-outcome per invoked callback independently of operation status. Normalize
+outcome per target attempt independently of operation status. Normalize
 nonterminal adapter status to `I2C_ERROR` with its detail. Preserve a
 known NACK phase, short transfer, bus error or transport timeout. Local
 refusal, cancellation, work exhaustion and deadline expiry add no physical
@@ -427,9 +435,9 @@ can span many short transactions. [Exact-part timing rows and prose](device-beha
 
 ## Planned stage 58 owner interface
 
-Since v1.0.0 the working tree has added the wait hint, passive state and
-route invalidation. The pre-START refusal and first continuous check below
-remain planned. The conversion estimates come from the electrical
+Since v1.0.0 the working tree has added the wait hint, passive state,
+pre-START refusal, first continuous check and route invalidation.
+The conversion estimates come from the electrical
 and mode tables (SBOS740A pp.5,13–14,27, SNOSD82D pp.6,14–15,28,
 SNIS236 pp.7,16–17,35).
 
@@ -462,7 +470,7 @@ initialized, verified sensor and a timely clock.
 | Two routes, one turn each | A is a TMP117 in SD, desired stable word `0x0620`, THIGH 20 °C. Start ONE_SHOT. Poll A with budgets 1,1,1,1,1. Between A's turns let B on another route perform its own LATEST. | A emits `R04=0000, R01=2620, W01=0620, R01=0620, W01=0E20`, one per turn. Preflight consumed old ready. The SD baseline reads clear. B emits one TEMP read. Each callback reselects its target. A wait turn spends zero. A later budget 255 can issue `R01=AE20, R00=0C80` on A for a fresh 25 °C and captured HIGH. Seven A callbacks, one trigger. |
 | Drift after the trigger | In the two-route trace, A's first ready poll instead returns `R01=AE40` on time. Consume A's alert events before taking its result. | The owned MOD=11 matches, but AVG changed. Six A callbacks, one trigger, zero TEMP reads. Return `CONFIG_MISMATCH`, keep the target dirty and cache intact. Both the alert consumer and the retained job record observe HIGH. The job also records consumed DATA_READY. |
 | Missing or unsafe evidence | Preflight against desired `0620` returns `0640` or unowned `0E20`. Separately inject guard `C000`, guard `4000`, or safe guard then matching CONFIG with BUSY/ready. | Preflight drift gives two reads, dirty and zero writes. EUN gives one read and `EEPROM_UNSAFE`. Timed BUSY can only recheck the guard after the paced interval. Untimed fresh with matching desired CC stops on BUSY in one or two reads, zero writes and zero TEMP. |
-| Cancellation around a write | Stage a new limits pair. Stop on either side of the first SD write, or make that callback return a data NACK after a possible partial write. | Before invocation cancel preserves the old target. After invocation the candidate remains desired and dirty, including on NACK. Count the attempted write once, record its status and possible effect. No compensating transfer. |
+| Cancellation around a write | Stage a new limits pair. Stop on either side of the first SD write, or make that callback return a data NACK after a possible partial write. | Cancellation before dispatch and a proven pre-START refusal preserve the old target. After a possible write the candidate remains desired and dirty, including on NACK. Count the attempted write once, record its status and possible effect. No compensating transfer. |
 | Late verification or trigger | Let the matching final CONFIG of initial replay return HIGH at expiry. Separately let an OS trigger succeed at expiry, or cancel the shot on a later wait turn. | Late read gives one tracked success for that callback and retained HIGH. Initialization stays false, target dirty, no new verified generation. Late trigger gives timeout with physical OK. Both shot exits preserve owned-trigger provenance, with zero extra writes. An ambiguous trigger error gives dirty uncertainty instead. |
 | Continuous baseline and destructive reads | In CC, final verified apply CONFIG returns ready. Try fresh with no later ready. On another attempt CONFIG returns HIGH and a new ready, then TEMP fails. Take any pending result and try again with a safe guard and ready clear. Separately fail CONFIG after capturing HIGH. | Both ready-clear tries stop after guard and CONFIG with `MEASUREMENT_NOT_READY`, zero TEMP reads and the cache intact. The failed TEMP discards the saved ready and records possible loss. The failed CONFIG can also lose alert history. Captured HIGH survives later zero flags and both failures until explicit event consumption. |
 | Work and transport | Park at a future due tick. Poll with budget 255 on a frozen clock. Separately feed only successful BUSY words with advancing time and a long deadline, or make the first guard fail. | Each parked turn returns promptly. The 1,000,001st unchanged unsuccessful wait check gives `WORK_LIMIT`. No timed operation executes a 257th phase dispatch. A timely guard transport failure ends after one callback. |

@@ -706,6 +706,27 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
                 with self.assertRaises(ProtocolError):
                     await session.observe("xfer")
 
+    async def test_pre_start_refusal_keeps_previous_physical_status(self):
+        edits = [(3, b"status=CANCELLED", b"status=I2C_NOT_STARTED"),
+                 (4, b"op_status=CANCELLED", b"op_status=I2C_NOT_STARTED"),
+                 (4, b"callbacks=0 last_physical_status=null",
+                  b"callbacks=6 last_physical_status=OK last_detail=0 write_refused_detail=0 target_attempts=5")]
+        for late in (False, True):
+            timeout = [(i, b"I2C_NOT_STARTED", b"OPERATION_TIMEOUT") for i in (3, 4)] if late else []
+            session = self.cancelled_exchange(edits + timeout)
+            await session.connect()
+            reply = await session.run_job("init", 100)
+            self.assertFalse(reply.ok)
+            self.assertEqual(reply.operation["target_attempts"], "5")
+        for old, new in [(b"target_attempts=5", b"target_attempts=6"),
+                         (b"write_refused_detail=0 ", b""),
+                         (b"write_refused_detail=0", b"write_refused_detail=-1"),
+                         (b"last_physical_status=OK", b"last_physical_status=I2C_ERROR")]:
+            session = self.cancelled_exchange([*edits, (4, old, new)])
+            await session.connect()
+            with self.assertRaises(ProtocolError):
+                await session.run_job("init", 100)
+
     async def test_successful_read_requires_callback_and_sample_evidence(self):
         sample = (b"last_raw=65408 last_ptr=0 last_at=100 last_trust=VERIFIED last_generation=1 "
                   b"last_startup_proven=1 last_cleared=8192 valid=1 raw=65408 counts=-128 "

@@ -114,7 +114,7 @@ Status Reset::issueCommand(Source source) {
   if (alerts.firstEvent) alerts.mixedOrUnknown = true;
   const auto result = writeWord(RegisterTransport::tracked(_device), command::config,
                                 stableWord | command::softReset, access, _budget.remainingMs);
-  _device._pendingReset = TMP11x::PendingReset{binding.i2cAddress, result.completedMs};
+  if (result.attempted) _device._pendingReset = TMP11x::PendingReset{binding.i2cAddress, result.completedMs};
   return _budget.finishTransfer(result);
 }
 

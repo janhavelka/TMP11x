@@ -66,7 +66,7 @@ Status detail::Operations::admit(OperationKind kind, ReadKind readKind, const Co
 void detail::Operations::recordCallback(const TransferResult& transfer) noexcept {
   auto& job = device._job;
   ++job.result.callbackCount;
-  job.result.lastPhysicalStatus = transfer.status;
+  if (transfer.attempted) job.result.lastPhysicalStatus = transfer.status;
   job.result.lastRead.reset();
   job.budget.finishTransfer(transfer);
 }
@@ -98,7 +98,8 @@ void detail::Operations::recordRead(std::uint8_t pointer, std::uint16_t raw, con
 
 void detail::Operations::recordWrite(const TransferResult& transfer) noexcept {
   recordCallback(transfer);
-  device._job.result.writePossible = true;
+  if (transfer.attempted) device._job.result.writePossible = true;
+  else device._job.result.writeRefusal = transfer.status;
 }
 
 Status TMP11x::startInitialize(std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
@@ -168,8 +169,8 @@ Status TMP11x::poll(std::uint32_t, std::uint8_t maxTransfers) {
     _job.transferAvailable = true;
     auto status = _job.step(*this, budget.remainingMs);
     _job.transferAvailable = false;
-    const bool transferred = count != result.callbackCount;
-    if (transferred) {
+    const bool called = count != result.callbackCount;
+    if (called) {
       --maxTransfers;
       // The phase has now applied the read's effects, including any identity or trust change.
       if (result.lastRead) {
@@ -178,11 +179,12 @@ Status TMP11x::poll(std::uint32_t, std::uint8_t maxTransfers) {
         result.lastRead->startupReady = _live.startupReady;
         result.lastRead->profileGeneration = _live.profileGeneration;
       }
-      if (!result.lastPhysicalStatus->ok()) status = *result.lastPhysicalStatus;
+      if (result.writeRefusal) status = *result.writeRefusal;
+      else if (!result.lastPhysicalStatus->ok()) status = *result.lastPhysicalStatus;
     }
     // Local work can reach expiry after a timely callback. Check before
     // publishing success or deciding whether another dispatch is allowed.
-    if (!transferred || status.ok() || status.inProgress()) budget.advance(_config.nowMs(_config.timeUser));
+    if (!called || status.ok() || status.inProgress()) budget.advance(_config.nowMs(_config.timeUser));
     if (!budget.remainingMs) return finishJob(OperationBudget::timeout);
     status = budget.afterDispatch(status);
     if (!status.inProgress()) return finishJob(status);

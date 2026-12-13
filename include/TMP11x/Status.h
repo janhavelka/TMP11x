@@ -35,6 +35,7 @@ enum class Err : std::uint8_t {
   I2C_SHORT_TRANSFER,     ///< The adapter detected an incomplete transfer.
   I2C_TIMEOUT,            ///< The adapter reported a transport timeout.
   I2C_BUS,                ///< The adapter identified a bus fault.
+  I2C_NOT_STARTED,        ///< Write adapter guarantees that no target START occurred. Mux traffic is possible.
 };
 
 /// Return the static symbolic name of @p err, or "UNKNOWN" for an invalid code.
@@ -66,6 +67,7 @@ constexpr const char* errorName(Err err) noexcept {
     case Err::I2C_SHORT_TRANSFER: return "I2C_SHORT_TRANSFER";
     case Err::I2C_TIMEOUT: return "I2C_TIMEOUT";
     case Err::I2C_BUS: return "I2C_BUS";
+    case Err::I2C_NOT_STARTED: return "I2C_NOT_STARTED";
   }
   return "UNKNOWN";
 }

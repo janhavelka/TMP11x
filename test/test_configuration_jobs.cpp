@@ -648,6 +648,78 @@ void interruptEveryApplyPhase(OperationKind kind) {
   }
 }
 
+void refusedApplyWrite(Model model) {
+  const auto refusal = Status::Error(Err::I2C_NOT_STARTED, "route refused", 73);
+  for (bool later : {false, true}) {
+    for (bool late : {false, true}) {
+      Fixture f(model);
+      f.begin();
+      const auto old = f.device.getSettingsSnapshot();
+      const auto candidate = thermTarget(f);
+      f.chip.words[1] |= 0x2000;
+      const auto deadline = f.tick + 500;
+      CHECK(f.device.startConfigure(candidate, 0, 500, f.token).inProgress());
+      const auto attempts = later ? 7u : 5u;  // Optionally complete shutdown and read it back.
+      f.pendingThrough(attempts);
+      const auto health = f.device.healthSnapshot();
+      f.bus.script.push_back({refusal});
+      f.onClock = [&] {
+        if (late && f.bus.trace.size() > attempts) f.tick = deadline;
+      };
+      const auto expected = late ? Err::OPERATION_TIMEOUT : Err::I2C_NOT_STARTED;
+      CHECK(f.poll(255).is(expected));
+      f.onClock = {};
+      CHECK(f.device.getOperationSnapshot().writePossible == later);
+      const auto result = f.take(expected, OperationKind::CONFIGURE);
+      CHECK(result.callbackCount == attempts + 1 && result.targetAttemptCount() == attempts);
+      CHECK(result.writeRefusal && result.writeRefusal->is(Err::I2C_NOT_STARTED) && result.writeRefusal->detail == 73);
+      CHECK(result.writePossible == later && result.lastPhysicalStatus && result.lastPhysicalStatus->ok());
+      CHECK(!result.lastRead && !f.bus.trace.back().combinedRead);
+      const auto after = f.device.healthSnapshot();
+      CHECK(after.totalSuccess == health.totalSuccess && after.totalFailures == health.totalFailures);
+      CHECK(after.consecutiveFailures == health.consecutiveFailures && after.lastError.is(Err::OK));
+      CHECK(after.lastSuccessMs == health.lastSuccessMs && !after.lastErrorMsValid);
+      const auto partial = f.device.getSettingsSnapshot();
+      sameSettings(partial.desired, later ? candidate.settings : old.desired);
+      CHECK(partial.trust == (later ? ConfigTrust::DIRTY : ConfigTrust::VERIFIED));
+      CHECK(partial.dirtyReason == (later ? DirtyReason::INCOMPLETE_APPLY : DirtyReason::NONE));
+      CHECK(partial.affectedFields == (later ? static_cast<unsigned>(SettingsField::CONFIG) : 0u));
+      CHECK(partial.verifiedGeneration == old.verifiedGeneration && partial.readyPending == !later);
+      CHECK(partial.config && (later || partial.verificationReads == old.verificationReads));
+    }
+  }
+  Fixture sync(model);
+  sync.begin();
+  sync.bus.script.resize(6);
+  sync.bus.script.back().status = refusal;
+  sync.ticking = true;
+  CHECK(sync.device.configure(thermTarget(sync)).is(Err::I2C_NOT_STARTED));
+  sameSettings(sync.device.desiredSettings(), sync.config.settings);
+  CHECK(sync.device.configTrust() == ConfigTrust::VERIFIED);
+}
+
+void refusedReset(Model model) {
+  for (bool verified : {true, false}) {
+    Fixture f(model);
+    if (verified) f.begin();
+    else CHECK(f.device.bind(f.config).ok());
+    f.ticking = true;
+    f.bus.script.resize(verified ? 2 : 4);
+    f.bus.script.back().status = Status::Error(Err::I2C_NOT_STARTED, "no target grant");
+    const auto status = verified ? f.device.reset() : f.device.resetUnverified();
+    CHECK(status.is(Err::I2C_NOT_STARTED) && !f.bus.trace.back().combinedRead);
+    CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::UNKNOWN);
+    CHECK(!f.device.getSettingsSnapshot().startupReady && !f.device.healthSnapshot().totalFailures);
+    f.bus.trace.clear();
+    f.ticking = false;
+    CHECK(f.device.startRecover(0, 500, f.token).inProgress());
+    CHECK(f.poll(1).inProgress() && transcript(f) == "R0F");  // No reset command wait.
+    CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 4);  // Startup still required.
+    CHECK(f.device.cancel().is(Err::CANCELLED));
+    f.take(Err::CANCELLED, OperationKind::RECOVER);
+  }
+}
+
 void deadlineAtFirstWrite() {
   for (bool invoked : {false, true}) {
     for (bool nack : {false, true}) {
@@ -675,6 +747,7 @@ void deadlineAtFirstWrite() {
       f.onClock = {};
       const auto result = f.take(Err::OPERATION_TIMEOUT, OperationKind::CONFIGURE);
       CHECK(result.callbackCount == (invoked ? 6u : 5u) && result.writePossible == invoked);
+      CHECK(!result.writeRefusal && result.targetAttemptCount() == result.callbackCount);
       CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->is(invoked && nack ? Err::I2C_NACK_DATA : Err::OK));
       CHECK(result.lastRead.has_value() == !invoked);
       if (invoked) CHECK(f.bus.trace.back().timeoutMs == 2);
@@ -774,7 +847,11 @@ int main() {
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
     startupAndGuardAcrossTurns(model);
     busyFinalVerification(model);
-    if (model != Model::TMP116 && model != Model::TMP116N) pendingAddressedReset(model);
+    refusedApplyWrite(model);
+    if (model != Model::TMP116 && model != Model::TMP116N) {
+      pendingAddressedReset(model);
+      refusedReset(model);
+    }
   }
   interruptEveryApplyPhase(OperationKind::CONFIGURE);
   interruptEveryApplyPhase(OperationKind::RECOVER);

@@ -130,12 +130,16 @@ struct SensorSettings {
 /// Return terminal status. OK confirms all bytes transferred. Borrow the TX buffer only
 /// for the call. The budget includes lock acquisition and the adapter must report shorts.
 /// A register write supplies three bytes in order: pointer, MSB, LSB.
+/// Return I2C_NOT_STARTED only with positive proof that the target transaction
+/// never started, even if a separate mux selection ran. Once START is possible
+/// report the actual transport error. Every other write outcome counts as attempted.
 using I2cWriteFn = Status (*)(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                               std::uint32_t timeoutMs, void* user);
 
 /// Complete one synchronous, combined write/read with a repeated START within the ms budget.
 /// OK confirms both lengths. Lend neither buffer beyond return and report a short transfer
-/// as an error. The same terminal status and lock budget rules as I2cWriteFn apply.
+/// as an error. The same lock budget applies. Return a terminal read status.
+/// I2C_NOT_STARTED is reserved for I2cWriteFn and maps to I2C_ERROR here.
 /// A word read sends one pointer, reads the MSB with ACK, then the LSB with NACK and STOP.
 using I2cWriteReadFn = Status (*)(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                                   std::uint8_t* rx, std::size_t rxLen, std::uint32_t timeoutMs,

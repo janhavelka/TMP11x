@@ -32,7 +32,7 @@ def successful(reply):
     status = record["status"]
     if status not in TERMINAL_STATUSES:
         raise ProtocolError(f"unknown status {status}")
-    if status in TRANSPORT_ERRORS or status == "IDENTITY_MISMATCH":
+    if status in TRANSPORT_ERRORS or status in {"IDENTITY_MISMATCH", "I2C_NOT_STARTED"}:
         raise ContinuityLost(f"{record['cmd']} returned {status}")
     if status != "OK":
         raise TrialFailure(f"{record['cmd']} returned {status}")

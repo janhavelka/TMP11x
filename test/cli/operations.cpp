@@ -251,6 +251,27 @@ void manualAndAutomatic() {
   allowedTransfers(h, true);
 }
 
+void writeRefusal() {
+  Harness h;
+  h.f.advanceClock = true;
+  h.f.config.i2cWrite = [](std::uint8_t, const std::uint8_t*, std::size_t, std::uint32_t, void*) {
+    return TMP11x::Status::Error(TMP11x::Err::I2C_NOT_STARTED, "route refused", 73);
+  };
+  CHECK(h.f.device.bind(h.f.config).ok());
+  const auto sync = h.run("begin");
+  CHECK(field(sync, "status", "I2C_NOT_STARTED") && field(sync, "write_attempts", "0"));
+  CHECK(field(sync, "write_possible", "0"));
+  status(h, "job auto 0");
+  status(h, "job start init 1000");
+  for (int i = 0; i < 50 && h.f.device.operationActive(); ++i) h.run("job step");
+  const auto op = h.run("job result 1");
+  CHECK(field(op, "op_status", "I2C_NOT_STARTED") && field(op, "op_detail", "73"));
+  CHECK(field(op, "write_refused_detail", "73") && field(op, "write_possible", "0"));
+  CHECK(field(op, "last_physical_status", "OK") && field(op, "last_raw", "null"));
+  CHECK(field(op, "callbacks", "6") && field(op, "target_attempts", "5"));
+  CHECK(!h.f.counts.dataWrites && !h.f.device.healthSnapshot().totalFailures);
+}
+
 void destructiveJobFailure() {
   Harness h;
   h.f.advanceClock = true;
@@ -344,5 +365,6 @@ int main() {
   lifecycleAndSettings();
   manualAndAutomatic();
   destructiveJobFailure();
+  writeRefusal();
   finiteWatch();
 }

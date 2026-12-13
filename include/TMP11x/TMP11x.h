@@ -61,7 +61,8 @@ struct AlertStatus {
 };
 
 /// Per-instance evidence since the last accepted bind, end or unbind.
-/// Each tracked physical callback contributes one outcome, even before initialization.
+/// Each tracked target attempt contributes one outcome, even before initialization.
+/// A write callback returning I2C_NOT_STARTED leaves all health fields unchanged.
 struct HealthSnapshot {
   DriverState state = DriverState::UNINIT;  ///< State derived from tracked callbacks.
   bool initialized = false;                 ///< Managed initialization state at inspection.
@@ -302,7 +303,7 @@ struct OperationSnapshot {
   std::optional<OperationKind> kind;              ///< Active or retained operation kind.
   std::optional<ReadKind> readKind;               ///< Selector for a READ request.
   std::optional<Status> terminalStatus;           ///< Present only while the result is pending.
-  bool writePossible{};                          ///< A mutating callback has been attempted in this job.
+  bool writePossible{};                          ///< At least one data write may have reached the sensor.
   /// ACTIVE with no tick means poll now. A waiting job reports its earliest
   /// service tick from the last poll, modulo 2^32, including zero. FREE and
   /// RESULT_PENDING never have a wake tick. Only poll checks elapsed time.
@@ -315,9 +316,9 @@ struct OperationResult {
   OperationKind kind{};                          ///< Request that produced this result.
   std::optional<ReadKind> readKind;               ///< Acquisition selector for READ.
   Status status{};                               ///< Logical terminal status.
-  std::optional<Status> lastPhysicalStatus;       ///< Actual last callback outcome, including a late return.
-  std::uint16_t callbackCount = 0;                ///< Number of sensor callbacks, including failed attempts.
-  bool writePossible = false;                    ///< At least one mutating callback was invoked.
+  std::optional<Status> lastPhysicalStatus;       ///< Last target attempt, excluding a subsequent pre-START refusal.
+  std::uint16_t callbackCount = 0;                ///< Adapter callbacks, including failures and pre-START refusal.
+  bool writePossible = false;                    ///< At least one data write may have reached the sensor.
   std::uint16_t readClearMask = 0;                ///< Union of flag positions acknowledged by complete reads.
   std::uint16_t possibleReadClearMask = 0;        ///< Flags that failed reads might have acknowledged.
   std::uint16_t observedFlags = 0;                ///< HIGH, LOW and DATA_READY bits seen in complete CONFIG reads.
@@ -325,6 +326,12 @@ struct OperationResult {
   std::optional<Sample> sample;                   ///< Measurement from a timely successful READ.
   bool readyAtAdmission = false;                 ///< A continuous-fresh job began with same-generation DATA_READY evidence.
   std::optional<AdoptionEvidence> adoption;       ///< Present for ADOPT, including partial scans and cancellation.
+  /// Terminal I2C_NOT_STARTED write refusal, including its detail even when the deadline wins.
+  std::optional<Status> writeRefusal{};
+  /// Target attempts exclude the single terminal refusal and any separate mux transfers.
+  std::uint16_t targetAttemptCount() const noexcept {
+    return writeRefusal && callbackCount ? callbackCount - 1 : callbackCount;
+  }
 };
 
 /// One application-owned sensor and its evidence. Serialize all access, including
@@ -351,7 +358,7 @@ class TMP11x {
   Status startRecover(std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Stage candidate settings by value on admission. All binding fields must match.
   /// Requires an initialized, verified profile. The candidate becomes desired at
-  /// the first mutating callback and stays dirty until verified. See startInitialize().
+  /// the first possible target write and stays dirty until verified. See configure().
   Status startConfigure(const Config& candidate, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Copy a candidate for verify-only adoption. Requires the same uninitialized,
   /// UNKNOWN profile as adopt(). Poll reads the sensor without data writes.
@@ -366,6 +373,7 @@ class TMP11x {
   /// (CONTINUOUS_FRESH), or one guarded conversion in desired shutdown (ONE_SHOT).
   /// Fresh reads require verified settings. LATEST permits dirty settings and
   /// cannot establish freshness. Start and token rules follow startInitialize().
+  /// CONTINUOUS_FRESH uses the same first check and pacing as readFreshBlocking().
   /// DATA_READY signals a complete averaging block. In continuous mode, TEMP
   /// byte latching during a concurrent update is undocumented. A timely sample
   /// carries the TEMP observation time. At expiry the cache retains its prior
@@ -432,7 +440,8 @@ class TMP11x {
   /// Apply candidate.settings under the existing binding. Requires initialization and verified trust.
   /// Every other Config field must equal the bound value. A mismatch returns INVALID_CONFIG
   /// before any callback. Preflight checks the currently owned profile. The first write attempt
-  /// installs the candidate as the target for recover(), even if that write reports failure.
+  /// installs the candidate as the target for recover(), even on ambiguous failure.
+  /// I2C_NOT_STARTED on that callback preserves the previous target and trust.
   /// Guarded shutdown, readback of the limits and supported offset, and final CONFIG verification
   /// precede success. Disengaging managedOffsetCounts preserves the live calibration.
   /// Both limits must match before enabling THERM. When leaving THERM for crossed
@@ -449,6 +458,7 @@ class TMP11x {
   /// even on failure. CONFIG_MISMATCH identifies the first differing owned register.
   /// After any command attempt the device remains uninitialized. Historical alerts, samples
   /// and desired settings survive. Call recover() explicitly to replay the owned profile.
+  /// I2C_NOT_STARTED still invalidates live state but leaves no command wait.
   Status reset();
 
   /// Issue one addressed reset on a bound, uninitialized TMP117/M/N or TMP119
@@ -457,6 +467,7 @@ class TMP11x {
   /// EEPROM guard, flag-clearing CONFIG read and command using the observed stable bits.
   /// OK reports command acknowledgement only. Any command write attempt leaves trust UNKNOWN and
   /// retains the rounded 2 ms wait for the next initialization, adoption or reset.
+  /// I2C_NOT_STARTED leaves trust UNKNOWN without a command wait.
   /// Inspect getAlertStatus() for historical flags. No replay or post-reset readback.
   Status resetUnverified();
 
@@ -602,8 +613,10 @@ class TMP11x {
   /// Continuous-update byte latching is undocumented.
   Status tryReadFresh(Sample& out);
 
-  /// Wait for a fresh continuous result, pacing CONFIG reads at the nominal block
-  /// period. Requires verified continuous mode and a monotonic clock. @p timeoutMs
+  /// Wait for observed DATA_READY. After a known continuous entry the first
+  /// timed check uses the upper active estimate plus 10 ms and tick rounding.
+  /// Adoption and later polls use the nominal block period. Requires verified
+  /// continuous mode and a monotonic clock. @p timeoutMs
   /// covers all callbacks and waits and must span at least one clock tick.
   /// WORK_LIMIT reports exhaustion of the finite work allowance. Each callback
   /// releases the bus. All failures preserve @p out and the previous sample.
@@ -707,7 +720,8 @@ class TMP11x {
     Phase afterGuard = Phase::POLL;  // CONFIG comparison to resume after a safe guard.
     std::optional<std::uint32_t> lastPollMs;
     std::uint32_t generation = 0;
-    std::uint32_t intervalUs = 0;  // Continuous period or initial one-shot conversion wait.
+    std::uint32_t firstWaitUs = 0;
+    std::uint32_t intervalUs = 0;  // Poll interval after the first check.
     std::uint16_t shutdownWord = 0;
     bool lockedIdle = false;
   };
@@ -750,6 +764,7 @@ class TMP11x {
     std::optional<OffsetObservation> offset;
     bool offsetContinuityLost = false;  // A drift observation is historical until recovery reads OFFSET again.
     std::optional<std::uint32_t> baselineMs;
+    std::optional<std::uint32_t> continuousEntryMs;  // Mode write completion until the first check.
     // Negative observations since the acquisition's guard. A later clear
     // CONFIG cannot undo BUSY or an ambiguous diagnostic transfer.
     std::optional<std::uint32_t> guardBusyMs;

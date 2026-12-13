@@ -85,6 +85,13 @@ A watch starts its first sample as soon as the owner can service it. Subsequent 
 
 Operation records report the driver callback count, flag masks, last physical status and detail. A complete last read has its own `last_ptr`, `last_raw`, `last_at`, cleared flags, trust, startup proof and profile generation. A late successful TEMP can appear here even when the operation timed out and `valid=0`. A published sample has the same raw/count/time, acquisition and calibration fields as `read`. Begin, recover, reset, settings and one-shot can read CONFIG during guards or verification. Their `route_may_clear` mask covers DATA_READY and both alert flags, even when preflight rejects the change before the first data write. For example, CONFIG can acknowledge DATA_READY before a low-limit read reveals profile drift. It describes the route's potential effects. The mode and actual reads determine the flags acknowledged. Volatile setting commands report resulting `profile_trust`. Where available, `write_possible` on a synchronous command comes from the adapter data-write attempt counters. A missing or saturated counter can leave that value unknown. The symbol and numeric detail describe a failure. New operation routes also expose the diagnostic message in `reason`, with spaces encoded as underscores.
 
+A proven pre-START write refusal adds `write_refused_detail` and
+`target_attempts` to the operation record, even on `OPERATION_TIMEOUT`.
+Otherwise the refusal returns `I2C_NOT_STARTED`. It counts in `callbacks`
+only, so `target_attempts` is one less. `last_physical_status` describes
+the preceding target attempt, `last_raw` is null and `write_possible`
+reflects earlier writes. Selector traffic has separate board counters.
+
 A continuous-fresh operation record includes `ready_at_admission`. A successful result requires a verified generation, startup proof and a final TEMP read. When the job uses a retained READY indication, its two callbacks are the EEPROM guard and TEMP. Otherwise its callback history must include a CONFIG read that observed DATA_READY.
 
 Synchronous begin, recover, reset, setting and one-shot replies include `write_attempts` when the adapter supplies unsaturated counters across the driver call. The count includes failed attempts. Missing or saturated evidence yields null. The cycle trial compares this count with the change in since-boot counters, including when a command returns a logical failure.

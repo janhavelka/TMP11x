@@ -185,6 +185,25 @@ void routeContinuity() {
   CHECK(!f.bus.routeSelected(0) && !f.bus.routeSelected(1) && f.hw.routes[1].trace.empty());
 }
 
+void refusedTargetWrite() {
+  for (bool muxFailed : {false, true}) {
+    Fixture f;
+    auto a = f.bus.binding(first);
+    const auto config = a.tmp117Config();
+    const std::uint8_t frame[]{1, 0x06, 0x20};
+    if (muxFailed) f.hw.muxError = 259;
+    else f.hw.muxUs = 100000;  // A successful selector leaves too little for the target.
+    const auto status = config.i2cWrite(0x48, frame, 3, 200, config.i2cUser);
+    CHECK(status.is(Err::I2C_NOT_STARTED) && f.bus.routeSelected(0) == !muxFailed);
+    CHECK(f.bus.snapshot().muxWrites == 1 && !f.bus.snapshot().dataWrites && f.hw.routes[0].trace.empty());
+    if (muxFailed) CHECK(status.detail == 259);
+    else {
+      CHECK(config.i2cWrite(0x48, frame, 3, 200, config.i2cUser).ok());
+      CHECK(f.bus.snapshot().muxWrites == 1 && f.bus.snapshot().dataWrites == 1);
+    }
+  }
+}
+
 void failedTargetWrite() {
   Fixture f;
   auto a = f.bus.binding(first);
@@ -332,6 +351,7 @@ int main() {
   singleDirectSensor();
   routeContinuity();
   failedTargetWrite();
+  refusedTargetWrite();
   parkUntilWake();
   interleavedShots();
   cancelOneDevice(CancelAt::firstRoute);

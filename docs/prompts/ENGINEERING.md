@@ -13,6 +13,9 @@ With a Status-only callback, success promises the complete transfer; adapters
 must detect short transfers and map them to errors. The core cannot detect a
 short transfer falsely reported as success. An opaque user context may be null
 when the callback does not need it; required callback pointers may not be null.
+Only a write adapter with positive proof that the target START never
+occurred may return `I2C_NOT_STARTED`. Charge elapsed time and a callback
+but no target attempt or health outcome. Mux traffic counts separately.
 
 Selected devices specify 1–400 kHz I2C, no sensor SCL drive, and a 20–40 ms
 hardware serial timeout (35 ms typical prose) under documented line-held/no-clock
@@ -104,11 +107,13 @@ For precision, by default schedule the first owned-one-shot readiness poll at
 AVG count times the applicable single-conversion maximum, with rounding
 up to the clock resolution. Earlier sparse polling is an explicit latency
 tradeoff, especially on TMP119 (SNIS236 p.23 recommends avoiding active I2C).
-Bounded continuous-fresh helpers/jobs default to one CONFIG-ready poll per
-nominal CONV×AVG cycle, rounded up to clock resolution, measured from the
-baseline or previous poll. A due time beyond the deadline expires without
-another poll. This is pacing policy, not a continuous-cycle maximum or a way
-to avoid every active conversion. Untimed try-fresh performs one bounded
+After a known continuous-mode entry, bounded fresh helpers/jobs schedule
+the first CONFIG-ready poll from the mode-write completion using the upper
+active estimate plus 10 ms slack. After adoption or a previous poll use
+the nominal CONV×AVG cycle from the boundary or poll completion. Round up
+and add one clock tick. A due time at or beyond the deadline expires without
+another poll. This policy cannot bound the continuous cycle or avoid every
+active conversion. Untimed try-fresh performs one bounded
 attempt; its caller owns repeated-call pacing. These policies limit only this
 driver's own polling, not other devices or masters on the shared bus.
 Elapsed time alone is not evidence that this instance completed a conversion.
@@ -285,7 +290,7 @@ governs every opt-in programming write, timeout and reload.
 ## Cooperative operations
 
 Single operation slot per instance; admission is bus-silent. A `poll(nowMs,
-maxTransfers)` turn invokes at most that many physical callbacks, and never
+maxTransfers)` turn invokes at most that many adapter callbacks, and never
 holds the bus during conversion waits. A zero budget performs deadlines/state
 checks only. Poll returns pending during waits; it does not sleep or invoke a
 yield loop. The clock hook is authoritative for deadlines and ages; retained

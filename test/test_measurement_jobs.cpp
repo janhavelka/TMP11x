@@ -319,6 +319,16 @@ void ambiguousTrigger() {
 }
 
 void guardAndPreflight(Model model) {
+  {
+    Fixture f{Mode::SHUTDOWN, model};
+    f.begin();
+    f.prepareShot();
+    f.bus.script.push_back({Status::Error(Err::I2C_NOT_STARTED, "trigger refused")});
+    f.frame(-1, 0x0E20, Err::I2C_NOT_STARTED);
+    const auto result = f.take(Err::I2C_NOT_STARTED, ReadKind::ONE_SHOT, 5);
+    CHECK(result.writeRefusal && result.writePossible && result.targetAttemptCount() == 4);
+    CHECK(f.device.configTrust() == ConfigTrust::VERIFIED && !f.device.healthSnapshot().totalFailures);
+  }
   for (const auto drift : {0x0640, 0x0E20}) {
     Fixture f{Mode::SHUTDOWN, model};
     f.begin();
@@ -651,6 +661,77 @@ void recoverAfterOutsideAccess() {
   CHECK(result.sample->freshConversion && result.sample->profileGeneration == recovered);
 }
 
+void firstContinuousCheck(Model model) {
+  Fixture f{Mode::CONTINUOUS, model};
+  // Capture the actual mode-write completion, before final verification.
+  std::optional<std::uint32_t> entry;
+  f.onClock = [&] {
+    if (entry || f.bus.trace.empty()) return;
+    const auto& last = f.bus.trace.back();
+    if (!last.combinedRead && last.tx[0] == 1 && last.tx[1] == 2) entry = f.tick;
+  };
+  f.begin();
+  f.onClock = {};
+  const auto verified = f.device.getSettingsSnapshot().verifiedAtMs;
+  CHECK(entry && verified && *entry < *verified);
+  const bool tmp116 = model == Model::TMP116 || model == Model::TMP116N;
+  const auto due = *entry + (tmp116 ? 147u : 151u);  // Eight conversions, 10 ms slack and one tick.
+  f.start(ReadKind::CONTINUOUS_FRESH, due - f.tick);
+  f.frame(4, 0, Err::OPERATION_TIMEOUT);  // Equality excludes CONFIG. The first check remains due.
+  f.take(Err::OPERATION_TIMEOUT, ReadKind::CONTINUOUS_FRESH, 1);
+  f.start(ReadKind::CONTINUOUS_FRESH);
+  f.frame(4, 0);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == due);
+  f.tick = due - 1;
+  f.waitTurn();
+  ++f.tick;
+  f.chip.words[0] = 3200;  // Elapsed time and a different TEMP cannot establish READY.
+  f.frame(1, 0x0220);
+  CHECK(!f.device.getSettingsSnapshot().readyPending);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == due + 1001);
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  CHECK(!f.take(Err::CANCELLED, ReadKind::CONTINUOUS_FRESH, 2).sample);
+  f.start(ReadKind::CONTINUOUS_FRESH);
+  f.frame(4, 0);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == due + 1001);
+  f.tick += 1001;
+  f.chip.words[1] |= 0x2000;
+  f.frame(1, 0x2220);
+  f.frame(0, 3200, Err::OK);
+  CHECK(f.take(Err::OK, ReadKind::CONTINUOUS_FRESH, 3).sample->freshConversion);
+
+  // The verification CONFIG can itself acknowledge the first block.
+  f.bus.trace.clear();
+  f.onClock = [&] {
+    if (f.bus.trace.empty()) return;
+    const auto& last = f.bus.trace.back();
+    if (!last.combinedRead && last.tx[0] == 1 && last.tx[1] == 2) f.chip.words[1] |= 0x2000;
+  };
+  f.ticking = true;
+  CHECK(f.device.recover().ok());
+  f.ticking = false;
+  f.onClock = {};
+  const auto replay = f.device.getSettingsSnapshot();
+  CHECK(replay.config && replay.config->dataReady && !replay.readyPending);
+  f.start(ReadKind::CONTINUOUS_FRESH);
+  f.frame(4, 0);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == replay.config->observedAtMs + 1001);
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  f.take(Err::CANCELLED, ReadKind::CONTINUOUS_FRESH, 1);
+
+  // Adoption only supplies the observed CONFIG boundary, with no phase information.
+  f.ticking = true;
+  CHECK(f.device.invalidateDeviceState().ok());
+  CHECK(f.device.adopt(f.config.settings).ok());
+  f.ticking = false;
+  const auto boundary = f.device.getSettingsSnapshot().config->observedAtMs;
+  f.start(ReadKind::CONTINUOUS_FRESH);
+  f.frame(4, 0);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == boundary + 1001);
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  f.take(Err::CANCELLED, ReadKind::CONTINUOUS_FRESH, 1);
+}
+
 void continuousEvidence(Model model) {
   Fixture f{Mode::CONTINUOUS, model};
   f.config.settings.cycle = Cycle::CODE_0;
@@ -735,6 +816,7 @@ int main() {
   for (const auto model : models) {
     dirtyLatestDeadlines(model);
     continuousEvidence(model);
+    firstContinuousCheck(model);
     guardAndPreflight(model);
     missedOneShot(model);
     for (const bool shutdownReadback : {false, true}) sharedBusShots(model, shutdownReadback);

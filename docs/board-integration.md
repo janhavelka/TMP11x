@@ -276,10 +276,12 @@ sequence and checksum across disconnects. [Protocol](cli-protocol.md) and
 [Firmware image handoff](firmware-cli-handoff.md)
 
 If a dispatched Wire transfer fails or reaches its deadline, both addresses
-return a bus error on subsequent calls for that boot. Wire gives the SDK the
+refuse later calls for that boot. Reads return `I2C_BUS` and writes return
+`I2C_NOT_STARTED`. Wire gives the SDK the
 same buffers at both addresses, and post-fault controller quiescence is
 unverified. A short TX or expired budget during staging releases ownership
-before dispatch, so another call can use the bus.
+before dispatch, so another call can use the bus. A write refused during
+staging returns `I2C_NOT_STARTED`. A failure after dispatch stays ambiguous.
 The passive counters cover attempted pointer phases, reads and data writes,
 including failed diagnostic transfers. The direct bus has zero route traffic.
 Compare counters only within one boot and while saturation is clear.
@@ -408,7 +410,10 @@ one selector write, capped at 250 ms inside the callback deadline. Call
 other loss of route continuity, before returning control to the consumer.
 The next access must select again. A failed selection invalidates the
 previous route. A completed selector can remain cached if the remaining
-grant is too small to start the target. A failed physical target transfer
+grant is too small to start the target. The IDF adapter reports
+`I2C_NOT_STARTED` for a write blocked by routing, retirement or insufficient
+time before the sensor SDK call. Count any selector attempt in `muxWrites`
+and leave `dataWrites` unchanged. A failed physical target transfer
 retires the bus and its route. If the sensor itself lost power or exclusive
 ownership, also [invalidate its evidence](owner-operations.md#slot-and-result-lifetime).
 

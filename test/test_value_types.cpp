@@ -87,6 +87,7 @@ void statusNamesAndPredicates() {
       {Err::I2C_SHORT_TRANSFER, "I2C_SHORT_TRANSFER"},
       {Err::I2C_TIMEOUT, "I2C_TIMEOUT"},
       {Err::I2C_BUS, "I2C_BUS"},
+      {Err::I2C_NOT_STARTED, "I2C_NOT_STARTED"},
   };
 
   static constexpr char adapterMessage[] = "controller refused transfer";

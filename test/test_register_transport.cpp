@@ -601,6 +601,14 @@ void terminalStatusesAndReadPublication() {
     CHECK(bus.trace.back().result.is(failure.adapter) && bus.trace.back().result.detail == -703);
     if (failure.adapter == Err::I2C_SHORT_TRANSFER) CHECK(bus.trace.back().rx == std::vector<std::uint8_t>{0xA1});
   }
+  const auto refusal = Status::Error(Err::I2C_NOT_STARTED, "route refused", 73);
+  bus.script.push_back({refusal});
+  const auto refused = writeWord(config, 2, 0xABCD, limit, 50);
+  CHECK(!refused.attempted && refused.status.is(Err::I2C_NOT_STARTED) && refused.status.detail == 73);
+  bus.script.push_back({refusal});
+  std::uint16_t preserved = 0xBEEF;
+  const auto invalid = readWord(config, 0x0F, preserved, 50);
+  CHECK(invalid.attempted && invalid.status.is(Err::I2C_ERROR) && preserved == 0xBEEF);
   std::uint8_t rx[] = {0x0D, 0x3B};
   const std::uint8_t pointer = 0x0F;
   TransferOutcome shortRead{};

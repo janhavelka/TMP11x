@@ -172,16 +172,22 @@ class Transport {
   Status transfer(const std::uint8_t* tx, std::uint8_t* rx, std::uint32_t budgetMs,
                   std::uint64_t start, Select select) {
     const timing::Deadline deadline{start, std::uint64_t(budgetMs) * 1000};
-    if (retired_) return Status::Error(Err::I2C_BUS, "IDF bus retired after transfer fault");
+    // Selector traffic is separate. Only a data write can report the
+    // pre-START guarantee, and only before entering the target SDK call.
+    const auto refused = [rx](Status cause) {
+      if (!rx) cause.code = Err::I2C_NOT_STARTED;
+      return cause;
+    };
+    if (retired_) return refused(Status::Error(Err::I2C_BUS, "IDF bus retired after transfer fault"));
     const auto beforeRouteMs = deadline.remainingUs(backend_.nowUs()) / 1000;
-    if (!timing::timeoutFor(beforeRouteMs, chip_, hz_, rx != nullptr)) return exhausted();
+    if (!timing::timeoutFor(beforeRouteMs, chip_, hz_, rx != nullptr)) return refused(exhausted());
     typename Backend::Handle handle{};
     const auto route = select(deadline, counts_, handle);
     const auto afterRouteUs = deadline.remainingUs(backend_.nowUs());
-    if (!afterRouteUs) return exhausted(route.detail);
-    if (!route.ok()) return route;
+    if (!afterRouteUs) return refused(exhausted(route.detail));
+    if (!route.ok()) return refused(route);
     const auto ms = timing::timeoutFor(afterRouteUs / 1000, chip_, hz_, rx != nullptr);
-    if (!ms) return exhausted();
+    if (!ms) return refused(exhausted());
 
     Status status;
     if (rx) {

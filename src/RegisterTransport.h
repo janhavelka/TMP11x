@@ -36,12 +36,12 @@ constexpr bool isOnline(bool initialized, DriverState state) noexcept {
   return initialized && (state == DriverState::READY || state == DriverState::DEGRADED);
 }
 
-// A local refusal costs zero transfers. A callback, even an incoherent or failed
-// one, costs one and may already have affected the device.
+// attempted describes the sensor transaction. A refused write callback
+// still consumes its owner allowance and can have a completion timestamp.
 struct TransferResult {
   Status status;
   bool attempted;
-  std::optional<std::uint32_t> completedMs{};  // The same tick recorded by tracked health.
+  std::optional<std::uint32_t> completedMs{};  // Callback return tick for deadline accounting.
 };
 
 enum class WritePurpose { STABLE_CONFIG, LIMIT, MANAGED_OFFSET, ONE_SHOT, ADDRESSED_RESET };
@@ -52,7 +52,6 @@ struct WriteAccess {
   WritePurpose purpose;
   bool startupReady;
   bool lockedIdle;
-  const ApplySteps* firstApplyWrite = nullptr;  // Commit the staged profile at callback invocation.
 };
 
 // Borrow an owner-serialized binding for the call. Timed owners supply the

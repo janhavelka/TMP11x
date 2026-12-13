@@ -98,6 +98,7 @@ void ApplySteps::finish(Status status) noexcept {
   // The matching CONFIG is already recorded. Only timely terminal
   // success can use it as the baseline for a new verified generation.
   if (adoption) {
+    live.continuousEntryMs.reset();
     device._config.settings = candidate;
     adoption->liveMatch = true;
     adoption->comparedDefaultsMatch = state.reload == ReloadEvidence::SAME_TARGET_UNCHANGED;
@@ -296,12 +297,17 @@ Status ApplySteps::writeConfig(const SensorSettings& settings, Phase next) {
   const auto encoding = encodeConfiguration(transport.binding.model, settings, raw);
   if (!encoding.ok()) return encoding;
   auto& live = device._live;
-  WriteAccess access{WritePurpose::STABLE_CONFIG, live.startupReady, state.lockedIdle};
-  if (state.phase == Phase::WRITE_SHUTDOWN) access.firstApplyWrite = this;
+  const WriteAccess access{WritePurpose::STABLE_CONFIG, live.startupReady, state.lockedIdle};
   const auto result = writeWord(transport, command::config, raw, access, budget.remainingMs);
+  // Only the adapter knows whether START was possible. Commit even a late
+  // or ambiguous attempt before recording its effects or checking expiry.
+  if (state.phase == Phase::WRITE_SHUTDOWN && result.attempted) commitTarget();
   DeviceEvidence{device}.observeWrite(command::config, raw, result);
   const auto status = budget.finishTransfer(result);
   if (!status.ok()) return status;
+  if (state.phase == Phase::WRITE_MODE && settings.mode == Mode::CONTINUOUS) {
+    live.continuousEntryMs = result.completedMs;
+  }
   state.phase = next;
   return pending;
 }
@@ -311,6 +317,7 @@ void ApplySteps::commitTarget() const {
   auto& live = device._live;
   live.trust = ConfigTrust::DIRTY;
   live.baselineMs.reset();
+  live.continuousEntryMs.reset();
   live.readyPending = false;
   live.verificationReads = 0;
 }

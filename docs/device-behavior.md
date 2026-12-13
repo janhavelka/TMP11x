@@ -108,7 +108,7 @@ helper when its clock fails to advance. Keep the bus available between steps.
 | Path | Default first eligibility | Later polls and budget |
 |---|---|---|
 | Owned OS | From terminal successful trigger callback, wait the count-scaled **maximum** active interval, rounded up. Expected duration uses the typical column. | If CONFIG returns ready clear, wait at least 5 ms rounded up from that poll's completion. Allow the upper active estimate plus 10 ms slack for the conversion window. A tighter remaining operation budget wins. |
-| Timed CC fresh | From the current generation's baseline or latest readiness poll, allow one CONFIG poll per nominal table period, rounded up. An overdue poll may run once when admitted by the guard and deadline. | Pace again from the actual poll completion. Default conversion-window budget is `max(1.25 × nominal period, upper active estimate) + 10 ms`, rounded up. |
+| Timed CC fresh | From a known continuous-mode write completion, allow the upper active estimate plus 10 ms and clock rounding. If verification already consumed READY, or after adoption, allow one nominal period from the CONFIG boundary. An overdue poll may run once when admitted by the guard and deadline. | Pace by the nominal period from the actual poll completion. Default conversion-window budget is `max(1.25 × nominal period, upper active estimate) + 10 ms`, rounded up. |
 | Untimed CC try-fresh | Make one bounded attempt when the caller asks. | The caller paces subsequent calls. An unsafe or busy guard, missing baseline or absent ready evidence ends the attempt. |
 
 The 25% margin, 10 ms slack and 5 ms OS poll interval are library policy.

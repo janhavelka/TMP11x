@@ -559,6 +559,8 @@ async def _job(trial, kind, timeout_ms, *profile, cancel=False, writes=None):
     if (op.get("token"), op.get("kind"), op.get("read_kind")) != (token, *JOB_KINDS[kind]):
         raise TrialFailure("operation record does not match the admitted job")
     _check_operation_evidence(op, JOB_KINDS[kind][1])
+    if "write_refused_detail" in op:
+        raise ContinuityLost(f"job {kind} lost its write grant before target START")
     if op["op_status"] in TRANSPORT_ERRORS or op.get("last_physical_status") in TRANSPORT_ERRORS:
         raise ContinuityLost(f"job {kind} ended with a transport fault")
     end = await trial.request("xfer")

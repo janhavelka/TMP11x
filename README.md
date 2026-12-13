@@ -283,7 +283,10 @@ register limits.
 In verified continuous mode, `tryReadFresh(sample)` checks once and returns
 `MEASUREMENT_NOT_READY` if a full new block is unavailable. Two successive
 blocks may have the same temperature. `readFreshBlocking(sample, timeoutMs)`
-paces its CONFIG polls at the configured block period. In alert mode, reading
+first checks CONFIG after the upper active estimate plus 10 ms and clock
+rounding from a known continuous-mode write. After adoption or a previous
+poll it waits the configured block period. Only observed READY qualifies
+the result. In alert mode, reading
 CONFIG acknowledges HIGH and LOW and can deassert a comparator-routed ALERT
 pin. In therm mode, HIGH retains its level across the read.
 
@@ -451,7 +454,7 @@ void printLastTransportFault(const TMP11x::TMP11x& sensor) {
 ```
 
 An accepted bind, `end()` or `unbind()` starts a new history at `UNINIT`.
-Each tracked callback counts once, even during initialization. A success
+Each tracked target attempt counts once, even during initialization. A success
 sets `READY` and clears the failure streak. Failures set `DEGRADED` until
 the streak reaches `Config::offlineThreshold` (default 5), then `OFFLINE`.
 The owner can still issue an authorized transfer and controls any backoff.
@@ -474,7 +477,13 @@ without bus traffic. On each owner turn, call `poll(nowMs, maxTransfers)` and
 return to other work while it reports `IN_PROGRESS`. The bound clock measures
 the deadline. A parked startup or EEPROM wait can spend zero transfers.
 
-The first attempted settings write makes the new profile desired. Cancellation
+An adapter that can prove the sensor write never started may return
+`I2C_NOT_STARTED`. This costs one callback and leaves transport health
+unchanged. A separate mux selection may have occurred. Compare the job's
+`callbackCount` and `targetAttemptCount()` and check `writeRefusal` even
+on timeout. A refused first write preserves the old settings and trust.
+
+The first possible settings write makes the new profile desired. Cancellation
 after that point retains the target for explicit recovery. Take the terminal
 result with the matching token before starting another operation. While the
 slot is occupied, `getOperationSnapshot()` inspects it without calling the bus or

@@ -177,7 +177,7 @@ void failureLifetime() {
     f.sdk.sdkRx[1] = 0x42;
     ptr = 0x08;
     std::uint8_t write[]{1, 0x04, 0x00};
-    CHECK(f.bus.write(0x49, write, 3, 1000, &f.bus).is(Err::I2C_BUS));
+    CHECK(f.bus.write(0x49, write, 3, 1000, &f.bus).is(Err::I2C_NOT_STARTED));
     CHECK(f.bus.writeRead(0x48, &ptr, 1, rx, 2, 1000, &f.bus).is(Err::I2C_BUS));
     CHECK(*f.sdk.sdkTx == 1 && f.sdk.sdkRx[1] == 0x42 && rx[0] == 0xCA && rx[1] == 0xFE);
     CHECK(f.sdk.selectCalls == 1 && f.sdk.trace.size() == 1 && f.bus.snapshot().dataWrites == 0);
@@ -188,7 +188,7 @@ void failureLifetime() {
   CHECK(f.bus.write(0x48, write, 3, 1000, &f.bus).is(Err::I2C_ERROR));
   write[1] = 0;
   CHECK(f.sdk.sdkTx[1] == 0xFE && f.bus.snapshot().dataWrites == 1);
-  CHECK(f.bus.write(0x48, write, 3, 1000, &f.bus).is(Err::I2C_BUS) && f.sdk.trace.size() == 1);
+  CHECK(f.bus.write(0x48, write, 3, 1000, &f.bus).is(Err::I2C_NOT_STARTED) && f.sdk.trace.size() == 1);
 }
 
 void fixedObservation() {

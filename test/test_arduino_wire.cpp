@@ -108,7 +108,7 @@ struct Fixture {
   void checkRetired() {
     const auto begins = wire.begins;
     const auto before = adapter.snapshot();
-    CHECK(write().is(Err::I2C_BUS) && read().is(Err::I2C_BUS));
+    CHECK(write().is(Err::I2C_NOT_STARTED) && read().is(Err::I2C_BUS));
     const auto after = adapter.snapshot();
     CHECK(wire.begins == begins && !wire.locked);
     CHECK(before.pointerWrites == after.pointerWrites && before.reads == after.reads &&
@@ -167,10 +167,11 @@ void frameAndCounterCases() {
 
 void shortAndErrorCases() {
   Fixture f;
+  CHECK(f.write(100).is(Err::I2C_NOT_STARTED) && !f.wire.begins);
   for (std::size_t n = 0; n < 3; ++n) {
     f.wire.txCapacity = n;
     const auto status = f.write();
-    CHECK(status.is(Err::I2C_SHORT_TRANSFER) && status.detail == static_cast<std::int32_t>(n));
+    CHECK(status.is(Err::I2C_NOT_STARTED) && status.detail == static_cast<std::int32_t>(n));
     CHECK(f.wire.frames.empty() && !f.wire.locked && f.adapter.snapshot().dataWrites == 0);
   }
   f.wire.txCapacity = 0;

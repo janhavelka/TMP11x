@@ -56,6 +56,10 @@ void operationFields(Fields& fields, const OperationResult& result) {
   fields.number("callbacks", result.callbackCount);
   fields.add("last_physical_status", result.lastPhysicalStatus ? errorName(result.lastPhysicalStatus->code) : "null");
   if (result.lastPhysicalStatus) fields.number("last_detail", result.lastPhysicalStatus->detail);
+  if (result.writeRefusal) {
+    fields.number("write_refused_detail", result.writeRefusal->detail);
+    fields.number("target_attempts", result.targetAttemptCount());
+  }
   fields.number("cleared", result.readClearMask);
   fields.number("possible_cleared", result.possibleReadClearMask);
   fields.number("observed_flags", result.observedFlags);
