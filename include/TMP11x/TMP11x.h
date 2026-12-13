@@ -406,6 +406,8 @@ class TMP11x {
   /// Verify and adopt an already configured sensor under stable power and exclusive ownership.
   /// Requires a free, bound, uninitialized instance with UNKNOWN trust and a clock.
   /// Reads ID, EEPROM_UL, CONFIG, both limits and supported OFFSET without data writes.
+  /// Library policy permits crossed ALERT limits. A THERM candidate with low > high
+  /// returns INVALID_CONFIG before I2C. A live mismatch never repairs either limit.
   /// CONFIG can consume flags. Only a timely full match replaces the target and starts a generation.
   Status adopt(const SensorSettings& candidate);
 
@@ -421,6 +423,8 @@ class TMP11x {
   /// installs the candidate as the target for recover(), even if that write reports failure.
   /// Guarded shutdown, readback of the limits and supported offset, and final CONFIG verification
   /// precede success. Disengaging managedOffsetCounts preserves the live calibration.
+  /// Both limits must match before enabling THERM. When leaving THERM for crossed
+  /// limits, the driver verifies ALERT in shutdown before writing either limit.
   /// TMP116/N rejects any engaged offset, including zero, before I2C.
   Status configure(const Config& candidate);
 

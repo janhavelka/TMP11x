@@ -226,3 +226,56 @@ foreach ($suite in 'unverified_reset','reset','reset_outcomes','adoption','trigg
 Mode-change limit ordering, ordinary-route denials, full Release and
 UBSan trap suites on the final revision, review and acceptance remain
 open. COMMON batches CI. No hardware run or fixture claim.
+
+## Phase b, crossed limits, 2026-12-13
+
+The prior reset commit matched the requested subject and 19 paths from
+`b67832d`. Receipt `20261213-014459-native-21040` passed 51 native tests on
+the edited tree over that base. The wrapper committed at 01:46:30 and
+confirmed main equal to origin/main at 01:46:33. This slice starts at
+`bbbfa19103adba24d4e8fe082b03ae587795f25b`.
+
+Rechecked SBOS740A pp.15–16,26,28, SNOSD82D pp.16–17,27–29 and SNIS236
+pp.18–19,34–36. TI describes hysteresis and separate writable limit words.
+The [stage 56 decision](prompt_56.md) keeps TLOW ≤ THIGH mandatory for
+therm as library policy. No runtime change was needed. Both admission
+paths use `validateSettings` in `src/Configuration.cpp`. The shared
+`src/Apply.cpp` verifies alert mode in shutdown before crossing limits
+and reads both target words back before enabling therm.
+
+- `adoption_cpp` exercises both APIs on all six models. With THIGH
+  `FF00` and TLOW `0180`, a matching alert candidate succeeds. An ordered
+  therm candidate against the same pair in therm mode stops at TLOW
+  without writes or a new generation. An inverted therm candidate fails
+  before I²C.
+- `configuration_jobs_cpp` checks mode changes after adoption. An ignored
+  TLOW write stops at `W03=FF00 R03` even when the intermediate pair is
+  ordered. Recovery from crossed therm limits verifies `W01=05CC R01`
+  and both limits before enabling therm. An ignored switch to alert stops
+  at `W01=0620 R01` before either limit write. A synchronous mode change
+  encountering unexpected THIGH drift preserves the old target.
+
+### Focused checks on crossed limits
+
+MinGW GCC 15.1.0, PowerShell, working tree over `bbbfa19`. Rebuilt the
+objects in `build/p57` with the exact `$flags` and `$objects` commands in
+[the reset checks](#focused-checks-on-the-reset-changes). All six passed
+under UBSan trap.
+
+```powershell
+foreach ($suite in 'adoption','configuration_jobs','limits','apply','configuration','alert_comparator') {
+  g++ @flags "test/test_$suite.cpp" $objects -o "build/p57/$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  & ".\build\p57\$suite.exe"
+  if ($LASTEXITCODE) {exit $LASTEXITCODE}
+  Write-Output "PASS $suite"
+}
+```
+
+Python 3.12.10 passed `python -B scripts/check_references.py` (14 PDFs),
+`python -B tools/check_register_ledger.py` (six models),
+`python -B tools/test_check_register_ledger.py` (35 tests) and
+`python -B scripts/check_promptset.py` (70 stages).
+`scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
+Ordinary-route denial traces, full Release and UBSan trap suites,
+independent review and acceptance remain open. No fixture work.

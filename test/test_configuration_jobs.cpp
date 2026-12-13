@@ -158,6 +158,83 @@ std::string configureTrace(bool therm, bool offset, OperationKind kind = Operati
          " W01=0620 R01 W03=FE00 R03 W02=FC00 R02" + (offset ? " R07" : "") + " R01 W01=0220 R01";
 }
 
+void crossedLimitTransitions() {
+  for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M,
+                           Model::TMP117N, Model::TMP119}) {
+    Fixture f(model);
+    const auto crossed = alertTarget(f);
+    const auto ordered = thermTarget(f);
+    f.chip.words[1] = 0x0220;
+    f.chip.words[2] = 0xFC00;
+    f.chip.words[3] = 0xFE00;
+    CHECK(f.device.bind(f.config).ok());
+    CHECK(f.device.startAdopt(crossed.settings, 0, 1000, f.token).inProgress());
+    CHECK(f.finish(1).ok());
+    CHECK(!f.take(Err::OK, OperationKind::ADOPT).writePossible);
+    CHECK(transcript(f) == (f.hasOffset ? "R0F R04 R01 R02 R03 R07" : "R0F R04 R01 R02 R03"));
+    f.bus.trace.clear();
+    auto invalid = crossed;
+    invalid.settings.alertMode = AlertMode::THERM;
+    CHECK(f.device.setAlert(AlertMode::THERM, Polarity::ACTIVE_LOW, PinFunction::THRESHOLD).is(Err::INVALID_CONFIG));
+    CHECK(f.device.startConfigure(invalid, 0, 1000, f.token).is(Err::INVALID_CONFIG));
+    CHECK(f.bus.trace.empty() && f.device.configTrust() == ConfigTrust::VERIFIED);
+    sameSettings(f.device.desiredSettings(), crossed.settings);
+
+    // ACK without changing TLOW. Even though the new THIGH now exceeds
+    // the old TLOW, the requested pair has not been verified.
+    f.bus.script.resize(10);
+    f.bus.script.back().ignoreSuccessfulWrite = true;
+    CHECK(f.device.startConfigure(ordered, 0, 1000, f.token).inProgress());
+    CHECK(f.finish(1).is(Err::CONFIG_MISMATCH));
+    CHECK(f.take(Err::CONFIG_MISMATCH, OperationKind::CONFIGURE).writePossible);
+    CHECK(transcript(f) == "R0F R04 R01 R03 R02 W01=05CC R01 W02=0180 R02 W03=FF00 R03");
+    CHECK(f.chip.words[1] == 0x05CC && f.device.configTrust() == ConfigTrust::DIRTY);
+    sameSettings(f.device.desiredSettings(), ordered.settings);
+
+    // Recovery may encounter a crossed pair with THERM already active.
+    f.chip.words[1] = 0x0230;
+    f.chip.words[2] = 0xFC00;
+    f.bus.trace.clear();
+    CHECK(f.device.startRecover(0, 1000, f.token).inProgress());
+    CHECK(f.finish(1).ok());
+    CHECK(f.take(Err::OK, OperationKind::RECOVER).writePossible);
+    CHECK(transcript(f) == configureTrace(true, f.hasOffset, OperationKind::RECOVER));
+    CHECK(f.device.configTrust() == ConfigTrust::VERIFIED && f.chip.words[1] == 0x05DC);
+
+    // If alert mode did not take effect, neither threshold may change.
+    f.bus.trace.clear();
+    f.bus.script.resize(f.hasOffset ? 7 : 6);
+    f.bus.script.back().ignoreSuccessfulWrite = true;
+    CHECK(f.device.startConfigure(crossed, 0, 1000, f.token).inProgress());
+    CHECK(f.finish(1).is(Err::CONFIG_MISMATCH));
+    CHECK(f.take(Err::CONFIG_MISMATCH, OperationKind::CONFIGURE).writePossible);
+    CHECK(transcript(f) == (f.hasOffset ? "R0F R04 R01 R03 R02 R07 W01=0620 R01"
+                                       : "R0F R04 R01 R03 R02 W01=0620 R01"));
+    CHECK(f.device.configTrust() == ConfigTrust::DIRTY && f.chip.words[1] == 0x05DC);
+    sameSettings(f.device.desiredSettings(), crossed.settings);
+    f.bus.trace.clear();
+    CHECK(f.device.startRecover(0, 1000, f.token).inProgress());
+    CHECK(f.finish(1).ok());
+    CHECK(f.take(Err::OK, OperationKind::RECOVER).writePossible);
+    CHECK(transcript(f) == configureTrace(false, f.hasOffset, OperationKind::RECOVER));
+    CHECK(f.device.configTrust() == ConfigTrust::VERIFIED && f.chip.words[1] == 0x0220);
+    CHECK(f.chip.words[3] == 0xFE00 && f.chip.words[2] == 0xFC00);
+
+    f.ticking = true;
+    f.bus.trace.clear();
+    CHECK(f.device.configure(ordered).ok());
+    CHECK(transcript(f) == configureTrace(true, f.hasOffset));
+    // Unannounced THIGH drift crosses the live pair. A mode change must
+    // stop at preflight and preserve the previously verified target.
+    f.chip.words[2] = 0xFC00;
+    f.bus.trace.clear();
+    CHECK(f.device.configure(crossed).is(Err::CONFIG_MISMATCH));
+    CHECK(transcript(f) == "R0F R04 R01 R03 R02");
+    CHECK(f.device.configTrust() == ConfigTrust::DIRTY);
+    sameSettings(f.device.desiredSettings(), ordered.settings);
+  }
+}
+
 void profileReplayParity() {
   for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M,
                            Model::TMP117N, Model::TMP119}) {
@@ -680,6 +757,7 @@ void waitAndDispatchBounds() {
 
 int main() {
   profileReplayParity();
+  crossedLimitTransitions();
   startupAndGuardAcrossTurns();
   pendingAddressedReset();
   busyFinalVerification();

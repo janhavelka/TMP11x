@@ -354,10 +354,17 @@ and THIGH to −6.5 °C. Each count is 1/128 °C. Use `setAlert(mode, polarity,
 pinFunction)` to select the comparator and pin routing. Both setters enter
 guarded shutdown and verify the separate register writes before resuming the
 desired mode. Conversions can be interrupted and the pin can change between
-writes. Therm mode requires TLOW ≤ THIGH. On a partial change, inspect the
-desired profile and call `recover()` under stable power and exclusive access.
+writes. On a partial change, inspect the desired profile and call `recover()`
+under stable power and exclusive access.
 `readLimits(pair)` returns both observed counts. If the second transfer fails,
 the settings snapshot still contains the completed TLOW observation.
+
+The library permits TLOW > THIGH in alert mode, including during adoption.
+Therm mode requires TLOW ≤ THIGH because TI leaves hysteresis with crossed
+limits unspecified. To switch from crossed alert limits to therm, pass an
+ordered pair and the new mode together to `configure()`. The driver verifies
+both limits before enabling therm. In the reverse direction it verifies
+alert mode in shutdown before writing crossed limits.
 
 In alert mode, a CONFIG read acknowledges latched HIGH and LOW, even after
 temperature has returned inside the window. `getAlertStatus()` inspects the

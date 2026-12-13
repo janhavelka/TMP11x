@@ -215,12 +215,42 @@ void admission(Model model) {
   CHECK(f.device.adopt(f.candidate).is(Err::INVALID_CONFIG));
   CHECK(f.device.startAdopt(f.candidate, 0, 100, token).is(Err::INVALID_CONFIG));
   CHECK(token == saved && f.device.getOperationSnapshot().state == OperationState::FREE);
-  f.candidate.alertMode = AlertMode::ALERT;
   f.trace(0);
-  f.chip.words[2] = 0xFF00;
-  f.chip.words[3] = 0x0180;
-  CHECK(f.device.adopt(f.candidate).ok());
-  f.trace(f.count);
+}
+
+void crossedLiveLimits(Model model) {
+  for (const bool therm : {false, true}) {
+    for (const bool job : {false, true}) {
+      Fixture f(model);
+      f.chip.words[1] = therm ? 0x0230 : 0x0220;
+      f.chip.words[2] = 0xFF00;
+      f.chip.words[3] = 0x0180;
+      f.candidate.alertMode = therm ? AlertMode::THERM : AlertMode::ALERT;
+      // Match THIGH so the scan reaches the crossed TLOW even in therm mode.
+      f.candidate.limits = therm ? Limits{-512, -256} : Limits{384, -256};
+      const auto expected = therm ? Err::CONFIG_MISMATCH : Err::OK;
+      if (job) {
+        f.start();
+        f.through(4);
+        CHECK(f.device.poll(0, 255).is(expected));
+        f.take(expected);
+      } else {
+        CHECK(f.device.adopt(f.candidate, f.evidence).is(expected));
+      }
+      f.trace(therm ? 5 : f.count);
+      CHECK(f.evidence.high && f.evidence.high->counts == -256);
+      CHECK(f.evidence.low && f.evidence.low->counts == 384);
+      if (therm) {
+        CHECK(f.evidence.failedPointer == 0x03 && !f.evidence.offset);
+        f.unchanged();
+      } else {
+        CHECK(f.evidence.liveMatch && !f.evidence.failedPointer);
+        CHECK(f.device.configTrust() == ConfigTrust::VERIFIED);
+        CHECK(f.device.desiredSettings().limits.lowCounts == 384);
+        CHECK(f.device.desiredSettings().limits.highCounts == -256);
+      }
+    }
+  }
 }
 
 void guards(Model model) {
@@ -429,6 +459,7 @@ int main() {
     match(model);
     failures(model);
     admission(model);
+    crossedLiveLimits(model);
     guards(model);
     cooperativeMatch(model);
     interruptedJobs(model);

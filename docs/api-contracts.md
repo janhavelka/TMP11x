@@ -352,8 +352,12 @@ settings and replay never set the reset bit.
 
 Therm-mode low ≤ high and safe ordering of the two limit writes are
 mandatory library policy. Reject an inverted therm target before I²C.
-Alert mode imposes no ordering constraint. TI specifies the hysteresis
-behavior without a write-rejection rule. Silicon sources for this section
+Alert mode imposes no ordering constraint. Both adoption routes accept a
+matching crossed alert pair. With an ordered therm candidate and crossed
+live therm limits, comparison stops at the first differing word (THIGH,
+then TLOW) with `CONFIG_MISMATCH`. The bound target and trust remain unchanged.
+TI specifies hysteresis behavior without a write-rejection rule.
+Silicon sources for this section
 are SBOS740A pp.13–17,24–29, SNOSD82D pp.14–18,25–31 and SNIS236
 pp.16–20,32–38. See the [startup and programming policy](eeprom-and-reset-policy.md).
 

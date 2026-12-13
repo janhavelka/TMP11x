@@ -282,8 +282,10 @@ Immediately before configure's first mutating callback, including guarded
 SD, retain the candidate as desired and mark the profile dirty. Before
 that point cancellation preserves the previous target and all actual read
 effects. Discard prior conversion evidence when mutation begins. Apply and
-verify stable CONFIG, both ordered limits and supported managed offset in
-SD. Verify an ordered pair before entering therm. When leaving therm
+verify stable CONFIG, both limits and supported managed offset in
+SD. A job may adopt crossed alert limits. To enter therm afterward, supply
+an ordered pair in `startConfigure()`. The job verifies both words before
+enabling therm, even if the first write already restores order. When leaving therm
 for inverted alert-mode limits, verify alert mode in SD before writing a
 limit that would invert the pair. Observe supported unmanaged offset. An
 unexplained change under assumed exclusive access invalidates live state

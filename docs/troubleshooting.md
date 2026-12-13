@@ -24,6 +24,15 @@ already have consumed READY or alert flags. A DIRTY profile needs verified
 replay through `recover()` or `begin()`, both of which write settings.
 For `EEPROM_UNSAFE`, resolve the external unlock before invalidating state.
 
+If the therm candidate sets TLOW above THIGH, adoption returns
+`INVALID_CONFIG` before I²C. If the candidate is ordered but the live
+therm limits are crossed, expect `CONFIG_MISMATCH` at THIGH or TLOW.
+Adoption leaves both words alone.
+To repair the pair, check the bound target first. Use `recover()` if that
+target is correct or `begin(config)` with the intended ordered profile.
+After adopting crossed alert limits, use `configure()` to change the limits
+and mode together.
+
 ## An unverified reset succeeded but reads still require initialization
 
 `resetUnverified()` reports command acknowledgement. It leaves trust
