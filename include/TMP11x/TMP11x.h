@@ -3,6 +3,7 @@
 #pragma once
 
 #include <array>
+#include <cstddef>
 #include <cstdint>
 #include <optional>
 
@@ -335,6 +336,34 @@ struct OperationResult {
     return writeRefusal && callbackCount ? callbackCount - 1 : callbackCount;
   }
 };
+
+/// Segment outcome. No callback result establishes a reload or lock on any one device.
+struct GeneralCallResult {
+  Status status;  ///< Admission, transfer or operation deadline result.
+  std::optional<Status> transferStatus{};  ///< Callback result even on late completion. Empty before dispatch.
+  /// True unless admission failed or the adapter positively excluded START.
+  bool attempted() const noexcept {
+    return transferStatus && !transferStatus->is(Err::I2C_NOT_STARTED);
+  }
+  /// Aggregate ACK on the segment, including a late ACK.
+  bool aggregateAck() const noexcept { return transferStatus && transferStatus->ok(); }
+};
+
+/// Issue one general-call reset (00, payload 06) using only the transport's
+/// i2cGeneralCall, bus context, clock and timeouts. Missing hook returns UNSUPPORTED.
+/// Hold exclusive segment ownership. Supply every reachable bound instance,
+/// including aliases, and account for other responders. Omissions cannot be detected.
+/// Requires a nonempty list, free slots and no unresolved programming or power-cycle
+/// requirement. Any attempt, even a NACK, drops live proof on every participant.
+/// No per-device health charge. Re-establish startup and lock on each device.
+GeneralCallResult generalCallReset(const Config& transport, TMP11x* const* participants, std::size_t count);
+
+/// After excluding external writes, supply all bound aliases of one physical target.
+/// Wait at least 7 ms from entry then read 04 once, using the first alias's clock,
+/// budget and tracked transport. A timely complete BUSY=0 qualifies that target
+/// for general call only. This never clears an ordinary unlock or session lockout.
+/// Repeat after any loss of exclusive ownership. A busy part returns MEASUREMENT_NOT_READY.
+Status verifyGeneralCallIdle(TMP11x* const* aliases, std::size_t count);
 
 /// One application-owned sensor and its evidence. Serialize all access, including
 /// getters, outside the instance. Each callback must finish before returning.
@@ -818,6 +847,16 @@ class TMP11x {
   // Sticky across ordinary begin/recover, teardown and rebind. The owner must
   // correct a known unlocked part before reporting device-state invalidation.
   bool _eepromUnsafe = false;
+  // Keep unresolved foreign evidence by address across invalidation and rebind.
+  // The owner retains each instance with its physical segment and route.
+  std::uint8_t _needsIdle = 0;
+  std::uint8_t _confirmedIdle = 0;  // Timed observations under uninterrupted ownership.
+  std::uint8_t targetBit() const noexcept {
+    return static_cast<std::uint8_t>(1u << (_config.i2cAddress - 0x48));
+  }
+  // A session owns this veto independently of foreign observations and the job slot.
+  enum class SessionVeto : std::uint8_t { NONE, POSSIBLY_PROGRAMMING, POWER_CYCLE_REQUIRED };
+  SessionVeto _sessionVeto = SessionVeto::NONE;
   HealthSnapshot _health{};
   std::optional<Sample> _lastSample;
 };

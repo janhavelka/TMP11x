@@ -109,9 +109,7 @@ Status Reset::issueCommand(Source source) {
   if (!admission.ok()) return admission;
   const WriteAccess access{WritePurpose::ADDRESSED_RESET, live.startupReady, guard.ok()};
   // The callback may apply the command even if it reports an error.
-  _device.clearLiveState();
-  auto& alerts = _device._alerts;
-  if (alerts.firstEvent) alerts.mixedOrUnknown = true;
+  DeviceEvidence{_device}.invalidateForReset();
   const auto result = writeWord(RegisterTransport::tracked(_device), command::config,
                                 stableWord | command::softReset, access, _budget.remainingMs);
   if (result.attempted) _device._pendingReset = TMP11x::PendingReset{binding.i2cAddress, result.completedMs};

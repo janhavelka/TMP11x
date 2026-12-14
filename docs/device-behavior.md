@@ -185,7 +185,10 @@ at least 2 ms from the end of that transfer. Recovery establishes a **new**
 post-reset FIRST_ACK, waits the startup policy interval, checks 0x04 and
 verifies the full owned profile. An ambiguous command leaves trust invalid.
 Effects on EUN, EEPROM reload, accompanying CONFIG bits and I²C availability
-during addressed reset remain unresolved. Ordinary operations issue no general call. The specified segment reset, which v1.0.0 does not implement, requires separate per-device startup and lock evidence.
+during addressed reset remain unresolved. Ordinary operations issue no general call.
+The [explicit segment reset](api-contracts.md#stage-59-bus-operations)
+requires separate per-device startup and lock evidence. Only parts that
+reload continuous mode can start synchronized conversions.
 [TMP116 p.26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=26),
 [TMP117 p.28](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=28),
 [TMP119 p.35](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=35).

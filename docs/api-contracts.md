@@ -53,6 +53,7 @@ can install a different binding.
 | `model`, `i2cAddress` | Select one of `Model::{TMP116,TMP116N,TMP117,TMP117M,TMP117N,TMP119}` from the BOM. Supply the unshifted seven-bit address `0x48–0x4B` of the known target. |
 | `i2cWrite`, `i2cWriteRead`, `i2cUser` | Both synchronous callbacks are required. One opaque context serves both. A stateless function may use `nullptr`. |
 | `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP reads. Changing the hook requires rebinding. |
+| `i2cGeneralCall` | Optional segment write callback using `i2cUser`. Only seven-bit address `00`, payload `06`. Defaults to null. The ordinary write callback never carries this command. |
 | `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, trigger-only issuance and reset, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
 | `readAlertPin`, `gpioUser` | Optional `Status (*)(bool& high, void*)` reading the physical GPIO level. The context identifies the pin. A missing hook makes this observation unavailable. No pin setup or interrupt handling occurs. |
@@ -395,15 +396,15 @@ TMP119 from the TMP117 family. See the [startup and programming policy](eeprom-a
 
 ### Stage 59 bus operations
 
-The core implements retained TEMP with the optional `Config::i2cReceive`
-hook. General call, ARA and the example adapter enables are pending.
-The planned general-call hook sends a single command byte. Missing
-support refuses before bus traffic. Adapters gate general call, ARA,
+The core implements retained TEMP and general call. ARA and the example
+adapter enables are pending. Missing support refuses before bus traffic.
+Adapters must gate general call, ARA,
 retained TEMP, session writes and locked scratch independently, all off
 by default. Write allowlists use the bound model, including its `07`
 meaning. General call and ARA capabilities belong to the bus transport.
 
-- **General call.** A free function takes the transport and the owner's
+- **General call.** `generalCallReset(transport, participants, count)`
+  uses the `Config` bus hook, context, clock and timeouts and the owner's
   complete list of instances reachable on this physical segment and route,
   including aliases. The owner accounts for other responders and omissions.
   Refuse without effect unless every listed slot is free and every participant
@@ -416,6 +417,19 @@ meaning. General call and ARA capabilities belong to the bus transport.
   Apply that evidence to the physical target and all its aliases. Keep
   refusing a session that requires an application power cycle after a BUSY
   timeout or ambiguous program write.
+  For each target with observed EUN or BUSY, call
+  `verifyGeneralCallIdle(aliases, count)` under restored exclusive ownership.
+  Supply a nonempty array of bound pointers for the same address, BOM model
+  and physical target. The first alias supplies the clock and tracked
+  transport. The helper waits the full interval plus clock rounding from
+  entry and reads `04` once. It revokes retained pointers across the array.
+  Only a complete, timely BUSY=0 qualifies. EUN=1 still blocks ordinary
+  guarded work. A short read, expiry or another EUN or BUSY observation
+  cannot supply permission. Keep instances associated with their physical
+  segment. A read at a different address cannot resolve the hazard.
+  Report lost ownership with `invalidateDeviceState()` on affected aliases
+  and repeat the check. The helper cannot release a session veto.
+
   Send the one-byte payload `06` to seven-bit
   address `00`. ACK is aggregate. After every attempted transfer, even a
   NACK or fault, invalidate startup, guard, profile trust, freshness, live
@@ -426,6 +440,14 @@ meaning. General call and ARA capabilities belong to the bus transport.
   Only reloaded continuous-mode devices can start synchronized conversions.
   The roughly 1.5 ms load has no stated maximum. TMP116 describes ignored
   writes to all registers, TMP117/119 only to CONFIG and limits.
+  `GeneralCallResult.status` reports the operation outcome. Its optional
+  `transferStatus` retains the normalized callback result even at expiry.
+  `aggregateAck()` reports a successful callback. `attempted()` is false
+  on preflight refusal or proven `I2C_NOT_STARTED`. Neither changes any
+  participant. Segment traffic adds no per-device health events. Historical
+  samples, pending alert events, dirty causes, addressed-reset waits and
+  desired settings survive. After correcting an observed unlock, report
+  invalidation and obtain new startup and locked-idle proof per target.
 - **ARA.** Receive one byte from `0C`. Keep each raw byte, decode the
   seven-bit responder and direction (1 high, 0 low), and mark unlisted or
   unexpected addresses unknown. Only a device with active ALERT acknowledges.

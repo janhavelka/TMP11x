@@ -267,6 +267,24 @@ when the route changes, even if you switch back. For possible power loss or
 foreign access, use `invalidateDeviceState()` and re-establish initialization.
 The example adapters still leave the receive hook unset.
 
+## Reset a physical segment
+
+`TMP11x::generalCallReset(transport, participants, count)` can reset **every
+responding device** on the current route. Use it only with exclusive ownership
+and authorization for the whole segment. Supply a `Config` with the optional
+`i2cGeneralCall` write hook, bus context, clock and timeouts. Pass an array of
+bound device pointers including every alias. The library cannot detect an
+omitted device or another general-call responder.
+
+Resolve occupied slots and programming hazards first. After a foreign unlock,
+exclude other writers and call `TMP11x::verifyGeneralCallIdle(aliases, count)`
+for the affected physical target. See the [segment admission rules](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-59-bus-operations).
+
+Check `result.status` and `result.attempted()`. Even a NACK or fault can
+leave live state invalid on every participant. `result.aggregateAck()` cannot
+identify which devices reloaded. Re-establish startup, lock and settings on
+each device before using it again.
+
 ## Inspect the last sample
 
 `getLastSample(sample)` copies the last successful acquisition without any
@@ -557,8 +575,8 @@ same campaigns. [Hardware evidence](https://github.com/janhavelka/TMP11x/blob/ma
 TMP116/N, TMP117M/N and TMP119 have native fixture tests only. The ALERT pin
 level, ESP32-P4 hardware, adapter callback wall time and post-fault
 quiescence, and the firmware-timed DATA_READY trace on hardware are not
-physically qualified. Retained TEMP reads have host tests only. EEPROM
-programming, general-purpose EEPROM word writes, general-call reset and
+physically qualified. Retained TEMP reads and segment reset have host
+tests only. EEPROM programming, general-purpose EEPROM word writes and
 SMBus alert response remain unavailable.
 
 ## Development guides

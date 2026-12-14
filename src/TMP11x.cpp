@@ -89,7 +89,7 @@ Status TMP11x::validateSameBinding(const Config& candidate) const noexcept {
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   if (candidate.model != _config.model || candidate.i2cAddress != _config.i2cAddress ||
       candidate.i2cWrite != _config.i2cWrite || candidate.i2cWriteRead != _config.i2cWriteRead ||
-      candidate.i2cReceive != _config.i2cReceive ||
+      candidate.i2cReceive != _config.i2cReceive || candidate.i2cGeneralCall != _config.i2cGeneralCall ||
       candidate.i2cUser != _config.i2cUser || candidate.i2cTimeoutMs != _config.i2cTimeoutMs ||
       candidate.operationTimeoutMs != _config.operationTimeoutMs || candidate.nowMs != _config.nowMs ||
       candidate.timeUser != _config.timeUser || candidate.clockResolutionMs != _config.clockResolutionMs ||
@@ -165,6 +165,7 @@ Status TMP11x::setAlert(AlertMode mode, Polarity polarity, PinFunction pinFuncti
 }
 
 void TMP11x::clearLiveState() noexcept {
+  _confirmedIdle = 0;
   // An identity change can make unread latches on the previous target unreachable.
   if (_live.startupReady) _alerts.possibleLoss = true;
   const auto generation = _live.profileGeneration;
@@ -321,6 +322,7 @@ Status TMP11x::end() noexcept {
 
 Status TMP11x::unbind() noexcept {
   if (jobOccupied()) return jobBusy;
+  _confirmedIdle = 0;
   _config = {};
   _live = {};
   clearObservations();

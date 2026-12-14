@@ -12,6 +12,9 @@ struct DeviceEvidence {
 
   // Record a complete EEPROM_UL word, including when its callback was late.
   Status observeGuard(std::uint16_t raw, std::optional<std::uint32_t> tick) noexcept;
+  Status admitGeneralCall() const noexcept;
+  void observeGeneralCallIdle(std::uint16_t raw, const TransferResult& transfer, bool timely) noexcept;
+  void invalidateForReset() noexcept;
   // One tracked guard read. Only callers that wait schedule a paced BUSY recheck.
   Status readGuard(OperationBudget& budget);
   Status readTimedGuard(OperationBudget& budget);
@@ -23,6 +26,7 @@ struct DeviceEvidence {
   void observeWrite(std::uint8_t pointer, std::uint16_t raw, const TransferResult& transfer) noexcept;
 
  private:
+  void requireIdleCheck() noexcept;
   void observeBusy(std::optional<std::uint32_t> tick) noexcept;
   void loseReadiness() noexcept;
   void markDirty(DirtyReason reason, SettingsField field) noexcept;

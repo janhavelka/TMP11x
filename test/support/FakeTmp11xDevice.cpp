@@ -254,6 +254,24 @@ Status FakeTmp11xBus::writeRead(std::uint8_t address, const std::uint8_t* tx, st
                                                      rx, rxLen, timeoutMs);
 }
 
+Status FakeTmp11xBus::generalCall(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
+                                 std::uint32_t timeoutMs, void* user) {
+  auto& bus = *static_cast<FakeTmp11xBus*>(user);
+  bus.trace.push_back({false, address, txLen, 0, timeoutMs, {}, {}, {}});
+  auto& frame = bus.trace.back();
+  if (tx && txLen) frame.tx.push_back(tx[0]);
+  if (!bus.allowGeneralCall || address != 0 || !tx || txLen != 1 || tx[0] != 0x06 || !timeoutMs) {
+    throw std::logic_error("Forbidden fixture transfer on general call");
+  }
+  frame.result = bus.nextOutcome().status;
+  if (!frame.result.is(Err::I2C_NOT_STARTED)) {
+    for (auto* device : bus._devices) {
+      if (device && device->generalCallImage) device->loadProgrammedStartup(*device->generalCallImage);
+    }
+  }
+  return frame.result;
+}
+
 TransferOutcome FakeTmp11xBus::nextOutcome() {
   if (script.empty()) return {};
   const auto outcome = script.front();

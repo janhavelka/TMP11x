@@ -20,6 +20,8 @@ struct FakeTmp11xDevice {
   Model model;
   RegisterWords words{};
   std::optional<std::uint8_t> selectedPointer;  // Shared by all fixture aliases.
+  // Only seeded participants reload on an attempted general call, even on a reported error.
+  std::optional<RegisterWords> generalCallImage;
 
   // Install a scenario's register image with an empty conversion accumulator.
   void loadResetImage(const RegisterWords& image);
@@ -99,6 +101,9 @@ class FakeTmp11xBus {
   static Status receive(std::uint8_t address, std::uint8_t* rx, std::size_t rxLen,
                         std::size_t& received, std::uint32_t timeoutMs, void* user);
   bool allowRetainedTemperature = false;
+  static Status generalCall(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
+                            std::uint32_t timeoutMs, void* user);
+  bool allowGeneralCall = false;
 
   std::deque<TransferOutcome> script;  // One outcome per invocation, then normal completion.
   std::vector<TransferTrace> trace;    // One owned entry per callback, including failures.

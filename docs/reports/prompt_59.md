@@ -1,9 +1,9 @@
 # Stage 59 — Bus commands and retained TEMP
 
-**PARTIAL, phase b, 2026-12-14.** The first part of `bus-commands` covers
-the retained TEMP core, transport and register fixture on all six models.
-General-call reset, SMBus alert response (ARA) and example adapters remain
-open. No fixture commands, firmware links or deliberate remote CI this turn.
+**PARTIAL, phase b, 2026-12-14.** The core, transport and register fixture
+cover retained TEMP and general-call reset on all six models. SMBus alert
+response (ARA) and example adapters remain open. No physical commands,
+firmware links or deliberate remote CI this turn.
 
 ## Inputs
 
@@ -90,24 +90,73 @@ test now checks CONFIG_MISMATCH, recovery and a separate matching reset.
 Initial log at `build/p59/initial-failure.log`. All 14 PDF hashes passed.
 Promptset validation passed for 70 stages. Git whitespace passed.
 
+## Segment reset checkpoint
+
+Input `cc616357bcc70e580b4908d2e5abe97de46edf1e` matches the retained
+TEMP request's 26 paths and subject over the stage input. The wrapper
+passed 51/51 native tests on the edited parent tree at 02:40:19, committed
+at 02:40:20 and confirmed main equal to origin/main at 02:40:23 Prague time.
+No deferred edits. The stage inputs and pinned TI evidence above still
+apply. The managed launcher reported PlatformIO 6.2.0.
+
+- `src/GeneralCall.cpp` accepts a bus transport and the complete segment
+  list. Only the optional `i2cGeneralCall` hook sends `00 06`. Missing
+  support, invalid participants, occupied slots and programming hazards
+  refuse before traffic. A proven pre-START refusal preserves all evidence.
+  The result distinguishes an aggregate ACK from deadline success.
+- `src/DeviceEvidence.cpp` retains EUN or BUSY by address independently of
+  the ordinary unlock latch and the job slot. `verifyGeneralCallIdle` waits
+  at least 7 ms under restored exclusive ownership. A complete timely
+  `04` with BUSY clear qualifies the listed aliases. EUN still set leaves
+  ordinary work blocked and requires another check after invalidation.
+  The interval alone gives no completion proof. The first alias owns the
+  tracked read. The caller owns list completeness and physical route identity.
+- [Six-model traces](../../test/test_general_call.cpp) cover a reloaded
+  part and a second part that missed the command, aggregate ACK, NACK,
+  fault, malformed result and late completion. Every attempt drops live
+  evidence, including retained TEMP, across the list. History and pending
+  addressed reset waits survive. Recovery needs an independent ID-based
+  startup wait and a new guard even when BUSY is clear.
+- Diagnostic `04=C000` through an alias blocks the entire segment. Tests
+  include early clear, wrong address, two unresolved targets, teardown,
+  cancellation, pending results, wrap, expiry and a one-byte read.
+  The test access helper injects the possibly-programming and required
+  power-cycle states. Both block broadcast despite a later idle read.
+  Stage 60 must connect the production session state machine to those
+  vetoes and test its transitions. No programming API or EEPROM writes
+  were added here.
+
+Focused checks on this edited tree used the same tools as above.
+
+```powershell
+cmake -S . -B build/p59/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error" *> build/p59/general-configure.log
+cmake --build build/p59/trap --config Release --parallel 6 --target tmp11x_general_call_test tmp11x_reset_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_register_transport_test tmp11x_sync_api_test tmp11x_apply_test tmp11x_job_lifecycle_test tmp11x_diagnostics_test tmp11x_adoption_test tmp11x_eeprom_test tmp11x_trigger_test tmp11x_header_checks *> build/p59/general-build.log
+ctest --test-dir build/p59/trap -C Release -R '^(general_call|reset|unverified_reset|reset_outcomes|register_transport|sync_api|apply|job_lifecycle|diagnostics|adoption|eeprom|trigger)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error
+python -B scripts/check_references.py
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+Release UBSan trap passed 15/15 focused checks including the register
+ledger and public Doxygen, plus header isolation. Initially Doxygen linked
+the two free friend declarations to missing class anchors. The existing
+device evidence owner now handles private state, eliminating those friend
+declarations. The initial log is `build/p59/general-doxygen-failure.log`.
+All 14 pinned hashes, promptset and whitespace checks passed. The wrapper
+owns native checks, commit and sync of this checkpoint.
+
 ## Remaining phase b and acceptance
 
-1. Implement free segment reset and its gated fake. Cover the complete
-   participant and alias list, busy slots, foreign EUN and restored
-   exclusivity, timed idle evidence, session lockouts, aggregate outcomes
-   and invalidation including retained TEMP. Verify independent startup
-   proof on all six models. Update F12 and X02. Stage 60 owns production
-   programming sessions.
-2. Implement bounded ARA with raw byte evidence, arbitration and all
+1. Implement bounded ARA with raw byte evidence, arbitration and all
    [stage 59 termination cases](../prompts/59_bus-level-commands.md#verification-and-exit-criteria).
    Keep pin effects separate from flag history. Update F09 and X03.
-3. Extend `examples/arduino/WireTransport.h`, native `IdfTransport.h`,
+2. Extend `examples/arduino/WireTransport.h`, native `IdfTransport.h`,
    `examples/shared_bus/SharedBus.h` and P4 hardware. Current adapters
    use TMP117 write policy. Bind permissions to the selected model,
    including CLI rebinding in `examples/common/CliOperations.cpp`. Test
    every enable off/on, route changes and TMP116/N 07 denial. Finish F03
    and X04. The adapter tests above cover the existing paths only.
-4. After review, require the wrapper's clean Release acceptance receipt.
+3. After review, require the wrapper's clean Release acceptance receipt.
    Build the full trap tree with
    `cmake --build build/p59/trap --config Release --parallel 6` and run
    `ctest --test-dir build/p59/trap -C Release -j 3 --output-on-failure --no-tests=error`.

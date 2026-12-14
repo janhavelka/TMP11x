@@ -180,6 +180,13 @@ void forbiddenFixtureTransfers(Model model, const TransferTrace& guard, const Wi
   std::uint8_t rx[2]{};
   const std::uint8_t reset = 0x06, unlock[]{0x04, 0x80, 0x00}, limitWord[]{0x02, 0x12, 0x34};
   expectForbidden([&] { bus.write(0x00, &reset, 1, 50, &bus); });
+  expectForbidden([&] { bus.generalCall(0x00, &reset, 1, 50, &bus); });
+  bus.allowGeneralCall = true;
+  expectForbidden([&] { bus.generalCall(0x0C, &reset, 1, 50, &bus); });
+  expectForbidden([&] { bus.generalCall(0x00, nullptr, 1, 50, &bus); });
+  expectForbidden([&] { bus.generalCall(0x00, unlock, 1, 50, &bus); });
+  expectForbidden([&] { bus.generalCall(0x00, limitWord, 3, 50, &bus); });
+  expectForbidden([&] { bus.write(0x00, &reset, 1, 50, &bus); });
   expectForbidden([&] { bus.write(0x00, limitWord, 3, 50, &bus); });  // Valid shape, forbidden address.
   expectForbidden([&] { bus.writeRead(0x0C, nullptr, 0, rx, 1, 50, &bus); });  // Pointerless ARA.
   std::size_t received = 0;
@@ -224,6 +231,7 @@ void publicRoutesPreserveEeprom() {
     FakeTmp11xBus bus;
     auto config = configFor(bus, model, 0x4B);
     config.i2cReceive = FakeTmp11xBus::receive;  // Ordinary routes must never use it.
+    config.i2cGeneralCall = FakeTmp11xBus::generalCall;
     config.settings.limits = {-1280, 4736};
     CHECK(bus.attach(config.i2cAddress, chip));
     std::uint32_t tick = 0;

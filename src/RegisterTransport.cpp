@@ -124,6 +124,14 @@ Status checkWrite(Model model, std::uint8_t pointer, std::uint16_t value, WriteA
 
 }  // namespace
 
+TransferResult writeGeneralCallReset(const Config& binding, std::uint32_t remainingMs) {
+  const std::uint8_t reset = 0x06;
+  const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
+  const auto status = binding.i2cGeneralCall(0x00, &reset, 1, grant, binding.i2cUser);
+  const bool refused = status.is(Err::I2C_NOT_STARTED);
+  return {refused ? status : normalizeCallbackStatus(status), !refused, binding.nowMs(binding.timeUser)};
+}
+
 Status RegisterTransport::authorizeJobTransfer(std::uint32_t& remainingMs) const {
   if (!jobOwner) return Status::Ok();
   auto& job = jobOwner->_job;

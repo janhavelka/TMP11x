@@ -131,6 +131,7 @@ void immutableBinding(Model model) {
       },
       [](Config& c, Fixture& alt) { c.i2cUser = &alt.bus; },
       [](Config& c, Fixture&) { c.i2cReceive = FakeTmp11xBus::receive; },
+      [](Config& c, Fixture&) { c.i2cGeneralCall = FakeTmp11xBus::generalCall; },
       [](Config& c, Fixture&) { ++c.i2cTimeoutMs; },
       [](Config& c, Fixture&) { ++c.operationTimeoutMs; },
       [](Config& c, Fixture&) { c.nowMs = [](void* user) { return Clock::now(user); }; },

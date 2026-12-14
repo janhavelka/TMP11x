@@ -35,7 +35,10 @@ Status DeviceEvidence::readTimedGuard(OperationBudget& budget) {
 }
 
 Status DeviceEvidence::observeGuard(std::uint16_t raw, std::optional<std::uint32_t> tick) noexcept {
-  if (raw & command::unlock) device._eepromUnsafe = true;
+  if (raw & command::unlock) {
+    device._eepromUnsafe = true;
+    requireIdleCheck();
+  }
   if (device._eepromUnsafe) device._live.shot = TMP11x::ShotState::UNKNOWN;
   const bool busy = (raw & command::unlockBusy) != 0;
   if (busy) observeBusy(tick);
@@ -43,7 +46,13 @@ Status DeviceEvidence::observeGuard(std::uint16_t raw, std::optional<std::uint32
   return busy ? eepromBusy : Status::Ok();
 }
 
+void DeviceEvidence::requireIdleCheck() noexcept {
+  device._needsIdle |= device.targetBit();
+  device._confirmedIdle &= ~device.targetBit();
+}
+
 void DeviceEvidence::observeBusy(std::optional<std::uint32_t> tick) noexcept {
+  requireIdleCheck();
   auto& live = device._live;
   if (live.guardInterruption.ok()) {
     live.guardInterruption = eepromBusy;
@@ -51,6 +60,38 @@ void DeviceEvidence::observeBusy(std::optional<std::uint32_t> tick) noexcept {
   live.guardBusyMs = tick;
   if (live.shot != TMP11x::ShotState::MANAGED) live.shot = TMP11x::ShotState::UNKNOWN;
   live.readyPending = false;
+}
+
+Status DeviceEvidence::admitGeneralCall() const noexcept {
+  if (device._sessionVeto == TMP11x::SessionVeto::POWER_CYCLE_REQUIRED) {
+    return Status::Error(Err::EEPROM_UNSAFE, "Session requires a power cycle");
+  }
+  if (device._sessionVeto == TMP11x::SessionVeto::POSSIBLY_PROGRAMMING ||
+      (device._needsIdle & ~device._confirmedIdle)) {
+    return Status::Error(Err::EEPROM_UNSAFE, "Segment participant may be programming");
+  }
+  return Status::Ok();
+}
+
+void DeviceEvidence::observeGeneralCallIdle(std::uint16_t raw, const TransferResult& transfer, bool timely) noexcept {
+  device.invalidateRetainedPointer();
+  if (transfer.status.ok()) observeGuard(raw, transfer.completedMs);
+  else device._live.guardInterruption = transfer.status;
+  if (!timely || !transfer.status.ok() || (raw & command::unlockBusy)) {
+    requireIdleCheck();
+  } else if (raw & command::unlock) {
+    device._confirmedIdle |= device.targetBit();
+  } else {
+    // The full wait and a locked, idle word resolve this address's hazard.
+    device._needsIdle &= ~device.targetBit();
+    device._confirmedIdle &= ~device.targetBit();
+  }
+}
+
+void DeviceEvidence::invalidateForReset() noexcept {
+  device.clearLiveState();
+  device._alerts.possibleLoss = true;
+  if (device._alerts.firstEvent) device._alerts.mixedOrUnknown = true;
 }
 
 void DeviceEvidence::loseReadiness() noexcept {

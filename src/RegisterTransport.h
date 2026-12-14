@@ -13,6 +13,8 @@ constexpr bool isValidInterval(std::uint32_t ms) noexcept {
 }
 
 Status validateTransportBinding(const Config& binding) noexcept;
+// Separate segment callback, never a register transport or a tracked device attempt.
+TransferResult writeGeneralCallReset(const Config& binding, std::uint32_t remainingMs);
 
 // Borrow the target and optional history for one owner-serialized operation.
 // A bare binding selects the health-neutral transport used by diagnostics.

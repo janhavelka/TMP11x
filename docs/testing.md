@@ -59,6 +59,7 @@ below before running them.
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `trigger_cpp` | Check six-model trigger-only traces, prelatched and late READY, retriggers, shared ALERT, route and polarity drift, destructive reads, ambiguous and late writes, lifecycle interlocks and managed-shot boundaries. |
 | `unverified_reset_cpp` | Check six-model reset admission, live command encoding, identity and startup, guard renewal, destructive CONFIG reads, late and ambiguous callbacks and the retained wait across recovery and rebind. |
+| `general_call_cpp` | Trace one `00 06` broadcast on six models, mixed reload outcomes, startup timing, retained history and live invalidation. Check pre-START refusal, owned slots, foreign EUN through aliases, timed idle reads, pending addressed reset and both injected session vetoes. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `adoption_cpp` | Compare synchronous and cooperative read-only traces on six models. Check crossed alert and therm limits, startup, guard renewal, reset waits, failed and late callbacks, offset capability, MOD normalization, consumed flags, cancellation, expiry and preservation of the prior target. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
@@ -208,7 +209,7 @@ ctest --test-dir build/host -C Release -R "^cli_(parser_cpp|operations_cpp|golde
 
 ### Limits of the register fixture
 
-The bus fixture treats an invalid frame, an unmapped pointer, a transfer outside `0x48–0x4B`,
+The ordinary bus fixture treats an invalid frame, an unmapped pointer, a transfer outside `0x48–0x4B`,
 or a data write to EEPROM_UL or a shadow as a test failure, even in a
 scenario expecting a NACK. Data at pointer `0x07` requires an attached
 offset-capable device. The transport suite deliberately submits forbidden
@@ -232,6 +233,11 @@ words. An outside writer can share the simulated chip through a separate bus
 trace. This lets a test change volatile settings, report the interference to
 the driver and inspect exactly which frames the driver sends during recovery.
 Stored cells for POR/general-call reload come from a separate test image.
+Only the separate `generalCall` callback accepts `00 06` with
+`allowGeneralCall` explicitly enabled. Seed `generalCallImage` separately
+on each part that reloads. Unseeded parts retain their words. The script
+chooses the aggregate result independently. A proven pre-START refusal
+leaves every image unchanged.
 Addressed-reset cases supply their own outcomes.
 
 Tests choose the two conflicting TMP116 startup BUSY indications, possible

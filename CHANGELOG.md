@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Added `generalCallReset()` with a separate opt-in `Config::i2cGeneralCall`
+hook. An attempted reset invalidates all listed instances on the segment.
+`verifyGeneralCallIdle()` checks one target and its aliases after a foreign
+unlock under restored exclusive ownership.
+
 Added `readRetainedTemperature()` for repeated TEMP reads under exclusive
 pointer ownership. The optional `Config::i2cReceive` callback defaults to
 null. Call `invalidateRetainedPointer()` when switching routes.
