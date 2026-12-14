@@ -1,0 +1,9 @@
+Q2 37 1 xfer *39ec1b64
+Q2 37 2 power-on-image witnessed-reload same-target stable-power exclusive no-writes *a1aac726
+Q2 37 3 xfer *e2bd5f0e
+Q2 37 4 compare-defaults 2 15 continuous 2 1 -1 0 alert low threshold 0 *8c5ce207
+Q2 37 5 xfer *97ad9cb8
+Q2 37 6 xfer *10cdd0e3
+Q2 37 7 power-on-image witnessed-reload same-target stable-power exclusive no-writes *6a9554e7
+Q2 37 8 xfer *f8c65fc5
+Q2 37 9 compare-defaults 2 15 continuous 2 1 -1 0 alert low threshold 0 *46e58ce8

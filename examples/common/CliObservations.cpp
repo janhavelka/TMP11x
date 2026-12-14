@@ -233,13 +233,17 @@ void temperature(Device& device, bool cached, bool fresh, Reply& out) {
   }
 }
 
-void dump(Device& device, Reply& out) {
-  RegisterSnapshot scan{};
-  out.status = device.readRegisterSnapshot(scan);
+void snapshotFields(Device& device, const RegisterSnapshot& scan, Reply& out) {
   for (std::size_t i = 0; i < scan.wordCount; ++i) registerWord(out.addRow(), scan.words[i]);
   optionalNumber(out.terminal, "failed_ptr", scan.failedPointer);
   out.terminal.number("possible_cleared", scan.possibleReadClearMask);
   alertHistory(device, out.terminal);
+}
+
+void dump(Device& device, Reply& out) {
+  RegisterSnapshot scan{};
+  out.status = device.readRegisterSnapshot(scan);
+  snapshotFields(device, scan, out);
 }
 
 void eeprom(Device& device, Reply& out) {
@@ -316,6 +320,16 @@ void discovery(Device& device, const Platform& platform, Reply& out) {
   }
 }
 }  // namespace
+
+::TMP11x::Status Cli::capturePowerOnImage() {
+  // The v2 grammar requires all five owner assertions before dispatch.
+  ::TMP11x::RegisterSnapshot scan{};
+  const auto status = device_.readPowerOnImage(::TMP11x::ReloadEvidence::SAME_TARGET_UNCHANGED, scan);
+  imageRequest_ = status.ok() ? request_ : 0;
+  snapshotFields(device_, scan, reply_);
+  reply_.terminal.flag("qualified", status.ok());
+  return status;
+}
 
 void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* commandName, bool fresh, Reply& out) {
   const auto is = [commandName](const char* name) { return std::strcmp(commandName, name) == 0; };

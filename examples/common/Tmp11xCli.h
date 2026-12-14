@@ -116,6 +116,7 @@ class Cli {
   void nextRecord();
   void metadata();
   TMP11x::Status operate(std::string_view command, const std::string_view* args, std::size_t count);
+  TMP11x::Status capturePowerOnImage();
   TMP11x::Status job(const std::string_view* args, std::size_t count);
   TMP11x::Status startWatch(const std::string_view* args, std::size_t count);
   TMP11x::Status stopWatch();
@@ -135,6 +136,7 @@ class Cli {
   const char* discard_{};
   const char* command_{"null"};
   std::uint32_t request_{}, lastRequest_{};
+  std::uint32_t imageRequest_{};  // Correlation only. The driver owns the image and its validity.
   std::uint64_t sequence_{};
   std::size_t nextRow_{};
   bool moreRecords_{};

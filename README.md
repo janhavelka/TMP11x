@@ -74,6 +74,9 @@ Their contents can change and cannot authenticate a unit.
 To start managed operation without writing registers, supply a complete
 candidate to [`adopt` or `job start adopt`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#verify-only-adoption).
 Only a live match installs the candidate. Reading CONFIG can consume flags.
+To check stored defaults before initialization, use
+[`power-on-image` and `compare-defaults`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#witnessed-power-on-capture)
+after a witnessed reload under uninterrupted ownership.
 
 The ESP32-P4 example runs managed initialization and a one-shot measurement
 on the application's selected route. It supports a second TMP117 or an

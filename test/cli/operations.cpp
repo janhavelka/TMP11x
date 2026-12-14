@@ -208,6 +208,113 @@ void serviceOnce(Harness& h) {
   CHECK(h.f.bus.trace.size() <= before + 1);
 }
 
+tmp11x_cli::Platform protocol2(Fixture& f) {
+  f.advanceClock = true;
+  auto platform = f.platform(37);
+  platform.protocol = tmp11x_cli::Protocol::V2;
+  return platform;
+}
+
+void powerOnImage() {
+  const std::string capture = "power-on-image witnessed-reload same-target stable-power exclusive no-writes";
+  const std::string profile = " continuous 0 1 0 0 alert low threshold unmanaged";
+  const auto compare = "compare-defaults 1 7" + profile;
+  Harness legacy;
+  status(legacy, capture, "INVALID_PARAM");
+  status(legacy, compare, "INVALID_PARAM");
+  CHECK(legacy.run("help").find("power-on-image") == std::string::npos && legacy.f.bus.trace.empty());
+
+  Harness guarded(Model::TMP117, protocol2);
+  CHECK(guarded.run("help").find("compare-defaults:ID:FIELDS") != std::string::npos);
+  for (auto arg : {"witnessed-reload", "same-target", "stable-power", "exclusive", "no-writes"}) {
+    auto invalid = capture;
+    invalid.replace(invalid.find(arg), std::string(arg).size(), "unknown");
+    status(guarded, invalid, "INVALID_PARAM");
+  }
+  status(guarded, "power-on-image", "INVALID_PARAM");
+  status(guarded, capture + " extra", "INVALID_PARAM");
+  for (auto args : {"0 7", "1 0", "1 16", "1 01"}) {
+    status(guarded, std::string("compare-defaults ") + args + profile, "INVALID_PARAM");
+  }
+  status(guarded, compare, "RESULT_NOT_AVAILABLE");
+  auto busy = [&] {
+    status(guarded, capture, "BUSY");
+    status(guarded, compare, "BUSY");
+  };
+  status(guarded, "watch 2 10");
+  busy();
+  status(guarded, "stop");
+  status(guarded, "trace-ready 2 500 3000");
+  busy();
+  status(guarded, "stop");
+  busy();
+  status(guarded, "stop");
+  status(guarded, "job start init 100");
+  busy();
+  status(guarded, "job cancel", "CANCELLED");
+  busy();
+  status(guarded, "job result 1");
+  CHECK(guarded.f.bus.trace.empty());
+
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    const bool offset = model != Model::TMP116 && model != Model::TMP116N;
+    Harness h(model, protocol2);
+    h.f.chip.words[1] = 0xe801;  // Flags, MOD1 and bit 0 are outside the stored mask.
+    h.f.chip.words[7] = 0xfffe;
+    const auto image = h.run(capture);
+    CHECK(field(image, "qualified", "1") && field(image, "rows", "9") && field(image, "failed_ptr", "null"));
+    CHECK(field(image, "last_config_source", "8") && field(image, "first_source", "8"));
+    CHECK(field(image, "cleared", "57344") && field(image, "pending_high", "1"));
+    CHECK(image.find(offset ? "ptr=7 reg=OFFSET raw=65534 counts=-2" :
+                              "ptr=7 reg=EEPROM3 raw=65534 counts=null") != std::string::npos);
+    CHECK(!h.f.device.isInitialized() && field(h.run("settings"), "trust", "UNKNOWN"));
+    CHECK(field(h.run(compare), "matching_fields", "7"));
+    CHECK(field(h.run("compare-defaults 1 6 continuous 0 1 -1 0 alert low threshold unmanaged"),
+                "matching_fields", "4"));
+    status(h, "compare-defaults 1 8" + profile, offset ? "INVALID_PARAM" : "UNSUPPORTED");
+    const auto managed = h.run("compare-defaults 1 15 continuous 0 1 0 0 alert low threshold -2");
+    CHECK(field(managed, "status", offset ? "OK" : "UNSUPPORTED"));
+    CHECK(field(managed, "matching_fields", offset ? "15" : "0"));
+    status(h, "compare-defaults 2 7" + profile, "RESULT_NOT_AVAILABLE");
+    status(h, compare);
+    status(h, "invalidate");
+    status(h, compare, "RESULT_NOT_AVAILABLE");
+    const std::uint8_t expected[]{15, 4, 1, 2, 3, 5, 6, 7, 8};
+    CHECK(h.f.bus.trace.size() == 9 && h.f.counts.dataWrites == 0);
+    for (std::size_t n = 0; n < 9; ++n) {
+      const auto& t = h.f.bus.trace[n];
+      CHECK(t.combinedRead && t.address == 0x48 && t.tx == std::vector<std::uint8_t>{expected[n]});
+    }
+  }
+  Harness fresh(Model::TMP117, protocol2);
+  status(fresh, capture);
+  status(fresh, capture);
+  status(fresh, compare, "RESULT_NOT_AVAILABLE");
+  status(fresh, "compare-defaults 2 7" + profile);
+  CHECK(fresh.f.counts.reads == 18 && fresh.f.counts.dataWrites == 0);
+
+  for (auto guard : {0x4000, 0x8000, 0xc000}) {
+    Harness h(Model::TMP117, protocol2);
+    h.f.chip.words[4] = static_cast<std::uint16_t>(guard);
+    const auto end = h.run(capture);
+    CHECK(field(end, "status", guard & 0x8000 ? "EEPROM_UNSAFE" : "MEASUREMENT_NOT_READY"));
+    CHECK(field(end, "failed_ptr", "4") && field(end, "qualified", "0") && h.f.counts.reads == 2);
+    status(h, compare, "RESULT_NOT_AVAILABLE");
+    CHECK(h.f.counts.dataWrites == 0 && h.f.chip.words[1] == 0xe000);
+  }
+  Harness h(Model::TMP117, protocol2);
+  h.f.chip.words[1] |= 0x1000;
+  const auto busyConfig = h.run(capture);
+  CHECK(field(busyConfig, "status", "MEASUREMENT_NOT_READY") && field(busyConfig, "failed_ptr", "1"));
+  CHECK(field(busyConfig, "qualified", "0") && field(busyConfig, "last_config_source", "8"));
+  CHECK(h.f.counts.reads == 3 && h.f.chip.words[1] == 0x1000);
+  h.f.chip.words[15] = 0x1117;
+  status(h, capture, "INVALID_CONFIG");
+  h.f.chip.words[15] = 0x1116;
+  status(h, capture, "IDENTITY_MISMATCH");
+  CHECK(h.f.counts.reads == 5 && h.f.counts.dataWrites == 0);
+}
+
 void adoption() {
   const std::string candidate = "continuous 0 1 0 0 alert low threshold unmanaged";
   const auto sync = "adopt " + candidate;
@@ -217,16 +324,10 @@ void adoption() {
   status(legacy, sync, "INVALID_PARAM");
   status(legacy, start, "INVALID_PARAM");
   CHECK(legacy.f.bus.trace.empty());
-  const auto v2 = [](Fixture& f) {
-    f.advanceClock = true;
-    auto platform = f.platform(37);
-    platform.protocol = tmp11x_cli::Protocol::V2;
-    return platform;
-  };
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
     const bool offset = model != Model::TMP116 && model != Model::TMP116N;
     for (bool job : {false, true}) {
-      Harness h(model, v2);
+      Harness h(model, protocol2);
       const std::string prefix = job ? "job start adopt 1000 " : "adopt ";
       status(h, prefix + candidate + " reload", "INVALID_PARAM");
       status(h, prefix + "continuous 0 1 1 0 therm low threshold unmanaged", "INVALID_CONFIG");
@@ -267,7 +368,7 @@ void adoption() {
       allowedTransfers(h, offset);
     }
   }
-  Harness h(Model::TMP119, v2);
+  Harness h(Model::TMP119, protocol2);
   h.f.chip.words[1] = 0x0c00;
   status(h, "adopt shutdown 0 1 0 0 alert low threshold unmanaged", "CONFIG_MISMATCH");
   h.f.chip.words[1] = 0x0800;
@@ -475,6 +576,7 @@ int main() {
   modelRebind();
   lifecycleAndSettings();
   adoption();
+  powerOnImage();
   manualAndAutomatic();
   destructiveJobFailure();
   writeRefusal();

@@ -236,6 +236,8 @@ python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --l
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 unique-id
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 adopt continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 job adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 power-on-image witnessed-reload same-target stable-power exclusive no-writes --compare-defaults 7 continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --power-on-image witnessed-reload same-target stable-power exclusive no-writes
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --adopt continuous 0 1 0 0 alert low threshold unmanaged
 ```
 
@@ -248,6 +250,24 @@ of nine argument strings. Use this selection alone. A match changes the
 driver's desired profile and initializes it. The runner leaves this
 verified state in place. The command can consume flags and sends no
 sensor data writes.
+
+For a [witnessed power-on capture](cli-protocol.md#witnessed-power-on-capture),
+use serial `--power-on-image` with the five literal assertions shown above.
+It runs alone on an exclusive direct route with an observation grant
+and a v2 observation image. The operator must independently establish the
+reload and continuity. The runner checks bootstrap, bus and counters,
+then captures without a preceding observation campaign. It never issues a
+reload. In reviewed prose, bind `power_on_image` and, when selected,
+`compare_defaults` to the exact argument arrays of strings. The runner
+rechecks scope before each command.
+
+The optional `--compare-defaults` takes the mask and nine profile tokens.
+The runner supplies the current capture request number and checks the
+returned mask against the words. A [partial match](../test/cli/power-on-image.golden)
+is a valid comparison but fails the requested check with exit 1. A failed
+capture suppresses comparison. The [fixture tests](../test/test_hil_fixture.py)
+inject a short read at each pointer and verify counts on all six models.
+[Serial replay](../test/test_hil_serial.py) uses a synthetic v2 image.
 
 ### Limits of the register fixture
 

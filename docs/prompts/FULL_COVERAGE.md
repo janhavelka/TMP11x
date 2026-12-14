@@ -80,7 +80,7 @@ device retains factory settings. Separate hardware access from release policy.
 | F18 | Health/deadlines/cancellation/ownership | 8–9, 14–15, 27–31, 33 | Passive OFFLINE, post-callback clock, finite work, exclusive sensor authority across dependent transfers, exactly-once results |
 | F19 | Variant and incompatible-neighbor tests | 13, 32–33 | All six selected models, named TMP114/TMP118 negative fixtures; ACK/unrelated pointer data never unique part proof |
 | F20 | Independent consumers and evidence layers | 10, 33–36, 40–44 | SDK-free C++17 core, linked S2/S3/P4, installed package, exact CI SHA, per-fixture HIL; missing evidence never PASS |
-| F21 | Verify-only adoption and power-on image comparison | 56–57, 60–61, 64 | Admit UNKNOWN/uninitialized only. Commit on a complete timely live match with zero writes. V2 exposes [synchronous and cooperative adoption](../cli-protocol.md#verify-only-adoption). Failure preserves the target and reports valid observations. Stored defaults require a documented same-target reload, uninterrupted ownership and no intervening write. |
+| F21 | Verify-only adoption and power-on image comparison | 56–57, 60–61, 64 | Admit UNKNOWN/uninitialized only. Commit on a complete timely live match with zero writes. V2 exposes [synchronous and cooperative adoption](../cli-protocol.md#verify-only-adoption). Failure preserves the target and reports valid observations. V2 [power-on capture and comparison](../cli-protocol.md#witnessed-power-on-capture) require a documented same-target reload, uninterrupted ownership and no intervening write. |
 
 ### Prompt 4 source and documentation evidence
 

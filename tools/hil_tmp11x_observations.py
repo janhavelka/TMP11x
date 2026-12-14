@@ -5,7 +5,7 @@ from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 TMP116_MODELS = {"TMP116", "TMP116N"}
 TRANSPORT_ERRORS = {"I2C_ERROR", "I2C_NACK", "I2C_NACK_ADDR", "I2C_NACK_DATA",
                     "I2C_SHORT_TRANSFER", "I2C_TIMEOUT", "I2C_BUS"}
-SCAN_COMMANDS = {"eeprom", "unique-id", "dump"}
+SCAN_COMMANDS = {"eeprom", "unique-id", "dump", "power-on-image"}
 
 
 def observation_steps(protocol):
@@ -84,11 +84,14 @@ def check_identity(word, previous_id, model):
 
 
 def check_alert_history(record, protocol):
-    max_source = 6 if protocol == 2 else 5  # ADOPTION can retain a pending event on v2.
+    max_source = 8 if protocol == 2 else 5
     for key in ("pending_high", "pending_low", "mixed", "alert_loss"):
         integer(record, key, 0, 1)
     nullable_integer(record, "therm_high", 0, 1)
     nullable_integer(record, "last_config_source", 0, max_source)
+    # ADOPTION (6) and POWER_ON_IMAGE (8) are v2 sources. Source 7 has no route yet.
+    if "7" in (record.get("last_config_source"), record.get("first_source")):
+        raise ProtocolError("unexpected CONFIG source")
     nullable_integer(record, "last_config_at", 0, U32_MAX)
     pending = "1" in (record["pending_high"], record["pending_low"])
     for key, maximum in (("first_source", max_source), ("first_mode", 2), ("first_generation", U32_MAX)):
@@ -101,8 +104,8 @@ def check_alert_history(record, protocol):
         expect(record, first_at="null")
 
 
-def check_captured_flags(history, word, raw):
-    expect(history, last_config_at=word["at"], last_config_source=5,
+def check_captured_flags(history, word, raw, *, source=5):
+    expect(history, last_config_at=word["at"], last_config_source=source,
            therm_high=raw >> 15 if raw & 0x10 else "null")
     if not raw & 0x10:
         if raw & 0x8000:
@@ -124,6 +127,16 @@ def check_config(word, *, protocol=1):
     check_captured_flags(word, word, raw)
 
 
+def shadow_pointers(model):
+    return [5, 6, 7, 8] if model in TMP116_MODELS else [5, 6, 8]
+
+
+def register_names(model):
+    names = {15: "DEVICE_ID", 0: "TEMP", 1: "CONFIG", 2: "THIGH", 3: "TLOW", 4: "EEPROM_UL", 7: "OFFSET"}
+    names.update({ptr: f"EEPROM{i}" for i, ptr in enumerate(shadow_pointers(model), 1)})
+    return names
+
+
 def check_scan(reply, cached_id, model, prior_config=None, *, protocol=1):
     """Return the lower and upper read-attempt bounds for this sequential scan."""
     end = reply.terminal
@@ -134,10 +147,9 @@ def check_scan(reply, cached_id, model, prior_config=None, *, protocol=1):
             expect(end, id=cached_id)
             return 0, 0
         expect(end, provenance="UNKNOWN")
-    shadows = [5, 6, 7, 8] if model in TMP116_MODELS else [5, 6, 8]
+    shadows = shadow_pointers(model)
     pointers = [15, 4, *shadows] if eeprom else [15, 0, 1, 2, 3, 4, 5, 6, 7, 8]
-    names = {15: "DEVICE_ID", 0: "TEMP", 1: "CONFIG", 2: "THIGH", 3: "TLOW", 4: "EEPROM_UL", 7: "OFFSET"}
-    names.update({ptr: f"EEPROM{i}" for i, ptr in enumerate(shadows, 1)})
+    names = register_names(model)
     n = len(reply.rows)
     if n > len(pointers):
         raise ProtocolError("excess scan rows")

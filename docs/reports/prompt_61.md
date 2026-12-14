@@ -240,12 +240,55 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | Doxygen 1.13.2 passed all 138 pages, anchors and local links. All 14 pinned PDF hashes matched. Managed PlatformIO 6.2.0. |
 | `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Six-model ledger, 35 regressions, 70 stages and whitespace passed. |
 
+## Witnessed power-on capture
+
+The previous 37 paths and subject matched
+`161d75a389c41abca0571da0669d21fcf8d69932` over `4f101ea`.
+Wrapper receipt `20261215-002701-native-44208` passed 57/57 on those
+edits before commit. The run log recorded commit at 00:28:14 and
+main equal to origin/main at 00:28:18 Prague time on 2026-12-15.
+The checks below cover the next edits over `161d75a`.
+
+Rechecked SBOS740A pp.17–18,24–31, SNOSD82D pp.18–19,25–32 and
+SNIS236 pp.20–21,32–39 against the [stage 60 handoff](prompt_60.md#stage-61-integration-handoff),
+[image reader](../../src/PowerOnImage.cpp) and [stored masks](../../src/Programming.cpp).
+Only CONFIG bits 10–2 and the full limit and supported OFFSET words
+participate. The owner witnesses reload, stable power, continuous
+exclusive ownership of the same unit and absence of intervening writes.
+TMP1x2 at `0d5b1ab` also treats a session break as lost continuity.
+Its restart handling provides no TMP11x reload evidence.
+
+The [v2 CLI](../cli-protocol.md#witnessed-power-on-capture) takes all
+five assertions literally. It uses the driver's startup and lock checks,
+returns timed rows including any completed failure prefix and leaves
+trust UNKNOWN on successful capture. It ties comparison to the capture
+request in the same boot. A new driver capture replaces that association
+even on failure. The driver owns validity across invalidation or other
+access. The [runner](../../tools/hil_tmp11x_power_on.py) checks guard
+order, clock wrap, CONFIG acknowledgements, row counts and comparison
+masks independently. Serial capture runs alone, with exclusive observation
+scope and v2 image admission. It skips the ordinary observation baseline.
+No board image is admitted for this yet. The replay uses synthetic records.
+
+Repeated the four-target build and ten-test CTest commands under
+[Verify-only adoption](#verify-only-adoption) in `build/p61/host`
+with the same Release toolchain. All four targets built and 10/10 passed
+after adding the startup timestamp and wrap cases. Logs are
+`build/p61/power-build.log` and `build/p61/power-ctest.log`.
+
+| Focused check | Result |
+| --- | --- |
+| [Operations](../../test/cli/operations.cpp), [literal transcript](../../test/cli/power-on-image.golden) and [fixture](../../test/test_hil_fixture.py) | Six models read only 15, 4, 1, 2, 3, 5, 6, 7, 8 at the selected address. No data writes or comparison traffic. Checked each short read, source 8 and flag loss, EUN/BUSY, changed ID, both pointer 7 meanings, stale requests, busy owners and v1 refusal. |
+| [Runner](../../test/test_hil_runner.py) and [serial](../../test/test_hil_serial.py) | Damaged rows, guard, clock, masks and counters rejected. Covered late words, interruption before comparison, JSON, key=value and reviewed grants, changed original, narrower scope and pre-open v1 refusal. |
+| `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --protocol 2 --model MODEL power-on-image witnessed-reload same-target stable-power exclusive no-writes` | All six models passed capture alone and with `--compare-defaults 7 continuous 0 1 0 0 alert low threshold unmanaged`. Changing TLOW to -2 returned mask 5 and exit 1 on all six. Default and explicit v1, omitted no-writes and mask 15 with unmanaged offset refused with exit 2. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | Doxygen 1.13.2 passed 138 pages, anchors and local links. All 14 pinned hashes matched. Managed PlatformIO 6.2.0. |
+| `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Six-model ledger, 35 regressions, promptset and whitespace passed. |
+
 ## Remaining work
 
-Next, expose power-on image capture only with a witnessed same-target
-reload and continuous ownership. Compare selected fields without I²C.
-Preserve the evidence boundary between a live adoption and stored
-defaults. Keep v1 unchanged.
+Next, expose retained TEMP on v2 with distinct receive evidence. Preserve
+ordinary read counts and v1 bytes. Check pointer ownership and failure
+without fallback before moving to the other optional routes.
 Extend the profile checks when new image classes and firmware arrive.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts

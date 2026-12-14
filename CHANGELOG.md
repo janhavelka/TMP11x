@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Added witnessed power-on image capture and selected defaults comparison
+to the v2 host fixture and runner. A complete capture reads nine words.
+Comparison checks the selected bits without further sensor access.
+
 Added synchronous and cooperative verify-only adoption to the v2 host
 fixture and runner. A complete live match installs the requested profile
 without writing registers. Partial evidence survives a failed comparison

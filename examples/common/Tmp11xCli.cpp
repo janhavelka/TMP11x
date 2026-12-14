@@ -55,6 +55,7 @@ bool argument(Word term, Word word) {
   if (term == "CYCLE") return inRange(word, 0, 7);
   if (term == "AVG") return word == "1" || word == "8" || word == "32" || word == "64";
   if (term == "COUNT") return inRange(word, -32768, 32767);
+  if (term == "FIELDS") return inRange(word, 1, 15);
   if (term == "OFFSET") return word == "unmanaged" || inRange(word, -32768, 32767);
   if (term == "ALERT") return word == "alert" || word == "therm";
   if (term == "POL") return word == "low" || word == "high";
@@ -83,6 +84,8 @@ constexpr Route routes[] = {
     {"read", "--fresh", true}, {"identity", "", true}, {"config", "", true},
     {"status", "", true}, {"dump", "", true}, {"eeprom", "", true}, {"discover", "", true},
     {"unique-id", "", true, Protocol::V2},
+    {"power-on-image", "witnessed-reload same-target stable-power exclusive no-writes", false, Protocol::V2},
+    {"compare-defaults", "ID FIELDS MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},
     {"adopt", "MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},
     {"job", "start adopt MS MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},
     {"bind", "MODEL ADDR", false}, {"unbind", "", false}, {"end", "", false},

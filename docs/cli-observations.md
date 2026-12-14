@@ -46,6 +46,7 @@ Verification describes the indicated profile generation.
 | `config`, `status` | One CONFIG read. Both return the register fields and the observed `high`, `low`, `ready`, `busy` and `therm` flags. These flags describe the word before acknowledgement. Retained alert history follows. |
 | `dump` | Up to ten sequential reads. The first is ID. One row per complete word includes its own timestamp, name, counts and clear mask. A mismatch emits the actual ID row and stops. A later fault retains all preceding rows. `failed_ptr` is the failed register or null. `possible_cleared` concerns the failing read. The terminal includes retained alert history. |
 | `eeprom` | ID, EEPROM_UL, then the selected model's data shadows in order (at most six reads). The ID row includes identity fields. The lock row includes `unlocked` and `busy`. Each data row has `reg=SHADOW` and a one-based `shadow`. All rows carry `ptr raw at`. Terminal fields give the count of complete `shadows` and nullable `failed_ptr`. A mismatch or error stops the scan. The result describes sequential observations of volatile shadows. |
+| `power-on-image` (v2) | With [explicit reload evidence](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#witnessed-power-on-capture), return up to nine register rows starting with ID and EEPROM_UL. The terminal adds `qualified` to the dump fields. `compare-defaults` uses that image without reading again. |
 | `discover` | One ID read per explicitly authorized candidate, in address order, up to four. The owner's template must describe the same bus and route as the selected binding. The selected address uses the live device so a changed ID updates its evidence. Other addresses use a temporary bus-silent binding with the template's BOM model. Each row gives `candidate_addr candidate_model candidate_status raw at`. When a word arrived, its identity fields report compatibility with that row's `candidate_model`. The envelope identifies the owner throughout the scan. The terminal carries the first candidate failure, if any. An occupied device returns BUSY. Missing authorization returns UNSUPPORTED. |
 
 ### Raw unique-ID words
@@ -107,8 +108,8 @@ last_config_source first_source first_mode first_generation first_at`.
 captures. The therm level and ticks may be null. The `first_` fields are
 null until a pending alert has an origin. Source codes 0–5 are APPLY,
 OBSERVATION, VERIFICATION, ACQUISITION, RESET and DIAGNOSTIC, respectively.
-V2 adds ADOPTION (6). A pending alert can retain that origin even when
-adoption later fails on a limit or calibration read.
+V2 adds ADOPTION (6) and POWER_ON_IMAGE (8). A pending alert can retain
+its origin even when a later word fails in the same operation.
 Mode codes 0–2 are CONTINUOUS, SHUTDOWN and ONE_SHOT. Inspecting this
 history preserves it for its owner. On a failure these fields still describe
 the driver's retained history.

@@ -10,6 +10,7 @@ from dataclasses import asdict, dataclass, field
 
 from hil_tmp11x_protocol import MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
 from hil_tmp11x_polling import run_polling
+from hil_tmp11x_power_on import check_comparison, check_power_on, validate_power_on
 from hil_tmp11x_soak import run_ready_soak
 from hil_tmp11x_adoption import ADMISSION_ERRORS, candidate_settings, check_adoption
 from hil_tmp11x_observations import (
@@ -55,6 +56,22 @@ class ExpectedTarget:
 class Reply:
     rows: list[dict[str, str]]
     terminal: dict[str, str]
+
+
+@dataclass
+class PowerOnReply:
+    initial: dict[str, str]
+    capture: Reply
+    after_capture: dict[str, str]
+    comparison: dict[str, str] | None = None
+    after_comparison: dict[str, str] | None = None
+
+    @property
+    def ok(self):
+        if self.capture.terminal["status"] != "OK":
+            return False
+        end = self.comparison
+        return end is None or (end["status"] == "OK" and end["matching_fields"] == end["selected_fields"])
 
 
 @dataclass
@@ -422,6 +439,41 @@ class ObservationSession:
         if command == "unique-id":
             self._check_observation(command, reply, cached_id, None)
         return reply
+
+    async def run_power_on_image(self, *witness, compare=None, verify_scope=None) -> PowerOnReply:
+        """Capture before initialization. Only compare this request's qualified image."""
+        if not self.session:
+            raise ProtocolError("connect before sending a request")
+        if self.expected.protocol != 2:
+            raise ValueError("power-on-image requires protocol 2")
+        compare = tuple(compare) if compare is not None else None
+        selection = validate_power_on(self.expected.model, witness, compare)
+        return await self._bounded(self._power_on_image, witness, compare, selection, verify_scope)
+
+    async def _power_on_image(self, witness, compare, selection, verify_scope):
+        prior = self._last_reported_id
+        initial = (await self._request("xfer")).terminal
+        expect(initial, id=prior)
+        before = self._direct_observation_counts(initial)
+        if verify_scope:
+            verify_scope()
+        capture = await self._request("power-on-image", *witness)
+        after = (await self._request("xfer")).terminal
+        expect(after, id=capture.terminal["id"])
+        counts = self._direct_observation_counts(after)
+        check_power_on(capture, prior, self.expected.model, counts["reads"] - before["reads"])
+        result = PowerOnReply(initial, capture, after)
+        if selection and result.ok:
+            if verify_scope:
+                verify_scope()
+            end = (await self._request("compare-defaults", capture.terminal["req"], *compare)).terminal
+            final = (await self._request("xfer")).terminal
+            expect(final, id=capture.terminal["id"])
+            if self._direct_observation_counts(final) != counts:
+                raise ProtocolError("defaults comparison caused bus traffic")
+            check_comparison(end, capture, *selection)
+            result.comparison, result.after_comparison = end, final
+        return result
 
     async def run_adopt(self, *profile, verify_scope=None) -> Reply:
         """Verify and install an explicit live target without sensor writes."""
@@ -803,7 +855,7 @@ async def _fixture_command(args):
     job = args.command == "job"
     polling = args.command == "poll-ready"
     async with compiled_fixture(args.fixture, args.model, args.library, protocol=args.protocol,
-                                live_clock=job or polling or args.command in ("watch", "adopt"),
+                                live_clock=job or polling or args.command in ("watch", "adopt", "power-on-image"),
                                 stimulus="continuous" if polling else None) as session:
         await session.connect()
         if polling:
@@ -812,6 +864,9 @@ async def _fixture_command(args):
             ok = evidence["ok"]
         elif args.command == "observe":
             reply = await session.run_observation_campaign()
+            ok = reply.ok
+        elif args.command == "power-on-image":
+            reply = await session.run_power_on_image(*args.arguments, compare=args.compare_defaults)
             ok = reply.ok
         elif args.command == "adopt":
             reply = await session.run_adopt(*args.arguments)
@@ -851,12 +906,21 @@ def main():
     parser.add_argument("--oneshot", type=int, metavar="MS", help="explicit per-sample one-shot watch deadline")
     parser.add_argument("--stop-after-samples", type=int, metavar="N", help="send stop after observing N watch samples")
     parser.add_argument("--job-timeout-ms", type=int, help="firmware job deadline in milliseconds (default 1000)")
-    parser.add_argument("command", nargs="?", default="observe", choices=(*OBSERVATIONS, "observe", "adopt", "job", "watch", "poll-ready"))
-    parser.add_argument("arguments", nargs="*", help="watch count and interval (ms), adoption profile or job selector and optional profile")
+    parser.add_argument("--compare-defaults", nargs=10, metavar="FIELD", help="mask and profile for power-on-image")
+    parser.add_argument("command", nargs="?", default="observe",
+                        choices=(*OBSERVATIONS, "observe", "adopt", "power-on-image", "job", "watch", "poll-ready"))
+    parser.add_argument("arguments", nargs="*", help="watch count and interval, profile, reload assertions or job arguments")
     args = parser.parse_args()
     adoption = args.command == "adopt" or (args.command == "job" and args.arguments[:1] == ["adopt"])
-    if (args.command == "unique-id" or adoption) and args.protocol != 2:
-        parser.error(f"{'adopt' if adoption else 'unique-id'} requires --protocol 2")
+    if (args.command in ("unique-id", "power-on-image") or adoption) and args.protocol != 2:
+        parser.error(f"{'adopt' if adoption else args.command} requires --protocol 2")
+    if args.command == "power-on-image":
+        try:
+            validate_power_on(args.model, args.arguments, args.compare_defaults)
+        except ValueError as error:
+            parser.error(str(error))
+    elif args.compare_defaults:
+        parser.error("--compare-defaults requires power-on-image")
     if adoption:
         try:
             candidate_settings(args.model, args.arguments[1:] if args.command == "job" else args.arguments)
@@ -873,7 +937,7 @@ def main():
         parser.error("job options require the job command")
     elif args.command == "watch" and len(args.arguments) != 2:
         parser.error("watch requires count and interval in milliseconds")
-    elif args.command not in ("watch", "adopt") and args.arguments:
+    elif args.command not in ("watch", "adopt", "power-on-image") and args.arguments:
         parser.error("unexpected observation arguments")
     try:
         return asyncio.run(_fixture_command(args))

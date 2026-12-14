@@ -156,6 +156,19 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   if (name == "end") return device_.end();
   if (name == "unbind") return device_.unbind();
   if (name == "invalidate") return device_.invalidateDeviceState();
+  if (name == "power-on-image") return capturePowerOnImage();
+  if (name == "compare-defaults") {
+    const auto request = number<std::uint32_t>(args[0]);
+    const auto fields = number<std::uint8_t>(args[1]);
+    std::uint8_t matching = 0;
+    const auto status = request == imageRequest_
+        ? device_.comparePowerOnDefaults(profile(args + 2), fields, matching)
+        : Status::Error(Err::RESULT_NOT_AVAILABLE, "No image for this request");
+    reply_.terminal.number("image_req", request);
+    reply_.terminal.number("selected_fields", fields);
+    reply_.terminal.number("matching_fields", matching);
+    return status;
+  }
 
   const auto before = platform_.counters ? platform_.counters(platform_.user) : Counters{};
   Status status{};

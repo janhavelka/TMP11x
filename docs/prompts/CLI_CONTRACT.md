@@ -17,6 +17,7 @@ freezes arguments and output fields; do not create competing `average`,
 | `latest` | Return the cached sample with validity and acquisition provenance; no I2C and no new-conversion claim. |
 | `bind <model> <addr>`, `unbind`, `end` | Bus-silent lifecycle actions; bind validates the full available profile and preserves the instance on rejection. Stage 37 freezes omitted/default arguments; stage 38 wires final routes. |
 | `begin` | Explicit guarded initialization; never run implicitly when connecting or issuing observation commands. |
+| `power-on-image`, `compare-defaults` (v2) | Require [explicit witnessed reload and ownership assertions](../cli-protocol.md#witnessed-power-on-capture). Check identity and guard before CONFIG. Preserve partial words and flag evidence. Compare only a qualified capture by request number with no I2C. Serial requires exclusive observation scope. Reload needs separate authority. |
 | `adopt`, `job start adopt` (v2) | Under observation authority, [verify the explicit profile](../cli-protocol.md#verify-only-adoption) with no data writes. Report partial evidence and possible CONFIG flag loss on failure. Only a complete live match installs the candidate. No stored-default claim. |
 | `read` | Read the latest TEMP register through the driver; clears DATA_READY and does not by itself establish freshness. |
 | `read --fresh` | Bounded continuous-mode try-fresh acquisition using owned hardware evidence; no conversion trigger or mode change. Return not-ready when unproven. |

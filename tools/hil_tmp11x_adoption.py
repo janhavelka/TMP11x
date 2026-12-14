@@ -10,13 +10,13 @@ ADMISSION_ERRORS = {"INVALID_PARAM", "INVALID_CONFIG", "NOT_BOUND", "UNSUPPORTED
 
 def candidate_settings(model, profile):
     if len(profile) != 9 or not all(isinstance(token, str) for token in profile):
-        raise ValueError("adopt needs mode cycle samples low high comparator polarity pin offset")
+        raise ValueError("profile needs mode cycle samples low high comparator polarity pin offset")
     mode, cycle, avg, low, high, comparator, polarity, pin, offset = profile
     counts = {"low": low, "high": high, "offset": offset}
     for token, choices in ((mode, MODES), (avg, AVERAGING), (comparator, COMPARATORS),
                            (polarity, POLARITIES), (pin, PINS)):
         if token not in choices:
-            raise ValueError(f"invalid adoption selector, expected one of {', '.join(choices)}")
+            raise ValueError(f"invalid profile selector, expected one of {', '.join(choices)}")
     settings = dict(mode=MODES.index(mode), cycle=integer({"cycle": cycle}, "cycle", 0, 7),
                     avg_code=AVERAGING.index(avg), alert_mode=COMPARATORS.index(comparator),
                     polarity=POLARITIES.index(polarity), pin=PINS.index(pin),
@@ -29,6 +29,11 @@ def candidate_settings(model, profile):
             raise ValueError("TMP116/N has no hardware offset")
         settings["managed_offset"] = integer(counts, "offset", -32768, 32767)
     return settings
+
+
+def packed_config(candidate):
+    return (candidate["mode"] << 10 | candidate["cycle"] << 7 | candidate["avg_code"] << 5 |
+            candidate["alert_mode"] << 4 | candidate["polarity"] << 3 | candidate["pin"] << 2)
 
 
 def check_adoption(end, op, status, model, candidate, reads):
@@ -81,8 +86,7 @@ def check_adoption(end, op, status, model, candidate, reads):
             raise ProtocolError("adoption CONFIG acknowledgement missing or inconsistent")
     else:
         expect(end, write_attempts=0, write_possible=0, route_may_clear=0xe000)
-    stable = (candidate["mode"] << 10 | candidate["cycle"] << 7 | candidate["avg_code"] << 5 |
-              candidate["alert_mode"] << 4 | candidate["polarity"] << 3 | candidate["pin"] << 2)
+    stable = packed_config(candidate)
     expected = {1: stable, 2: candidate["high_counts"] & 0xffff, 3: candidate["low_counts"] & 0xffff}
     if candidate["managed_offset"] != "null":
         expected[7] = candidate["managed_offset"] & 0xffff

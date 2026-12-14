@@ -19,8 +19,9 @@ mismatch without retrying. The v2 session-zero bootstrap for request 1 is
 The shared CLI fixes `Platform::protocol` at construction. Board builds
 default to v1. The compiled host fixture accepts `--protocol 2` before
 boot. Both versions support the common commands below. V2 also offers
-[`unique-id`](cli-observations.md#raw-unique-id-words) and
-[verify-only adoption](#verify-only-adoption). A checksummed request with
+[`unique-id`](cli-observations.md#raw-unique-id-words),
+[verify-only adoption](#verify-only-adoption) and
+[witnessed power-on capture](#witnessed-power-on-capture). A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
 See the [requests](../test/cli/protocol2.in) and [expected replies](../test/cli/protocol2.golden).
@@ -91,7 +92,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | Command | Operation |
 | --- | --- |
 | `bind model addr`, `unbind`, `end` | Bus-silent binding or teardown, guarded by slot ownership. Bind requires both arguments and uses the board binding hooks and default SensorSettings. End retains binding and desired profile. Unbind removes them. |
-| `begin`, `recover`, `invalidate` | Begin or recover the owned profile under guarded operations. Invalidate calls the bus-silent `invalidateDeviceState()`. FIRST_ACK is internal. After external power loss cancel/take any job, invalidate, restore stable power, then explicitly recover. All startup seed/time arguments are invalid. |
+| `begin`, `recover`, `invalidate` | Begin or recover the owned profile under guarded operations. Invalidate calls the bus-silent `invalidateDeviceState()`. FIRST_ACK is internal. After external power loss cancel/take any job, invalidate, restore stable power and take any witnessed power-on image before explicitly recovering. All startup seed/time arguments are invalid. |
 | `mode continuous\|shutdown`, `shutdown` | Guarded persistent desired-mode change. Standalone shutdown is an exact alias for mode shutdown. |
 | `cycle code`, `avg samples`, `limits low-counts high-counts` | CONV code 0–7, averaging 1/8/32/64, or both limit words in low/high order. The driver validates the complete profile, including therm hysteresis order. |
 | `alert comparator polarity pin` | Comparator is alert/therm, polarity low/high, pin threshold/ready. |
@@ -99,6 +100,8 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `oneshot ms`, `reset` | Explicit bounded guarded one-shot, or typed model-gated addressed reset. One-shot requires desired shutdown and its own guarded baseline. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
+| `power-on-image witnessed-reload same-target stable-power exclusive no-writes` (v2) | Capture the reloaded words before initialization. All five assertions are required literally. |
+| `compare-defaults image-req fields mode code samples low-counts high-counts comparator polarity pin offset-value` (v2) | Compare selected settings with the qualified capture for this request number in this boot. No bus traffic. |
 | `adopt mode code samples low-counts high-counts comparator polarity pin offset-value` (v2) | Verify the candidate against the live device. A complete timely match installs it without register writes. |
 | `job start adopt ms mode code samples low-counts high-counts comparator polarity pin offset-value` (v2) | Copy the same candidate into an ADOPT job. Admission is bus-silent. Poll and retrieve the result by token. |
 | `job auto`, `job auto 0\|1`, `job step` | Query/set automatic polling. Default is 1. One automatic owner turn or one manual step has a one-transfer budget. Manual mode preserves the admission deadline. |
@@ -126,6 +129,41 @@ A continuous-fresh operation record includes `ready_at_admission`. A successful 
 Synchronous begin, recover, reset, setting and one-shot replies include `write_attempts` when the adapter supplies unsaturated counters across the driver call. The count includes failed attempts. Missing or saturated evidence yields null. The cycle trial compares this count with the change in since-boot counters, including when a command returns a logical failure.
 
 Protocol-v1 EEPROM routes observe volatile shadows. v1.0.0 provides no commissioning or bus-command route: there is no EEPROM programming, raw write, general-call reset or alert-response route. The runner's opt-in cycle trial restores the original cycle through the guarded settings API and verifies the stable profile, including any unmanaged offset. [Trial and restoration](testing.md#serial-acquisition-and-dry-run) · [Lifecycle and campaign contract](prompts/CLI_CONTRACT.md)
+
+### Witnessed power-on capture
+
+Use `power-on-image` only if you witnessed the reload of this target
+and have maintained stable power and exclusive ownership with no sensor
+data writes since then. A host boot, ID match, ordinary dump, addressed
+reset or live adoption cannot supply that evidence. Authorize the reload
+separately. Neither command initiates one. After a power cycle or outside
+access, explicitly `invalidate` a retained binding before capture.
+Keep the device bound, uninitialized and at UNKNOWN trust. A watch, held
+trace, active job or unclaimed result blocks both commands. V1 rejects
+both before I/O.
+
+The [driver](api-contracts.md#power-on-image) checks ID, startup and the
+lock before reading CONFIG. It reads pointers 15, 4, 1, 2, 3, 5, 6, 7, 8
+once each, stopping on failure, EUN or BUSY. The reply uses `dump` rows
+with timestamps and clear masks. Pointer 7 is EEPROM3 on TMP116/N and
+OFFSET elsewhere. There is no TEMP read. The terminal includes alert
+history, `failed_ptr`, `possible_cleared` and `qualified`. Only a complete
+timely scan returns `qualified=1`. A late word remains in the prefix.
+An incomplete CONFIG attempt reports possible loss of mask 57344.
+
+For `compare-defaults`, use the successful capture's nonzero request
+number and a decimal mask from 1 to 15. Add 1 for CONFIG bits 10–2,
+2 for TLOW, 4 for THIGH and 8 for OFFSET. Supply the entire configure
+profile. OFFSET selection requires a capable model and a managed count.
+The comparison uses all 16 bits of each selected limit and offset.
+The terminal reports `image_req`, `selected_fields` and `matching_fields`.
+With OK, only equal masks mean every selected field matched. Comparison
+errors report a zero match mask. A missing, superseded or invalidated
+image returns RESULT_NOT_AVAILABLE for a valid comparison. A new capture
+that reaches the driver retires the previous request even on failure.
+Neither operation installs settings or authenticates a physical unit.
+
+[Partial match and short CONFIG read](../test/cli/power-on-image.golden)
 
 ### Verify-only adoption
 

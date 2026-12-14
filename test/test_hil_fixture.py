@@ -45,6 +45,40 @@ async def exchange(executable, model, library, short_read=False, *, protocol=1):
             assert counts["data_writes"] == counts["mux_writes"] == counts["saturated"] == "0"
 
 
+async def power_on_trials(executable, library):
+    witness = "witnessed-reload same-target stable-power exclusive no-writes".split()
+    profile = "continuous 0 1 0 0 alert low threshold unmanaged".split()
+    for model in sorted(MODELS):
+        offset = model not in {"TMP116", "TMP116N"}
+        selection = ["15", *profile[:-1], "13107"] if offset else ["7", *profile]
+        async with compiled_fixture(executable, model, library, protocol=2, live_clock=True) as session:
+            await session.connect()
+            result = await session.run_power_on_image(*witness, compare=selection)
+            assert result.ok and result.comparison["matching_fields"] == selection[0]
+            assert result.capture.rows[7]["reg"] == ("OFFSET" if offset else "EEPROM3")
+            assert result.capture.terminal["first_source"] == result.capture.terminal["last_config_source"] == "8"
+            assert result.after_capture["reads"] == result.after_comparison["reads"] == "9"
+            assert result.after_comparison["data_writes"] == result.after_comparison["mux_writes"] == "0"
+            assert (await session.observe("settings")).terminal["trust"] == "UNKNOWN"
+            campaign = await session.run_observation_campaign()
+            assert campaign.ok and campaign.configuration["first_source"] == "8"
+            assert (await session.run_adopt(*profile)).terminal["status"] == "OK"
+            refused = await session.run_power_on_image(*witness, compare=selection)
+            assert not refused.ok and refused.comparison is None
+            assert refused.capture.terminal["status"] == "INVALID_CONFIG"
+            assert refused.initial["reads"] == refused.after_capture["reads"]
+    for n, ptr in enumerate((15, 4, 1, 2, 3, 5, 6, 7, 8), 1):
+        async with compiled_fixture(executable, "TMP117", library, protocol=2, live_clock=True, short_at=n) as session:
+            await session.connect()
+            result = await session.run_power_on_image(*witness, compare=["7", *profile])
+            assert not result.ok and result.comparison is None and session.last_request == 3
+            end = result.capture.terminal
+            assert end["status"] == "I2C_SHORT_TRANSFER" and end["qualified"] == "0"
+            assert end["failed_ptr"] == str(ptr) and len(result.capture.rows) == n - 1
+            assert end["possible_cleared"] == ("57344" if ptr == 1 else "0")
+            assert result.after_capture["reads"] == str(n) and result.after_capture["data_writes"] == "0"
+
+
 async def adoption_trials(executable, library):
     profile = "continuous 0 1 0 0 alert low threshold unmanaged".split()
     for model in sorted(MODELS):
@@ -107,6 +141,7 @@ async def main(executable):
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True, protocol=2), 15)
     await asyncio.wait_for(job_trials(executable, library), 30)
     await asyncio.wait_for(adoption_trials(executable, library), 30)
+    await asyncio.wait_for(power_on_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
     await asyncio.wait_for(trace_trial(executable, library), 15)
     await asyncio.wait_for(polling_trial(executable, library), 15)

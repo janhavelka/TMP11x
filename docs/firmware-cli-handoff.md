@@ -8,12 +8,15 @@ The [runner](cli-protocol.md#runner-protocol-selection) selects the wire
 version from the accepted image before sending the first request. The
 current board builds and accepted images use v1. The [compiled host
 fixture](testing.md#run-the-compiled-cli-fixture) also supports explicit
-v2 framing, [`unique-id`](cli-observations.md#raw-unique-id-words) and
-[verify-only adoption](cli-protocol.md#verify-only-adoption).
+v2 framing, [`unique-id`](cli-observations.md#raw-unique-id-words),
+[verify-only adoption](cli-protocol.md#verify-only-adoption) and
+[witnessed power-on capture](cli-protocol.md#witnessed-power-on-capture).
 These routes belong to `observe`. All current board images use `eeprom`
 for the same raw words. Serial `--adopt` requires a v2 observation
-image and an explicit candidate. The runner rejects v1 before opening
-the port. Fixture authority and inventory admission are unchanged.
+image and an explicit candidate. Serial `--power-on-image` additionally
+requires exclusive scope and the owner's reload assertions. It runs
+without the usual CONFIG and TEMP baseline. Both selections reject v1
+before port open. No reload or programming authority follows from either.
 
 Use the session header or passive session-zero `version` bootstrap. Match `protocol=1`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
 

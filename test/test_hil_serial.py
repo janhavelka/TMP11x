@@ -20,6 +20,8 @@ from hil_tmp11x_protocol import checksum
 FIELDS = {"fixture": "s2 fixture", "port": "COM17", "model": "TMP117", "address": "0x48",
           "route": "direct", "peers": "none", "campaigns": "observe"}
 ADOPT = "continuous 0 1 0 0 alert low threshold unmanaged".split()
+WITNESS = "witnessed-reload same-target stable-power exclusive no-writes".split()
+DEFAULTS = "15 continuous 2 1 0 0 alert low threshold 0".split()
 
 
 def grant(fields):
@@ -106,6 +108,44 @@ class SerialTests(unittest.TestCase):
         with self.assertRaises(hil.Blocked):
             hil.check_grant(grant(fields), self.args)
         hil.check_grant(grant({**fields, "exclusive": "yes"}), self.args)
+
+    def test_power_on_scope_and_image_refusals(self):
+        options = ["--power-on-image", *WITNESS, "--compare-defaults", *DEFAULTS]
+        args = hil.parser().parse_args(self.argv + options)
+        scope = {**FIELDS, "exclusive": "yes"}
+        for encode in (grant, lambda fields: json.dumps(fields).encode()):
+            hil.check_grant(encode(scope), args)
+            for narrow in (FIELDS, {**scope, "campaigns": "power-cycle"}):
+                with self.assertRaises(hil.Blocked):
+                    hil.check_grant(encode(narrow), args)
+        prose = b"Exclusive observation of the same freshly reloaded sensor. Compare the selected defaults."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "100 kHz direct, read-only",
+                  "scope": scope, "bus_hz": 100000, "poll_ready": False, "trial_cycle": None,
+                  "power_on_image": WITNESS, "compare_defaults": DEFAULTS}
+        hil.check_grant(prose, args, json.dumps(review).encode())
+        for original, change in ((prose + b" Changed.", {}), (prose, {"power_on_image": WITNESS[:-1]}),
+                                 (prose, {"compare_defaults": ["7", *ADOPT]}), (prose, {"scope": FIELDS})):
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(original, args, json.dumps({**review, **change}).encode())
+        self.original.write_bytes(grant(scope))
+        with patch.object(hil, "open_port") as opened:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(self.argv + options), 2)
+            self.assertIn("protocol 2 observation image", json.loads(out.getvalue())["reason"])
+            dry = ["dry-run", "--model", "TMP117"]
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(dry + options), 0)
+            commands = json.loads(out.getvalue())["commands"]
+            self.assertEqual([cmd.split()[0] for cmd in commands],
+                             ["version", "bus", "xfer", "power-on-image", "xfer", "compare-defaults", "xfer"])
+            for other in (["--trial-cycle", "1"], ["--poll-ready"], ["--expect-absent"], ["--adopt", *ADOPT]):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(dry + options + other), 2)
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(hil.main(dry + options[6:]), 2)
+                self.assertEqual(hil.main(dry + options[:-1] + ["unmanaged"]), 2)
+                self.assertEqual(hil.main(["dry-run", "--model", "TMP116N", *options]), 2)
+            opened.assert_not_called()
 
     def test_adoption_grant_and_v1_refusal(self):
         self.args.adopt = ADOPT
@@ -432,7 +472,7 @@ class SerialTests(unittest.TestCase):
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
                            bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1, trace_caps=None,
-                           protocol=1, adopt=None):
+                           protocol=1, adopt=None, power_on=False):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -440,10 +480,16 @@ class SerialTests(unittest.TestCase):
         bootstrap[-1] = "last_req=0"
         bus = records[2][:13] + ["bus_hz=100000", f"authorized_mask={mask}"]
         bus[2:5] = ["seq=3", "req=1", "cmd=bus"]
+        if power_on:
+            scan = stored.with_name("power-on-image.golden").read_text().splitlines()[1:15]
+            records[1:] = [line.rsplit(" *", 1)[0].split() for line in scan]
+            comparison = next(row for row in records if "cmd=compare-defaults" in row)
+            comparison[-3:] = ["image_req=3", "selected_fields=15", "matching_fields=15"]
+        else:
+            records[1][-1] = "last_req=2"
         for tokens in records[1:]:
             tokens[2] = "seq=" + str(int(tokens[2][4:]) + 2)
             tokens[3] = "req=" + str(int(tokens[3][4:]) + 1)
-        records[1][-1] = "last_req=2"
         if trace_caps is not None:
             caps = next(row for row in records if "cmd=caps" in row)
             caps[:] = [field for field in caps if not field.startswith(("trace=", "clock_us="))]
@@ -462,6 +508,8 @@ class SerialTests(unittest.TestCase):
                                trial_cycle=trial_cycle, poll_ready=poll_ready, soak_ready=soak_ready,
                                soak_snapshot_s=600.0, soak_poll_ms=None, campaign=campaign, repeat=repeat,
                                alert="open", adopt=adopt)
+        if power_on:
+            args.power_on_image, args.compare_defaults = WITNESS, DEFAULTS
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
@@ -472,6 +520,31 @@ class SerialTests(unittest.TestCase):
             args.trace_plan = {"cells": [{"limits": {"max_clock_us": 10}, "interval_us": 1000}]}
             summary["image"]["route_classes"] = ["observe", "volatile-cycle", "trace"]
         return port, summary, hil.run_session(args, wire, summary, self.root, verify_scope)
+
+    def test_power_on_standalone_replay_and_scope_rechecks(self):
+        with patch.object(hil.secrets, "randbelow", return_value=54):
+            port, summary, run = self.observation_replay(protocol=2, power_on=True)
+            self.assertTrue(asyncio.run(run))
+            self.assertEqual(summary["suites"], {"power-on-image": "PASS"})
+            self.assertEqual(summary["power_on_image"]["comparison"]["matching_fields"], "15")
+            self.assertEqual([frame.split()[3] for frame in port.frames.splitlines()],
+                             [b"version", b"bus", b"xfer", b"power-on-image", b"xfer", b"compare-defaults", b"xfer"])
+            for withdraw_at, forbidden in ((1, b"power-on-image"), (2, b"compare-defaults")):
+                calls = []
+                def withdraw():
+                    calls.append(True)
+                    if len(calls) == withdraw_at:
+                        raise hil.Blocked("grant withdrawn")
+                port, _, run = self.observation_replay(protocol=2, power_on=True, verify_scope=withdraw)
+                with self.assertRaises(hil.Blocked):
+                    asyncio.run(run)
+                self.assertNotIn(forbidden, port.frames)
+            for protocol, routes in ((1, ["observe"]), (2, ["volatile-cycle"])):
+                port, summary, run = self.observation_replay(protocol=protocol, power_on=True)
+                summary["image"]["route_classes"] = routes
+                with self.assertRaises(hil.Blocked):
+                    asyncio.run(run)
+                self.assertFalse(port.frames)
 
     def test_adoption_observation_and_scope_recheck(self):
         def terminal(seq, req, cmd, fields):

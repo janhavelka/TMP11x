@@ -62,6 +62,17 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "power-on-image":
+        image, comparison, interrupted, stale = ends[1], ends[3], ends[6], ends[8]
+        assert [int(r["ptr"]) for r in records if r["req"] == "2" and r["type"] == "row"] == [15, 4, 1, 2, 3, 5, 6, 7, 8]
+        assert image["qualified"] == "1" and image["last_config_source"] == "8"
+        assert comparison["image_req"] == image["req"] and comparison["matching_fields"] == "13"
+        assert interrupted["status"] == "I2C_SHORT_TRANSFER" and interrupted["failed_ptr"] == "1"
+        assert interrupted["possible_cleared"] == "57344" and interrupted["qualified"] == "0"
+        assert stale["status"] == "RESULT_NOT_AVAILABLE" and stale["matching_fields"] == "0"
+        counts = [end for end in ends if end["cmd"] == "xfer"]
+        assert [c["reads"] for c in counts] == ["0", "9", "9", "9", "12"]
+        assert all(c["data_writes"] == c["mux_writes"] == "0" for c in counts)
     elif name == "adopt":
         fault, taken, settings = ends[1], ends[-3], ends[-1]
         assert fault["status"] == "I2C_SHORT_TRANSFER" and fault["failed_ptr"] == fault["possible_loss"] == "1"
@@ -220,6 +231,7 @@ if __name__ == "__main__":
     trial(sys.argv[1], "operations", [])
     trial(sys.argv[1], "protocol2", ["--protocol", "2"], protocol=2)
     trial(sys.argv[1], "adopt", ["--protocol", "2", "--stimulus", "continuous", "--short-at", "3"], protocol=2)
+    trial(sys.argv[1], "power-on-image", ["--protocol", "2", "--stimulus", "continuous", "--short-at", "12"], protocol=2)
     for model, short_at in (("TMP116N", "12"), ("TMP117", "10")):
         trial(sys.argv[1], "unique-id-" + model, ["--protocol", "2", "--model", model, "--short-at", short_at],
               protocol=2, requests="unique-id")

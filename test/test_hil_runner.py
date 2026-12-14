@@ -200,14 +200,16 @@ class PollingTests(unittest.TestCase):
             self.assertEqual(spacing["max_poll_gap_ms"], gap)
             self.assertEqual(spacing["within_observation_window"], gap < 1000)
 
-    def test_adoption_alert_source_is_v2_only(self):
+    def test_v2_alert_sources(self):
         config = next(r for r in iter_replies([golden("campaign.golden")]) if r["cmd"] == "config")
-        previous = {**config, "first_source": "6"}
-        check_config(previous, protocol=2)
-        with self.assertRaises(ProtocolError):
-            check_config(previous)
-        with self.assertRaises(ProtocolError):
-            check_config({**previous, "first_source": "7"}, protocol=2)
+        for source in ("6", "8"):
+            previous = {**config, "first_source": source}
+            check_config(previous, protocol=2)
+            with self.assertRaises(ProtocolError):
+                check_config(previous)
+        for source in ("7", "9"):
+            with self.assertRaises(ProtocolError):
+                check_config({**config, "first_source": source}, protocol=2)
 
     def test_stage40_read_sequences(self):
         bench = HERE.parent / "docs/hil/2026-12-05-likal-coils-u2-com3"
@@ -282,6 +284,107 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         session = self.campaign_stream(edits, **kwargs)
         await session.connect()
         return session, await session.run_observation_campaign()
+
+    witness = "witnessed-reload same-target stable-power exclusive no-writes".split()
+    selection = "15 continuous 2 1 -1 0 alert low threshold 0".split()
+
+    async def test_power_on_admission(self):
+        legacy = self.stream(self.header)
+        await legacy.connect()
+        with self.assertRaisesRegex(ValueError, "protocol 2"):
+            await legacy.run_power_on_image(*self.witness)
+        self.assertFalse(legacy.writer.sent)
+        session = self.stream(V2_BOOT, protocol=2)
+        await session.connect()
+        for witness in ([], self.witness[1:], [*self.witness[:-1], "unknown"]):
+            with self.assertRaises(ValueError):
+                await session.run_power_on_image(*witness)
+        for mask in ("0", "16", "01", "-1", 1):
+            with self.assertRaises(ValueError):
+                await session.run_power_on_image(*self.witness, compare=[mask, *self.selection[1:]])
+        for command in ("power-on-image", "compare-defaults"):
+            with self.assertRaises(ValueError):
+                await session.observe(command)
+        self.assertFalse(session.writer.sent)
+
+    async def test_power_on_partial_match_and_failed_recapture(self):
+        session = self.stream(golden("power-on-image.golden"), protocol=2)
+        await session.connect()
+        first = await session.run_power_on_image(*self.witness, compare=self.selection)
+        self.assertFalse(first.ok)
+        self.assertEqual(first.comparison["matching_fields"], "13")
+        second = await session.run_power_on_image(*self.witness, compare=self.selection)
+        self.assertFalse(second.ok)
+        self.assertEqual(second.capture.terminal["alert_loss"], "1")
+        self.assertIsNone(second.comparison)
+        self.assertEqual(session.writer.sent, golden("power-on-image.in").splitlines(keepends=True)[:8])
+
+    async def test_power_on_capture_only_across_tick_wrap(self):
+        bodies = [line.split(b" *")[0] for line in golden("power-on-image.golden").splitlines()[:13]]
+        bodies[2] = bodies[2].replace(b"at=5", b"at=4294967294")
+        bodies[3] = bodies[3].replace(b"at=10", b"at=2")
+        session = self.stream(b"".join(map(frame, bodies)), protocol=2)
+        await session.connect()
+        result = await session.run_power_on_image(*self.witness)
+        self.assertTrue(result.ok)
+        self.assertIsNone(result.comparison)
+        self.assertEqual(session.last_request, 3)
+
+    async def test_power_on_guard_and_timeout_prefixes(self):
+        bodies = [line.split(b" *")[0] for line in golden("power-on-image.golden").splitlines()]
+        for n, pointer, status, raw in (
+            (1, 4, "OPERATION_TIMEOUT", 279),  # Expiry waiting for startup.
+            (2, 4, "OPERATION_TIMEOUT", 0),    # Late but complete guard.
+            (2, 4, "EEPROM_UNSAFE", 0xc000),
+            (2, 4, "MEASUREMENT_NOT_READY", 0x4000),
+            (3, 1, "MEASUREMENT_NOT_READY", 0x1100),
+            (9, 8, "OPERATION_TIMEOUT", 0x4444),
+        ):
+            with self.subTest(n=n, pointer=pointer, status=status):
+                data = bodies[:n + 2]
+                data[-1] = b" ".join(b"raw=%d" % raw if t.startswith(b"raw=") else t for t in data[-1].split())
+                end = bodies[11].replace(b"seq=12", b"seq=%d" % (n + 3)).replace(b"index=9", b"index=%d" % n)
+                end = end.replace(b"rows=9", b"rows=%d" % n).replace(b"status=OK", b"status=" + status.encode())
+                end = end.replace(b"failed_ptr=null", b"failed_ptr=%d" % pointer).replace(b"qualified=1", b"qualified=0")
+                if n < 3:
+                    end = end.replace(b"last_config_at=12 last_config_source=8",
+                                      b"last_config_at=null last_config_source=null")
+                after = bodies[12].replace(b"seq=13", b"seq=%d" % (n + 4)).replace(b"=9 ", b"=%d " % n)
+                session = self.stream(b"".join(map(frame, [*data, end, after])), protocol=2)
+                await session.connect()
+                result = await session.run_power_on_image(*self.witness, compare=self.selection)
+                self.assertFalse(result.ok)
+                self.assertIsNone(result.comparison)
+                self.assertEqual(len(result.capture.rows), n)
+
+    async def test_power_on_rejects_inconsistent_evidence(self):
+        bodies = [line.split(b" *")[0] for line in golden("power-on-image.golden").splitlines()]
+        for index, old, new in (
+            (2, b"raw=279", b"raw=4375"), (3, b"raw=0", b"raw=16384"), (3, b"raw=0", b"raw=32768"),
+            (3, b"at=10", b"at=8"), (6, b"at=16", b"at=13"),
+            (3, b"startup_proven=1", b"startup_proven=0"), (4, b"raw=256", b"raw=4352"),
+            (4, b"cleared=57344", b"cleared=0"), (4, b"at=12", b"at=null"),
+            (6, b"generation=0", b"generation=1"), (7, b"trust=UNKNOWN", b"trust=VERIFIED"),
+            (9, b"OFFSET", b"EEPROM3"), (10, b"ptr=8", b"ptr=7"),
+            (11, b"qualified=1", b"qualified=0"), (11, b"last_config_source=8", b"last_config_source=5"),
+            (12, b"=9 ", b"=10 "), (12, b"data_writes=0", b"data_writes=1"),
+            (13, b"matching_fields=13", b"matching_fields=15"), (13, b"image_req=2", b"image_req=1"),
+            (13, b"selected_fields=15", b"selected_fields=13"), (14, b"=9 ", b"=10 "),
+            (18, b"alert_loss=1", b"alert_loss=0"), (18, b"failed_ptr=1", b"failed_ptr=3"),
+            (18, b"possible_cleared=57344", b"possible_cleared=0"), (19, b"=12 ", b"=11 "),
+        ):
+            with self.subTest(field=old, replacement=new):
+                data = bodies.copy()
+                self.assertIn(old, data[index])
+                data[index] = data[index].replace(old, new)
+                session = self.stream(b"".join(map(frame, data)), protocol=2)
+                await session.connect()
+                if index > 14:
+                    await session.run_power_on_image(*self.witness, compare=self.selection)
+                with self.assertRaises(ProtocolError):
+                    await session.run_power_on_image(*self.witness, compare=self.selection)
+                if index <= 12:
+                    self.assertLessEqual(session.last_request, 3)
 
     async def test_unique_id_refuses_v1_without_sending(self):
         session = self.stream(self.header)
