@@ -3,6 +3,7 @@
 #include "DeviceEvidence.h"
 #include "Identity.h"
 #include "ModelDescriptor.h"
+#include "OperationBudget.h"
 #include "TMP11x/Temperature.h"
 
 namespace TMP11x {
@@ -77,15 +78,12 @@ Status TMP11x::readDiagnosticWord(std::uint8_t pointer, RegisterObservation& out
   if (!transfer.status.ok()) return transfer.status;
 
   auto status = transfer.status;
-  if (access == command::Access::PROTECTED_WORD || pointer == command::deviceId) {
-    evidence.checkImageWord(pointer, raw);
-  }
+  if (access == command::Access::PROTECTED_WORD) evidence.checkImageWord(pointer, raw);
   if (pointer == command::deviceId) {
+    const auto previous = _identity;
     const auto family = detail::decodeIdentity(_config, raw, _identity);
-    if (!family.ok()) {
-      clearLiveState();
-      status = family;
-    }
+    evidence.observeIdentity(previous);
+    if (!family.ok()) status = family;
   } else if (pointer == command::eepromUnlock) {
     // Retain EUN and BUSY for guarded operations while returning the complete diagnostic word.
     evidence.observeGuard(raw, transfer.completedMs);
@@ -175,17 +173,36 @@ Status TMP11x::readEepromSnapshot(EepromSnapshot& out) {
     return lockRead;
   }
   out.lock = EepromLockObservation{word.raw, word.observedAtMs};
+  return readEepromWords(out, nullptr);
+}
 
+// Diagnostic snapshots are health-neutral. Before a write the same map and
+// raw prefix belong to one timed, tracked operation, including startup.
+Status TMP11x::readEepromWords(EepromSnapshot& out, detail::OperationBudget* budget) {
   const auto& map = *detail::findModelDescriptor(_config.model);
   while (out.wordCount < map.capabilities.eepromWordCount) {
     const auto pointer = map.eepromPointers[out.wordCount];
-    const auto status = readRegister(pointer, word);
-    if (!status.ok()) {
-      out.failedPointer = pointer;
-      return status;
+    out.failedPointer = pointer;
+    if (budget) {
+      auto status = budget->awaitDispatch(_config, _live.startupReady ? 0 : detail::startupWaitUs);
+      if (!status.ok()) return status;
+      _live.startupReady = true;
+      std::uint16_t raw{};
+      const auto read = detail::readWord(detail::RegisterTransport::tracked(*this), pointer, raw, budget->remainingMs);
+      if (read.status.ok()) {
+        detail::DeviceEvidence{*this}.checkImageWord(pointer, raw);
+        out.words[out.wordCount++] = {pointer, raw, read.completedMs};
+      }
+      status = budget->finishTransfer(read);
+      if (!status.ok()) return status;
+    } else {
+      RegisterObservation word;
+      const auto status = readRegister(pointer, word);
+      if (!status.ok()) return status;
+      out.words[out.wordCount++] = {pointer, word.raw, word.observedAtMs};
     }
-    out.words[out.wordCount++] = {pointer, word.raw, word.observedAtMs};
   }
+  out.failedPointer.reset();
   return Status::Ok();
 }
 

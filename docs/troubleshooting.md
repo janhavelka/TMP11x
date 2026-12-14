@@ -65,6 +65,13 @@ After a short, failed or late write, inspect the returned status, desired settin
 
 On `EEPROM_UNSAFE` the device reported an unlocked EEPROM. Suspend writes and have the board owner resolve the device state. Once corrected, report the outside change with `invalidateDeviceState()` and establish a verified profile. On TMP116/N, pointer `0x07` is an EEPROM data shadow. Offset management and addressed reset return `UNSUPPORTED` on those models.
 
+If `writeEepromScratch` returns `UNSUPPORTED`, check the separate
+`i2cScratchWrite` hook and the adapter's default-off `scratchWrite` flag.
+Preserve `result.original` before another call. After a timeout, check
+`result.attempted()` and `result.transferStatus`. A possible write may
+have obscured a factory ID word even if no ACK arrived. Verify the unit
+and read the live shadow explicitly. Recovery does not restore that word.
+
 v1.0.0 does not implement EEPROM programming. Under the specified
 contract, a programming session that times out while BUSY remains
 uncertain. Polling `04` can establish idle. Acknowledgement, cancellation and taking

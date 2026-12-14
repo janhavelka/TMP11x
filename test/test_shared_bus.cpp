@@ -122,9 +122,49 @@ void registerPolicy() {
   CHECK(f.hw.mask == 1 && f.bus.snapshot().muxWrites == 2 && f.bus.snapshot().dataWrites == 1);
 }
 
+void scratchFrames() {
+  using TMP11x::Model;
+  Fixture disabled;
+  auto other = disabled.bus.binding(second);
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Hardware hw;
+    auto& chip = hw.chips[1];
+    chip.model = model;
+    const bool four = model == Model::TMP116 || model == Model::TMP116N;
+    chip.words[15] = four ? 0x1116 : 0x2117;
+    chip.generalCallImage = chip.words;
+    SharedBus<Hardware> bus(hw, 0x70, 5, {false, false, false, true});
+    auto binding = bus.binding(second);
+    auto c = binding.tmp11xConfig(model);
+    CHECK(adapter_test::refusesInvalidScratchFrames(c, other.tmp11xConfig(model)));
+    CHECK(!bus.snapshot().muxWrites && !hw.mask && !disabled.bus.snapshot().muxWrites && !disabled.hw.mask);
+    c.timeUser = &hw;
+    c.nowMs = [](void* user) {
+      auto& hardware = *static_cast<Hardware*>(user);
+      hardware.advance();
+      return static_cast<std::uint32_t>(hardware.nowUs() / 1000);
+    };
+    TMP11x::TMP11x sensor;
+    CHECK(sensor.bind(c).ok());
+    std::uint8_t index = 0;
+    for (const std::uint8_t pointer : {5, 6, 7, 8}) {
+      if (!adapter_test::scratchPointer(model, pointer)) continue;
+      chip.armScratch(pointer);
+      TMP11x::ScratchResult result;
+      CHECK(sensor.writeEepromScratch(++index, 0xFE80, TMP11x::TraceabilityLoss::ACKNOWLEDGE, result).ok());
+      CHECK(result.attempted() && result.original.words[index - 1].pointer == pointer);
+      CHECK(result.original.words[index - 1].raw == 0);
+      if (index > 1) CHECK(result.original.words[index - 2].raw == 0xFE80);
+      CHECK(hw.mask == 2 && chip.words[pointer] == 0xFE80 && chip.cycles[pointer] == 0);
+    }
+    CHECK(bus.snapshot().muxWrites == 1 && hw.routes[0].trace.empty());
+    CHECK(bus.snapshot().dataWrites == (four ? 4u : 3u));
+  }
+}
+
 void optionalFrames() {
-  for (unsigned flags = 0; flags < 8; ++flags) {
-    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4)};
+  for (unsigned flags = 0; flags < 16; ++flags) {
+    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4), bool(flags & 8)};
     Hardware hw;
     auto& route = hw.routes[1];
     route.allowAlertResponse = enabled.alertResponse;
@@ -133,6 +173,7 @@ void optionalFrames() {
     SharedBus<Hardware> bus(hw, 0x70, 5, enabled);
     auto binding = bus.binding(second);
     const auto c = binding.tmp117Config();
+    CHECK(bool(c.i2cScratchWrite) == enabled.scratchWrite);
     CHECK(bool(c.i2cGeneralCall) == enabled.generalCallReset);
     CHECK(bool(c.i2cReceive) == (enabled.alertResponse || enabled.retainedTemperature));
     CHECK(adapter_test::refusesProtectedFrames(c));
@@ -543,6 +584,7 @@ void singleDirectSensor() {
 int main() {
   collisions();
   registerPolicy();
+  scratchFrames();
   optionalFrames();
   independentReceives();
   selectorNackDuringScan();

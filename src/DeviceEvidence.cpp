@@ -39,13 +39,21 @@ IdentityResult DeviceEvidence::identifyAfterReset(OperationBudget& budget) {
 IdentityResult DeviceEvidence::identify(OperationBudget& budget) {
   auto& reset = device._pendingReset;
   if (reset && reset->address == device._config.i2cAddress) reset.reset();
+  const auto previous = device._identity;
   auto id = readIdentity(RegisterTransport::tracked(device), device._identity, budget.remainingMs);
   // Even a late read can reveal a different revision within the compatible family.
-  if (id.transfer.status.ok()) checkImageWord(command::deviceId, device._identity.raw);
-  if (id.status.is(Err::IDENTITY_MISMATCH)) device.clearLiveState();
+  if (id.transfer.status.ok()) id.revisionChanged = observeIdentity(previous);
   const auto status = budget.finishTransfer(id.transfer);
   if (!status.ok()) id.status = status;
   return id;
+}
+
+bool DeviceEvidence::observeIdentity(const IdentityInfo& previous) noexcept {
+  const auto& current = device._identity;
+  const bool changed = previous.compatible && current.compatible && previous.raw != current.raw;
+  if (!current.compatible || changed) device.clearLiveState();
+  else checkImageWord(command::deviceId, current.raw);
+  return changed;
 }
 
 void DeviceEvidence::checkImageWord(std::uint8_t pointer, std::uint16_t raw) noexcept {
@@ -56,9 +64,10 @@ void DeviceEvidence::checkImageWord(std::uint8_t pointer, std::uint16_t raw) noe
   if (changed & mask) image.reset();
 }
 
-Status DeviceEvidence::readGuard(OperationBudget& budget) {
+Status DeviceEvidence::readGuard(OperationBudget& budget, std::optional<EepromLockObservation>* observation) {
   std::uint16_t raw = 0;
   const auto result = readWord(RegisterTransport::tracked(device), command::eepromUnlock, raw, budget.remainingMs);
+  if (observation && result.status.ok()) *observation = EepromLockObservation{raw, result.completedMs};
   const auto guard = result.status.ok() ? observeGuard(raw, result.completedMs) : result.status;
   const auto status = budget.finishTransfer(result);
   return status.ok() ? guard : status;
@@ -307,6 +316,8 @@ void DeviceEvidence::observeWrite(std::uint8_t pointer, std::uint16_t raw,
   if (!transfer.attempted) return;
   auto& live = device._live;
   live.powerOnImage.reset();
+  // A TMP116/N scratch write at 07 has no OFFSET or managed profile effect.
+  if (command::accessFor(device._config.model, pointer) == command::Access::PROTECTED_WORD) return;
   const auto field = fieldFor(pointer);
   if (!field) return;
   if (!transfer.status.ok()) markDirty(DirtyReason::AMBIGUOUS_WRITE, *field);

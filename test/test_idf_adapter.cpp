@@ -150,11 +150,31 @@ void registerPolicy() {
   CHECK(!last.read && last.pointer == 7 && last.msb == 0xFE && last.lsb == 0x80);
 }
 
+void scratchFrames() {
+  using TMP11x::Model;
+  Fixture disabled;
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Fixture f({false, false, false, true});
+    const auto c = f.config(0x49, model);
+    CHECK(adapter_test::refusesInvalidScratchFrames(c, disabled.config(0x49, model)));
+    CHECK(!f.sdk.selectCalls && !disabled.sdk.selectCalls);
+    for (const std::uint8_t pointer : {5, 6, 7, 8}) {
+      if (!adapter_test::scratchPointer(model, pointer)) continue;
+      const std::uint8_t frame[]{pointer, 0xFE, 0x80};
+      CHECK(c.i2cScratchWrite(0x49, frame, 3, 1000, c.i2cUser).ok());
+      const auto& last = f.sdk.trace.back();
+      CHECK(!last.read && last.address == 0x49 && last.pointer == pointer && last.msb == 0xFE && last.lsb == 0x80);
+    }
+    CHECK(f.bus.snapshot().dataWrites == (model == Model::TMP116 || model == Model::TMP116N ? 4u : 3u));
+  }
+}
+
 void optionalFrames() {
-  for (unsigned flags = 0; flags < 8; ++flags) {
-    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4)};
+  for (unsigned flags = 0; flags < 16; ++flags) {
+    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4), bool(flags & 8)};
     Fixture f(enabled);
     const auto& c = f.words;
+    CHECK(bool(c.i2cScratchWrite) == enabled.scratchWrite);
     CHECK(bool(c.i2cGeneralCall) == enabled.generalCallReset);
     CHECK(bool(c.i2cReceive) == (enabled.alertResponse || enabled.retainedTemperature));
     CHECK(adapter_test::refusesProtectedFrames(c));
@@ -354,6 +374,7 @@ void consolePackets() {
 int main() {
   timeoutBoundaries();
   registerPolicy();
+  scratchFrames();
   optionalFrames();
   receiveFailures();
   dispatchAndBudget();

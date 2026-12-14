@@ -134,9 +134,10 @@ and `0x0160` for TMP117/M/N and TMP119, a programming session for every model
 and stored CONFIG mask `0x07FC`. Only capable models can select managed OFFSET.
 General call and ARA are bus capabilities. The development core supports
 [opt-in segment reset and alert response](api-contracts.md#stage-59-bus-operations)
-across all six models, including TMP116/N. The
-[commissioning operations](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
-remain pending.
+across all six models, including TMP116/N.
+[Locked scratch](api-contracts.md#locked-scratch) uses the same one-based
+word map as diagnostics. The [programming session](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
+remains pending.
 
 The [EEPROM and reset policy](eeprom-and-reset-policy.md) and the
 [EEPROM traceability guide](../README.md#read-eeprom-traceability-metadata)

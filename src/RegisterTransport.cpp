@@ -87,8 +87,13 @@ Status checkWrite(Model model, std::uint8_t pointer, std::uint16_t value, WriteA
     case command::Access::INVALID:
       return Status::Error(Err::INVALID_PARAM, "Unmapped register pointer");
     case command::Access::OBSERVE:
-    case command::Access::PROTECTED_WORD:
       return Status::Error(Err::UNSUPPORTED, "Register writes are prohibited");
+    case command::Access::PROTECTED_WORD:
+      if (access.purpose != WritePurpose::LOCKED_SCRATCH || pointer == command::eepromUnlock ||
+          !(findModelDescriptor(model)->capabilities.traceabilityMask & (1u << pointer))) {
+        return Status::Error(Err::UNSUPPORTED, "Register writes are prohibited");
+      }
+      break;
     case command::Access::STABLE_CONFIG:
       if (access.purpose == WritePurpose::ONE_SHOT) {
         if ((value & command::modeMask) != command::modeMask ||
@@ -224,11 +229,13 @@ TransferResult writeFrame(RegisterTransport transport, const std::uint8_t* tx, s
   }
   const auto permission = checkWrite(binding.model, tx[0], decodeWord(tx + 1), access);
   if (!permission.ok()) return {permission, false};
+  const auto write = access.purpose == WritePurpose::LOCKED_SCRATCH ? binding.i2cScratchWrite : binding.i2cWrite;
+  if (!write) return {Status::Error(Err::UNSUPPORTED, "No scratch write callback"), false};
 
   const auto allowed = transport.authorizeJobTransfer(remainingMs);
   if (!allowed.ok()) return {allowed, false};
   const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
-  const auto status = binding.i2cWrite(binding.i2cAddress, tx, txLen, grant, binding.i2cUser);
+  const auto status = write(binding.i2cAddress, tx, txLen, grant, binding.i2cUser);
   const auto result = callbackResult(transport, status, true);
   if (transport.jobOwner) Operations{*transport.jobOwner}.recordWrite(result);
   return result;

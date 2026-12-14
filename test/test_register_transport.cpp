@@ -95,9 +95,9 @@ void invalidWritePurposes() {
         {0x0F, Err::UNSUPPORTED, "Register writes are prohibited"},
         {0x12, Err::INVALID_PARAM, "Unmapped register pointer"},
     };
-    // Five defined purposes occupy 0..4. Include a negative representation.
+    // Include a negative representation and every value above the last defined purpose.
     for (int raw = -1; raw <= 255; ++raw) {
-      if (raw >= 0 && raw <= 4) continue;
+      if (raw >= 0 && raw <= static_cast<int>(WritePurpose::LOCKED_SCRATCH)) continue;
       const WriteAccess access{static_cast<WritePurpose>(raw), true, true};
       for (const auto& test : cases) {
         const auto result = writeWord(config, test.pointer, 0x0220, access, 50);
@@ -108,6 +108,31 @@ void invalidWritePurposes() {
       }
     }
     CHECK(chip.words == original);
+  }
+}
+
+void scratchPurpose() {
+  for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
+                           Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    FakeTmp11xBus bus;
+    auto config = configFor(bus, model);
+    constexpr WriteAccess scratch{WritePurpose::LOCKED_SCRATCH, true, true};
+    checkRefused(writeWord(config, 5, 0xFFFF, scratch, 50), bus, 0);
+    config.i2cScratchWrite = FakeTmp11xBus::write;
+    for (unsigned i = 0; i <= 255; ++i) {
+      const auto pointer = static_cast<std::uint8_t>(i);
+      const bool data = i == 5 || i == 6 || i == 8 ||
+          (i == 7 && (model == Model::TMP116 || model == Model::TMP116N));
+      if (!data) {
+        checkRefused(writeWord(config, pointer, 0x8000, scratch, 50), bus, 0);
+      } else {
+        for (const auto proof : {WriteAccess{WritePurpose::LOCKED_SCRATCH, false, true},
+                                 WriteAccess{WritePurpose::LOCKED_SCRATCH, true, false},
+                                 stable, limit, offset, oneShot, addressedReset}) {
+          checkRefused(writeWord(config, pointer, 0x8000, proof, 50), bus, 0);
+        }
+      }
+    }
   }
 }
 
@@ -789,6 +814,7 @@ int main() {
   registerAccessByModel();
   protectedWritesDenyEveryPayload();
   invalidWritePurposes();
+  scratchPurpose();
   addressedResetAdmission();
   publicRoutesPreserveEeprom();
   writeRevokesSelection();

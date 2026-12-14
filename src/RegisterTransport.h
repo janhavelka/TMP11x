@@ -53,7 +53,7 @@ struct TransferResult {
   std::optional<std::uint32_t> completedMs{};  // Callback return tick for deadline accounting.
 };
 
-enum class WritePurpose { STABLE_CONFIG, LIMIT, MANAGED_OFFSET, ONE_SHOT, ADDRESSED_RESET };
+enum class WritePurpose { STABLE_CONFIG, LIMIT, MANAGED_OFFSET, ONE_SHOT, ADDRESSED_RESET, LOCKED_SCRATCH };
 
 // Supplied by the typed operation owner. Both proofs belong to the current
 // target and uninterrupted operation. The serializer never acquires a guard.

@@ -55,7 +55,8 @@ can install a different binding.
 | `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP and SMBus alert response. Changing the hook in a device binding requires rebinding. |
 | `receiveScope` | An installed hook handles `ReceiveScope::BOTH` by default. Choose `ALERT_RESPONSE_ONLY` or `RETAINED_TEMP_ONLY` for one frame class. A disabled operation returns `UNSUPPORTED` before dispatch, without losing evidence. The scope belongs to the binding. |
 | `i2cGeneralCall` | Optional segment write callback using `i2cUser`. Only seven-bit address `00`, payload `06`. Defaults to null. The ordinary write callback never carries this command. |
-| `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, image capture, trigger-only issuance, addressed and segment resets, general-call idle checks and alert scans, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
+| `i2cScratchWrite` | Optional `I2cWriteFn` using `i2cUser`. Only a guarded data shadow at the bound address. Defaults to null. Changing the hook requires rebinding. |
+| `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, image capture, scratch, trigger-only issuance, addressed and segment resets, general-call idle checks and alert scans, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
 | `readAlertPin`, `gpioUser` | Optional `Status (*)(bool& high, void*)` reading the physical GPIO level. The context identifies the pin. A missing hook makes this observation unavailable. No pin setup or interrupt handling occurs. |
 | `offlineThreshold` | Positive consecutive tracked failure count at which health becomes OFFLINE. |
@@ -84,7 +85,7 @@ sends pointer, MSB and LSB. The separate general-call write sends only
 bytes delivered, including on error. The adapter checks lengths and reports
 a short transfer as an error even if the controller returned success.
 
-Only write callbacks (`i2cWrite` and `i2cGeneralCall`) may return
+Only write callbacks (`i2cWrite`, `i2cScratchWrite` and `i2cGeneralCall`) may return
 `I2C_NOT_STARTED`. It guarantees the adapter
 never started the target transaction, for example when route selection
 failed or used up the grant. Count separate mux traffic at board level.
@@ -403,8 +404,8 @@ TMP119 from the TMP117 family. See the [startup and programming policy](eeprom-a
 
 The core implements retained TEMP, general call and SMBus alert response
 (ARA). [Example adapters](board-integration.md#optional-bus-frames) enable
-the three frames independently, all off by default. Session writes and
-locked scratch remain disabled. Write allowlists use the bound model
+the three frames independently, all off by default. Locked scratch has
+its own enable. Session writes remain disabled. Write allowlists use the bound model
 and address, including the model's `07` meaning. General call and ARA
 capabilities belong to the bus transport.
 
@@ -513,6 +514,32 @@ Bus facts and timing figures: SBOS740A pp.15–23,25–26,35, SNOSD82D
 pp.16–24,26–28,34 and SNIS236 pp.18–26,29,33–35. The [ledger](registers/tmp11x.json)
 keeps the pin-versus-status conflicts and model-specific startup record.
 
+### Locked scratch
+
+`writeEepromScratch(index, value, TraceabilityLoss::ACKNOWLEDGE, result)`
+works on a free binding before or after initialization. Keep stable power
+and exclusive ownership through return. An invalid one-based index or
+missing acknowledgement returns `INVALID_PARAM`. A missing scratch hook
+returns `UNSUPPORTED`. The driver never falls back to `i2cWrite`.
+
+The call honors a pending addressed-reset wait, checks ID and establishes
+missing startup proof. Any observed change between compatible ID revisions
+discards live evidence, including startup proof, even on a diagnostic or late
+read. If scratch itself observes that change it stops with `INVALID_CONFIG`.
+Recheck the unit and route. A matching ID alone cannot establish continuity.
+Next it reads every mapped shadow in order and finally reads `04` once.
+EUN latches `EEPROM_UNSAFE`. BUSY alone returns `MEASUREMENT_NOT_READY`.
+Only a timely safe guard and remaining budget allow a single shadow write.
+
+Every call replaces `ScratchResult`. Its `original` snapshot retains complete
+words, including late arrivals, and the failed or blocked read pointer.
+The lock observation follows the shadow words. `transferStatus` reports
+the write callback outcome independently of deadline expiry. If the callback
+was never invoked or ruled out START, `attempted()` is false. Every possible
+dispatch invalidates image comparison, even if the value was unchanged.
+Scratch leaves the managed profile and calibration alone. There is no
+readback, retry, reload or endurance charge.
+
 ### Power-on image
 
 Use `readPowerOnImage(ReloadEvidence::SAME_TARGET_UNCHANGED, snapshot)`
@@ -572,6 +599,7 @@ words always use individual checked transfers.
 | `invalidateRetainedPointer()` | Any slot state. Owner-serialized. | Forget the selection only, without callbacks. Required on route changes. Use full device invalidation on possible interference. |
 | `tryReadFresh(Sample&)` | Initialized, verified clean, retained startup proof, desired continuous and free. | Untimed, at most three tracked callbacks (guard, CONFIG if needed, TEMP if eligible). One attempt. A wait condition returns immediately. |
 | `triggerOneShot(TriggerResult&)` | Free, verified shutdown, startup proof, clock, exclusive ownership. | One tracked EEPROM_UL read and at most one CONFIG write within `operationTimeoutMs`. EEPROM BUSY gives `MEASUREMENT_NOT_READY`. |
+| [`writeEepromScratch`](#locked-scratch) | Bound, free, clock, scratch hook, traceability acknowledgement and exclusive ownership. | Up to seven tracked transfers on TMP116/N or six on other models. No CONFIG or TEMP reads. |
 | `readFreshBlocking(Sample&, uint32_t timeoutMs)`, `readOneShotBlocking(Sample&, uint32_t timeoutMs)` | Same trust/ownership as try-fresh, clock and positive bounded deadline. Continuous for the former, shutdown for the latter. | Tracked, paced continuous observation or one guarded trigger followed by polling. Each step uses at most one callback. |
 | `reset()` | Initialized, free, supported model, verified stable CONFIG, valid startup proof, clock and guard. | One addressed command plus bounded observations described below. No replay on return. Later explicit recover can reapply the retained target. |
 | `resetUnverified()` | Bound, free, supported model, uninitialized, UNKNOWN, no unresolved dirty fields, clock. | ID, startup wait, guard and CONFIG before one addressed command. Retains the reset wait. No replay or readback. |

@@ -2,10 +2,15 @@
 
 ## Unreleased
 
+Added `writeEepromScratch()` for a single volatile shadow write. It requires
+explicit traceability-loss acknowledgement and a separate, default-off
+`Config::i2cScratchWrite` hook. It returns the original shadow words and
+checks the lock immediately before writing.
+
 Added `readPowerOnImage()` and `comparePowerOnDefaults()` for checking
 selected startup settings before initialization. All six models report
 the stored CONFIG mask, hardware programming capability and the pointers
-that may contain factory traceability data. EEPROM writes remain disabled.
+that may contain factory traceability data. EEPROM programming remains disabled.
 
 Added `scanAlertResponses()` for bounded, opt-in SMBus alert response
 receives. Callers retain raw replies and the reason the scan stopped.

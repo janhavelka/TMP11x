@@ -1,7 +1,6 @@
 #pragma once
 
 #include "../common/BusFrames.h"
-#include "../common/RegisterPolicy.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -103,7 +102,6 @@ class WireTransport {
   TransferCounts snapshot() const { return counts_; }
 
   static void configure(TMP11x::Config& binding) {
-    tmp11x_example::bindRegisters<WireTransport>(binding);
     auto* bus = static_cast<WireTransport*>(binding.i2cUser);
     tmp11x_example::bindFrames<WireTransport>(binding, bus ? bus->enabled_ : tmp11x_example::BusFrames{});
     if (!bus || !bus->read_) binding.i2cReceive = nullptr;
@@ -125,14 +123,15 @@ class WireTransport {
     return bus->receiveOnly(address, rx, len, received, ms);
   }
 
-  template<TMP11x::Model model>
+  template<TMP11x::Model model, bool scratch = false>
   static TMP11x::Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                               std::uint32_t timeoutMs, void* user) {
     if (!user) return invalidFrame();
     auto& bus = *static_cast<WireTransport*>(user);
     const auto start = bus.clock_();
     if (!tx || txLen != 3 || !TMP11x::isValidAddress(address)) return invalidFrame();
-    if (!tmp11x_example::writable<model>(tx)) return invalidFrame();
+    if (scratch && !bus.enabled_.scratchWrite) return Status::Error(Err::I2C_NOT_STARTED, "Scratch disabled");
+    if (!tmp11x_example::writable<model, scratch>(tx)) return invalidFrame();
     return bus.transfer(address, tx, txLen, nullptr, start, timeoutMs);
   }
 

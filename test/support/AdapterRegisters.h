@@ -42,4 +42,31 @@ inline bool mappedWords(const TMP11x::Config& c) {
   return c.i2cWrite(c.i2cAddress, frame, 3, 1000, c.i2cUser).ok();
 }
 
+inline bool scratchPointer(TMP11x::Model model, unsigned pointer) {
+  const bool four = model == TMP11x::Model::TMP116 || model == TMP11x::Model::TMP116N;
+  return pointer == 5 || pointer == 6 || (four && pointer == 7) || pointer == 8;
+}
+
+// Neither the ordinary callback on an enabled bus nor a copied scratch
+// callback on a disabled bus can authorize protected data writes.
+inline bool refusesInvalidScratchFrames(const TMP11x::Config& c, const TMP11x::Config& disabled) {
+  const auto write = c.i2cScratchWrite;
+  if (!write || disabled.i2cScratchWrite || !refusesProtectedFrames(c)) return false;
+  const auto addr = c.i2cAddress;
+  const std::uint8_t valid[]{5, 0xFE, 0x80, 0};
+  if (!write(addr, valid, 3, 1000, disabled.i2cUser).is(TMP11x::Err::I2C_NOT_STARTED) ||
+      !write(addr, valid, 3, 1, c.i2cUser).is(TMP11x::Err::I2C_NOT_STARTED)) return false;
+  if (write(addr ^ 1U, valid, 3, 1000, c.i2cUser).ok() ||
+      write(addr, nullptr, 3, 1000, c.i2cUser).ok() ||
+      write(addr, valid, 2, 1000, c.i2cUser).ok() ||
+      write(addr, valid, 4, 1000, c.i2cUser).ok()) return false;
+  for (unsigned pointer = 0; pointer < 256; ++pointer) {
+    if (scratchPointer(c.model, pointer)) continue;
+    const std::uint8_t frame[]{static_cast<std::uint8_t>(pointer), 0x80, 0};
+    if (write(addr, frame, 3, 1000, c.i2cUser).ok()) return false;
+  }
+  const std::uint8_t relock[]{4, 0, 0};
+  return !write(addr, relock, 3, 1000, c.i2cUser).ok();
+}
+
 }  // namespace adapter_test

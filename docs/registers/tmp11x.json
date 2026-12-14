@@ -7,7 +7,7 @@
     "nvm_mask": "Register-positioned bits eligible for EEPROM storage in the silicon. Zero means the field is outside that storage domain. Only the explicitly selected session-program operations may use these bits.",
     "policy": "Ordinary routes only: observe permits a read of a hardware read-only register. deny-write permits observation and refuses all data writes even if hardware is R/W. guarded permits only the named typed volatile mutation after its prerequisites. mixed CONFIG separates status, stable settings and explicit commands. No public raw data writes.",
     "safety": "docs/eeprom-and-reset-policy.md defines startup, the operation-local guard, fail-closed EUN handling, protected shadow access, reset and outside interference.",
-    "operations": "Each planned operation applies to every exact BOM model in its profile. Ordinary routes cannot invoke these writes. Register names resolve to the checked map. Program masks select NVM-eligible bits. continuous_start requires model-scoped evidence under the safety policy. A fixture observation records only its stated scope.",
+    "operations": "Each opt-in operation applies to every exact BOM model in its profile. Ordinary routes cannot invoke these writes. Register names resolve to the checked map. Program masks select NVM-eligible bits. continuous_start requires model-scoped evidence under the safety policy. A fixture observation records only its stated scope.",
     "owners": "Numbers identify forward stages for implementation and verification. The feature matrix records the evidence level per row and model."
   },
   "operation_guard": {
@@ -27,13 +27,13 @@
         {"operation": "session-program", "register": "THIGH", "status": "planned", "mask": 65535},
         {"operation": "session-program", "register": "TLOW", "status": "planned", "mask": 65535},
         {"operation": "session-program", "register": "EEPROM1", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM1", "status": "planned", "traceability_ack": true},
+        {"operation": "locked-scratch", "register": "EEPROM1", "status": "enforced", "traceability_ack": true},
         {"operation": "session-program", "register": "EEPROM2", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM2", "status": "planned", "traceability_ack": true},
+        {"operation": "locked-scratch", "register": "EEPROM2", "status": "enforced", "traceability_ack": true},
         {"operation": "session-program", "register": "EEPROM3", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM3", "status": "planned", "traceability_ack": true},
+        {"operation": "locked-scratch", "register": "EEPROM3", "status": "enforced", "traceability_ack": true},
         {"operation": "session-program", "register": "EEPROM4", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM4", "status": "planned", "traceability_ack": true}
+        {"operation": "locked-scratch", "register": "EEPROM4", "status": "enforced", "traceability_ack": true}
       ],
       "fixture_observations": [],
       "source": "docs/reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf",
@@ -555,12 +555,12 @@
         {"operation": "session-program", "register": "THIGH", "status": "planned", "mask": 65535},
         {"operation": "session-program", "register": "TLOW", "status": "planned", "mask": 65535},
         {"operation": "session-program", "register": "EEPROM1", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM1", "status": "planned", "traceability_ack": true},
+        {"operation": "locked-scratch", "register": "EEPROM1", "status": "enforced", "traceability_ack": true},
         {"operation": "session-program", "register": "EEPROM2", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM2", "status": "planned", "traceability_ack": true},
+        {"operation": "locked-scratch", "register": "EEPROM2", "status": "enforced", "traceability_ack": true},
         {"operation": "session-program", "register": "OFFSET", "status": "planned", "mask": 65535, "managed_only": true},
         {"operation": "session-program", "register": "EEPROM3", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM3", "status": "planned", "traceability_ack": true}
+        {"operation": "locked-scratch", "register": "EEPROM3", "status": "enforced", "traceability_ack": true}
       ],
       "fixture_observations": [],
       "source": "docs/reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf",
@@ -1106,12 +1106,12 @@
         {"operation": "session-program", "register": "THIGH", "status": "planned", "mask": 65535},
         {"operation": "session-program", "register": "TLOW", "status": "planned", "mask": 65535},
         {"operation": "session-program", "register": "EEPROM1", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM1", "status": "planned", "traceability_ack": true},
+        {"operation": "locked-scratch", "register": "EEPROM1", "status": "enforced", "traceability_ack": true},
         {"operation": "session-program", "register": "EEPROM2", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM2", "status": "planned", "traceability_ack": true},
+        {"operation": "locked-scratch", "register": "EEPROM2", "status": "enforced", "traceability_ack": true},
         {"operation": "session-program", "register": "OFFSET", "status": "planned", "mask": 65535, "managed_only": true},
         {"operation": "session-program", "register": "EEPROM3", "status": "planned", "mask": 65535, "traceability_ack": true},
-        {"operation": "locked-scratch", "register": "EEPROM3", "status": "planned", "traceability_ack": true}
+        {"operation": "locked-scratch", "register": "EEPROM3", "status": "enforced", "traceability_ack": true}
       ],
       "fixture_observations": [],
       "source": "docs/reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf",

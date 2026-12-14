@@ -1,6 +1,6 @@
 #pragma once
 
-#include <TMP11x/Config.h>
+#include "RegisterPolicy.h"
 
 namespace tmp11x_example {
 
@@ -9,6 +9,7 @@ struct BusFrames {
   bool generalCallReset{};
   bool alertResponse{};
   bool retainedTemperature{};
+  bool scratchWrite{};
 
   bool allowsReceive(std::uint8_t address, std::size_t length) const {
     if (address == 0x0C) return alertResponse && length == 1;
@@ -30,6 +31,8 @@ TMP11x::Status receiveAt(std::uint8_t address, std::uint8_t* rx, std::size_t len
 
 template<class Adapter>
 void bindFrames(TMP11x::Config& c, BusFrames enabled) {
+  if (enabled.scratchWrite && c.i2cUser) bindRegisters<Adapter, true>(c);
+  else bindRegisters<Adapter>(c);
   c.i2cGeneralCall = nullptr;
   c.i2cReceive = nullptr;
   c.receiveScope = TMP11x::ReceiveScope::BOTH;

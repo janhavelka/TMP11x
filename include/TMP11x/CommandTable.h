@@ -49,7 +49,7 @@ inline constexpr std::uint16_t unlockReserved = 0x3FFF; ///< Unused bits in EEPR
 enum class Access : std::uint8_t {
   INVALID,       ///< Unknown model or unmapped pointer.
   OBSERVE,       ///< Read-only in silicon (TEMP or device ID).
-  PROTECTED_WORD, ///< Hardware R/W, library read-only (lock register or EEPROM data shadow).
+  PROTECTED_WORD, ///< Lock or EEPROM data shadow. Read-only on all ordinary routes.
   STABLE_CONFIG,  ///< Mixed status, setting and command fields. Only stable settings are replayable.
   GUARDED_LIMIT,  ///< Volatile limit write requires startup and lock/busy evidence.
   GUARDED_OFFSET, ///< Volatile offset write also requires an explicit management decision.

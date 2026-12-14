@@ -142,6 +142,22 @@ struct EepromSnapshot {
   std::optional<std::uint8_t> failedPointer;   ///< First failed pointer, including DEVICE_ID on mismatch.
 };
 
+/// Acknowledge the risk of obscuring the factory ID in any general-purpose word.
+enum class TraceabilityLoss : std::uint8_t {
+  REFUSE,       ///< Preserve all mapped words.
+  ACKNOWLEDGE,  ///< The owner accepts loss of traceability for this operation.
+};
+
+/// Evidence for one explicit, volatile shadow write. No automatic retry or reload.
+struct ScratchResult {
+  EepromSnapshot original{};  ///< Completed pre-write reads in map order, with the final lock observation.
+  std::optional<Status> transferStatus{};  ///< Write callback result, even if late. Absent before dispatch.
+  /// True if the target write might have started, including any ambiguous failure.
+  bool attempted() const noexcept {
+    return transferStatus && !transferStatus->is(Err::I2C_NOT_STARTED);
+  }
+};
+
 /// Acquisition method used to obtain a sample.
 enum class ReadKind : std::uint8_t {
   LATEST,            ///< Read the stored temperature word.
@@ -637,8 +653,9 @@ class TMP11x {
 
   /// Read DEVICE_ID once using the bound callback cap. Works before initialization
   /// and without a clock. A complete word updates @p out and the cached identity,
-  /// including on IDENTITY_MISMATCH. A mismatch also invalidates live profile and
-  /// startup evidence. NOT_BOUND and failed transfers preserve @p out and the cache.
+  /// including on IDENTITY_MISMATCH. A mismatch or a changed compatible revision
+  /// invalidates live profile and startup evidence. NOT_BOUND and failed transfers
+  /// preserve @p out and the cache.
   Status readIdentity(IdentityInfo& out);
 
   /// Perform the same health-neutral ID check as readIdentity and cache its evidence.
@@ -675,6 +692,16 @@ class TMP11x {
   /// Observed EUN blocks later guarded operations until external correction and invalidateDeviceState().
   /// All shadow values, including zero, are valid. Prior volatile writes can obscure factory data.
   Status readEepromSnapshot(EepromSnapshot& out);
+
+  /// Obscure one volatile data shadow until reload. Use the one-based readEepromWord() map.
+  /// Require TraceabilityLoss::ACKNOWLEDGE, a clock, i2cScratchWrite and exclusive target
+  /// ownership throughout. After compatible ID and startup, read all original shadows,
+  /// then require one fresh locked, idle EEPROM_UL immediately before writing.
+  /// One operationTimeoutMs covers at most seven tracked transfers. No unlock, persistent
+  /// write or automatic verification. Replaces @p out even on failure. A late or failed
+  /// attempt can change the live word. Preserve the originals and check before further use.
+  Status writeEepromScratch(std::uint8_t index, std::uint16_t value, TraceabilityLoss consent,
+                            ScratchResult& out);
 
   /// Capture startup shadows under stable power and continuous exclusive ownership.
   /// Require SAME_TARGET_UNCHANGED after a witnessed reload and no intervening data writes.
@@ -902,6 +929,7 @@ class TMP11x {
   Status requireInitialized() const noexcept;
   Status readObservedRegister(std::uint8_t pointer);
   Status readDiagnosticWord(std::uint8_t pointer, RegisterObservation& out, bool timestamp);
+  Status readEepromWords(EepromSnapshot& out, detail::OperationBudget* budget);
   Status applySettings(const SensorSettings& candidate);
 
   Config _config{};

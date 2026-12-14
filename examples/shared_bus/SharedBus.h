@@ -75,7 +75,6 @@ class SharedBus {
       TMP11x::Config c{};
       c.model = model;
       setBusAndClock(c);
-      tmp11x_example::bindRegisters<Binding>(c);
       tmp11x_example::bindFrames<Binding>(c, bus_.transport_.frames());
       return c;
     }
@@ -112,10 +111,13 @@ class SharedBus {
       return status;
     }
 
-    template<TMP11x::Model model>
+    template<TMP11x::Model model, bool scratch = false>
     static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t n,
                         std::uint32_t ms, void* ctx) {
-      return writeWord(address, tx, n, ms, ctx, tmp11x_example::writable<model>);
+      auto* self = static_cast<Binding*>(ctx);
+      if (scratch && (!self || !self->bus_.transport_.frames().scratchWrite))
+        return Status::Error(Err::I2C_NOT_STARTED, "Scratch disabled");
+      return writeWord(address, tx, n, ms, ctx, tmp11x_example::writable<model, scratch>);
     }
 
     template<TMP11x::Model model>

@@ -1,7 +1,6 @@
 #pragma once
 
 #include "../../../common/BusFrames.h"
-#include "../../../common/RegisterPolicy.h"
 
 #include <algorithm>
 #include <climits>
@@ -139,7 +138,6 @@ class Transport {
   tmp11x_example::BusFrames frames() const { return enabled_; }
 
   static void configure(TMP11x::Config& binding) {
-    tmp11x_example::bindRegisters<Transport>(binding);
     auto* bus = static_cast<Transport*>(binding.i2cUser);
     tmp11x_example::bindFrames<Transport>(binding, bus ? bus->enabled_ : tmp11x_example::BusFrames{});
   }
@@ -175,12 +173,13 @@ class Transport {
     return transfer(nullptr, rx, len, &received, ms, backend_.nowUs(), select);
   }
 
-  template<TMP11x::Model model>
+  template<TMP11x::Model model, bool scratch = false>
   static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                       std::uint32_t budgetMs, void* user) {
     if (!user) return invalid();
     auto& bus = *static_cast<Transport*>(user);
-    return bus.writeOn(address, tx, txLen, budgetMs, tmp11x_example::writable<model>, bus.direct(address));
+    if (scratch && !bus.enabled_.scratchWrite) return Status::Error(Err::I2C_NOT_STARTED, "Scratch disabled");
+    return bus.writeOn(address, tx, txLen, budgetMs, tmp11x_example::writable<model, scratch>, bus.direct(address));
   }
 
   template<TMP11x::Model model>

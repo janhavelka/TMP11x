@@ -67,7 +67,7 @@ EUN powers up locked (`0`). With EUN clear, silicon permits volatile changes
 to EEPROM-backed registers. EUN set can make a write program EEPROM, including
 otherwise ordinary CONFIG and limit writes. Ordinary routes forbid every data
 write to `0x04` (including relock) and every data write to any EEPROM data
-shadow, even with EUN clear. Approved typed operations may write only CONFIG,
+shadow, even with EUN clear. Ordinary typed operations may write only CONFIG,
 THIGH, TLOW and, with opt-in on a supported model, OFFSET under the guard
 below. Programming takes 7 ms typical with no specified maximum. The ratings
 are 1,000 writes minimum (50,000 typical) and 10 years retention minimum
@@ -228,8 +228,9 @@ until the owner has taken the external corrective action above.
 ## Commissioning and power-on defaults
 
 The [image capture and comparison API](api-contracts.md#power-on-image)
-is available after v1.0.0. Writes remain disabled and the ledger marks
-the corresponding typed operations as `planned`. Use the selected model's
+and [locked scratch](api-contracts.md#locked-scratch) are available after
+v1.0.0. The ledger marks only `locked-scratch` as `enforced`. Unlock and
+program operations remain `planned`. Use the selected model's
 register map for each grade. Every model supports programming with
 stored CONFIG mask `0x07FC`. In a pointer-indexed traceability mask
 (`1 << pointer`), protect `0x01E0` on TMP116/N and `0x0160` on TMP117/M/N
@@ -268,7 +269,11 @@ SNIS236 pp.8,20–21,32–39.
    verify compatible identity and establish startup proof before reading
    the original words. Keep exclusive ownership through a fresh `04` read
    (EUN=0, BUSY=0) immediately before the single write. It obscures the live
-   word until reload and consumes zero NVM cycles.
+   word until reload and consumes zero NVM cycles. `writeEepromScratch`
+   requires `TraceabilityLoss::ACKNOWLEDGE` and the separate
+   `i2cScratchWrite` hook. Save `ScratchResult::original` even on failure.
+   A possibly dispatched write disqualifies a previously captured image.
+   A later scratch call sees the current shadows, including earlier changes.
 4. Require a compatible identity, startup proof and locked/idle `04`
    guard. Write canonical shutdown CONFIG while locked. MOD=01 aborts an
    active conversion (SBOS740A p.13, SNOSD82D p.14, SNIS236 p.17).

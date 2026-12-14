@@ -222,14 +222,15 @@ def check_operations(profile, where):
         constraints = expected.pop(key, None)
         if constraints is None:
             raise ValueError(f"{where}: unexpected or duplicate operation {key}")
-        required = {"status": "planned", **constraints}
+        status = "enforced" if op["operation"] == "locked-scratch" else "planned"
+        required = {"status": status, **constraints}
         if op.keys() != {"operation", "register", *required}:
             raise ValueError(f"{where}: incorrect constraints for {key}")
         for field, value in required.items():
             if type(op[field]) is not type(value) or op[field] != value:
                 raise ValueError(f"{where}: incorrect {field} for {key}")
     if expected:
-        raise ValueError(f"{where}: missing planned operations {sorted(expected)}")
+        raise ValueError(f"{where}: missing opt-in operations {sorted(expected)}")
 
 
 def check_observations(profile, where):

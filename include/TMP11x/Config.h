@@ -177,7 +177,7 @@ struct Config {
   I2cWriteReadFn i2cWriteRead = nullptr;    ///< Required combined write/read callback.
   void* i2cUser = nullptr;                  ///< Borrowed context shared by the bus callbacks.
   std::uint32_t i2cTimeoutMs = 50;          ///< Per-callback cap in ms, in [1, INT32_MAX].
-  /// Whole-call budget in ms for synchronous apply, adoption, image capture, trigger-only, addressed
+  /// Whole-call budget in ms for synchronous apply, adoption, image capture, scratch, trigger-only, addressed
   /// and segment resets, general-call idle checks and alert scans, in [1, INT32_MAX].
   std::uint32_t operationTimeoutMs = 1000;
   NowMsFn nowMs = nullptr;                  ///< Optional for observations, required for timed work.
@@ -190,6 +190,7 @@ struct Config {
   I2cReceiveFn i2cReceive = nullptr;        ///< Optional retained TEMP (two bytes) or alert response (one at 0x0C).
   I2cWriteFn i2cGeneralCall = nullptr;      ///< Optional segment reset only. Address 0x00, one byte 0x06.
   ReceiveScope receiveScope = ReceiveScope::BOTH;  ///< Supported frames when i2cReceive is present.
+  I2cWriteFn i2cScratchWrite = nullptr;    ///< Optional locked scratch write only. One mapped shadow word, never unlock.
 };
 
 }  // namespace TMP11x

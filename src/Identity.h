@@ -10,6 +10,7 @@ namespace TMP11x::detail {
 struct IdentityResult {
   Status status;
   TransferResult transfer;
+  bool revisionChanged = false;  // A different compatible revision breaks target continuity.
 };
 
 // Interpret a complete DEVICE_ID word, retaining its raw bits even on family mismatch.

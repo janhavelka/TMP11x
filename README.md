@@ -177,6 +177,22 @@ zero, is valid. An external writer can change a shadow even with EEPROM
 locked, so the non-atomic snapshot alone cannot authenticate a factory ID
 or establish nonvolatile cell contents. [TI sources and traceability policy](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#protected-data-and-traceability).
 
+### Use a volatile scratch word
+
+Prefer storage outside the sensor. **Any mapped word may contain the factory
+ID.** A scratch write hides that live word until reload. It consumes no
+EEPROM program cycle. Preserve the shipment lot and raw words separately.
+
+For an authorized operation, keep stable power and exclusive ownership of
+the target and route. Bind a clock and the optional `i2cScratchWrite` hook.
+Example adapters leave [scratch disabled by default](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#optional-bus-frames).
+Call `writeEepromScratch(index, value, TMP11x::TraceabilityLoss::ACKNOWLEDGE, result)`
+with the same one-based index as `readEepromWord`. The driver checks ID
+and startup, saves all live data words in `TMP11x::ScratchResult::original`,
+then checks for locked, idle EEPROM before a single write. Keep the result
+even on failure. If `result.attempted()` is true, the live word may have
+changed. Read it explicitly before deciding what to do next.
+
 ### Compare startup settings before initialization
 
 After witnessing a power cycle or documented general-call reload on the
@@ -630,9 +646,9 @@ same campaigns. [Hardware evidence](https://github.com/janhavelka/TMP11x/blob/ma
 TMP116/N, TMP117M/N and TMP119 have native fixture tests only. The ALERT pin
 level, ESP32-P4 hardware, adapter callback wall time and post-fault
 quiescence, and the firmware-timed DATA_READY trace on hardware are not
-physically qualified. Retained TEMP reads, segment reset and SMBus alert
-response have host tests only. Example adapters gate the three frames independently.
-EEPROM programming and general-purpose EEPROM word writes remain unavailable.
+physically qualified. Retained TEMP reads, segment reset, SMBus alert
+response and locked scratch writes have host tests only. Example adapters
+gate these four operations independently. EEPROM programming remains unavailable.
 
 ## Development guides
 

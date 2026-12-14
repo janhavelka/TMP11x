@@ -289,7 +289,7 @@ class RegisterLedgerTests(unittest.TestCase):
             for record in list(ops):
                 with self.subTest(model=model, record=record):
                     ops.remove(record)
-                    self.rejected("missing planned operations")
+                    self.rejected("missing opt-in operations")
                     ops.extend([record, record])
                     self.rejected("duplicate operation")
                     ops.pop()
@@ -314,6 +314,8 @@ class RegisterLedgerTests(unittest.TestCase):
             ("session-program", "OFFSET", "managed_only", False),
             ("session-program", "EEPROM2", "traceability_ack", False),
             ("locked-scratch", "EEPROM3", "traceability_ack", 1),
+            ("locked-scratch", "EEPROM1", "status", "planned"),
+            ("session-unlock", "EEPROM_UL", "status", "enforced"),
             ("session-program", "THIGH", "status", "enforced"),
         ):
             with self.subTest(kind=kind, register=register, field=field):

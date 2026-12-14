@@ -1,8 +1,8 @@
 # Stage 60 — EEPROM programming and power-on defaults
 
 **PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
-comparison and the host EEPROM fixture are checked. Production session and
-scratch writes remain disabled. No physical commands or deliberate CI dispatch.
+comparison, the host EEPROM fixture and guarded scratch writes are checked.
+Persistent programming remains disabled. No physical commands or deliberate CI dispatch.
 
 ## Inputs
 
@@ -19,7 +19,7 @@ commit, native checks and synchronization.
 | `readonly-eeprom` | [Archived stage 24](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_24.md), `src/Diagnostics.cpp`, `src/CommandTable.cpp`, `src/RegisterTransport.cpp` and `test/test_eeprom.cpp`. Preserve the one-based shadow map and ordinary write denials. |
 | `device-reset` | [Archived stage 25](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_25.md), `src/Reset.cpp`, `test/test_reset.cpp` and reset outcome tests. Keep the 2 ms addressed wait separate from startup. |
 | `adopt-api` | `src/Apply.cpp`, `src/Operations.cpp`, `src/TMP11x.cpp`, `test/test_adoption.cpp`. Reuse owner reload evidence. Image capture leaves the desired profile and initialization unchanged. |
-| `full-feature-contract` | [Stage 56](prompt_56.md), [commissioning policy](../eeprom-and-reset-policy.md#commissioning-and-power-on-defaults), `docs/registers/tmp11x.json`, `include/TMP11x/Config.h` and `src/Acquisition.cpp`. Preserve ordinary EUN refusals. All ledger write records stay planned. |
+| `full-feature-contract` | [Stage 56](prompt_56.md), [commissioning policy](../eeprom-and-reset-policy.md#commissioning-and-power-on-defaults), `docs/registers/tmp11x.json`, `include/TMP11x/Config.h` and `src/Acquisition.cpp`. Preserve ordinary EUN refusals. At entry all ledger write records were planned. |
 | `variant-fixtures`, `register-fake` | `test/support/FakeTmp11xDevice.{h,cpp}`, `test/test_register_transport.cpp` and `test/test_value_types.cpp`. The existing fake rejects unlock and data writes and can model an externally supplied reload. |
 
 Read-only peers matched their local tracking references with no reported
@@ -149,13 +149,81 @@ UBSan trap tests passed with C++17 and warnings as errors. They include
 the unchanged ordinary-route denials and injected protected frames, image
 and reset checks, shared bus, CLI operations and both ledger suites.
 All 14 pinned hashes, the promptset and whitespace checks passed.
-Managed PlatformIO reported 6.2.0. Wrapper native checks on the fixture
-changes are pending.
+Managed PlatformIO reported 6.2.0. The next checkpoint records the
+wrapper's native result on these edits.
+
+## Locked scratch checkpoint
+
+The fixture commit `57ae880c0c357ea80802ed28f85e3c6c01dfec89` matched
+the requested subject and nine paths over `4077bd4`. Wrapper receipt
+`local-checks/20261214-043649-native-25448/receipt.json` passed 55/55
+native tests before commit. The run log records the commit at 04:38:25
+and main equal to origin/main at 04:38:28 Prague time. No deferred changes.
+The read-only peers still matched the revisions above. Rechecked the
+locked-write, scratch and unique-ID prose on SBOS740A pp.17,29–31,
+SNOSD82D pp.18,30–32 and SNIS236 pp.20,37–39 against the pinned PDFs.
+
+[`writeEepromScratch`](../../src/Scratch.cpp) uses one tracked budget
+under continuous exclusive ownership. A free binding needs the dedicated
+callback, clock, mapped one-based index and explicit traceability-loss
+acknowledgement. After compatible ID and startup, the shared shadow reader
+in `src/Diagnostics.cpp` captures the raw prefix for the caller. The final
+guard must be timely, locked and idle. Scratch stops on BUSY. No retries,
+automatic reload, CONFIG or TEMP reads. A possible write invalidates image
+comparison. Even an ambiguous TMP116/N EEPROM3 write leaves the managed
+profile alone. A proven pre-START refusal costs no target attempt.
+
+The private `LOCKED_SCRATCH` purpose in `src/RegisterTransport.cpp` uses
+only `Config::i2cScratchWrite`. The [adapter permission](../board-integration.md#optional-bus-frames)
+defaults off. Wire, native IDF and shared bus check the controller enable,
+bound address, frame and model. All ten `locked-scratch` entries across
+the three [ledger profiles](../registers/tmp11x.json) are enforced.
+Session entries stay planned and ordinary policy is unchanged.
+
+An independent read-only scratch review identified stale startup proof
+when `probe()` observed a new compatible revision before scratch. Reproduced
+with a TMP117 image at `2117` followed by a probe at `3117` in
+`build/p60/scratch-revision-before.log`. Diagnostic and tracked identity
+reads now share `DeviceEvidence::observeIdentity` and discard live evidence
+on revision changes, including late arrivals. The [regression](../../test/test_scratch.cpp)
+checks both paths and renewed startup before the first original word.
+Scratch itself stops if its ID read detects the change. Matching bits cannot
+prove physical continuity. Production session review remains outstanding.
+
+## Scratch checks
+
+Edited tree over `57ae880`, same Release MinGW UBSan trap profile.
+
+```powershell
+cmake -S . -B build/p60/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error" *> build/p60/scratch-configure.log
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_header_checks tmp11x_scratch_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_register_transport_test tmp11x_eeprom_fixture_test tmp11x_eeprom_test tmp11x_power_on_image_test tmp11x_diagnostics_test tmp11x_binding_test tmp11x_value_types_test tmp11x_sync_api_test tmp11x_job_lifecycle_test tmp11x_general_call_test tmp11x_reset_test tmp11x_apply_test tmp11x_trust_test tmp11x_adoption_test tmp11x_cli_operations_test tmp11x_configuration_jobs_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_acquisition_test tmp11x_measurement_jobs_test tmp11x_health_test tmp11x_cli_parser_test tmp11x_alert_response_test *> build/p60/scratch-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(scratch|arduino_adapter|idf_adapter|shared_bus|register_transport|eeprom_fixture|eeprom|power_on_image|diagnostics|binding|value_types|sync_api|job_lifecycle|general_call|reset|apply|trust|adoption|cli_operations|configuration_jobs|unverified_reset|reset_outcomes|acquisition|measurement_jobs|health|cli_parser|alert_response)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/scratch-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B tools/check_register_ledger.py
+python -B tools/test_check_register_ledger.py *> build/p60/scratch-ledger.log
+python -B scripts/test_check_promptset.py *> build/p60/scratch-promptset.log
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** Header isolation and 30/30 focused CTests including public Doxygen,
+ordinary protected-frame denials, diagnostic and tracked identity, reset,
+job, shared-bus and CLI regressions. All six models cover every mapped word,
+startup across wrap, mismatch, short and late reads, expiry after the guard,
+late ACK, ambiguous transfer, refusal, zero simulated program cycles and
+reload. The adapter suites check all 16 enable combinations, every pointer
+and the routed public call. During test development, full initialization
+exceeded the scratch test's 30 ms synthetic budget at tick 31. The managed
+profile case now uses the normal 1000 ms budget for replay. Separate tests
+retain short deadlines. Ledger validation and 35 regressions, promptset
+validation and 40 regressions, 14 pinned hashes and whitespace passed.
+Managed PlatformIO reported 6.2.0. The wrapper owns native checks, commit
+and synchronization for these edits.
 
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Implement guarded scratch with
-explicit traceability-loss acknowledgement and original-word capture, then the programming
+Continue phase b on `eeprom-programming`. Implement the cooperative programming
 job and persistent states. Connect those states to the stage 59 segment
 vetoes. Keep ordinary no-program tests active. Enforce only admitted paths
 in the adapters and ledger. Complete the fault matrix, user guidance and

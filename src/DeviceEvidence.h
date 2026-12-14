@@ -14,6 +14,8 @@ struct DeviceEvidence {
   // One tracked ID read. Synchronous owners can include the outstanding reset wait.
   IdentityResult identify(OperationBudget& budget);
   IdentityResult identifyAfterReset(OperationBudget& budget);
+  // After a complete ID read, discard stale target evidence. Return true for a compatible revision change.
+  bool observeIdentity(const IdentityInfo& previous) noexcept;
   void checkImageWord(std::uint8_t pointer, std::uint16_t raw) noexcept;
   // Record a complete EEPROM_UL word, including when its callback was late.
   Status observeGuard(std::uint16_t raw, std::optional<std::uint32_t> tick) noexcept;
@@ -23,7 +25,7 @@ struct DeviceEvidence {
   AlertPinEffect alertPinEffect() const noexcept;
   void observeAlertResponse(const AlertResponse* response, AlertPinEffect route) noexcept;
   // One tracked guard read. Only callers that wait schedule a paced BUSY recheck.
-  Status readGuard(OperationBudget& budget);
+  Status readGuard(OperationBudget& budget, std::optional<EepromLockObservation>* observation = nullptr);
   Status readTimedGuard(OperationBudget& budget);
 
   // Compare owned registers, including managed OFFSET, and check unmanaged calibration continuity.
