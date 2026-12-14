@@ -3,7 +3,7 @@
 **PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
 comparison, the host EEPROM fixture, guarded scratch writes and private
 programming through individual reload verification are checked on all
-six models. Public programming remains disabled.
+six models, including simulated MCU restart. Public programming remains disabled.
 No physical commands or deliberate CI dispatch.
 
 ## Inputs
@@ -425,8 +425,8 @@ A complete scan releases the session lockout even if the resulting image
 differs. The result separates the mismatch mask from dispatch history,
 ambiguity and endurance charges. The profile remains uninitialized and
 unresolved dirty fields survive. An incomplete scan retains the lockout.
-The owner must preserve the returned history. MCU restart with missing
-or restored history remains open.
+The owner must preserve the returned history. See the [subsequent MCU
+restart checks](#mcu-restart-checks) for restored or missing history.
 
 A fresh independent review found that an idle session at address 49 could
 observe foreign EUN at 48 after rebinding. Verification at 49 then cleared
@@ -512,11 +512,63 @@ git diff --check HEAD
 14 pinned PDFs, managed PlatformIO 6.2.0, promptset and whitespace.
 The wrapper owns the new native receipt, commit and synchronization.
 
+## MCU restart checks
+
+Verified the subject and seven paths of `commit_20261214-053733.json`
+against `3d3875f077136447f25f9fc21a970f0db98d1df9` over `4c33055`.
+The wrapper passed 57/57 native tests on the preceding edits
+(`local-checks/20261214-054242-native-41596/receipt.json`). The run log
+records commit at 05:43:55 and synchronization at 05:43:58 Prague time.
+No deferred edits. Both read-only peers stayed at the recorded revisions.
+Rechecked the programming flows on SBOS740A p.18, SNOSD82D p.19 and
+SNIS236 p.21. The owner supplies evidence of physical unit continuity.
+
+Private [restoration](../../src/Programming.cpp) invalidates live proof
+and reserves the target without bus access. The owner supplies a typed
+record and attests to the same unit, original requested words and complete
+dispatch history. Structural checks cover the model, address, compatible
+ID, original guard, mapped shadows, shutdown CONFIG, visited prefix and
+outcome masks. Missing or contradictory evidence retains a veto across
+invalidation and rebind. A complete record can fill that gap. It cannot
+replace a known session, authorize unlock or continue programming.
+
+The [six-model tests](../../test/test_programming.cpp) use fresh instances.
+`restartedOwner` covers completion, cancellation, lost final ACK and BUSY
+expiry. The first and subsequent idle reads wait from the new epoch,
+including clock wrap. The latter two outcomes still veto general call.
+`restartDuringWrite` destroys the active instance without taking a result.
+The owner's prior reservation preserves one possible THIGH write through
+a matching readback. `missingHistory` checks missing unit evidence,
+malformed records and later recovery. Durable storage stays with the owner.
+
+A fresh independent review identified an impossible saved CONFIG target
+and a missing first-poll timing assertion. Reproduced acceptance of a
+continuous target in `build/p60/restart-red-tests.log`. Restoration now
+requires MOD=01 and rejects bits outside the stored mask. Added both
+negative cases and the first BUSY poll timing check.
+
+Edited tree over `3d3875f`, same Release MinGW UBSan trap profile.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_header_checks tmp11x_programming_test tmp11x_eeprom_fixture_test tmp11x_general_call_test tmp11x_power_on_image_test tmp11x_register_transport_test tmp11x_scratch_test tmp11x_job_lifecycle_test tmp11x_diagnostics_test tmp11x_binding_test tmp11x_alert_response_test tmp11x_reset_test tmp11x_apply_test tmp11x_adoption_test *> build/p60/restart-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|eeprom_fixture|general_call|power_on_image|register_transport|scratch|job_lifecycle|diagnostics|binding|alert_response|reset|apply|adoption)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/restart-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B tools/check_register_ledger.py
+python -B tools/test_check_register_ledger.py *> build/p60/restart-ledger.log
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** Header isolation, 16/16 focused tests including public Doxygen,
+35 ledger regressions, 14 pinned hashes, managed PlatformIO 6.2.0,
+promptset and whitespace. The wrapper owns the new native receipt,
+commit and synchronization.
+
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Exercise MCU restart with
-recovered unit-specific history, lost timing and missing history. Complete the
-public operations, guidance and independent review of the full session
+Continue phase b on `eeprom-programming`. Complete public commissioning
+and finish operations, guidance and independent review of the full session
 including reload before closure. Stage 61 owns image,
 comparison, commissioning and scratch CLI routes and durable runner budgets.
 

@@ -50,6 +50,52 @@ Status makePlan(Model model, const ProgramRequest& request, ProgramPlan& plan) {
   return Status::Ok();
 }
 
+// Reject contradictions in an owner-reconstructed terminal record. Only the
+// owner can attest that it covers the last possible dispatch on this unit.
+bool validHistory(const Config& binding, const ProgramPlan& history) noexcept {
+  const auto& original = history.original;
+  const auto& id = original.identity;
+  IdentityInfo decoded;
+  if (id.model != binding.model || id.i2cAddress != binding.i2cAddress || !id.rawValid ||
+      !id.compatible || !decodeIdentity(binding, id.raw, decoded).ok()) return false;
+  if (!original.lock || original.lock->busy() || original.lock->unlocked() || original.failedPointer ||
+      !history.unlockStatus || history.unlockStatus->is(Err::I2C_NOT_STARTED) ||
+      history.unlockStatus->inProgress()) return false;
+
+  const auto& model = *findModelDescriptor(binding.model);
+  const auto& caps = model.capabilities;
+  if (history.selected & bit(command::config)) {
+    const auto config = history.words[command::config];
+    if ((config & ~caps.storedConfigMask) || decodeConfiguration(config).mode != ObservedMode::SHUTDOWN) {
+      return false;
+    }
+  }
+  const auto count = (history.selected & caps.traceabilityMask) ? caps.eepromWordCount : 0;
+  if (original.wordCount != count) return false;
+  for (std::uint8_t i = 0; i < original.wordCount; ++i) {
+    if (original.words[i].pointer != model.eepromPointers[i]) return false;
+  }
+  const auto locations = caps.traceabilityMask | bit(command::config) | bit(command::highLimit) |
+                         bit(command::lowLimit) | bit(command::offset);
+  if ((history.selected & ~locations) || (history.skipped & ~history.selected)) return false;
+  const auto pendingWords = history.selected & ~history.skipped;
+  if (!pendingWords || ((history.issued | history.failed) & ~pendingWords)) return false;
+  if (!history.unlockStatus->ok() && (history.issued || history.failed)) return false;
+  if ((history.ambiguous & ~history.issued) || (history.ambiguous & ~history.failed) ||
+      (history.ambiguous && !history.powerCycleRequired)) return false;
+  if (history.completed != (history.issued & ~history.failed)) return false;
+
+  // The job visits a prefix in pointer order. At most the next location
+  // can be interrupted or refused. Unvisited words carry no cycle charge.
+  bool stopped = false;
+  for (std::uint8_t p = 1; p < history.words.size(); ++p) {
+    if (!(pendingWords & bit(p))) continue;
+    if (stopped && ((history.issued | history.failed) & bit(p))) return false;
+    if (!(history.completed & bit(p))) stopped = true;
+  }
+  return true;
+}
+
 }  // namespace
 
 Status selectDefaults(Model model, const SensorSettings& settings, std::uint8_t fields, ProgramPlan& plan) noexcept {
@@ -164,9 +210,36 @@ void ProgramSteps::finish(TMP11x& device, Status status) noexcept {
   device._job.result.program = session;
 }
 
+Status ProgramSteps::restore(TMP11x& device, ProgramHistory evidence, const ProgramPlan& history) noexcept {
+  if (device.jobOccupied()) return TMP11x::jobBusy;
+  if (!device.isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
+  auto& session = device._session;
+  if (session) {
+    if (session->selected || !DeviceEvidence{device}.sessionTargetBound()) {
+      return Status::Error(Err::EEPROM_UNSAFE, "Cannot replace pending session");
+    }
+  } else {
+    if (device._eepromUnsafe) return Status::Error(Err::EEPROM_UNSAFE, "Existing EEPROM hazard");
+    // No real session has an empty selection. Reserve this target even if
+    // the owner cannot yet recover its record, including across a rebind.
+    auto& target = session.emplace().original.identity;
+    target.model = device._config.model;
+    target.i2cAddress = device._config.i2cAddress;
+  }
+  device.invalidateDeviceState();
+  device._needsIdle |= device.targetBit();
+  if (evidence != ProgramHistory::SAME_UNIT_COMPLETE || !validHistory(device._config, history)) {
+    return Status::Error(Err::EEPROM_UNSAFE, "Complete same-unit programming history required");
+  }
+  session = history;
+  session->awaitingReload = false;  // A new clock epoch requires new idle evidence.
+  return Status::Ok();
+}
+
 Status ProgramSteps::verifyIdle(TMP11x& device, TMP11x* const* aliases, std::size_t count) {
   if (device.jobOccupied()) return TMP11x::jobBusy;
   if (!device._session || !device.isBound()) return Status::Error(Err::INVALID_CONFIG, "No bound session");
+  if (!device._session->selected) return Status::Error(Err::EEPROM_UNSAFE, "Unknown programming history");
   bool listed = false;
   for (std::size_t i = 0; aliases && i < count; ++i) listed |= aliases[i] == &device;
   if (!listed) return Status::Error(Err::INVALID_PARAM, "Missing programming owner");
@@ -182,6 +255,7 @@ Status ProgramSteps::verifyReload(TMP11x& device, ProgramReload reload, ProgramV
   if (!device.isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   if (!device._session) return Status::Error(Err::RESULT_NOT_AVAILABLE, "No pending session");
   const auto& session = *device._session;
+  if (!session.selected) return Status::Error(Err::EEPROM_UNSAFE, "Unknown programming history");
   out.session = session;
   const auto& binding = device._config;
   const auto& target = session.original.identity;

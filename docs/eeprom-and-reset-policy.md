@@ -329,6 +329,13 @@ history, and rebuilds evidence through `04` reads. If the last possible
 write time is lost, wait the full interval from resuming observation. With
 unknown ownership or unknown requested words, preserve the uncertainty.
 
+Report a possible session on the fresh binding before allowing ordinary
+traffic or segment reset. The [private restoration path](api-contracts.md#commissioning-job-evidence)
+keeps the veto across rebinding when the record is missing. Even a complete
+record starts again in state 1. Reserve each possible write before dispatch
+so a restart during the callback cannot lose the cycle charge. If the
+outcome is lost, treat the location as ambiguous and require a power cycle.
+
 The job reserves the session before dispatching unlock. A proven
 pre-START refusal of unlock releases that reservation. Any other unlock
 outcome blocks ordinary writes until verified reload. The private idle check

@@ -327,9 +327,9 @@ struct ProgramPlan {
   std::array<std::uint16_t, 9> words{};   ///< Raw targets by pointer. Only selected entries are meaningful.
   EepromSnapshot original{};              ///< ID, original shadows for data requests and pre-shutdown guard.
   std::optional<Status> unlockStatus{};   ///< Unlock callback outcome, including a proven pre-START refusal.
-  std::optional<std::uint32_t> lastPossibleWriteMs{};  ///< Unlock or latest program completion in the original epoch.
+  std::optional<std::uint32_t> lastPossibleWriteMs{};  ///< Unlock or latest program completion in the original epoch, if known.
   std::uint16_t issued{};                 ///< Location writes that may have reached the device.
-  std::uint16_t ambiguous{};              ///< Issued locations whose callbacks failed.
+  std::uint16_t ambiguous{};              ///< Issued locations whose callback failed or whose outcome was lost on restart.
   std::uint16_t completed{};              ///< Acknowledged locations followed by timely unlocked idle proof.
   std::uint16_t failed{};                 ///< Refused or interrupted locations, excluding unvisited selections.
   bool awaitingReload{};                  ///< Timed idle established after the sequence, including interrupted work.

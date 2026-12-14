@@ -590,7 +590,8 @@ A listed participant in this state also vetoes an alert scan.
 
 `ProgramPlan` masks use one bit per register pointer. Every bit in
 `issued` costs one possible program cycle. `ambiguous` is the subset with
-a failed callback. `completed` records ACK and timely unlocked idle.
+a failed callback or an outcome lost on restart. `completed` records
+ACK and timely unlocked idle.
 `failed` includes a refused location and issued locations without that
 completion evidence. Unvisited selections have none of those bits.
 `lastPossibleWriteMs` belongs to the original clock epoch and includes
@@ -604,6 +605,22 @@ the terminal result and invalidate live evidence. In that result,
 an acknowledged write interrupted before idle. A matching readback after
 a witnessed reload establishes the resulting value. It leaves that mask
 and the cycle charge intact.
+
+After an MCU restart, the owner binds a fresh instance, invalidates live
+evidence and reports possible programming before any other bus activity.
+Private `ProgramSteps::restore` needs explicit same-unit evidence and the
+complete requested words and dispatch history. It issues no callbacks.
+Unknown ownership, missing words or an inconsistent record leave a veto
+on the bound target. The owner can supply the complete record later.
+An existing session cannot be replaced. Keep the durable record with
+the application and reconstruct typed values, including static-lifetime
+status text. Raw object bytes contain pointers.
+
+Restoration returns the session to state 1. It preserves any original
+write tick for reporting. A fresh timed idle check waits the full interval
+from entry. An interrupted write with a lost callback outcome counts as
+issued, failed and ambiguous and requires a power cycle. No restored
+record can resume writes.
 
 The private verifier accepts an owner-witnessed power cycle or, for an
 eligible idle session, a witnessed general-call reload. Hold the same unit

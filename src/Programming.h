@@ -22,6 +22,10 @@ std::uint8_t matchingSettings(std::uint16_t pointers) noexcept;
 // Aggregate ACK, bind, an MCU restart and an addressed reset cannot supply this proof.
 enum class ProgramReload { UNKNOWN, SAME_UNIT_POWER_CYCLE, SAME_UNIT_GENERAL_CALL };
 
+// Owner recovered the complete requested words and dispatch history for this
+// physical unit. A compatible ID or a previous clock tick cannot attest this.
+enum class ProgramHistory { UNKNOWN, SAME_UNIT_COMPLETE };
+
 struct ProgramVerification {
   ProgramPlan session{};  // Original dispatch history, including charges even on a match.
   IdentityInfo identity{};
@@ -39,6 +43,8 @@ struct ProgramSteps {
                       std::uint32_t timeoutMs, OperationToken& token);
   static bool allows(const RegisterTransport& transport, WriteAccess access,
                      std::uint8_t pointer, std::uint16_t value) noexcept;
+  // On a fresh binding after MCU restart. Missing history leaves a physical veto.
+  static Status restore(TMP11x& device, ProgramHistory evidence, const ProgramPlan& history) noexcept;
   static Status verifyIdle(TMP11x& device, TMP11x* const* aliases, std::size_t count);
   static Status verifyReload(TMP11x& device, ProgramReload reload, ProgramVerification& out);
   static void finish(TMP11x& device, Status status) noexcept;
