@@ -34,6 +34,9 @@ struct Capabilities {
   bool hasOffset = false;            ///< Model supports a hardware temperature offset.
   bool hasAddressedReset = false;    ///< Model supports an addressed CONFIG reset command.
   std::uint8_t eepromWordCount = 0;  ///< Number of readable 16-bit EEPROM data shadows.
+  bool hasEepromProgramming = false;  ///< Silicon supports programming the stored startup words.
+  std::uint16_t storedConfigMask{};   ///< CONFIG bits backed by EEPROM, excluding MOD1 and commands.
+  std::uint16_t traceabilityMask{};   ///< Bit (1 << pointer) protects each possible factory ID word.
 };
 
 /// True only for the six supported exact BOM model selections.
@@ -174,7 +177,7 @@ struct Config {
   I2cWriteReadFn i2cWriteRead = nullptr;    ///< Required combined write/read callback.
   void* i2cUser = nullptr;                  ///< Borrowed context shared by the bus callbacks.
   std::uint32_t i2cTimeoutMs = 50;          ///< Per-callback cap in ms, in [1, INT32_MAX].
-  /// Whole-call budget in ms for synchronous apply, adoption, trigger-only, addressed
+  /// Whole-call budget in ms for synchronous apply, adoption, image capture, trigger-only, addressed
   /// and segment resets, general-call idle checks and alert scans, in [1, INT32_MAX].
   std::uint32_t operationTimeoutMs = 1000;
   NowMsFn nowMs = nullptr;                  ///< Optional for observations, required for timed work.

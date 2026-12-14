@@ -29,6 +29,9 @@ struct OperationBudget {
   // OK grants one dispatch. Waiting checks consume no dispatch allowance.
   Status beforeDispatch(std::uint32_t now) noexcept;
 
+  // Synchronous owners only. Honor a pending wait or establish a new minimum delay.
+  Status awaitDispatch(const Config& binding, std::uint32_t delayUs = 0, std::uint32_t elapsedMs = 0);
+
   Status afterDispatch(Status status) const noexcept {
     return status.inProgress() && _dispatches == 256 ? workLimit : status;
   }

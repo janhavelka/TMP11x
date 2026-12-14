@@ -89,7 +89,7 @@ the application's routing and ownership guarantees.
    wait, timestamp the operation's own first successful compatible ID read
    using the owner clock (`FIRST_ACK`) if startup proof is absent.
    Synchronous and cooperative adoption establish this proof using reads
-   alone. The planned power-on image capture requires the same sequence.
+   alone. Power-on image capture requires the same sequence.
    Running a writing initializer first would invalidate the image.
    A read can succeed during the load. Wait at least 3 ms from that completion,
    rounding conservatively for the clock resolution. Bind time and caller
@@ -227,10 +227,10 @@ until the owner has taken the external corrective action above.
 
 ## Commissioning and power-on defaults
 
-The following contract is specified but not implemented in v1.0.0, which
-refuses these writes. The ledger marks each such typed write as `planned`.
-Use the same
-register map for all selected grades. Every model supports programming with
+The [image capture and comparison API](api-contracts.md#power-on-image)
+is available after v1.0.0. Writes remain disabled and the ledger marks
+the corresponding typed operations as `planned`. Use the selected model's
+register map for each grade. Every model supports programming with
 stored CONFIG mask `0x07FC`. In a pointer-indexed traceability mask
 (`1 << pointer`), protect `0x01E0` on TMP116/N and `0x0160` on TMP117/M/N
 and TMP119. These masks cover all mapped general-purpose words. TI does

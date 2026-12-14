@@ -45,6 +45,12 @@ Status OperationBudget::beforeDispatch(std::uint32_t now) noexcept {
   return Status::Ok();
 }
 
+Status OperationBudget::awaitDispatch(const Config& binding, std::uint32_t delayUs, std::uint32_t elapsedMs) {
+  auto status = afterDispatch(delayUs ? waitForUs(delayUs, elapsedMs) : pending);
+  while (status.inProgress()) status = beforeDispatch(binding.nowMs(binding.timeUser));
+  return status;
+}
+
 void OperationBudget::advance(std::uint32_t now) noexcept {
   const std::uint32_t elapsed = now - previousMs;
   previousMs = now;

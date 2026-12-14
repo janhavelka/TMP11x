@@ -140,6 +140,8 @@ void modelCapabilitiesAndIdentityPolicy() {
     CHECK(caps.hasOffset == row.offsetAndReset);
     CHECK(caps.hasAddressedReset == row.offsetAndReset);
     CHECK(caps.eepromWordCount == row.shadowCount);
+    CHECK(caps.hasEepromProgramming && caps.storedConfigMask == 0x07FC);
+    CHECK(caps.traceabilityMask == (row.offsetAndReset ? 0x0160 : 0x01E0));
 
     const auto* descriptor = detail::findModelDescriptor(row.model);
     CHECK(descriptor != nullptr);

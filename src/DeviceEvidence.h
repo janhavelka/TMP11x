@@ -5,11 +5,16 @@
 namespace TMP11x::detail {
 
 struct OperationBudget;
+struct IdentityResult;
 
 // Record the physical outcome before the owner resolves its deadline or publishes output.
 struct DeviceEvidence {
   TMP11x& device;
 
+  // One tracked ID read. Synchronous owners can include the outstanding reset wait.
+  IdentityResult identify(OperationBudget& budget);
+  IdentityResult identifyAfterReset(OperationBudget& budget);
+  void checkImageWord(std::uint8_t pointer, std::uint16_t raw) noexcept;
   // Record a complete EEPROM_UL word, including when its callback was late.
   Status observeGuard(std::uint16_t raw, std::optional<std::uint32_t> tick) noexcept;
   Status admitGeneralCall() const noexcept;

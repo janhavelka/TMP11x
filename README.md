@@ -177,6 +177,30 @@ zero, is valid. An external writer can change a shadow even with EEPROM
 locked, so the non-atomic snapshot alone cannot authenticate a factory ID
 or establish nonvolatile cell contents. [TI sources and traceability policy](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#protected-data-and-traceability).
 
+### Compare startup settings before initialization
+
+After witnessing a power cycle or documented general-call reload on the
+selected unit, keep exclusive ownership and stable power. Bind with a clock
+before any data write. If the binding survived the power loss, call
+`invalidateDeviceState()` first. A controller restart or a broadcast ACK
+alone cannot establish that the sensor reloaded.
+
+```cpp
+TMP11x::RegisterSnapshot image;
+auto status = sensor.readPowerOnImage(TMP11x::ReloadEvidence::SAME_TARGET_UNCHANGED, image);
+if (status.ok()) {
+  const auto high = static_cast<std::uint8_t>(TMP11x::SettingsField::HIGH_LIMIT);
+  std::uint8_t matches = 0;
+  status = sensor.comparePowerOnDefaults(cfg.settings, high, matches);
+  // Only status.ok() && matches == high establishes the requested THIGH match.
+}
+```
+
+Capture uses nine addressed reads and can acknowledge CONFIG flags. It leaves
+the driver uninitialized. Comparison uses the driver's private image with no
+bus traffic. Report any interruption of ownership with `invalidateDeviceState()`.
+See [image eligibility](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#power-on-image).
+
 ## Initialize and read a temperature
 
 For managed measurements, provide a monotonic floor clock in `cfg.nowMs` and

@@ -6,51 +6,27 @@
 
 namespace TMP11x::detail {
 
-Status Reset::awaitDispatch(std::uint32_t delayUs, std::uint32_t elapsedMs) {
-  const auto& binding = _device._config;
-  const auto wait = delayUs ? _budget.waitForUs(delayUs, elapsedMs) : OperationBudget::pending;
-  auto status = _budget.afterDispatch(wait);
-  while (status.inProgress()) {
-    status = _budget.beforeDispatch(binding.nowMs(binding.timeUser));
-  }
-  return status;
-}
-
 Status Reset::readGuard(std::uint32_t delayUs) {
-  auto admission = awaitDispatch(delayUs);
+  auto admission = _budget.awaitDispatch(_device._config, delayUs);
   while (admission.ok()) {
     // Either verified startup proof exists or the FIRST_ACK wait has elapsed.
     _device._live.startupReady = true;
     const auto guard = DeviceEvidence{_device}.readTimedGuard(_budget);
     if (!guard.inProgress()) return guard;
-    admission = awaitDispatch();
+    admission = _budget.awaitDispatch(_device._config);
   }
   return admission;
 }
 
 Status Reset::identifyAndGuard() {
-  auto& reset = _device._pendingReset;
-  const bool pending = reset && reset->address == _device._config.i2cAddress;
-  std::uint32_t elapsedMs = 0;
-  if (pending) {
-    // Rebinding may have replaced the clock since the previous command.
-    if (!reset->originMs) reset->originMs = _budget.previousMs;
-    elapsedMs = _budget.previousMs - *reset->originMs;
-  }
-  const auto admission = awaitDispatch(pending ? addressedResetUs : 0, elapsedMs);
-  if (!admission.ok()) return admission;
-  if (pending) reset.reset();
-  const auto id = readIdentity(RegisterTransport::tracked(_device), _device._identity, _budget.remainingMs);
-  if (id.status.is(Err::IDENTITY_MISMATCH)) _device.clearLiveState();
-  const auto status = _budget.finishTransfer(id.transfer);
-  if (!status.ok()) return status;
+  const auto id = DeviceEvidence{_device}.identifyAfterReset(_budget);
   if (!id.status.ok()) return id.status;
   return readGuard(startupWaitUs);
 }
 
 Status Reset::readCommandInput(std::uint16_t& stableWord) {
   for (;;) {
-    const auto admission = awaitDispatch();
+    const auto admission = _budget.awaitDispatch(_device._config);
     if (!admission.ok()) return admission;
     std::uint16_t raw = 0;
     const auto transfer = readWord(RegisterTransport::tracked(_device), command::config, raw, _budget.remainingMs);
@@ -105,7 +81,7 @@ Status Reset::issueCommand(Source source) {
     if (!input.ok()) return input;
   }
 
-  const auto admission = awaitDispatch();
+  const auto admission = _budget.awaitDispatch(binding);
   if (!admission.ok()) return admission;
   const WriteAccess access{WritePurpose::ADDRESSED_RESET, live.startupReady, guard.ok()};
   // The callback may apply the command even if it reports an error.
@@ -122,7 +98,7 @@ Status Reset::readProfile() {
   // Every model admitted for addressed reset also has OFFSET.
   for (const auto pointer : {command::config, command::lowLimit, command::highLimit, command::offset}) {
     for (;;) {
-      const auto admission = awaitDispatch();
+      const auto admission = _budget.awaitDispatch(_device._config);
       if (!admission.ok()) return admission;
       std::uint16_t raw = 0;
       const auto transfer = readWord(transport, pointer, raw, _budget.remainingMs);

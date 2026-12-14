@@ -117,15 +117,9 @@ void ApplySteps::finish(Status status) noexcept {
 }
 
 Status ApplySteps::readIdentityStep() {
-  if (device._pendingReset && device._pendingReset->address == device._config.i2cAddress) {
-    device._pendingReset.reset();  // The wait for this address elapsed before dispatch.
-  }
-  const auto result = detail::readIdentity(RegisterTransport::tracked(device), device._identity, budget.remainingMs);
-  if (result.status.is(Err::IDENTITY_MISMATCH)) device.clearLiveState();
-  const auto status = budget.finishTransfer(result.transfer);
-  if (adoption && (!status.ok() || !result.status.ok())) adoption->failedPointer = command::deviceId;
+  const auto status = DeviceEvidence{device}.identify(budget).status;
+  if (adoption && !status.ok()) adoption->failedPointer = command::deviceId;
   if (!status.ok()) return status;
-  if (!result.status.ok()) return result.status;
 
   state.phase = Phase::GUARD;
   // Until the operation-local wait elapses, the instance holds no proof.

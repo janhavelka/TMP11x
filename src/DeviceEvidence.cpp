@@ -1,5 +1,6 @@
 #include "DeviceEvidence.h"
 
+#include "Identity.h"
 #include "OperationBudget.h"
 #include "TMP11x/CommandTable.h"
 #include "TMP11x/Temperature.h"
@@ -20,6 +21,40 @@ std::optional<SettingsField> fieldFor(std::uint8_t pointer) noexcept {
 }
 
 }  // namespace
+
+IdentityResult DeviceEvidence::identifyAfterReset(OperationBudget& budget) {
+  auto& reset = device._pendingReset;
+  const bool pending = reset && reset->address == device._config.i2cAddress;
+  std::uint32_t elapsedMs = 0;
+  if (pending) {
+    // Rebinding may have replaced the clock since the previous command.
+    if (!reset->originMs) reset->originMs = budget.previousMs;
+    elapsedMs = budget.previousMs - *reset->originMs;
+  }
+  const auto admission = budget.awaitDispatch(device._config, pending ? addressedResetUs : 0, elapsedMs);
+  if (!admission.ok()) return {admission, {admission, false}};
+  return identify(budget);
+}
+
+IdentityResult DeviceEvidence::identify(OperationBudget& budget) {
+  auto& reset = device._pendingReset;
+  if (reset && reset->address == device._config.i2cAddress) reset.reset();
+  auto id = readIdentity(RegisterTransport::tracked(device), device._identity, budget.remainingMs);
+  // Even a late read can reveal a different revision within the compatible family.
+  if (id.transfer.status.ok()) checkImageWord(command::deviceId, device._identity.raw);
+  if (id.status.is(Err::IDENTITY_MISMATCH)) device.clearLiveState();
+  const auto status = budget.finishTransfer(id.transfer);
+  if (!status.ok()) id.status = status;
+  return id;
+}
+
+void DeviceEvidence::checkImageWord(std::uint8_t pointer, std::uint16_t raw) noexcept {
+  auto& image = device._live.powerOnImage;
+  if (!image || pointer >= image->size() || pointer == command::temperature || pointer == command::eepromUnlock) return;
+  const auto mask = pointer == command::config ? command::stableConfigMask : command::wholeWord;
+  const auto changed = (*image)[pointer] ^ raw;
+  if (changed & mask) image.reset();
+}
 
 Status DeviceEvidence::readGuard(OperationBudget& budget) {
   std::uint16_t raw = 0;
@@ -47,6 +82,7 @@ Status DeviceEvidence::observeGuard(std::uint16_t raw, std::optional<std::uint32
 }
 
 void DeviceEvidence::requireIdleCheck() noexcept {
+  device._live.powerOnImage.reset();
   device._needsIdle |= device.targetBit();
   device._confirmedIdle &= ~device.targetBit();
 }
@@ -220,6 +256,7 @@ Status DeviceEvidence::observeRegister(std::uint8_t pointer, std::uint16_t raw,
     return transfer.status;
   }
   auto& live = device._live;
+  checkImageWord(pointer, raw);
   const bool verification = source == ConfigReadSource::VERIFICATION || source == ConfigReadSource::RESET;
   if (pointer == command::offset) {
     if (command::accessFor(device._config.model, pointer) != command::Access::GUARDED_OFFSET) {
@@ -269,6 +306,7 @@ void DeviceEvidence::observeWrite(std::uint8_t pointer, std::uint16_t raw,
                                   const TransferResult& transfer) noexcept {
   if (!transfer.attempted) return;
   auto& live = device._live;
+  live.powerOnImage.reset();
   const auto field = fieldFor(pointer);
   if (!field) return;
   if (!transfer.status.ok()) markDirty(DirtyReason::AMBIGUOUS_WRITE, *field);

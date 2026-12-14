@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Added `readPowerOnImage()` and `comparePowerOnDefaults()` for checking
+selected startup settings before initialization. All six models report
+the stored CONFIG mask, hardware programming capability and the pointers
+that may contain factory traceability data. EEPROM writes remain disabled.
+
 Added `scanAlertResponses()` for bounded, opt-in SMBus alert response
 receives. Callers retain raw replies and the reason the scan stopped.
 `AlertStatus::lastResponse` keeps the latest matching byte separately

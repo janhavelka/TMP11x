@@ -26,7 +26,7 @@ enum class Err : std::uint8_t {
   OPERATION_TIMEOUT,      ///< The whole-operation deadline expired.
   WORK_LIMIT,             ///< An operation exhausted its bounded work or token space.
   CANCELLED,              ///< The owner cancelled an admitted operation.
-  RESULT_NOT_AVAILABLE,   ///< No active operation or retained result is available for the call.
+  RESULT_NOT_AVAILABLE,   ///< The requested operation, retained result or qualified image is unavailable.
   TOKEN_MISMATCH,         ///< A token does not identify the retained result.
   I2C_ERROR,              ///< Unclassified transport failure or incoherent adapter status.
   I2C_NACK,               ///< The adapter reported a NACK of unknown phase.

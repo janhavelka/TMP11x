@@ -147,6 +147,11 @@ including unmanaged calibration provenance in the acquisition engine.
 Synchronous and cooperative adoption share the reset wait, ID and guard phases.
 Both compare the live profile without writes and commit the target after the
 final deadline check.
+The [power-on image reader](../src/PowerOnImage.cpp) shares the synchronous
+reset wait and tracked identity check with addressed reset. It records
+the scan in wire order and retains a private pointer-indexed copy in live
+state only after complete, timely success. The evidence owner revokes that
+copy on conflicting observations and attempted writes.
 The public `configure` checks the binding and
 passes the candidate settings to that same apply engine. Cache inspection
 copies the last published sample. Only an age query calls the bound clock.

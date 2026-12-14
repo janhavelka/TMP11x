@@ -15,7 +15,6 @@ struct Reset {
   Status run(Source source);
 
  private:
-  Status awaitDispatch(std::uint32_t delayUs = 0, std::uint32_t elapsedMs = 0);
   Status readGuard(std::uint32_t delayUs = 0);
   Status identifyAndGuard();
   Status readCommandInput(std::uint16_t& stableWord);

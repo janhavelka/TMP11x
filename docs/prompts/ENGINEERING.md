@@ -213,7 +213,7 @@ bounded readback; preserve this source conflict rather than guessing hardware.
 FIRST_ACK is the only startup-origin policy: when proof is absent, use completion
 of the current operation's first compatible ID read after any pending reset
 wait. Initialize, recover and both adoption paths use this rule.
-Adoption establishes proof without writing settings. Planned power-on
+Adoption establishes proof without writing settings. Power-on
 image capture requires the same proof. Obtain the timestamp internally
 from the authoritative clock hook. Reject caller-supplied origins and
 timestamps from binding or earlier operations. Reads can succeed during

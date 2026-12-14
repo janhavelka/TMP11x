@@ -20,6 +20,7 @@ last commit that contains it.
 | [58 — owner-loop integration](prompt_58.md#clean-source-acceptance) | COMPLETE | Release and UBSan trap each passed 51/51 at `d33d676`. The shared-bus peer, 45-file archive and 18 firmware links passed locally. | [Stage 62](prompt_62.md) verified owner scheduling, readiness and refusal evidence. |
 | [62 — audit of stages 56–58](prompt_62.md#clean-source-acceptance) | COMPLETE | The runner now blocks restoration after lost transfer attribution. Release and UBSan trap each passed 51/51 at `86770a6`. The peer, managed package and 18 firmware links passed. | Stage 59 consumes the audited contracts. Stage 64 owns physical qualification. |
 | [59 — bus commands](prompt_59.md#clean-source-acceptance) | COMPLETE | Release and UBSan trap each passed 53/53 at `d65e883` after independent review and fixes. All 18 local firmware links passed with optional frames disabled. | Stage 60 connects EEPROM sessions to reset admission. Stage 61 owns CLI and runner commands. Stage 64 owns physical qualification. |
+| [60 — EEPROM programming](prompt_60.md) | PARTIAL | Six-model power-on image capture, selected-field comparison and invalidation tests. | Session and scratch writes, fixture model, adapter and ledger enforcement, independent session review and acceptance. |
 | [Review of prompts 69 and 70](audit-prompts-69-70.md) | COMPLETE | Two independent audits of the new trace and timing prompts; every finding accepted | Stages 69 and 70 answer the open questions |
 
 See [PROGRESS.md](../prompts/PROGRESS.md) for scheduled audit stages and

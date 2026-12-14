@@ -38,6 +38,7 @@ enum class ConfigReadSource : std::uint8_t {
   DIAGNOSTIC,    ///< A health-neutral scalar read or ordered register dump.
   ADOPTION,      ///< Verify-only comparison before accepting a live profile.
   RESET_PREFLIGHT, ///< Live command input for resetUnverified().
+  POWER_ON_IMAGE,  ///< CONFIG flags acknowledged during readPowerOnImage().
 };
 
 /// Origin of the first pending alert-mode event. Later observations may add either flag.
@@ -191,7 +192,7 @@ enum class DirtyReason : std::uint8_t {
   INCOMPLETE_APPLY,   ///< Replay started writing and has yet to verify the entire target.
 };
 
-/// Register bits in SettingsSnapshot::affectedFields and SettingsSnapshot::verificationReads.
+/// Field bits for profile evidence and power-on default selection.
 enum class SettingsField : std::uint8_t {
   CONFIG = 1,      ///< Stable CONFIG fields at 0x01.
   LOW_LIMIT = 2,   ///< Complete TLOW word at 0x03.
@@ -675,6 +676,23 @@ class TMP11x {
   /// All shadow values, including zero, are valid. Prior volatile writes can obscure factory data.
   Status readEepromSnapshot(EepromSnapshot& out);
 
+  /// Capture startup shadows under stable power and continuous exclusive ownership.
+  /// Require SAME_TARGET_UNCHANGED after a witnessed reload and no intervening data writes.
+  /// Call on an uninitialized binding with a clock. One operationTimeoutMs covers ID,
+  /// startup and separate reads of 0x04, 0x01 through 0x03 and 0x05 through 0x08.
+  /// CONFIG can acknowledge alerts and READY. Replaces @p out even on failure,
+  /// including late complete words. Only OK qualifies the image for comparison.
+  /// Never writes or initializes.
+  Status readPowerOnImage(ReloadEvidence reload, RegisterSnapshot& out);
+
+  /// Compare the last qualified image on this binding without I2C. Keep exclusive
+  /// ownership through comparison. Report any outside access via invalidateDeviceState().
+  /// Select a nonzero mask of SettingsField bits. OFFSET requires managedOffsetCounts.
+  /// On OK, @p matchingFields contains just the selected fields that match. Errors
+  /// clear it. RESULT_NOT_AVAILABLE means no current image can justify skipping a word.
+  Status comparePowerOnDefaults(const SensorSettings& settings, std::uint8_t fields,
+                                std::uint8_t& matchingFields) const noexcept;
+
   /// Read the stored TEMP word once in either desired mode, including with dirty settings.
   /// Requires binding and managed initialization. A complete TEMP read acknowledges
   /// DATA_READY. It proves no new conversion, including when the word is 0x8000.
@@ -845,6 +863,8 @@ class TMP11x {
   // Current device knowledge expires on teardown or incompatible identity.
   // A pending FIRST_ACK origin belongs only to the operation that read the ID.
   struct LiveState {
+    // Indexed by pointer. A caller's editable snapshot is never evidence for skipping a write.
+    std::optional<std::array<std::uint16_t, 16>> powerOnImage;
     bool startupReady = false;
     bool initialized = false;
     bool tempSelected = false;

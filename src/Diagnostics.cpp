@@ -77,6 +77,9 @@ Status TMP11x::readDiagnosticWord(std::uint8_t pointer, RegisterObservation& out
   if (!transfer.status.ok()) return transfer.status;
 
   auto status = transfer.status;
+  if (access == command::Access::PROTECTED_WORD || pointer == command::deviceId) {
+    evidence.checkImageWord(pointer, raw);
+  }
   if (pointer == command::deviceId) {
     const auto family = detail::decodeIdentity(_config, raw, _identity);
     if (!family.ok()) {

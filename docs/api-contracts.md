@@ -55,7 +55,7 @@ can install a different binding.
 | `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP and SMBus alert response. Changing the hook in a device binding requires rebinding. |
 | `receiveScope` | An installed hook handles `ReceiveScope::BOTH` by default. Choose `ALERT_RESPONSE_ONLY` or `RETAINED_TEMP_ONLY` for one frame class. A disabled operation returns `UNSUPPORTED` before dispatch, without losing evidence. The scope belongs to the binding. |
 | `i2cGeneralCall` | Optional segment write callback using `i2cUser`. Only seven-bit address `00`, payload `06`. Defaults to null. The ordinary write callback never carries this command. |
-| `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, trigger-only issuance, addressed and segment resets, general-call idle checks and alert scans, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
+| `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, image capture, trigger-only issuance, addressed and segment resets, general-call idle checks and alert scans, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
 | `readAlertPin`, `gpioUser` | Optional `Status (*)(bool& high, void*)` reading the physical GPIO level. The context identifies the pin. A missing hook makes this observation unavailable. No pin setup or interrupt handling occurs. |
 | `offlineThreshold` | Positive consecutive tracked failure count at which health becomes OFFLINE. |
@@ -260,7 +260,7 @@ Several operations return evidence even on failure.
 - An admitted diagnostic snapshot returns a labelled partial snapshot on
   transfer failure or mismatch, including an incompatible ID when received.
   Precondition rejection preserves its output.
-- `adopt(candidate, evidence)` and `triggerOneShot(out)` replace their
+- `readPowerOnImage(reload, out)`, `adopt(candidate, evidence)` and `triggerOneShot(out)` replace their
   evidence on every call, even on local refusal.
 
 Private observations, physical health, potential write effects and
@@ -513,6 +513,38 @@ Bus facts and timing figures: SBOS740A pp.15–23,25–26,35, SNOSD82D
 pp.16–24,26–28,34 and SNIS236 pp.18–26,29,33–35. The [ledger](registers/tmp11x.json)
 keeps the pin-versus-status conflicts and model-specific startup record.
 
+### Power-on image
+
+Use `readPowerOnImage(ReloadEvidence::SAME_TARGET_UNCHANGED, snapshot)`
+after a witnessed reload of this unit. The owner asserts stable power,
+continuous exclusive access and no data write since that reload. Report a
+power cycle or outside access with `invalidateDeviceState()` before using a
+retained binding. An addressed reset alone supplies no reload evidence.
+
+The driver honors any pending addressed-reset wait, checks identity and
+establishes missing startup proof. The remaining reads follow the
+[commissioning order](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
+Any EUN or BUSY indication ends the scan without polling. A late or incomplete
+scan cannot qualify. `RegisterSnapshot` keeps the completed prefix, including
+a late word, and identifies the failed or blocked pointer. CONFIG reads
+record flags and possible loss even when the scan fails.
+
+`comparePowerOnDefaults(settings, fields, matchingFields)` validates the
+profile and requires a nonzero mask of `SettingsField` bits. It compares CONFIG
+under `0x07FC` and every bit of either limit or an explicitly managed OFFSET.
+On success, `matchingFields == fields` means every requested field matches.
+On error the output mask is zero. `RESULT_NOT_AVAILABLE` means there is no
+qualified image. Comparing a continuous mode is permitted independently of
+the shutdown-only programming policy.
+
+The instance keeps its own raw words. A new admitted scan supersedes the
+previous image even on failure. Ordinary pointer reads and verify-only adoption
+can preserve it. Any possible data write, reset invalidation, EUN, BUSY,
+contradictory stored word or changed ID including revision discards it.
+Teardown, rebind and explicit device invalidation also discard it. Matching
+ID bits cannot detect a same-revision replacement. Keep ownership through
+comparison and report any possible interference, including access by an alias.
+
 ### Implemented operation gates
 
 The following are member signatures in abbreviated C++ notation. Actions
@@ -527,6 +559,8 @@ words always use individual checked transfers.
 | `bind(const Config&)`, `end()`, `unbind()` | Free. Validate the complete new binding/profile before changing the instance. | Zero callbacks. Accepted bind installs target directly, discards old observations and starts uninitialized with unknown trust. End clears observations, health, startup and initialization, retaining binding and desired settings. Unbind also drops the binding. Teardown may be called on an empty instance. |
 | `begin(const Config&)`, `begin()`, `recover()` | Free and clock. The first overload checks the candidate's required clock and validates its binding/profile before replacing the instance. The other two need an existing binding. Dirty, invalidated and previously failed instances may recover. | Tracked identity, startup, operation guard and full replay. Accepted replacement persists even if subsequent initialization fails. Teardown sends no shutdown command. |
 | `adopt(candidate[, evidence[, reload]])` | Bound, free, uninitialized, UNKNOWN trust, valid settings, stable power, clock and no sticky EEPROM unlock. | Tracked identity, startup, guard and read-only comparison. Only a complete timely match installs the candidate. |
+| `readPowerOnImage(reload, snapshot)` | Bound, free, uninitialized, UNKNOWN trust, clock, no sticky unlock and same-target reload evidence. | Up to nine tracked reads. Leaves initialization and desired settings unchanged. |
+| `comparePowerOnDefaults(settings, fields, matchingFields)` | Free binding with a qualified image and uninterrupted ownership. | No callbacks. Returns the subset of matching requested fields. |
 | `invalidateDeviceState()` | Bound and free. | Zero callbacks. Clear startup origin/proof, initialized, live trust, current ready baseline, outstanding shot provenance and live alert level. Retain binding, target, health and historical samples/events under their original provenance. |
 | `readIdentity(IdentityInfo&)`, `probe()` | Bound, free, known authorized target. | One neutral ID read at `0x0F`. Probe returns compatibility status. No initialization/guard or clock required. |
 | `readRegister(uint8_t pointer, RegisterObservation&)`, `readEepromWord(uint8_t index, uint16_t&)` | Bound, free, mapped pointer or valid one-based shadow index. | One neutral word read. A lone observation can have unknown identity/startup/profile/freshness. Label pointer `0x07` by selected model. EEPROM words accept every bit pattern. Unsupported requests reject locally. |
