@@ -1,6 +1,6 @@
 # Stage 60 — EEPROM programming and power-on defaults
 
-**PARTIAL, reviewed, acceptance pending, 2026-12-14.** Read-only image capture, selected-field
+**COMPLETE, 2026-12-14.** Read-only image capture, selected-field
 comparison, the host EEPROM fixture, guarded scratch writes, cooperative
 and blocking programming and session recovery are checked on all
 six models, including simulated MCU restart and subsequent adoption without writes.
@@ -773,10 +773,86 @@ Doxygen, both ledger suites, all three adapters and the two regressions.
 All 14 pinned hashes, managed PlatformIO 6.2.0, promptset and whitespace
 checks passed. The wrapper owns the new native receipt, commit and sync.
 
-## Remaining work
+## Clean-source acceptance
 
-Final acceptance needs the wrapper's full Release receipt, full UBSan
-trap build and CTest under `build/p60/trap`, paired consumer and affected
-firmware links and image checks following [stage 59](prompt_59.md#firmware-evidence).
-Archive prior receipts before reusing outputs. COMMON batches deliberate
-CI until stage 61. Hardware remains a separate stage 64 grant and evidence gate.
+The review commit `b703673c1b94d076f27f3975ec7de7b2fefa91e3` matched
+the requested subject and all 11 paths over `17e82bb`. The wrapper passed
+57/57 native tests on the edits before commit (`20261214-063145-native-39584`).
+The run log records commit at 06:33:27 and equality with origin/main at
+06:33:30 Prague time. No deferred edits. The closure request contains
+documentation only. Its commit and synchronization await the wrapper.
+
+### Host evidence
+
+Receipt `20261214-063331-acceptance-31780` reports clean source and matching
+fingerprints at the full review SHA. The wrapper ran whitespace checks and
+the [first three host commands](prompt_58.md#host-and-shared-consumers).
+Release passed 57/57 in 77.57 s. The separate Release UBSan trap suite
+passed the same 57 test names in 95.76 s. All 44 C++ flag files contained
+`-O3 -DNDEBUG`, `-fsanitize=undefined` and `-fsanitize-undefined-trap-on-error`.
+The tests include both review regressions, the six-model commissioning
+traces, adapter gates, ledger and regressions, CLI and offline runner,
+package consumers and public Doxygen.
+
+Reused the [image checks](#image-checks) trap configuration with MinGW
+GCC 15.1.0, CMake 4.0.1 and Python 3.12.10.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 *> build/p60/d-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 --output-on-failure --no-tests=error *> build/p60/d-tests.log
+cmake -S examples/shared_bus -B build/p60/paired -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_WITH_TMP1X2=ON -DBUILD_TESTING=ON "-DFETCHCONTENT_SOURCE_DIR_TMP1X2=$PWD/build/p58/peer" *> build/p60/d-paired-configure.log
+cmake --build build/p60/paired --config Release --parallel 6 *> build/p60/d-paired-build.log
+ctest --test-dir build/p60/paired -C Release --output-on-failure --no-tests=error *> build/p60/d-paired-tests.log
+.\build\p60\paired\tmp11x_shared_bus_consumer.exe *> build/p60/d-paired-run.log
+python -B scripts/check_references.py
+git diff --check 4d97348 HEAD
+```
+
+Both peer directories under `build/p58` matched all 111 files of
+`peer.tar` at `0791429f8fce1170e2082f1b011456fc461318b8`.
+`shared_bus_peer_cpp` passed 1/1. The paired consumer reported fresh
+25 °C and −1 °C readings. All 14 pinned PDF hashes and the cumulative
+whitespace check passed.
+
+### Firmware evidence
+
+Used the full review SHA for the [ESP-IDF](prompt_58.md#esp-idf-links)
+and [Arduino](prompt_58.md#arduino-links) commands with the
+[stage 59 cache settings](prompt_59.md#firmware-evidence). Logs are in
+`build/p60/d-esp32s*.log`, `d-p4-*.log` and `d-arduino-*.log`.
+
+- ESP-IDF 5.5.5 at `b774170ff46c393eeb5e495ea37936038d3f4f4f`
+  passed 11/11. S2 and S3 linked minimal, basic and address. S3 also
+  linked two-address and bench. P4 linked default, direct and paired
+  with the pinned local peer and stage 58 defaults.
+- Managed `scripts/pio.cmd` with PlatformIO 6.2.0, Arduino 3.3.11,
+  `build/p58/local.ini` and six jobs passed 7/7 in separate
+  `build/p60/$t-$variant` directories. S2 and S3 linked default,
+  boundary and bench. S3 also linked address. The offline dependency
+  refresh could not open the shared uv cache. Installed esptool 5.3.0
+  produced the images.
+
+The first IDF S3 address flash-set check failed. Copying the eight prior
+records into `build/p60/prior-idf-records` left the originals in place.
+The image checker appended the new row to each existing inventory.
+The fixture checker requires a single matching row. Moved the active
+records and saved the first logs under `build/p60/first-idf-attempt`,
+then repeated S2 and S3 with empty receipt paths. Both passed unchanged.
+
+`tools/check_firmware_image.py` verified all 18 images. Recomputed the
+ELF and BIN hashes against all 18 log entries and the 13 single-row CLI
+receipts. All matched the review SHA. `tools/check_fixture_flash.py`
+passed offline for S3 address and bench on both frameworks. All 30
+listed file sizes and SHA-256 digests matched.
+
+### Integration
+
+The `eeprom-programming` output is ready for the [stage 61 routes](#stage-61-integration-handoff).
+The firmware kept all five optional permissions off. Stage 61 owns the
+dedicated profile, durable per-unit accounting and the next deliberate
+CI checkpoint. No upload or physical command ran. Stage 64 requires
+action-specific fixture grants. Adapter timing and post-fault quiescence
+remain separate open questions from stages 34 and 35.
+
+On the closure documents, `python -B scripts/check_promptset.py` and
+`git diff --check HEAD` passed.
