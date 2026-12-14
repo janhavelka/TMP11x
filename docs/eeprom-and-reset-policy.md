@@ -229,11 +229,12 @@ until the owner has taken the external corrective action above.
 
 The [image capture and comparison API](api-contracts.md#power-on-image)
 and [locked scratch](api-contracts.md#locked-scratch) are available after
-v1.0.0. The [internal job and public verifier](../src/Programming.cpp) cover
-programming and individual readback after a witnessed reload.
+v1.0.0. [`startProgram` and `programPowerOnDefaults`](api-contracts.md#commissioning-job-evidence)
+share the commissioning job. The owner arranges a witnessed reload and
+calls `verifyProgrammingReload` to check each possibly programmed word.
 The ledger enforces `locked-scratch`, `session-unlock`
-and `session-program` separately. Public session entry remains
-unavailable. Leave the session adapter permission off. Use the selected
+and `session-program` separately. Leave the session adapter permission
+off outside explicitly authorized commissioning. Use the selected
 model's register map for each grade. Every model supports programming with
 stored CONFIG mask `0x07FC`. In a pointer-indexed traceability mask
 (`1 << pointer`), protect `0x01E0` on TMP116/N and `0x0160` on TMP117/M/N
@@ -348,10 +349,12 @@ new timed permission. Matching identity bits cannot establish continuity.
 TI gives endurance without a per-word or per-device scope. For planning,
 charge the whole device and recommend at most 100 program writes over its
 life. Per visit allow at most one program and one restore write per location
-in separate sessions. The core reports writes issued. v1.0.0 provides no
-tooling for durable per-unit reservations, including ambiguous writes and
-restoration. Physical
-work needs all applicable named grants and a funded reload/restore path.
+in separate sessions. Before either entry point can dispatch writes,
+reserve every selected location in the owner's durable per-unit record.
+After a terminal result, reconcile against `program->issued`. Keep each
+possible cycle charged through readback, including ambiguous writes.
+Missing results require conservative accounting. Physical work needs
+all applicable named grants and a funded reload/restore path.
 
 ## Operation boundaries
 

@@ -77,8 +77,11 @@ On scratch `INVALID_CONFIG`, check the ID revision and the raw word at
 contradicts a qualified image invalidates startup evidence. Confirm the
 physical unit, route and exclusive ownership before another attempt.
 
-Public programming remains disabled. In the private commissioning job,
-a BUSY timeout or an ambiguous location write requires an application
+If `startProgram` or `programPowerOnDefaults` returns `UNSUPPORTED`,
+check the session hook, selected model and CONFIG mode. Commissioning
+requires shutdown startup when storing CONFIG. A failed admission
+dispatches no transfer. Save the original result before reusing its
+output variable. A BUSY timeout or an ambiguous location write requires an application
 power cycle even if a later timed `04` read proves idle. Preserve all
 `issued` bits for endurance accounting. Never retry a possible write.
 After a controller restart, report missing history with

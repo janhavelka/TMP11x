@@ -219,6 +219,28 @@ the driver uninitialized. Comparison uses the driver's private image with no
 bus traffic. Report any interruption of ownership with `invalidateDeviceState()`.
 See [image eligibility](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#power-on-image).
 
+### Commission power-on defaults once
+
+Keep programming out of the boot path. For a separately authorized visit,
+reserve a cycle for each selected word, hold exclusive access and stable
+power, and bind a clock and the optional `i2cSessionWrite` callback.
+Use `programPowerOnDefaults(settings, fields, result)` with a
+`TMP11x::SettingsField` mask and a `TMP11x::OperationResult`. Select CONFIG
+only for shutdown startup. A qualified image lets the driver skip matches.
+Without that image every selected word can consume endurance.
+
+For cooperative service, pass a `TMP11x::ProgramRequest` to
+`startProgram(request, nowMs, timeoutMs, token)`, poll and take the result.
+Leave the optional data entries empty to protect the factory ID.
+**Programming a data word can permanently erase traceability.**
+
+Save `result.program` evidence even on error. Charge every bit in `issued`.
+If all selected words were skipped, there is no session to finish.
+After a possible unlock, follow the [commissioning states](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
+through a witnessed reload and `verifyProgrammingReload`. A successful
+write sequence alone cannot establish the stored values. On later boots,
+use `adopt` to verify the expected profile without writing.
+
 ## Initialize and read a temperature
 
 For managed measurements, provide a monotonic floor clock in `cfg.nowMs` and
@@ -651,8 +673,8 @@ quiescence, and the firmware-timed DATA_READY trace on hardware are not
 physically qualified. Retained TEMP reads, segment reset, SMBus alert
 response and locked scratch writes have host tests only. Example adapters
 gate these four operations independently. A fifth permission, `sessionWrite`,
-is reserved for the private commissioning job. Leave it off. Public EEPROM
-programming remains disabled. The [session recovery API](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#commissioning-job-evidence)
+enables commissioning writes and defaults to off. EEPROM programming has
+host tests only. The [session recovery API](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#commissioning-job-evidence)
 can restore a pending record, check idle and verify a witnessed reload.
 These operations never unlock the device or resume writes.
 

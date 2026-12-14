@@ -129,6 +129,11 @@ Status TMP11x::startAdopt(const SensorSettings& candidate, ReloadEvidence reload
   return detail::ApplySteps::admitJob(*this, OperationKind::ADOPT, config, timeoutMs, token, reload);
 }
 
+Status TMP11x::startProgram(const ProgramRequest& request, std::uint32_t, std::uint32_t timeoutMs,
+                            OperationToken& token) {
+  return detail::ProgramSteps::admit(*this, request, timeoutMs, token);
+}
+
 Status TMP11x::startRead(ReadKind kind, std::uint32_t, std::uint32_t timeoutMs, OperationToken& token) {
   return detail::Operations{*this}.admit(OperationKind::READ, kind, _config, timeoutMs,
                                         detail::AcquisitionSteps::dispatchJob, token);

@@ -1,9 +1,9 @@
 # Stage 60 — EEPROM programming and power-on defaults
 
 **PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
-comparison, the host EEPROM fixture, guarded scratch writes, private
-programming and public session recovery are checked on all
-six models, including simulated MCU restart. Public programming remains disabled.
+comparison, the host EEPROM fixture, guarded scratch writes, cooperative
+and blocking programming and session recovery are checked on all
+six models, including simulated MCU restart.
 No physical commands or deliberate CI dispatch.
 
 ## Inputs
@@ -613,11 +613,60 @@ git diff --check HEAD
 promptset and whitespace. The wrapper owns the new native receipt,
 commit and synchronization.
 
+## Public programming entry
+
+Verified the 15 paths and subject of `commit_20261214-055703.json`
+against `d218eda8f0e672c24d09f7929ed7d7386717c5a8` over `32db440`.
+The wrapper passed 57/57 native tests on the edits before commit
+(`local-checks/20261214-060209-native-54860/receipt.json`). The run log
+records commit at 06:03:44 and equality with origin/main at 06:03:47
+Prague time. No deferred changes. Both read-only peers matched the
+recorded revisions. Rechecked the programming flows on SBOS740A p.18,
+SNOSD82D p.19 and SNIS236 p.21. No new silicon assumptions.
+
+[`startProgram`](../../src/Operations.cpp) accepts a public
+[`ProgramRequest`](../../include/TMP11x/TMP11x.h) and copies the encoded
+targets into the existing slot. Data slots follow the selected model's
+shadow order and require explicit consent, including for zero.
+[`programPowerOnDefaults`](../../src/Programming.cpp) accepts the same
+request or just settings and a field mask. It polls under one deadline
+and consumes only its own result. Both paths retain the physical veto
+after a possible unlock. Reload and readback remain separate.
+
+The [six-model traces](../../test/test_programming.cpp) and
+[lifecycle tests](../../test/test_job_lifecycle.cpp) now enter through
+the public API. `synchronousProgramming` covers an early deadline,
+all-equal THIGH, occupied slots, omitted consent, a mixed THIGH and
+EEPROM1 update, readback and ambiguous completion. Independent review
+of the entry diff and session state machine found no blocking issue
+and identified missing blocking BUSY timeout coverage. Added a 100 ms
+simulated program under a 60 ms budget. The driver reports a failed
+issued word, frees the slot and refuses reset even after timed idle.
+
+Edited tree over `d218eda`, same Release MinGW UBSan trap profile.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_programming_test tmp11x_job_lifecycle_test tmp11x_header_checks tmp11x_eeprom_fixture_test tmp11x_general_call_test tmp11x_power_on_image_test tmp11x_register_transport_test tmp11x_scratch_test tmp11x_diagnostics_test tmp11x_binding_test tmp11x_alert_response_test tmp11x_reset_test tmp11x_apply_test tmp11x_adoption_test tmp11x_sync_api_test tmp11x_eeprom_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test *> build/p60/entry-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|eeprom_fixture|general_call|power_on_image|register_transport|scratch|job_lifecycle|diagnostics|binding|alert_response|reset|apply|adoption|sync_api|eeprom|arduino_adapter|idf_adapter|shared_bus)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/entry-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B tools/check_register_ledger.py
+python -B tools/test_check_register_ledger.py *> build/p60/entry-ledger.log
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** Header isolation and 21/21 focused tests including public
+Doxygen, ordinary transport refusals, three adapter suites and ledger
+checks. All 35 ledger regressions, 14 pinned hashes, managed PlatformIO
+6.2.0, promptset and whitespace passed. The wrapper owns the new native
+receipt, commit and synchronization.
+
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Complete public commissioning
-entry, guidance and independent review of the full session
-including reload before closure. Stage 61 owns image,
+Continue phase b on `eeprom-programming`. Reconcile the stage's fault
+and trace requirements against the public tests and finish guidance
+before phase c review. Stage 61 owns image,
 comparison, commissioning and scratch CLI routes and durable runner budgets.
 
 Final acceptance needs the wrapper's full Release receipt, full UBSan

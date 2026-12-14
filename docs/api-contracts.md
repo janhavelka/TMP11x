@@ -55,7 +55,7 @@ can install a different binding.
 | `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP and SMBus alert response. Changing the hook in a device binding requires rebinding. |
 | `receiveScope` | An installed hook handles `ReceiveScope::BOTH` by default. Choose `ALERT_RESPONSE_ONLY` or `RETAINED_TEMP_ONLY` for one frame class. A disabled operation returns `UNSUPPORTED` before dispatch, without losing evidence. The scope belongs to the binding. |
 | `i2cGeneralCall` | Optional segment write callback using `i2cUser`. Only seven-bit address `00`, payload `06`. Defaults to null. The ordinary write callback never carries this command. |
-| `i2cSessionWrite` | Optional `I2cWriteFn` for the private commissioning job. Defaults to null. The callback uses `i2cUser`. Rebind to change it. No public session start yet. |
+| `i2cSessionWrite` | Optional `I2cWriteFn` for commissioning unlock and selected program writes. Defaults to null. The callback uses `i2cUser`. Rebind to change it. Locked shutdown uses the ordinary write hook. |
 | `i2cScratchWrite` | Optional `I2cWriteFn` using `i2cUser`. Only a guarded data shadow at the bound address. Defaults to null. Changing the hook requires rebinding. |
 | `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, image capture, scratch, trigger-only issuance, addressed and segment resets, general-call idle checks and alert scans, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
@@ -583,8 +583,32 @@ comparison and report any possible interference, including access by an alias.
 
 ### Commissioning job evidence
 
-The internal PROGRAM job has no public start or CLI route. A possible
-unlock blocks ordinary mutations even after cancellation, result
+Use `startProgram(request, nowMs, timeoutMs, token)` for a cooperative
+PROGRAM job or `programPowerOnDefaults(request, out)` for blocking service.
+Both require exclusive ownership of the same physical unit, stable power,
+a clock, a free binding and `i2cSessionWrite`. Reserve endurance for every
+selection before dispatch. The driver has no durable store. Stage 61 owns
+the CLI and runner.
+
+`ProgramRequest::fields` is a mask of `SettingsField` values. Supply valid
+settings when selecting any field. CONFIG requires shutdown and OFFSET
+requires an engaged managed value on a capable model. For data only,
+leave fields zero. Engaging `data[i]`, including a value of zero, selects
+the one-based shadow index `i + 1`. Every such request requires
+`TraceabilityLoss::ACKNOWLEDGE`. Only TMP116/N allow `data[3]`.
+Select at least one field or word. The settings-only overload
+`programPowerOnDefaults(settings, fields, out)` leaves all data unselected.
+
+Start copies the encoded targets and returns a token without I2C. Poll
+and take the result even on failure. Blocking service drives the same
+job under `operationTimeoutMs`, takes its own result and returns the
+terminal status. On admission failure it replaces `out` with the refusal,
+kind PROGRAM, no token and no plan. It leaves any competing slot intact.
+Save `OperationResult::program` before reusing the output. On success
+either all selections were skipped or the session awaits reload. Neither
+entry point reloads the device or replaces the bound target profile.
+
+A possible unlock blocks ordinary mutations even after cancellation, result
 consumption, invalidation or rebinding. Until idle is proven, the owner
 can only perform timed lock checks or arrange an external power cycle.
 A listed participant in this state also vetoes an alert scan.
@@ -661,6 +685,7 @@ words always use individual checked transfers.
 | `adopt(candidate[, evidence[, reload]])` | Bound, free, uninitialized, UNKNOWN trust, valid settings, stable power, clock and no sticky EEPROM unlock. | Tracked identity, startup, guard and read-only comparison. Only a complete timely match installs the candidate. |
 | `readPowerOnImage(reload, snapshot)` | Bound, free, uninitialized, UNKNOWN trust, clock, no sticky unlock and same-target reload evidence. | Up to nine tracked reads. Leaves initialization and desired settings unchanged. |
 | `comparePowerOnDefaults(settings, fields, matchingFields)` | Free binding with a qualified image and uninterrupted ownership. | No callbacks. Returns the subset of matching requested fields. |
+| `startProgram(request, nowMs, timeoutMs, token)`, `programPowerOnDefaults(request, out)`, `programPowerOnDefaults(settings, fields, out)` | Free, bound, clock, session hook, valid selection, no pending session or sticky unlock. | Start admits without I2C. Poll or blocking service performs preflight, comparison and any required shutdown, unlock, writes and idle checks. |
 | `restoreProgrammingSession(evidence, history)` | Fresh, free binding after controller restart or a pending gap on that target. | No callbacks. Invalidates live proof. Missing or contradictory history keeps writes blocked. |
 | `verifyProgrammingIdle(aliases, count)` | Known pending session and all aliases bound and free. | First alias waits at least 7 ms and reads EEPROM_UL once under its operation budget. |
 | `verifyProgrammingReload(reload, out)` | Free, original binding with pending session, clock and same-unit reload evidence. | Tracked ID, startup, lock polling and individual issued words under one operation budget. No writes. |

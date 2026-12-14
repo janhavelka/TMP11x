@@ -14,7 +14,7 @@ On a warm restart bind first, then compare the expected live settings under
 exclusive ownership. A successful comparison establishes a CONFIG boundary
 without a known mode-entry time.
 
-All five job kinds use the same register phases as the synchronous methods.
+All six job kinds use the same register phases as the synchronous methods.
 READ keeps its acquisition phase, guard and deadline in the sensor's slot
 while the application services other sensors.
 
@@ -30,6 +30,7 @@ token. Borrowed callback contexts must outlive the binding.
 | `startRecover(…)` | Bound, including dirty, offline or invalidated. | Check ID, renew missing proof and replay the entire owned target. |
 | `startConfigure(const Config& candidate, …)` | Initialized, clean and verified. Identical binding, valid candidate settings and capabilities. | Check ID and guard, then apply and verify the copied candidate. |
 | `startAdopt(const SensorSettings& candidate, …)` | Uninitialized, UNKNOWN trust, valid candidate, no unresolved dirty fields and no sticky EEPROM unlock. | Check identity, startup and guard. Compare the copied candidate with zero data writes. |
+| `startProgram(const ProgramRequest& request, …)` | Bound, session hook, valid selection and no pending session or sticky unlock. Reserve cycles and exclude other writers. | Check ID, startup, originals and guard. Compare a qualified image. If needed, verify shutdown, unlock and program selected words through idle. |
 | `startRead(ReadKind::LATEST, …)` | Initialized in either desired mode. Dirty settings are permitted. | One TEMP read with observed trust and `freshConversion=false`. |
 | `startRead(ReadKind::CONTINUOUS_FRESH, …)` | Initialized, verified clean, startup proof, desired continuous. | Guard, obtain eligible current-generation readiness, read TEMP. |
 | `startRead(ReadKind::ONE_SHOT, …)` | Initialized, verified clean, startup proof, desired shutdown. | Guard, check stable fields, establish the SD boundary and trigger once. |
@@ -46,7 +47,7 @@ managed trust (`CONFIG_DIRTY` for a dirty target), desired mode
 `EEPROM_UNSAFE`. Power stability and exclusion of outside access are owner
 preconditions for using retained proof.
 
-Compare configure's model, seven-bit address, both I²C callbacks and context,
+Compare configure's model, seven-bit address, all I²C callbacks and context,
 both timeout fields, clock function/context/resolution, GPIO function/context
 and offline threshold **by field**. The owner keeps each context bound to
 the same physical target, route policy and clock epoch. A changed binding or invalid profile
@@ -87,6 +88,12 @@ count zero and no physical status. Taking a failed job still returns
 come from this job's callbacks. Taking alert events from the instance while
 the job is active or pending preserves that job's evidence. Taking the
 result also leaves the instance's events available to their own consumer.
+
+PROGRAM retains the selected words, original observations and possible
+cycle charges in `result.program`. Taking the result releases the slot.
+Any possible unlock still requires [session recovery and verification](api-contracts.md#commissioning-job-evidence).
+Blocking `programPowerOnDefaults` drives and consumes this same job under
+`operationTimeoutMs`. The owner handles reload separately.
 
 The snapshot copies stored state without sampling the clock or servicing the
 job. If the deadline has elapsed since the last service, inspection still
@@ -139,6 +146,7 @@ recover explicitly under restored power and exclusive ownership.
 | `readLatest`, `tryReadFresh` | Optional | One tracked TEMP for latest. Untimed continuous try uses at most three tracked callbacks and never waits. |
 | `readRetainedTemperature` | Optional | One tracked receive without a pointer. Requires a free slot, initialization, receive hook and exclusive TEMP selection. |
 | `verifyGeneralCallIdle` | Required on first alias | Wait at least 7 ms and make one tracked EEPROM_UL read within the first alias's `operationTimeoutMs`. |
+| `programPowerOnDefaults`, `verifyProgrammingReload` | Required | Separate `operationTimeoutMs` budgets for commissioning and verification. Session restoration uses no clock. `verifyProgrammingIdle` uses the first alias's timed idle check. |
 | `generalCallReset`, `scanAlertResponses` | Required on transport | One broadcast write or up to the supplied capacity of receives within the transport's `operationTimeoutMs`. Neither operation charges individual health counters. |
 | Both begin overloads, adopt, configure/setters, recover, reset and resetUnverified | Required | `operationTimeoutMs` bounds the entire synchronous operation. Check a replacement binding's clock before installation. |
 | `triggerOneShot` | Required | One EEPROM_UL read and at most one CONFIG write within `operationTimeoutMs`. BUSY at the sensor ends the call with `MEASUREMENT_NOT_READY`. |

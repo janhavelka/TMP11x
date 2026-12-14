@@ -499,6 +499,25 @@ Status ProgramSteps::dispatch(TMP11x& device, std::uint32_t remainingMs) {
 
 namespace TMP11x {
 
+Status TMP11x::programPowerOnDefaults(const SensorSettings& settings, std::uint8_t fields, OperationResult& out) {
+  return programPowerOnDefaults(ProgramRequest{settings, fields}, out);
+}
+
+Status TMP11x::programPowerOnDefaults(const ProgramRequest& request, OperationResult& out) {
+  OperationToken token;
+  const auto admission = startProgram(request, 0, _config.operationTimeoutMs, token);
+  if (!admission.inProgress()) {
+    out = {};
+    out.kind = OperationKind::PROGRAM;
+    out.status = admission;
+    return admission;
+  }
+  // Use the slot's single deadline and work limits, including during BUSY waits.
+  while (operationActive()) poll(0, 32);
+  const auto taken = takeResult(token, out);
+  return taken.ok() ? out.status : taken;
+}
+
 Status TMP11x::restoreProgrammingSession(ProgramHistory evidence, const ProgramPlan& history) noexcept {
   return detail::ProgramSteps::restore(*this, evidence, history);
 }

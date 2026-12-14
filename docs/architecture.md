@@ -162,7 +162,7 @@ the managed profile.
 
 [The programming job](../src/Programming.cpp) uses the same
 timed original-word reader as scratch. Either path stops when a shadow
-contradicts a qualified image, even if the ID still matches. The private
+contradicts a qualified image, even if the ID still matches. The PROGRAM
 job copies selected targets into the operation slot and shares encoding
 and masked comparison with the image API. If any selected word needs
 programming, the job writes volatile shutdown while locked and verifies
@@ -179,7 +179,8 @@ The job stops at idle awaiting reload. `verifyProgrammingReload` uses a
 new tracked budget and reads ID, lock and each issued location after
 an owner-witnessed reload. Only the complete scan releases the session.
 It returns the original dispatch history alongside the resulting words.
-Public session entry remains open.
+`programPowerOnDefaults` calls `startProgram`, polls under the same deadline
+and consumes only its own terminal result.
 
 The public `configure` checks the binding and
 passes the candidate settings to that same apply engine. Cache inspection

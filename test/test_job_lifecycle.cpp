@@ -1,5 +1,4 @@
 #include "Operations.h"
-#include "Programming.h"
 #include "DeviceEvidence.h"
 #include "support/FakeTmp11xDevice.h"
 
@@ -149,10 +148,10 @@ void admissionPreservesBinding() {
       case OperationKind::READ: status = f.device.startRead(read, 99, timeout, token); break;
       case OperationKind::ADOPT: status = f.device.startAdopt(candidate.settings, 99, timeout, token); break;
       case OperationKind::PROGRAM: {
-        detail::ProgramRequest request;
+        ProgramRequest request;
         request.settings = candidate.settings;
         request.fields = static_cast<std::uint8_t>(SettingsField::HIGH_LIMIT);
-        status = detail::ProgramSteps::admit(f.device, request, timeout, token);
+        status = f.device.startProgram(request, 99, timeout, token);
         break;
       }
     }

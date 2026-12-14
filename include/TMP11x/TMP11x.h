@@ -318,6 +318,17 @@ enum class OperationKind : std::uint8_t {
   PROGRAM,            ///< EEPROM commissioning, including locked preparation.
 };
 
+/// Explicit commissioning selection. Select at least one setting or data word.
+/// A persistent data write can permanently destroy the factory traceability ID.
+struct ProgramRequest {
+  SensorSettings settings{};  ///< Valid target profile. Selected CONFIG requires shutdown, OFFSET a managed value.
+  std::uint8_t fields{};      ///< SettingsField bit mask. Zero selects data words only.
+  /// Entry i selects readEepromWord(i + 1). Disengaged entries are untouched.
+  /// TMP116/N map indices 0..3 to 05..08. Other models map 0..2 to 05, 06, 08 only.
+  std::array<std::optional<std::uint16_t>, 4> data{};
+  TraceabilityLoss consent = TraceabilityLoss::REFUSE;  ///< ACKNOWLEDGE required for any selected data word.
+};
+
 /// Selection and observations for commissioning. Masks use bit (1 << register pointer).
 /// One possible program per issued bit counts against endurance, including ambiguous writes.
 /// An idle observation cannot establish stored values. Only a documented reload permits verification.
@@ -516,6 +527,15 @@ class TMP11x {
   /// Maintain exclusive ownership through completion. Timing and token rules follow startInitialize().
   Status startAdopt(const SensorSettings& candidate, ReloadEvidence reload, std::uint32_t nowMs,
                     std::uint32_t timeoutMs, OperationToken& token);
+
+  /// Admit explicit EEPROM programming without bus traffic. Requires a free binding,
+  /// clock, i2cSessionWrite and no unresolved EEPROM hazard. Hold exclusive ownership
+  /// and reserve endurance before dispatch. IN_PROGRESS copies the selection and assigns
+  /// @p token. The bound clock measures @p timeoutMs from admission and ignores @p nowMs.
+  /// Poll can write shutdown, unlock and program selected words. Take OperationResult::program
+  /// even on cancellation or failure. See programPowerOnDefaults() for finish requirements.
+  Status startProgram(const ProgramRequest& request, std::uint32_t nowMs, std::uint32_t timeoutMs,
+                      OperationToken& token);
   /// Request an initialized sensor's stored TEMP (LATEST), a new continuous result
   /// (CONTINUOUS_FRESH), or one guarded conversion in desired shutdown (ONE_SHOT).
   /// Fresh reads require verified settings. LATEST permits dirty settings and
@@ -769,6 +789,20 @@ class TMP11x {
   /// clear it. RESULT_NOT_AVAILABLE means no current image can justify skipping a word.
   Status comparePowerOnDefaults(const SensorSettings& settings, std::uint8_t fields,
                                 std::uint8_t& matchingFields) const noexcept;
+
+  /// Program selected SettingsField bits only. Same requirements and result as the
+  /// ProgramRequest overload. Never selects general-purpose data words.
+  Status programPowerOnDefaults(const SensorSettings& settings, std::uint8_t fields, OperationResult& out);
+
+  /// Run startProgram() synchronously under operationTimeoutMs and consume its result.
+  /// Replaces @p out even on rejection. Hold stable power and exclusive ownership.
+  /// A qualified image skips matching selections. Otherwise each selected word costs
+  /// a possible cycle. Preserve original shadows and charge every issued bit even on error.
+  /// OK means all skipped or idle awaiting reload. After any possible unlock, retain
+  /// ownership and use verifyProgrammingIdle() if needed before an eligible segment reset.
+  /// Honor powerCycleRequired and call verifyProgrammingReload() after a witnessed reload.
+  /// Never initiates reset, retries a write or installs the requested profile.
+  Status programPowerOnDefaults(const ProgramRequest& request, OperationResult& out);
 
   /// Report possible programming on a fresh binding after controller restart, before bus use.
   /// Reconstruct @p history from durable values with static-lifetime status text. Never persist

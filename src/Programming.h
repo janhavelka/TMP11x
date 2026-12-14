@@ -4,14 +4,6 @@
 
 namespace TMP11x::detail {
 
-// Data slots follow the one-based shadow map. Disengaged entries are never selected.
-struct ProgramRequest {
-  SensorSettings settings{};
-  std::uint8_t fields = 0;
-  std::array<std::optional<std::uint16_t>, 4> data{};
-  TraceabilityLoss consent = TraceabilityLoss::REFUSE;
-};
-
 // The comparison API and the commissioning job use the same encodings and masks.
 Status selectDefaults(Model model, const SensorSettings& settings, std::uint8_t fields, ProgramPlan& plan) noexcept;
 std::uint16_t matchingWords(Model model, const ProgramPlan& plan,

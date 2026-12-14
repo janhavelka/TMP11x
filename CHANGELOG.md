@@ -11,13 +11,15 @@ qualified power-on image stops the write and invalidates startup evidence.
 Added `readPowerOnImage()` and `comparePowerOnDefaults()` for checking
 selected startup settings before initialization. All six models report
 the stored CONFIG mask, hardware programming capability and the pointers
-that may contain factory traceability data. The internal commissioning
-job now verifies shutdown, unlocks and polls selected writes through idle.
+that may contain factory traceability data. Added `startProgram()` and
+`programPowerOnDefaults()` for opt-in cooperative and blocking commissioning.
+Both verify shutdown, unlock and poll selected writes through idle.
+Persistent data words require explicit traceability-loss acknowledgement.
 Added `restoreProgrammingSession()`, `verifyProgrammingIdle()` and
 `verifyProgrammingReload()` to recover pending sessions and check each
 issued word after a witnessed reload. Matching readback preserves the
 original write uncertainty and cycle charge. `Config::i2cSessionWrite`
-defaults to null. Public programming remains disabled.
+defaults to null.
 
 Added `scanAlertResponses()` for bounded, opt-in SMBus alert response
 receives. Callers retain raw replies and the reason the scan stopped.
