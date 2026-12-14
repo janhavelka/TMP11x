@@ -9,8 +9,9 @@ ends the attempt. Preserve the raw word and any revision in the evidence.
 
 ## Model gates
 
-EEPROM data indices are one-based. Each index selects one complete MSB-first
-word. Reject an out-of-range index, unsupported offset or unsupported reset
+EEPROM read and scratch indices are one-based. In a programming request,
+array entry `data[i]` corresponds to index `i + 1`. Each index selects one
+complete MSB-first word. Reject an out-of-range index, unsupported offset or unsupported reset
 before any I²C. OFFSET management starts disabled and preserves unmanaged
 calibration. TMP116/N uses pointer `0x07` for EEPROM3 and permits a checked
 shadow read there. An offset request on those models returns `UNSUPPORTED`

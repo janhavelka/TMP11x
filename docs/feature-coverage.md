@@ -30,6 +30,9 @@ cover every transfer boundary of the full seven-word job.
 [MCU restart tests](reports/prompt_60.md#mcu-restart-checks) cover fresh
 idle proof and missing history. The [public recovery tests](reports/prompt_60.md#public-session-recovery)
 check occupied slots and reject inconsistent shadow skips before readback.
+[Commissioning traces](reports/prompt_60.md#commissioning-traces) check
+the exact frames through failed guards and writes, then cover verified
+defaults and two later boots with zero data writes on all six models.
 Physical programming remains untested.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)

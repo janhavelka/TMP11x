@@ -141,7 +141,7 @@ struct Fixture {
     for (std::size_t i = 0; i < expected.size(); ++i) {
       const auto& frame = bus.trace[i];
       CHECK(frame.tx == expected[i] && frame.address == 0x49 && frame.timeoutMs && frame.timeoutMs <= 50);
-      CHECK(frame.combinedRead == (expected[i].size() == 1));
+      CHECK(frame.txLen == expected[i].size() && frame.combinedRead == (expected[i].size() == 1));
       CHECK(frame.rxLen == (frame.combinedRead ? 2u : 0u));
     }
   }
@@ -177,6 +177,17 @@ ProgramRequest highOnly() {
 }
 
 const Frames highTrace{{15}, {4}, {1, 6, 0x20}, {1}, {4}, {4, 0x80, 0}, {4}, {2, 0x12, 0}, {4}};
+
+// Literal wire order for full(), up to and including the last locked guard.
+Frames fullPreflight(Model model) {
+  const bool four = model == Model::TMP116 || model == Model::TMP116N;
+  Frames frames = four ? Frames{{15}, {5}, {6}, {7}, {8}} : Frames{{15}, {5}, {6}, {8}};
+  frames.insert(frames.end(), {{4}, {1, 6, 0x20}, {1}, {4}});
+  return frames;
+}
+
+const Frames fullWrites{{1, 6, 0x20}, {2, 0x12, 0}, {3, 0xFE, 0}, {5, 0x12, 0x34},
+                        {6, 0, 0}, {7, 0xFF, 0xFE}, {8, 0xAB, 0xCD}};
 
 void plans(Model model) {
   for (const bool image : {false, true}) {
@@ -422,9 +433,12 @@ void continuity(Model model) {
   incomplete.bus.script.resize(9);
   incomplete.bus.script.back().receivedBytes = 1;
   CHECK(incomplete.device.readPowerOnImage(ReloadEvidence::SAME_TARGET_UNCHANGED, scan).is(Err::I2C_SHORT_TRANSFER));
+  incomplete.trace({{15}, {4}, {1}, {2}, {3}, {5}, {6}, {7}, {8}});
+  CHECK(scan.failedPointer == 8 && scan.wordCount == 8);
   incomplete.bus.trace.clear();
   incomplete.start(highOnly(), 4);
   CHECK(!incomplete.finish(Err::OK).program->skipped);
+  incomplete.trace(highTrace);
 
   for (const auto raw : {0x4000, 0x8000, 0xC000}) {
     Fixture unsafe(model);
@@ -555,6 +569,24 @@ void busyVerification(Model model) {
 }
 
 void interruptedGuards(Model model) {
+  // After BUSY in CONFIG, each new observation must complete before unlock.
+  const Frames renewed{{15}, {4}, {1, 6, 0x20}, {1}, {4}, {1}, {4}};
+  for (std::size_t fail = 5; fail <= renewed.size(); ++fail) {
+    Fixture f(model);
+    f.bus.script.resize(fail);
+    f.bus.script.back().receivedBytes = 1;
+    f.start(highOnly(), 4);
+    CHECK(f.step().inProgress() && f.step(2).inProgress());
+    f.chip.words[1] |= 0x1000;
+    CHECK(f.step().inProgress());
+    f.chip.words[1] &= ~0x1000;
+    const auto result = f.finish(Err::I2C_SHORT_TRANSFER);
+    f.trace(Frames(renewed.begin(), renewed.begin() + fail));
+    CHECK(result.writePossible && !result.program->unlockStatus && !result.program->issued);
+    CHECK(result.possibleReadClearMask == (fail == 6 ? 0xE000 : 0));
+    CHECK(f.device.configTrust() == ConfigTrust::DIRTY);
+  }
+
   for (const bool renew : {false, true}) {
     for (const auto outcome : {Err::OK, Err::EEPROM_UNSAFE, Err::CANCELLED, Err::OPERATION_TIMEOUT}) {
       Fixture f(model);
@@ -626,13 +658,16 @@ void startupAndFaults(Model model) {
   }
 
   const std::size_t words = f.four ? 4 : 3;
-  for (std::size_t i = 1; i <= words + 5; ++i) {
+  const auto preflight = fullPreflight(model);
+  for (std::size_t i = 1; i <= preflight.size(); ++i) {
     if (i == words + 3) continue;  // Shutdown failures have separate attempt checks.
     Fixture partial(model);
     partial.bus.script.resize(i);
     partial.bus.script.back().receivedBytes = 1;
     partial.start(partial.full(), 0x01EE);
     const auto result = partial.finish(Err::I2C_SHORT_TRANSFER);
+    partial.trace(Frames(preflight.begin(), preflight.begin() + i));
+    CHECK(!result.program->unlockStatus && !result.program->issued);
     CHECK(result.callbackCount == i && result.writePossible == (i > words + 3));
     CHECK(partial.device.healthSnapshot().totalFailures == 1);
     const auto count = i == 1 ? 0 : (i <= words + 1 ? i - 2 : words);
@@ -710,14 +745,15 @@ void interruptedUnlock(Model model) {
 }
 
 void writeFailures(Model model) {
-  constexpr std::uint8_t pointers[]{1, 2, 3, 5, 6, 7, 8};
+  auto frames = fullPreflight(model);
+  frames.insert(frames.end(), {{4, 0x80, 0}, {4}});
   std::uint16_t prior = 0;
-  unsigned index = 0;
-  for (const auto pointer : pointers) {
+  for (const auto& write : fullWrites) {
+    const auto pointer = write[0];
+    frames.push_back(write);
     for (const auto outcome : {Err::I2C_NOT_STARTED, Err::I2C_TIMEOUT, Err::I2C_NACK_DATA}) {
       Fixture f(model);
-      const auto count = (f.four ? 12u : 11u) + 2 * index;
-      f.bus.script.resize(count);
+      f.bus.script.resize(frames.size());
       auto& fault = f.bus.script.back();
       fault.status = Status::Error(outcome, "word fault");
       if (outcome == Err::I2C_TIMEOUT) fault.failedWriteWord = 0xA55A;
@@ -726,12 +762,12 @@ void writeFailures(Model model) {
       const auto& plan = *result.program;
       const bool refused = outcome == Err::I2C_NOT_STARTED;
       const auto mask = 1u << pointer;
-      CHECK(f.bus.trace.size() == count && f.bus.trace.back().tx[0] == pointer && f.bus.trace.back().txLen == 3);
+      f.trace(frames);
       CHECK(plan.completed == prior && plan.failed == mask && !plan.awaitingReload);
       CHECK(plan.ambiguous == (refused ? 0 : mask) && plan.issued == (prior | plan.ambiguous));
       CHECK(plan.powerCycleRequired == !refused && bool(result.writeRefusal) == refused);
       CHECK(f.chip.cycles[pointer] == (outcome == Err::I2C_TIMEOUT ? 1u : 0u));
-      CHECK(plan.lastPossibleWriteMs == (refused && index ? f.tick - 8 : f.tick));
+      CHECK(plan.lastPossibleWriteMs == (refused && prior ? f.tick - 8 : f.tick));
       CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
       f.chip.advanceMs(100);
       f.automatic = true;
@@ -742,7 +778,7 @@ void writeFailures(Model model) {
       else CHECK(f.reset().status.is(Err::EEPROM_UNSAFE) && !f.reset().attempted());
     }
     prior |= 1u << pointer;
-    ++index;
+    frames.push_back({4});
   }
 }
 
@@ -791,6 +827,8 @@ void busyAndLoss(Model model) {
     }
     if (error == Err::I2C_SHORT_TRANSFER) f.bus.script.emplace_back().receivedBytes = 1;
     const auto result = f.finish(error);
+    const bool stoppedBeforeRead = error == Err::CANCELLED || error == Err::OPERATION_TIMEOUT;
+    f.trace(Frames(highTrace.begin(), highTrace.end() - (stoppedBeforeRead ? 1 : 0)));
     CHECK(result.program->issued == 4 && !result.program->completed && result.program->failed == 4);
     CHECK(result.program->powerCycleRequired == (error == Err::OPERATION_TIMEOUT));
     CHECK(!result.program->awaitingReload && !f.chip.cycles[3]);
@@ -971,6 +1009,51 @@ void reloadWords(Model model) {
   }
 }
 
+void commissionThenAdopt(Model model) {
+  Fixture f(model);
+  ProgramRequest request;
+  request.settings.mode = Mode::SHUTDOWN;
+  request.settings.polarity = Polarity::ACTIVE_HIGH;
+  request.settings.limits = {-256, 4992};
+  request.fields = 7;  // CONFIG and both limits. Leave calibration and all data untouched.
+  f.start(request, 0x0E);
+  const auto result = f.finish(Err::OK);
+  CHECK(result.program->issued == 0x0E && result.program->completed == 0x0E);
+  f.trace({{15}, {4}, {1, 6, 0x20}, {1}, {4}, {4, 0x80, 0}, {4},
+           {1, 6, 0x28}, {4}, {2, 0x13, 0x80}, {4}, {3, 0xFF, 0}, {4}});
+  const auto cycles = f.chip.cycles;
+  f.bus.trace.clear();
+  f.automatic = true;
+  f.chip.powerOn();
+  ProgramVerification verified;
+  CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, verified).ok());
+  CHECK(verified.reloadedLocked && verified.checked == 0x0E && !verified.mismatched);
+  f.trace({{15}, {4}, {1}, {2}, {3}});
+  CHECK(f.device.unbind().ok());
+
+  // Later boots use a fresh driver and ordinary binding without commissioning hooks.
+  f.config.i2cSessionWrite = nullptr;
+  f.config.i2cScratchWrite = nullptr;
+  f.config.i2cGeneralCall = nullptr;
+  for (unsigned boot = 0; boot < 2; ++boot) {
+    f.chip.powerOn();
+    f.bus.trace.clear();
+    Device fresh;
+    CHECK(fresh.bind(f.config).ok());
+    AdoptionEvidence evidence;
+    CHECK(fresh.adopt(request.settings, evidence, ReloadEvidence::SAME_TARGET_UNCHANGED).ok());
+    f.trace(f.four ? Frames{{15}, {4}, {1}, {2}, {3}} : Frames{{15}, {4}, {1}, {2}, {3}, {7}});
+    CHECK(evidence.liveMatch && evidence.comparedDefaultsMatch);
+    CHECK(fresh.isInitialized() && fresh.configTrust() == ConfigTrust::VERIFIED);
+    const auto desired = fresh.getSettingsSnapshot().desired;
+    CHECK(desired.mode == Mode::SHUTDOWN && desired.polarity == Polarity::ACTIVE_HIGH);
+    CHECK(desired.limits.lowCounts == -256 && desired.limits.highCounts == 4992);
+    CHECK(!desired.managedOffsetCounts && f.chip.words[7] == 0xFFFE);
+    CHECK(f.four ? !evidence.offset : evidence.offset && evidence.offset->counts == -2);
+    CHECK(f.chip.cycles == cycles);
+  }
+}
+
 void ambiguousReload(Model model) {
   for (const bool applied : {false, true}) {
     Fixture f(model);
@@ -1057,16 +1140,13 @@ void incompleteReload(Model model) {
 
 void interruptedPower(Model model) {
   using Outcome = FakeTmp11xDevice::InterruptedWord;
-  const bool four = model == Model::TMP116 || model == Model::TMP116N;
-  Frames frames = four ? Frames{{15}, {5}, {6}, {7}, {8}} : Frames{{15}, {5}, {6}, {8}};
-  frames.insert(frames.end(), {{4}, {1, 6, 0x20}, {1}, {4}, {4, 0x80, 0}});
+  auto frames = fullPreflight(model);
+  frames.push_back({4, 0x80, 0});
   const auto unlock = frames.size();
   frames.push_back({4});
   const auto ready = frames.size();
   // A 9 ms scenario gives one BUSY observation and one idle observation per write.
-  const Frames writes{{1, 6, 0x20}, {2, 0x12, 0}, {3, 0xFE, 0}, {5, 0x12, 0x34},
-                      {6, 0, 0}, {7, 0xFF, 0xFE}, {8, 0xAB, 0xCD}};
-  for (const auto& write : writes) frames.insert(frames.end(), {write, {4}, {4}});
+  for (const auto& write : fullWrites) frames.insert(frames.end(), {write, {4}, {4}});
 
   for (std::size_t cut = 0; cut <= frames.size(); ++cut) {
     const auto progress = cut > ready ? cut - ready : 0;
@@ -1074,7 +1154,7 @@ void interruptedPower(Model model) {
     unsigned issued = 0;
     unsigned completed = 0;
     for (std::size_t i = 0; i * 3 < progress; ++i) {
-      const auto pointer = writes[i][0];
+      const auto pointer = fullWrites[i][0];
       reads.push_back({pointer});
       issued |= 1u << pointer;
       if ((i + 1) * 3 <= progress) completed = issued;
@@ -1087,7 +1167,7 @@ void interruptedPower(Model model) {
         Fixture f(model);
         f.chip.programMs = 9;
         // Make the previous cell distinguishable even for CONFIG and zero data.
-        for (const auto& write : writes) f.chip.generalCallImage->at(write[0]) ^= 4;
+        for (const auto& write : fullWrites) f.chip.generalCallImage->at(write[0]) ^= 4;
         f.chip.powerOn();
         f.start(f.full(), 0x1EE);
         std::optional<std::uint32_t> lastWrite;
@@ -1112,7 +1192,7 @@ void interruptedPower(Model model) {
         CHECK(plan.issued == issued && plan.completed == completed && plan.failed == interrupted);
         CHECK(!plan.ambiguous && plan.awaitingReload == terminal);
         CHECK(plan.lastPossibleWriteMs == lastWrite);
-        for (const auto& write : writes) CHECK(f.chip.cycles[write[0]] == ((issued >> write[0]) & 1u));
+        for (const auto& write : fullWrites) CHECK(f.chip.cycles[write[0]] == ((issued >> write[0]) & 1u));
 
         f.bus.trace.clear();
         f.automatic = true;
@@ -1426,6 +1506,7 @@ int main() {
     reloadBusy(model);
     reloadBinding(model);
     reloadWords(model);
+    commissionThenAdopt(model);
     ambiguousReload(model);
     incompleteReload(model);
     interruptedPower(model);

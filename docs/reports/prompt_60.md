@@ -1,9 +1,9 @@
 # Stage 60 — EEPROM programming and power-on defaults
 
-**PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
+**PARTIAL, ready for phase c review, 2026-12-14.** Read-only image capture, selected-field
 comparison, the host EEPROM fixture, guarded scratch writes, cooperative
 and blocking programming and session recovery are checked on all
-six models, including simulated MCU restart.
+six models, including simulated MCU restart and subsequent adoption without writes.
 No physical commands or deliberate CI dispatch.
 
 ## Inputs
@@ -662,12 +662,81 @@ checks. All 35 ledger regressions, 14 pinned hashes, managed PlatformIO
 6.2.0, promptset and whitespace passed. The wrapper owns the new native
 receipt, commit and synchronization.
 
+## Commissioning traces
+
+Verified the 19 paths and subject of `commit_20261214-060349.json`
+against `91e5441fe9525aa26e47c08c545a4c35bd36d8a6` over `d218eda`.
+The wrapper passed 57/57 native tests on the edits before commit
+(`local-checks/20261214-060949-native-68672/receipt.json`). The run log
+records commit at 06:11:25 and equality with origin/main at 06:11:28
+Prague time. No deferred changes. Both read-only peers matched the
+recorded revisions. Rechecked the programming flows on SBOS740A p.18,
+SNOSD82D p.19 and SNIS236 p.21.
+
+The [programming tests](../../test/test_programming.cpp) now compare the
+complete wire sequence after an incomplete image, preflight short reads
+and short reads at all three verification steps after BUSY in CONFIG.
+Independent review found two more places where counts could hide a wrong
+frame. `writeFailures` now checks every pointer and payload up to each
+fault. `busyAndLoss` distinguishes the eight-frame stop after THIGH from
+the nine-frame stop after its guard. Neither can reach TLOW.
+
+`commissionThenAdopt` stores shutdown CONFIG with changed polarity and
+two new limits. After power-cycle verification, two further simulated
+boots use fresh bindings with commissioning, scratch and broadcast hooks
+absent. Each adoption reads ID, lock, CONFIG, THIGH and TLOW. Only offset
+models also read 07. The cycle counters stay unchanged. These tests and
+guide corrections change no production code.
+
+| Stage 60 requirement | Checked six-model host evidence |
+| --- | --- |
+| Image, startup, all equal, partial selection, no image, changed target or intervening write | [Image tests](../../test/test_power_on_image.cpp) `capturedWords`, `unsafeImage`, `interrupted` and `continuity`. Programming `plans`, `admission` and `continuity` cover actual skips and refusal of continuous startup. |
+| Locked shutdown, ambiguous or refused first write, cancellation, dirty trust and readiness | `shutdownBoundary`, `busyVerification`, `interruptedGuards` and `startupAndFaults` check the retained target, renewed and final guards and expiry before unlock. |
+| Last possible unlock, EUN loss, write faults, deadline and reset veto | `interruptedUnlock`, `tokenBoundary`, `writeFailures`, `busyAndLoss`, `sessionDeadlines`, `synchronousProgramming` and [segment tests](../../test/test_general_call.cpp) `foreignUnlock` and `interruptedSession`. |
+| Reload, replacement, final data word, matching and differing values and possible cycle charges | `aliasConflict`, `reloadBinding`, `reloadBusy`, `reloadWords`, `ambiguousReload`, `incompleteReload` and `commissionThenAdopt`. |
+| Power interruption, cancellation, result consumption and controller restart | `interruptedPower`, `restartedOwner`, `restartDuringWrite`, `restoredSkips`, `missingHistory` and [fixture tests](../../test/test_eeprom_fixture.cpp) `powerLoss`, `timedReload` and `gates`. |
+| Original shadows, traceability consent, identity, startup expiry, adjacent guard and scratch reload | [Scratch tests](../../test/test_scratch.cpp) `mappedScratch`, `refusals`, `replacementBeforeScratch`, `readFaults` and `writeOutcomes`. Programming `admission` and `plans` cover persistent data. |
+| Ordinary writes and injected forbidden frames | [Transport tests](../../test/test_register_transport.cpp) `publicRoutesPreserveEeprom` now fails on either optional EEPROM callback. `forbiddenFrameControls` and `forbiddenFixtureTransfers` reject injected unlock and data writes while preserving legal guard and shadow reads. |
+
+Edited tree over `91e5441`, Release MinGW GCC 15.1.0 UBSan trap,
+CMake 4.0.1 and Python 3.12.10.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_programming_test tmp11x_power_on_image_test tmp11x_scratch_test tmp11x_eeprom_fixture_test tmp11x_register_transport_test tmp11x_eeprom_test tmp11x_adoption_test tmp11x_general_call_test tmp11x_apply_test tmp11x_job_lifecycle_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_cli_fixture tmp11x_cli_operations_test tmp11x_cli_trace_test *> build/p60/trace-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|power_on_image|scratch|eeprom_fixture|register_transport|eeprom|adoption|general_call|apply|job_lifecycle|arduino_adapter|idf_adapter|shared_bus|cli_operations|cli_trace)_cpp$|^(cli_golden|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/trace-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B tools/check_register_ledger.py
+python -B tools/test_check_register_ledger.py *> build/p60/trace-ledger.log
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** 18/18 focused tests including three adapters, CLI operations,
+trace and golden output, 35 ledger regressions, 14 pinned hashes, managed
+PlatformIO 6.2.0, promptset and whitespace. The wrapper owns the new
+native receipt, commit and synchronization.
+
+## Stage 61 integration handoff
+
+The [stage 61 routes](../prompts/61_cli-runner-full-features.md) remain
+outside protocol v1. Use the existing [public commissioning API](../api-contracts.md#commissioning-job-evidence).
+
+| Route | Owner action and evidence |
+| --- | --- |
+| Startup image, comparison and adoption | Use `readPowerOnImage` only with witnessed reload and continuous ownership. `comparePowerOnDefaults` checks the driver's qualified image without I2C. Under observation authority, `adopt` or `startAdopt` checks the live profile. |
+| Original ID words and locked scratch | Capture the one-based raw words with `readEepromSnapshot` or `readEepromWord`. Preserve the preimage before `writeEepromScratch`. Require volatile, exclusive and traceability-loss permission plus explicit acknowledgement. No endurance debit. |
+| Defaults and persistent data | Use `startProgram`, poll and take `OperationResult::program`. Reserve programming and restoration against the physical unit before unlock. Require exclusive, nonvolatile and reload authority. Data also needs a preimage, traceability-loss permission and explicit consent. Preserve uncertain charges. |
+| Interrupted work and finish | Restore durable typed history with `restoreProgrammingSession`. Use `verifyProgrammingIdle` with all aliases when needed. A separately authorized `generalCallReset` requires all participants and no veto. Honor `powerCycleRequired`. After a witnessed reload, report `verifyProgrammingReload` masks and the original dispatch record. |
+
+Keep destructive routes in the dedicated profile. Stage 61 owns
+confirmations, permission checks, persistence, route classes and transcripts.
+
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Reconcile the stage's fault
-and trace requirements against the public tests and finish guidance
-before phase c review. Stage 61 owns image,
-comparison, commissioning and scratch CLI routes and durable runner budgets.
+Phase b implementation and focused checks are ready for phase c review.
+Review the complete `eeprom-programming` change from `4d97348` through the
+wrapper's checked commit, including the public API and session state machine.
 
 Final acceptance needs the wrapper's full Release receipt, full UBSan
 trap build and CTest under `build/p60/trap`, paired consumer and affected

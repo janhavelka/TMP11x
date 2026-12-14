@@ -273,6 +273,11 @@ void publicRoutesPreserveEeprom() {
     auto config = configFor(bus, model, 0x4B);
     config.i2cReceive = FakeTmp11xBus::receive;  // Ordinary routes must never use it.
     config.i2cGeneralCall = FakeTmp11xBus::generalCall;
+    // Installing both optional hooks must not reroute any ordinary write.
+    config.i2cSessionWrite = config.i2cScratchWrite =
+        [](std::uint8_t, const std::uint8_t*, std::size_t, std::uint32_t, void*) -> Status {
+          throw std::logic_error("Ordinary route reached an EEPROM write callback");
+        };
     config.settings.limits = {-1280, 4736};
     CHECK(bus.attach(config.i2cAddress, chip));
     std::uint32_t tick = 0;

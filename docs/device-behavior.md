@@ -198,8 +198,11 @@ current volatile shadow. A previous writer may have changed the shadow or
 programmed a nonfactory word. POR reloads can replace it. Retain old words
 only as historical observations and read again for the new generation, even
 if the same bits recur. A zero, repeated or unique-looking pattern proves
-neither factory identity nor NIST certification. EEPROM data and their
-shadows remain read-only in every library path.
+neither factory identity nor NIST certification. Ordinary operations only
+read data shadows. [Locked scratch](api-contracts.md#locked-scratch)
+can obscure one live word until reload. [Commissioning](api-contracts.md#commissioning-job-evidence)
+can permanently replace selected data words. Both paths require explicit
+traceability-loss acknowledgement and return the original shadow readings.
 [TMP116 p.17](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=17),
 [TMP117 p.18](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=18),
 [TMP119 p.20](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=20).

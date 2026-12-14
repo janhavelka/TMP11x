@@ -136,8 +136,10 @@ General call and ARA are bus capabilities. The development core supports
 [opt-in segment reset and alert response](api-contracts.md#stage-59-bus-operations)
 across all six models, including TMP116/N.
 [Locked scratch](api-contracts.md#locked-scratch) uses the same one-based
-word map as diagnostics. The [programming session](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
-remains pending.
+word map as diagnostics. For [persistent programming](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults),
+`ProgramRequest::data[i]` selects shadow index `i + 1`. Entry 2 selects
+`0x07` on TMP116/N and `0x08` on all other models. Only TMP116/N accept
+entry 3. Selecting any data word requires traceability-loss acknowledgement.
 
 The [EEPROM and reset policy](eeprom-and-reset-policy.md) and the
 [EEPROM traceability guide](../README.md#read-eeprom-traceability-metadata)
