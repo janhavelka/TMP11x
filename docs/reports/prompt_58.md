@@ -1,5 +1,8 @@
 # Stage 58 — Shared-bus owner integration
 
+**COMPLETE.** [Clean-source acceptance](#clean-source-acceptance) passed
+on `d33d676` for the cooperative owner interface and shared-bus example.
+
 ## Phase b, passive scheduling and routes, 2026-12-14
 
 PARTIAL. Base `8f2c0a9372aeddbd57b91c6ffa1c5cb7e4d0166c` on main
@@ -292,3 +295,163 @@ The wrapper owns the review commit and sync. Phase d needs clean-source
 acceptance on that revision, including Release, UBSan, packaging and
 Arduino S2/S3 and native IDF S2/S3/P4 links. Firmware and physical tests
 were NOT RUN in phase c. COMMON batches remote CI for stage 58.
+
+## Clean-source acceptance
+
+On 2026-12-14 the wrapper committed the reviewed changes as
+`d33d67631239bef89ed5b609ad482b6cae8f64ef`. Its subject and all 17 paths
+matched the request over `8c6579d8`. The edited parent tree passed 51/51
+in receipt `20261214-012141-native-55708`. The run log recorded the commit
+at 01:23:15 and main equal to origin/main at 01:23:18 Prague time.
+No deferred edits remained. The stage diff from `8f2c0a9` passed
+`git diff --check 8f2c0a9 HEAD`.
+
+### Host and shared consumers
+
+Receipt `20261214-012321-acceptance-22532` matched the full review SHA
+and reported a clean source tree with matching fingerprints. Whitespace,
+configure, build and Release CTest passed. The wrapper ran the first three
+commands below. The second build used fatal UBSan traps. All 38 generated
+C++ flag files contained both sanitizer options and `-O3 -DNDEBUG`.
+
+```powershell
+cmake -S . -B build/agent-loop/local-verification/host -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_BUILD_TESTS=ON
+cmake --build build/agent-loop/local-verification/host --config Release --parallel 4
+ctest --test-dir build/agent-loop/local-verification/host -C Release -j 4 --output-on-failure --no-tests=error
+cmake -S . -B build/p58/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error"
+cmake --build build/p58/trap --config Release --parallel 6
+ctest --test-dir build/p58/trap -C Release -j 3 --output-on-failure --no-tests=error
+```
+
+Release passed 51/51 in 77.63 s and UBSan passed 51/51 in 77.52 s.
+The test names matched across both runs. These include the focused
+tests above, CLI and offline runner, version, six-model ledger and 35
+ledger regressions, nine package regressions, consumer builds and public
+Doxygen (105 HTML pages). The tool versions matched phase c.
+Repeating the phase b standalone build and execution commands produced
+fresh direct and routed samples. The paired TMP117 and TMP102 reported
+25 °C and −1 °C. `shared_bus_peer_cpp` passed 1/1.
+
+### Managed archive
+
+Managed PlatformIO Core 6.2.0 could not fetch the SPDX list online.
+The [stage 10 offline procedure](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_10.md)
+supplied only the pinned v3.28.0 response through process-local
+`PYTHONPATH` for the pack command. The archived bytes matched SHA-256
+`f728c534d8bd1044fc515a2ddb2292be99559021d830bfa3281be0bcd36302ee`
+and the hook verified Git blob `4b7c3d5537191f08dc9771cb0ec5f59fe9c3f9ff`.
+Core performed manifest and license validation.
+
+```powershell
+.\scripts\pio.cmd pkg pack . --output build/p58/TMP11x.tar.gz
+python -B tools/check_package.py --archive build/p58/TMP11x.tar.gz --generator "MinGW Makefiles"
+```
+
+PASS. Archive SHA-256
+`764889e1200daa59b7ec92d2190154e0d6bf2ad0fd68ea75075d7b0244aa1af5`.
+All 45 files matched the checkout byte for byte. Source, extracted and
+relocated consumers ran version 1.0.0.
+
+### ESP-IDF links
+
+PASS on all 11 profiles with ESP-IDF 5.5.5 at `b774170f`. The
+[link script](../../scripts/ci_idf.py) built S2 minimal, basic and address,
+and S3 minimal, basic, two-address, address and bench. S3 address and
+bench passed the offline flash-set checks. P4 linked the shared owner
+with no route configured, a direct route and a mux pair. Both paired
+devices used address `0x48` on separate channels. The image checker
+verified each target, embedded revision and image integrity.
+
+```powershell
+$sha = 'd33d67631239bef89ed5b609ad482b6cae8f64ef'
+. C:/esp/activate.ps1 5.5.5
+$py = 'C:/esp/v5.5.5/tools/python_env/idf5.5_py3.12_env/Scripts/python.exe'
+& $py -B scripts/ci_idf.py esp32s2 $sha
+& $py -B scripts/ci_idf.py esp32s3 $sha
+```
+
+For P4 the same script's definitions were passed directly to `idf.py`
+with local peer input. All 111 files extracted into `build/p58/TMP1x2`
+matched the phase b archive for `0791429f8fce1170e2082f1b011456fc461318b8`.
+The script's direct and peer defaults were written under `build/p58`.
+The commands below show the paired run. For direct, change the output
+suffix to `direct`, omit both peer definitions and drop `peer.defaults`.
+For `default`, also omit `SDKCONFIG_DEFAULTS`.
+
+```powershell
+$root = $PWD.Path.Replace('\','/')
+$out = "$root/build/ci-idf/esp32p4-paired"
+$defaults = "$root/examples/esp_idf/p4/sdkconfig.defaults;$root/build/p58/direct.defaults;$root/build/p58/peer.defaults"
+& $py "$env:IDF_PATH/tools/idf.py" -C "$root/examples/esp_idf/p4" -B $out -D IDF_TARGET=esp32p4 -D TMP11X_WITH_TMP1X2=ON -D "FETCHCONTENT_SOURCE_DIR_TMP1X2=$root/build/p58/TMP1x2" -D "SDKCONFIG_DEFAULTS=$defaults" build
+& $py -B tools/check_firmware_image.py "$out/tmp11x_p4_shared_bus.bin" --target esp32p4 --revision $sha
+```
+
+### Arduino links
+
+PASS on seven CLI profiles. S2 and S3 each linked default, boundary
+and bench. S3 also linked address. The boundary cases used a single
+`0x4B` device at 39063 Hz on S2 and two devices at 1000 Hz on S3.
+Both S3 fixture profiles passed offline flash-set validation.
+
+The shared Core lock under `C:\pio` was inaccessible. The managed launcher
+used the project cache with platform 55.3.311, Arduino 3.3.11, IDF libraries
+5.5.5 and Xtensa 14.2.0+20260121. The only setting added to a local copy
+of `platformio.ini` was
+`platform_packages = toolchain-xtensa-esp-elf @ symlink://C:/pio/packages/toolchain-xtensa-esp-elf`
+under `[env]`. The offline dependency refresh warned about the shared uv
+cache. The installed esptool 5.3.0 produced the images. Every linked
+ELF, map and BIN passed the [image checker](../../tools/check_firmware_image.py)
+on the review SHA.
+
+The defaults used `build/p58/arduino` and four parallel jobs. Each image
+check ran immediately after its build. The additional runs used the
+[workflow](../../.github/workflows/ci.yml) values for
+`PLATFORMIO_BUILD_SRC_FLAGS`, environment, profile, bus rate and address
+mask with `build/p58/<profile>` and `-j 6`. The two S3 profiles at
+`0x4B` used `esp32s3fixture`. PlatformIO cleaned the first S2 default output while
+switching boards. A repeat with explicit default flags and a separate
+output directory passed. ELF and BIN hashes matched all 13 CLI receipts
+across both frameworks. The following loop reproduces the profile checks
+using separate output directories for each target.
+
+```powershell
+$env:PLATFORMIO_PLATFORMS_DIR="$PWD/build/p34-cache/platforms"
+$env:PLATFORMIO_PACKAGES_DIR="$PWD/build/p34-cache/packages"
+$env:PLATFORMIO_CACHE_DIR="$PWD/build/p34-cache/cache"
+$profiles = @(
+  'esp32s2dev default 100000 0x48 0 1', 'esp32s3dev default 100000 0x48 0 1',
+  'esp32s2dev boundary 39063 0x4B 0 8', 'esp32s3dev boundary 1000 0x48 1 3',
+  'esp32s2dev bench 400000 0x4B 0 8', 'esp32s3fixture bench 400000 0x4B 0 8',
+  'esp32s3fixture address 100000 0x4B 0 8'
+)
+foreach ($row in $profiles) {
+    $e,$variant,$hz,$address,$second,$mask = $row.Split(' ')
+    $t = $e.Substring(0,7)
+    $env:PLATFORMIO_BUILD_DIR="$PWD/build/p58/$t-$variant"
+    $env:PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=$hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
+    $out="$env:PLATFORMIO_BUILD_DIR/$e"
+    .\scripts\pio.cmd run -e $e -j 6 -c build/p58/local.ini
+    if ($LASTEXITCODE) { throw "Link failed for $row" }
+    python -B tools/check_firmware_image.py "$out/firmware.bin" --cli --target $t --revision $sha --backend Arduino --profile $variant --bus-hz $hz --address-mask $mask --record "$out/image-receipt.json"
+    if ($LASTEXITCODE) { throw "Image check failed for $row" }
+    if ($e -eq 'esp32s3fixture') {
+        Copy-Item "$env:PLATFORMIO_PACKAGES_DIR/framework-arduinoespressif32/tools/partitions/boot_app0.bin" "$out/"
+        python -B tools/check_fixture_flash.py "$out" Arduino $variant $sha --record
+        if ($LASTEXITCODE) { throw "Flash set check failed for $row" }
+    }
+}
+```
+
+### Handoff
+
+`python -B scripts/check_references.py` verified all 14 pinned PDFs.
+The closure edits passed `python -B scripts/check_promptset.py` for 70
+stages and `git diff --check HEAD`. No source changes were needed.
+
+`consumer-integration` is complete in the [public API](../../include/TMP11x/TMP11x.h),
+[owner guide](../owner-operations.md) and [shared-bus example](../../examples/shared_bus/).
+The [stage 62 audit](../prompts/62_audit-56-58.md) checks this contract
+with stages 56 and 57. COMMON batches intentional remote CI for stage 58.
+No device was flashed or accessed. The local links do not qualify hardware
+or change the accepted image inventory. The wrapper owns the documentation
+commit and upstream synchronization.
