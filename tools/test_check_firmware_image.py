@@ -11,6 +11,7 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
+from check_firmware_image import verify_build_profile
 from hil_tmp11x_images import INVENTORY, accepted_image, load_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -29,6 +30,17 @@ def fixture_application(elf, revision):
     return legacy, payload, payload + hashlib.sha256(payload).digest()
 
 
+def fixture_check(image):
+    """Create a trace-capable S3 application and return its checker command."""
+    revision = "a" * 40
+    elf = b"\x7fELFcli"
+    image.write_bytes(fixture_application(elf, revision)[2])
+    image.with_suffix(".elf").write_bytes(elf)
+    image.with_suffix(".map").write_bytes(b"map")
+    return [sys.executable, "-B", ROOT / "tools/check_firmware_image.py", image,
+            "--target", "esp32s3", "--revision", revision, "--cli"]
+
+
 def fixture_table(entries):
     rows = b"".join(struct.pack("<HBBII16sI", 0x50aa, kind, sub, start, size, name, 0)
                     for kind, sub, start, size, name in entries)
@@ -39,6 +51,9 @@ def fixture_table(entries):
 class FirmwareImageTests(unittest.TestCase):
     def test_historical_inventory(self):
         rows = {r["elf_sha256"]: r for r in load_inventory(INVENTORY)}
+        for row in rows.values():
+            with self.subTest(elf=row["elf_sha256"]):
+                verify_build_profile(row, row["backend"], row["profile"])
         bench = rows["945c1d895de3c2689cd91bc0aa60cf3fefe555b792d859665d235a579922fb74"]
         self.assertEqual((bench["source"], bench["address_mask"], bench["bus_hz"], bench["backend"]),
                          ("0e3db4c7796a0e5312c30718352111b4325f0252", 8, 100000, "IDF"))
@@ -48,6 +63,19 @@ class FirmwareImageTests(unittest.TestCase):
         # Stage 43 linked these non-CLI profiles at the same hosted revision.
         self.assertNotIn("2678f0b8df91e8340822592e52a266807cf7f8b211e69dddaef84118b54ae78b", rows)
         self.assertNotIn("6b540059368555495f102c77b29c7c7fe215f8422ce029a8f74955653172c472", rows)
+
+    def test_historical_settings_are_specific_to_the_linked_image(self):
+        for row in load_inventory(INVENTORY):
+            if row["backend"] != "Arduino":
+                continue
+            if row["target"] == "esp32s2" and row["profile"] == "boundary":
+                changed = {**row, "address_mask": 8 if row["address_mask"] == 1 else 1}
+            elif row["profile"] == "address":
+                changed = {**row, "bus_hz": 400000 if row["bus_hz"] == 100000 else 100000}
+            else:
+                continue
+            with self.subTest(elf=row["elf_sha256"]), self.assertRaisesRegex(ValueError, "build definitions"):
+                verify_build_profile(changed, "Arduino", row["profile"])
 
     def test_receipt_import_and_image_selection(self):
         build = ROOT / "build"
@@ -64,9 +92,8 @@ class FirmwareImageTests(unittest.TestCase):
             image.with_suffix(".elf").write_bytes(elf)
             image.with_suffix(".map").write_text("cli link")
             check = [sys.executable, "-B", ROOT / "tools/check_firmware_image.py", image,
-                     "--target", "esp32s3", "--revision", revision, "--cli"]
-            create = [*check, "--profile", "address", "--backend", "IDF", "--address-mask", "8",
-                      "--bus-hz", "100000", "--record"]
+                     "--target", "esp32s3", "--revision", revision, "--cli", "--profile", "address", "--backend", "IDF"]
+            create = [*check, "--address-mask", "8", "--bus-hz", "100000", "--record"]
             subprocess.run([*create, receipt, *TRACE_ROUTES], check=True, capture_output=True)
             import_cmd = [*check, "--record", inventory, "--from-receipt", receipt]
             for _ in range(2):
@@ -127,13 +154,7 @@ class FirmwareImageTests(unittest.TestCase):
         with tempfile.TemporaryDirectory(dir=build) as directory:
             image = Path(directory) / "firmware.bin"
             receipt = image.with_name("image-receipt.json")
-            revision = "a" * 40
-            elf = b"\x7fELFcli"
-            image.write_bytes(fixture_application(elf, revision)[2])
-            image.with_suffix(".elf").write_bytes(elf)
-            image.with_suffix(".map").write_bytes(b"map")
-            check = [sys.executable, "-B", ROOT / "tools/check_firmware_image.py", image,
-                     "--target", "esp32s3", "--revision", revision, "--cli"]
+            check = fixture_check(image)
             create = [*check, "--record", receipt, "--backend", "Arduino", "--profile", "bench",
                       "--address-mask", "8", "--bus-hz", "400000"]
             for classes, reason in (([], b"--route-class"), (["observe"], b"trace class disagrees"),
@@ -148,11 +169,49 @@ class FirmwareImageTests(unittest.TestCase):
                     self.assertFalse(receipt.exists())
             subprocess.run([*create, *TRACE_ROUTES], check=True, capture_output=True)
             inventory = image.with_name("inventory.json")
-            refused = subprocess.run([*check, "--record", inventory, "--from-receipt", receipt,
+            refused = subprocess.run([*check, "--backend", "Arduino", "--profile", "bench",
+                                      "--record", inventory, "--from-receipt", receipt,
                                       "--route-class", "observe"], capture_output=True)
             self.assertNotEqual(refused.returncode, 0)
             self.assertIn(b"--from-receipt supplies", refused.stderr)
             self.assertFalse(inventory.exists())
+
+    def test_first_import_checks_independent_link_job(self):
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "tmp11x_observation.bin"
+            receipt = image.with_name("image-receipt.json")
+            inventory = image.with_name("inventory.json")
+            check = fixture_check(image)
+            job = ["--backend", "IDF", "--profile", "address"]
+            for profile, mask, hz in (("address", "1", "100000"), ("address", "8", "400000"),
+                                      ("boundary", "3", "1000"), ("unknown", "8", "100000")):
+                with self.subTest(profile=profile, mask=mask, hz=hz):
+                    result = subprocess.run([*check, "--backend", "IDF", "--profile", profile, "--record", receipt,
+                                             "--address-mask", mask, "--bus-hz", hz, *TRACE_ROUTES], capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b"build definitions", result.stderr)
+                    self.assertFalse(receipt.exists())
+            subprocess.run([*check, *job, "--record", receipt, "--address-mask", "8", "--bus-hz", "100000",
+                            *TRACE_ROUTES], check=True, capture_output=True)
+            original, = load_inventory(receipt)
+            load = [*check, "--from-receipt", receipt, "--record", inventory]
+            for incomplete in ([], job[:2], job[2:]):
+                with self.subTest(options=incomplete):
+                    result = subprocess.run([*load, *incomplete], capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b"--backend and --profile", result.stderr)
+                    self.assertFalse(inventory.exists())
+            for change in ({"backend": "Arduino"}, {"profile": "bench", "bus_hz": 400000},
+                           {"profile": "unknown"}, {"address_mask": 1}, {"bus_hz": 400000},
+                           {"route_classes": ["observe", "trace"]}):
+                with self.subTest(change=change):
+                    receipt.write_text(json.dumps([{**original, **change}]))
+                    result = subprocess.run([*load, *job], capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(b"build definitions", result.stderr)
+                    self.assertFalse(inventory.exists())
 
     def test_archived_idf_flash_set(self):
         revision = "a" * 40

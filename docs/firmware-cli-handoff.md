@@ -18,11 +18,26 @@ CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local
 python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision 0e3db4c7796a0e5312c30718352111b4325f0252 --backend IDF --profile address --address-mask 8 --bus-hz 100000 --route-class observe --route-class volatile-cycle --record <build-directory>/image-receipt.json
 ```
 
-To admit a new image, verify the artifact source and compare the receipt metadata to the link job's build definitions. Keep the matching ELF and map beside the BIN, then run the import below and review the inventory diff. The importer rechecks the linked files, clean source stamp, target, embedded ELF identity, CLI markers and BIN trailer before appending. Reimporting an identical record is safe.
+To admit a new image, take the source SHA, target, backend and profile directly
+from the reviewed link job. Keep the matching ELF and map beside the BIN.
+Supply `--backend Arduino` or `--backend IDF` and the job's `--profile` on
+import. Both backends have S3 `address` and `bench` images with identical bus
+settings, so copying these selectors from the receipt defeats the independent
+check. The example below imports the IDF S3 `address` build.
 
 ```text
-python -B tools/check_firmware_image.py <app.bin> --cli --target <chip> --revision <full-source-sha> --from-receipt <image-receipt.json> --record docs/accepted-images.json
+python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --from-receipt <image-receipt.json> --record docs/accepted-images.json
 ```
+
+The [checker](../tools/check_firmware_image.py) verifies the selected job,
+address mask, SCL rate and route classes on receipt creation and import.
+Keep its profile table in sync with the [Arduino workflow](../.github/workflows/ci.yml)
+and [IDF builds](../scripts/ci_idf.py). Four earlier S2 boundary builds used
+mask 1 and the [74fb5da S3 address build](#arduino-s3-400-khz-bench-image-at-74fb5da)
+used 400 kHz. Only their exact ELF hashes qualify for those settings.
+Import also checks the linked files, clean source stamp, target, embedded ELF
+identity, CLI markers and BIN trailer before appending. Review the inventory
+diff. Reimporting an identical record is safe.
 
 The latest hosted checkpoint linked seven CLI and five compatibility images on
 `208715c`. [Stage 43 image receipts](#hosted-images-at-208715c)

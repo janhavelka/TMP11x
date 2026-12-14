@@ -37,11 +37,44 @@ Python 3.12.10 on the edited tree over `ea522d7`, with output under `build/`.
 | `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | 14 pinned PDF hashes matched. Managed PlatformIO 6.2.0. |
 | `python -B scripts/check_promptset.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `git diff --check HEAD` | 70 stages, six-model ledger, 35 regressions and whitespace passed. |
 
+## Receipt import
+
+The 10 paths and subject of the preceding request matched
+`7c32e882e82d36608cabbd6753fa1a605b28b4c4` over `ea522d7`.
+Wrapper receipt `20261214-070155-native-57688` passed 57/57 on the edits
+before commit. The run log records commit at 07:03:17 and equality with
+origin/main at 07:03:20 Prague time.
+
+On that baseline a first import of the retained IDF S3 address build
+accepted each of five altered fields. An existing row with the same digest
+had masked the problem in the earlier conflict test. The [checker](../../tools/check_firmware_image.py)
+now requires the link job's backend and profile alongside its revision and
+target. The [import instructions](../firmware-cli-handoff.md#accepted-firmware-builds)
+explain how to obtain them independently. Both receipt production and
+import check the 13 profile definitions before appending. The checker
+requires the two standard v1 classes and verifies trace against BIN markers.
+
+The [earlier workflow](https://github.com/janhavelka/TMP11x/blob/208715c34b7e8e320be593c616f58643beb6ba11/.github/workflows/ci.yml)
+left the S2 boundary address at 0x48. The [later workflow](https://github.com/janhavelka/TMP11x/blob/35af3ec392790083417c39d9cd6c12bea9f93874/.github/workflows/ci.yml)
+selected 0x4B. Four exact S2 ELFs retain mask 1. One [Arduino S3 address ELF](../firmware-cli-handoff.md#arduino-s3-400-khz-bench-image-at-74fb5da)
+retains 400 kHz. The accepted inventory and serial permissions are unchanged.
+
+Python 3.12.10 on the edited tree over `7c32e88`. Replay scripts and
+temporary inventories are local to `build/p61`. No firmware was relinked.
+
+| Check | Result |
+| --- | --- |
+| `python -B tools/test_check_firmware_image.py` | 9 passed, including profile checks on all 52 accepted rows, wrong settings at production, missing job selectors and valid but different profiles on first import. |
+| `python -B build/p61/import-tamper.py --backend IDF --profile address` | All five changes to backend, profile, mask, rate or class list failed without creating a destination. Before the fix the same script without the new selectors created all five inventories. |
+| `python -B build/p61/checked-replay.py` | Replayed the Arduino and IDF receipt commands with job selectors from the build scripts. All 13 receipts matched the retained stage 60 artifacts and imported into a separate inventory. |
+| `python -B build/p61/history.py` | Rechecked seven S3 ELF/BIN/map sets. Five used retained receipts. For `0e3db4c` and `74fb5da` the script extracted individual records from the tracked inventory. All seven imports matched the tracked rows. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py` | 45 and 34 passed offline. |
+| `python -B scripts/test_check_promptset.py`, `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | 40 regressions passed, 14 pinned PDF hashes matched and managed PlatformIO reported 6.2.0. |
+
 ## Remaining work
 
-Next, check imported backend, profile, mask, rate and classes against
-independent build definitions. Historical profiles include different S2
-boundary masks. The importer still relies on review for those fields.
+Next, extend runner framing with explicit protocol selection while preserving
+v1. Extend the profile checks when new image classes and firmware arrive.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts
 and forbidden-transfer tests. Full native, UBSan trap, package, firmware

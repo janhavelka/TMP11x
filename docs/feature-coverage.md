@@ -23,9 +23,9 @@ reset boundaries and forbidden transaction cases used by the affected rows.
 
 ## Current evidence
 
-[Stage 61](reports/prompt_61.md#receipt-production) reproduced the 13 CLI
-image receipts from stage 60 with explicit route classes. The accepted
-inventory and the available device commands are unchanged.
+[Stage 61](reports/prompt_61.md#receipt-import) checked CLI receipt imports
+against the selected link profile for 13 stage 60 builds and seven older
+images. The accepted inventory and the available device commands are unchanged.
 
 For R13 through R16, F05 and X01, [stage 60](reports/prompt_60.md#public-programming-entry)
 checks cooperative and blocking programming through reload verification on all six models.
