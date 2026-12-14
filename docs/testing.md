@@ -35,6 +35,7 @@ below before running them.
 | `binding_cpp` | Exercise the public device lifecycle with the register fake. Check structural validation, rejected and accepted rebinds, callback-free teardown, retained ID evidence after errors, and two independent routes to address `0x48`. Check BOM grade selection with identical ID bytes on different routes and alternate TMP119 revisions. |
 | `eeprom_cpp` | Check scalar indexing and snapshot frame order across six models, short reads at each position, cached and newly observed ID mismatches, per-read timestamps, EUN retention, BUSY, alert preservation and health neutrality. |
 | `power_on_image_cpp` | Trace ID, startup, lock and seven stored words on all six models. Check partial and late reads, CONFIG effects, field masks, private image lifetime, revision changes and loss of eligibility after possible writes. |
+| `eeprom_fixture_cpp` | Drive literal frames on six models through the [register fake](../test/test_eeprom_fixture.cpp). Check separate scratch and programming gates, shutdown verification, BUSY, interruption outcomes, cycle counts, reload and readback through a second bus. |
 | `diagnostics_cpp` | Exercise checked register reads and the ID-first dump across all six BOM selections. Check full pointer-byte validation, model-specific labels and signed values, stopping at the first failed pointer, and CONFIG/TEMP effects on retained alerts and readiness. |
 | `health_cpp` | Compare tracked outcomes with the callback trace, including mixed reads and writes, local refusals and an ordinary success from OFFLINE. Check neutral identity diagnostics, lifecycle resets, saturating counters, optional and wrapping timestamps, and the online predicate. |
 | `temperature_cpp` | Check independent signed TEMP and threshold vectors, half-count ties, invalid inputs and round trips for all 65,536 register words. |
@@ -250,6 +251,28 @@ on each part that reloads. Unseeded parts retain their words. The script
 chooses the aggregate result independently. A proven pre-START refusal
 leaves every image unchanged.
 Addressed-reset cases supply their own outcomes.
+
+For EEPROM fault tests, seed `generalCallImage` and use either
+`armScratch(pointer)` or `armSession(locationMask)`. Both default to off.
+Each bit in the session mask selects one register pointer. The fake checks
+locked shutdown, CONFIG verification, renewed guard, exact unlock and
+unlocked idle readback before programming. Scratch permits one locked
+shadow write after an adjacent guard and rejects every write to `04`.
+The ordinary transport tests keep both gates off.
+
+Advance the device explicitly with `advanceMs`. The default simulated
+program lasts 7 ms and leaves live shadows unchanged until reload.
+Set `reloadMs` for a visible startup interval. A zero interval loads
+the seeded cells immediately. `failedWriteWord` selects a physical effect
+on a transfer error. A pre-START refusal always leaves the part unchanged.
+`cycles` counts accepted programs per pointer, including interrupted ones.
+The application must still budget every possible program dispatch.
+
+During programming, call `interruptPower` to choose the old, new or an
+unknown word and the observed EUN state independently. For an unknown
+word, supply a sample readback. The fake retains the corresponding bit
+in `unknownCells` across reload. These are host scenarios. They establish
+neither a silicon timing bound nor the outcome of an actual supply loss.
 
 Tests choose the two conflicting TMP116 startup BUSY indications, possible
 OFFSET writes during TMP117/TMP119 startup, and alternative READY or

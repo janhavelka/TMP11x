@@ -17,6 +17,16 @@ bool targetAddress(std::uint8_t address) {
   return address >= 0x48 && address <= 0x4B;
 }
 
+bool dataShadow(Model model, std::uint8_t pointer) {
+  return pointer == 5 || pointer == 6 || pointer == 8 || (pointer == 7 && !isTmp117Like(model));
+}
+
+[[noreturn]] void forbidden(std::uint8_t pointer) {
+  char message[80];
+  std::snprintf(message, sizeof(message), "Forbidden fixture transfer at pointer 0x%02X", unsigned(pointer));
+  throw std::logic_error(message);
+}
+
 std::int32_t signedCounts(std::uint16_t word) {
   return word < 0x8000u ? word : static_cast<std::int32_t>(word) - 65536;
 }
@@ -51,8 +61,8 @@ Status readWord(FakeTmp11xDevice& device, std::uint8_t pointer, std::uint8_t* rx
   return outcome.status;
 }
 
-Status writeWord(FakeTmp11xDevice& device, const std::uint8_t* tx,
-                 const TransferOutcome& outcome) {
+Status writeVolatile(FakeTmp11xDevice& device, const std::uint8_t* tx,
+                     const TransferOutcome& outcome) {
   const auto pointer = tx[0];
   const auto value = static_cast<std::uint16_t>((tx[1] << 8) | tx[2]);
   const bool reset = pointer == 0x01 && isTmp117Like(device.model) && (value & 0xF803) == 0x0002;
@@ -101,37 +111,155 @@ Status writeWord(FakeTmp11xDevice& device, const std::uint8_t* tx,
   return outcome.status;
 }
 
-Status exchange(FakeTmp11xDevice* device, TransferTrace& frame, const std::uint8_t* tx,
-                std::uint8_t* rx, const TransferOutcome& outcome) {
-  // Fail the test even when the caller expects a transport error. A simulated
-  // NACK would otherwise hide the attempt to address the bus or write EEPROM.
-  const bool validFrame = tx && (frame.combinedRead ? frame.txLen == 1 && rx && frame.rxLen == 2
-                                                    : frame.txLen == 3 && frame.rxLen == 0);
-  const bool protectedWrite = tx && frame.txLen > 1 &&
-      (tx[0] == 0x04 || tx[0] == 0x05 || tx[0] == 0x06 || tx[0] == 0x08 ||
-       (tx[0] == 0x07 && (!device || !isTmp117Like(device->model))));
-  if (!validFrame || !targetAddress(frame.address) || protectedWrite || (tx[0] > 0x08 && tx[0] != 0x0F)) {
-    char message[96];
-    std::snprintf(message, sizeof(message), "Forbidden fixture transfer at 0x%02X, first byte 0x%02X",
-                  unsigned(frame.address), tx && frame.txLen ? unsigned(tx[0]) : 0u);
-    throw std::logic_error(message);
-  }
-  // A refused write is traced as a callback but cannot reach the device,
-  // even when a potential partial write or reset image was scripted.
-  if (!frame.combinedRead && outcome.status.is(Err::I2C_NOT_STARTED)) return outcome.status;
-  if (device == nullptr) {
-    return Status::Error(Err::I2C_NACK_ADDR, "No device at fixture address");
-  }
-  device->selectedPointer = tx[0];
-  const auto status = frame.combinedRead ? readWord(*device, tx[0], rx, frame, outcome) :
-                                           writeWord(*device, tx, outcome);
-  if (!status.ok()) device->selectedPointer.reset();
-  return status;
-}
-
 }  // namespace
 
+void FakeTmp11xDevice::armSession(std::uint16_t locations) {
+  if (!generalCallImage || !locations || (locations & ~0x01EE) || _gate != Gate::OFF) {
+    throw std::logic_error("Expected seeded cells and a nonempty selection of stored words");
+  }
+  _selected = locations;
+  _guard = false;
+  _gate = Gate::SHUTDOWN;
+}
+
+void FakeTmp11xDevice::armScratch(std::uint8_t pointer) {
+  if (!generalCallImage || !dataShadow(model, pointer) || _gate != Gate::OFF) {
+    throw std::logic_error("Expected seeded cells and one mapped scratch word with no other gate armed");
+  }
+  _selected = 1u << pointer;
+  _guard = false;
+  _gate = Gate::SCRATCH;
+}
+
+void FakeTmp11xDevice::observeRead(std::uint8_t pointer, Status status) {
+  if (_gate == Gate::OFF || _gate == Gate::STOPPED) return;
+  if (!status.ok()) {
+    _gate = Gate::STOPPED;
+    return;
+  }
+  if (pointer == 4) {
+    const bool unlocked = (words[4] & 0x8000) != 0;
+    if (unlocked != (_gate == Gate::PROGRAM)) _gate = Gate::STOPPED;
+    _guard = !(words[4] & 0x4000) && !_loading;
+    return;
+  }
+  if (pointer == 1 && (_gate == Gate::VERIFY || _gate == Gate::UNLOCK)) {
+    if ((words[1] & 0x1C00) != 0x0400) _gate = Gate::VERIFY;
+    else if (_guard) _gate = Gate::UNLOCK;
+  }
+  // A BUSY CONFIG needs a renewed guard before verification. Even successful
+  // verification consumes the earlier guard, so unlock always needs another.
+  _guard = false;
+}
+
+bool FakeTmp11xDevice::permitsWrite(std::uint8_t pointer, std::uint16_t value) const {
+  const auto lock = words[4] & 0xC000;
+  if (_gate == Gate::OFF) {
+    // External startup probes exercise model-specific ignored writes in writeVolatile.
+    return pointer != 4 && !dataShadow(model, pointer) && (!lock || _loading);
+  }
+  if (!_guard || _loading || _pending || (words[1] & 0x1000)) return false;
+  const bool selected = (_selected & (1u << pointer)) != 0;
+  const bool shutdownWord = (value & 0xFC03) == 0x0400;
+  const bool inShutdown = (words[1] & 0x0C00) == 0x0400;
+  switch (_gate) {
+    case Gate::SCRATCH: return !lock && selected && dataShadow(model, pointer);
+    case Gate::SHUTDOWN: return !lock && pointer == 1 && shutdownWord;
+    case Gate::UNLOCK: return !lock && inShutdown && pointer == 4 && value == 0x8000;
+    case Gate::PROGRAM: return lock == 0x8000 && inShutdown && selected && (pointer != 1 || shutdownWord);
+    default: return false;
+  }
+}
+
+Status FakeTmp11xDevice::writeRegister(const std::uint8_t* tx, const TransferOutcome& outcome) {
+  const auto pointer = tx[0];
+  const auto value = static_cast<std::uint16_t>((tx[1] << 8) | tx[2]);
+  // Enforce the wire policy before applying even a scripted refusal.
+  if (!permitsWrite(pointer, value)) forbidden(pointer);
+  if (outcome.status.is(Err::I2C_NOT_STARTED)) {
+    if (_gate != Gate::OFF) _gate = Gate::STOPPED;
+    return outcome.status;
+  }
+  selectedPointer = pointer;
+  if (_gate == Gate::OFF) return writeVolatile(*this, tx, outcome);
+
+  const auto action = _gate;
+  _gate = Gate::STOPPED;  // Ambiguous completion never authorizes another write.
+  _guard = false;
+  if (action == Gate::SHUTDOWN) {
+    const auto status = writeVolatile(*this, tx, outcome);
+    if (status.ok() && !outcome.ignoreSuccessfulWrite) {
+      _gate = Gate::VERIFY;
+      _guard = true;
+    }
+    return status;
+  }
+  const bool applied = outcome.status.ok() ? !outcome.ignoreSuccessfulWrite : outcome.failedWriteWord.has_value();
+  if (!applied) return outcome.status;
+  const auto effect = outcome.status.ok() ? value : *outcome.failedWriteWord;
+  if (action == Gate::SCRATCH) {
+    words[pointer] = effect;
+    if (outcome.status.ok()) _gate = Gate::OFF;
+  } else if (action == Gate::UNLOCK) {
+    words[4] = effect;
+    if (outcome.status.ok()) _gate = Gate::PROGRAM;
+  } else {
+    _selected &= ~(1u << pointer);
+    ++cycles[pointer];
+    _pending = PendingWord{pointer, effect};
+    _remainingMs = programMs;
+    words[1] |= 0x1000;
+    words[4] |= 0x4000;
+    if (outcome.status.ok()) _gate = Gate::PROGRAM;
+    advanceMs(0);
+  }
+  return outcome.status;
+}
+
+void FakeTmp11xDevice::finishProgram(InterruptedWord outcome, std::uint16_t unknownReadback) {
+  const auto [pointer, value] = *_pending;
+  if (outcome != InterruptedWord::OLD) {
+    auto& cell = generalCallImage->at(pointer);
+    cell = outcome == InterruptedWord::NEW ? value : unknownReadback;
+    if (pointer == 1) cell &= 0x07FC;
+    if (outcome == InterruptedWord::UNKNOWN) unknownCells |= 1u << pointer;
+    else unknownCells &= ~(1u << pointer);
+  }
+  // This scenario leaves live shadows unchanged until reload.
+  _pending.reset();
+  words[1] &= ~0x1000;
+  words[4] &= ~0x4000;
+}
+
+void FakeTmp11xDevice::advanceMs(std::uint32_t elapsed) {
+  if (!_pending && !_remainingMs) return;
+  if (elapsed < _remainingMs) {
+    _remainingMs -= elapsed;
+    return;
+  }
+  _remainingMs = 0;
+  if (_pending) finishProgram(InterruptedWord::NEW, 0);
+  else loadProgrammedStartup(generalCallImage.value());
+}
+
+void FakeTmp11xDevice::powerOn() {
+  if (_pending) throw std::logic_error("Choose the interrupted programming outcome first");
+  if (!reloadMs) return loadProgrammedStartup(generalCallImage.value());
+  beginStartupLoad(loadBusy);
+  _remainingMs = reloadMs;
+}
+
+void FakeTmp11xDevice::interruptPower(InterruptedWord outcome, bool unlocked, std::uint16_t unknownReadback) {
+  if (_pending) finishProgram(outcome, unknownReadback);
+  loadProgrammedStartup(generalCallImage.value());
+  if (unlocked) words[4] = 0x8000;  // Partial supply interruption, not a confirmed POR.
+}
+
 void FakeTmp11xDevice::loadResetImage(const RegisterWords& image) {
+  if (_pending) throw std::logic_error("Reset during programming");
+  _gate = Gate::OFF;
+  _guard = false;
+  _remainingMs = 0;
   words = image;
   activeAlertHigh.reset();
   selectedPointer = 0;
@@ -144,6 +272,10 @@ void FakeTmp11xDevice::loadResetImage(const RegisterWords& image) {
 }
 
 void FakeTmp11xDevice::beginStartupLoad(Tmp116LoadBusy tmp116Busy) {
+  if (_pending) throw std::logic_error("Reload during programming");
+  _gate = Gate::OFF;
+  _guard = false;
+  _remainingMs = 0;
   selectedPointer.reset();
   _loading = true;
   const bool busy = isTmp117Like(model) || tmp116Busy == Tmp116LoadBusy::SET;
@@ -200,7 +332,7 @@ bool FakeTmp11xDevice::addConversion(std::int16_t counts) {
   const bool therm = (config & 0x0010u) != 0;
   const auto low = signedCounts(words[0x03]);
   const auto high = signedCounts(words[0x02]);
-  if (_loading || _blockUncertain || (therm && low > high)) return false;
+  if (_loading || (words[4] & 0x8000) || _blockUncertain || (therm && low > high)) return false;
   constexpr unsigned lengths[] = {1, 8, 32, 64};
   const auto length = lengths[(config >> 5) & 3u];
   const auto sum = _sum + counts;
@@ -268,7 +400,10 @@ Status FakeTmp11xBus::generalCall(std::uint8_t address, const std::uint8_t* tx, 
   frame.result = bus.nextOutcome().status;
   if (!frame.result.is(Err::I2C_NOT_STARTED)) {
     for (auto* device : bus._devices) {
-      if (device && device->generalCallImage) device->loadProgrammedStartup(*device->generalCallImage);
+      if (device && device->_pending) throw std::logic_error("Forbidden fixture transfer during programming");
+    }
+    for (auto* device : bus._devices) {
+      if (device && device->generalCallImage) device->powerOn();
     }
   }
   return frame.result;
@@ -345,8 +480,25 @@ Status FakeTmp11xBus::transfer(bool combinedRead, std::uint8_t address, const st
   if (tx != nullptr) {
     frame.tx.assign(tx, tx + std::min(txLen, std::size_t{3}));
   }
-  auto* device = targetAddress(address) ? _devices[address - 0x48] : nullptr;
-  frame.result = exchange(device, frame, tx, rx, nextOutcome());
+  const auto outcome = nextOutcome();
+  const bool valid = tx && (combinedRead ? txLen == 1 && rx && rxLen == 2 : txLen == 3 && !rxLen);
+  if (!valid || !targetAddress(address) || (tx[0] > 8 && tx[0] != 15)) forbidden(tx && txLen ? tx[0] : 0);
+  auto* device = _devices[address - 0x48];
+  if (!device) {
+    if (!combinedRead && tx[0] >= 4 && tx[0] <= 8) forbidden(tx[0]);
+    frame.result = !combinedRead && outcome.status.is(Err::I2C_NOT_STARTED) ? outcome.status :
+                   Status::Error(Err::I2C_NACK_ADDR, "No device at fixture address");
+    return frame.result;
+  }
+  if (combinedRead) {
+    device->selectedPointer = tx[0];
+    frame.result = readWord(*device, tx[0], rx, frame, outcome);
+    device->observeRead(tx[0], frame.result);
+  } else {
+    frame.result = device->writeRegister(tx, outcome);
+    if (frame.result.is(Err::I2C_NOT_STARTED)) return frame.result;
+  }
+  if (!frame.result.ok()) device->selectedPointer.reset();
   return frame.result;
 }
 

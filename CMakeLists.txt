@@ -139,6 +139,10 @@ if(TMP11X_BUILD_TESTS)
   target_link_libraries(tmp11x_power_on_image_test PRIVATE TMP11x)
   add_test(NAME power_on_image_cpp COMMAND tmp11x_power_on_image_test)
 
+  add_executable(tmp11x_eeprom_fixture_test test/test_eeprom_fixture.cpp test/support/FakeTmp11xDevice.cpp)
+  target_link_libraries(tmp11x_eeprom_fixture_test PRIVATE TMP11x)
+  add_test(NAME eeprom_fixture_cpp COMMAND tmp11x_eeprom_fixture_test)
+
   add_executable(tmp11x_diagnostics_test
     test/test_diagnostics.cpp
     test/support/FakeTmp11xDevice.cpp)
@@ -302,7 +306,7 @@ if(TMP11X_BUILD_TESTS)
                  tmp11x_configuration_test tmp11x_apply_test tmp11x_trust_test tmp11x_timing_test
                  tmp11x_conversion_settings_test tmp11x_averaging_blocks_test tmp11x_acquisition_test tmp11x_trigger_test
                  tmp11x_limits_test tmp11x_alert_comparator_test tmp11x_eeprom_test tmp11x_power_on_image_test
-                 tmp11x_reset_test
+                 tmp11x_eeprom_fixture_test tmp11x_reset_test
                  tmp11x_reset_outcomes_test tmp11x_unverified_reset_test tmp11x_diagnostics_test tmp11x_general_call_test
                  tmp11x_alert_response_test tmp11x_sync_api_test tmp11x_job_lifecycle_test
                  tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_measurement_jobs_test tmp11x_arduino_adapter_test

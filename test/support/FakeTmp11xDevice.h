@@ -11,6 +11,8 @@
 
 namespace TMP11x::test {
 
+struct TransferOutcome;
+
 // Tests seed complete register words, including ID and any programmed settings.
 // The zero-initialized backing store carries no claim about factory contents.
 struct FakeTmp11xDevice {
@@ -20,7 +22,7 @@ struct FakeTmp11xDevice {
   Model model;
   RegisterWords words{};
   std::optional<std::uint8_t> selectedPointer;  // Shared by all fixture aliases.
-  // Only seeded participants reload on an attempted general call, even on a reported error.
+  // Persistent cells by pointer. Only seeded participants reload on general call.
   std::optional<RegisterWords> generalCallImage;
   // Engaged only for a scenario's active threshold pin. Direction comes from
   // the scenario because TI leaves priority with both flags set unspecified.
@@ -36,6 +38,23 @@ struct FakeTmp11xDevice {
   // Settled POR or external general-call reload, before the first conversion.
   // The source is an independently seeded programmed image in pointer order.
   void loadProgrammedStartup(const RegisterWords& programmed);
+
+  // Arm one commissioning scenario on this physical target. Both gates default
+  // off. Select session locations by (1 << pointer), or one scratch pointer.
+  void armSession(std::uint16_t locations);
+  void armScratch(std::uint8_t pointer);
+  std::array<unsigned, 9> cycles{};  // Accepted physical programs, even if power is interrupted.
+  std::uint32_t programMs = 7;       // Scenario duration, not a silicon maximum.
+  std::uint32_t reloadMs = 0;        // Zero retains the existing settled reset fixture.
+  Tmp116LoadBusy loadBusy = Tmp116LoadBusy::SET;
+  void advanceMs(std::uint32_t elapsed);
+  void powerOn();  // Reload the seeded cells and relock.
+
+  // Simulate an interrupted supply with an explicit observed outcome. UNKNOWN
+  // uses the supplied readback and remains marked until the cell is programmed.
+  enum class InterruptedWord { OLD, NEW, UNKNOWN };
+  void interruptPower(InterruptedWord outcome, bool unlocked, std::uint16_t unknownReadback);
+  std::uint16_t unknownCells = 0;
 
   // Feed one synthetic ADC result in continuous mode. Block means must be
   // exactly representable and THERM limits ordered for a modeled comparison.
@@ -54,6 +73,22 @@ struct FakeTmp11xDevice {
   void applyConfigWord(std::uint16_t word);
 
  private:
+  friend class FakeTmp11xBus;
+  enum class Gate { OFF, SCRATCH, SHUTDOWN, VERIFY, UNLOCK, PROGRAM, STOPPED };
+  Gate _gate = Gate::OFF;
+  bool _guard = false;
+  std::uint16_t _selected = 0;
+  struct PendingWord {
+    std::uint8_t pointer;
+    std::uint16_t value;
+  };
+  std::optional<PendingWord> _pending;
+  std::uint32_t _remainingMs = 0;  // Programming and reload are mutually exclusive.
+  void observeRead(std::uint8_t pointer, Status status);
+  bool permitsWrite(std::uint8_t pointer, std::uint16_t value) const;
+  Status writeRegister(const std::uint8_t* tx, const TransferOutcome& outcome);
+  void finishProgram(InterruptedWord outcome, std::uint16_t unknownReadback);
+
   bool addConversion(std::int16_t counts);
   std::int32_t _sum = 0;
   unsigned _count = 0;

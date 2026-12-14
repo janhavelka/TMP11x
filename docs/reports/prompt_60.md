@@ -1,8 +1,8 @@
 # Stage 60 — EEPROM programming and power-on defaults
 
-**PARTIAL, phase b, 2026-12-14.** The first software checkpoint delivers
-read-only image capture and selected-field comparison. Session and scratch
-writes remain disabled. No physical commands or deliberate CI dispatch.
+**PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
+comparison and the host EEPROM fixture are checked. Production session and
+scratch writes remain disabled. No physical commands or deliberate CI dispatch.
 
 ## Inputs
 
@@ -92,11 +92,70 @@ job), pre-START refusal and the revision regression. All 14 pinned hashes,
 the 70-stage promptset and whitespace checks passed. Full native and firmware
 acceptance on these changes remain pending.
 
+## EEPROM fixture checkpoint
+
+The image commit `4077bd4f4ba45b53da28a8838141e9675607f226` matched
+the requested subject and 27 paths over the input SHA. The wrapper's
+`local-checks/20261214-042411-native-60728/receipt.json` passed 54/54
+native tests on those edits before commit. The run log records the commit
+at 04:25:50 and main equal to origin/main at 04:25:53 Prague time.
+No deferred changes. This commit is the fixture baseline.
+
+[FakeTmp11xDevice](../../test/support/FakeTmp11xDevice.cpp) now shares
+one seeded cell bank between physical aliases, power-on and general-call
+reload. Separate opt-in gates check a single locked shadow write or
+programming of a selected set of locations. The latter requires a guarded
+shutdown, BUSY-clear MOD=01 verification, fresh guard, exact unlock and
+unlocked idle readback. A lost EUN or failed transfer stops further writes.
+The [fixture controls](../testing.md) distinguish the simulated chip's
+accepted programs from the owner's conservative budget for possible writes.
+
+The [six-model suite](../../test/test_eeprom_fixture.cpp) drives literal
+frames without a production write API. It programs all seven locations and
+a subset, rejects unselected and repeated writes, varies BUSY and startup,
+checks ignored writes and shows that scratch disappears on reload. It
+injects pre-START refusal and lost acknowledgements with and without
+physical effects. For each model and location, interruption covers old,
+new and unknown cells with EUN clear or set. A supplied unknown readback
+remains marked across power-on. Another case cuts power after unlock.
+An alias uses the driver's reset veto during BUSY and reads the image
+after a simulated broadcast. Driver deadlines, outcome reporting and
+session ownership still need production tests.
+
+An independent read-only fixture review found that a later BUSY CONFIG
+could leave earlier shutdown verification valid and that an unseeded
+scratch scenario lacked the original cells for reload. Reproduced both in
+`interruptedVerification` before fixing them (`build/p60/fixture-review-before.log`
+and `build/p60/fixture-scratch-before.log`). BUSY now requires a renewed
+guard and fresh CONFIG verification. Both gates require seeded cells.
+Independent review of the production session state machine remains open.
+
+## Fixture checks
+
+Edited tree over `4077bd4`, same MinGW profile as the image checks.
+
+```powershell
+cmake -S . -B build/p60/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error" *> build/p60/fixture-configure.log
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_eeprom_fixture_test tmp11x_power_on_image_test tmp11x_register_transport_test tmp11x_general_call_test tmp11x_alert_response_test tmp11x_reset_test tmp11x_reset_outcomes_test tmp11x_unverified_reset_test tmp11x_eeprom_test tmp11x_diagnostics_test tmp11x_sync_api_test tmp11x_acquisition_test tmp11x_trigger_test tmp11x_apply_test tmp11x_adoption_test tmp11x_configuration_jobs_test tmp11x_job_lifecycle_test tmp11x_measurement_jobs_test tmp11x_trust_test tmp11x_alert_comparator_test tmp11x_shared_bus_test tmp11x_cli_operations_test *> build/p60/nvm-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(eeprom_fixture|power_on_image|register_transport|general_call|alert_response|reset|reset_outcomes|unverified_reset|eeprom|diagnostics|sync_api|acquisition|trigger|apply|adoption|configuration_jobs|job_lifecycle|measurement_jobs|trust|alert_comparator|shared_bus|cli_operations)_cpp$|^(register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/nvm-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** Reconfigured for the new CTest target. All 24 focused Release
+UBSan trap tests passed with C++17 and warnings as errors. They include
+the unchanged ordinary-route denials and injected protected frames, image
+and reset checks, shared bus, CLI operations and both ledger suites.
+All 14 pinned hashes, the promptset and whitespace checks passed.
+Managed PlatformIO reported 6.2.0. Wrapper native checks on the fixture
+changes are pending.
+
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Add opt-in fake programming
-and scratch gates, power-loss scenarios, per-location accounting and reload.
-Implement guarded scratch with original-word capture, then the programming
+Continue phase b on `eeprom-programming`. Implement guarded scratch with
+explicit traceability-loss acknowledgement and original-word capture, then the programming
 job and persistent states. Connect those states to the stage 59 segment
 vetoes. Keep ordinary no-program tests active. Enforce only admitted paths
 in the adapters and ledger. Complete the fault matrix, user guidance and
