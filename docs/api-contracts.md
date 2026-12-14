@@ -406,8 +406,8 @@ TMP119 from the TMP117 family. See the [startup and programming policy](eeprom-a
 
 The core implements retained TEMP, general call and SMBus alert response
 (ARA). [Example adapters](board-integration.md#optional-bus-frames) enable
-the three frames independently, all off by default. Locked scratch has
-its own enable. Session writes remain disabled. Write allowlists use the bound model
+the three frames independently, all off by default. Locked scratch and
+session writes each have a separate default-off enable. Write allowlists use the bound model
 and address, including the model's `07` meaning. General call and ARA
 capabilities belong to the bus transport.
 
@@ -557,8 +557,11 @@ continuous exclusive access and no data write since that reload. Report a
 power cycle or outside access with `invalidateDeviceState()` before using a
 retained binding. An addressed reset alone supplies no reload evidence.
 
-The driver honors any pending addressed-reset wait, checks identity and
-establishes missing startup proof. The remaining reads follow the
+The driver honors any pending addressed-reset wait and checks identity.
+A changed compatible revision contradicts the same-unit assertion. The
+driver returns `INVALID_CONFIG` with the new ID and stops before reading
+CONFIG. Verify the unit and route before requesting another capture.
+Otherwise the driver establishes missing startup proof. The remaining reads follow the
 [commissioning order](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
 Any EUN or BUSY indication ends the scan without polling. A late or incomplete
 scan cannot qualify. `RegisterSnapshot` keeps the completed prefix, including
@@ -635,6 +638,8 @@ After an MCU restart, the owner binds a fresh instance, invalidates live
 evidence and reports possible programming before any other bus activity.
 `restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, history)`
 requires the complete `ProgramPlan` for that unit and issues no callbacks.
+The saved identity group, revision validity and revision must agree with
+the raw ID. TMP116/N have no revision field and record zero with validity false.
 If any word was skipped, the selected data words must agree with the
 skip decisions implied by their original shadows. Without a qualified
 image even a matching word can have been programmed.

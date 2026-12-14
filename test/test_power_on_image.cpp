@@ -273,6 +273,19 @@ void resetPreflight(Model model) {
 void continuity(Model model) {
   Fixture f(model);
   CHECK(f.capture().ok());
+  if (f.hasOffset) {
+    Fixture replaced(model);
+    CHECK(replaced.capture().ok());
+    replaced.bus.trace.clear();
+    replaced.chip.words[15] = 0x1117;  // Compatible family, different revision.
+    replaced.chip.words[1] = 0xE620;
+    CHECK(replaced.capture().is(Err::INVALID_CONFIG));
+    replaced.trace(1);
+    CHECK(replaced.scan.failedPointer == 15 && replaced.scan.wordCount == 1);
+    CHECK(replaced.scan.identity.compatible && replaced.scan.identity.raw == 0x1117);
+    CHECK(!replaced.device.getSettingsSnapshot().startupReady && replaced.chip.words[1] == 0xE620);
+    replaced.unavailable();
+  }
   RegisterSnapshot dump;
   CHECK(f.device.readRegisterSnapshot(dump).ok());
   f.compare(7, 7);

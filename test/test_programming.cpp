@@ -1424,7 +1424,12 @@ void missingHistory(Model model) {
     return fresh.restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, record);
   };
   CHECK(restore({}).is(Err::EEPROM_UNSAFE));
-  for (unsigned fault = 0; fault < 11; ++fault) {
+  if (!f.four) {
+    auto replaced = history;
+    replaced.original.identity.raw = 0x3117;  // Saved revision still says 2.
+    CHECK(restore(replaced).is(Err::EEPROM_UNSAFE));
+  }
+  for (unsigned fault = 0; fault < 14; ++fault) {
     auto bad = history;
     switch (fault) {
       case 0: bad.original.identity.i2cAddress = 0x48; break;
@@ -1438,6 +1443,9 @@ void missingHistory(Model model) {
       case 8: bad.ambiguous = bad.failed = 0x100; bad.completed &= ~0x100; break;
       case 9: bad.words[1] = 0; break;
       case 10: bad.words[1] |= 2; break;
+      case 11: bad.original.identity.group = IdentityGroup::UNKNOWN; break;
+      case 12: bad.original.identity.revisionValid = !history.original.identity.revisionValid; break;
+      case 13: bad.original.identity.revision ^= 1; break;
     }
     CHECK(restore(bad).is(Err::EEPROM_UNSAFE));
   }

@@ -1,6 +1,6 @@
 # Stage 60 — EEPROM programming and power-on defaults
 
-**PARTIAL, ready for phase c review, 2026-12-14.** Read-only image capture, selected-field
+**PARTIAL, reviewed, acceptance pending, 2026-12-14.** Read-only image capture, selected-field
 comparison, the host EEPROM fixture, guarded scratch writes, cooperative
 and blocking programming and session recovery are checked on all
 six models, including simulated MCU restart and subsequent adoption without writes.
@@ -732,11 +732,48 @@ outside protocol v1. Use the existing [public commissioning API](../api-contract
 Keep destructive routes in the dedicated profile. Stage 61 owns
 confirmations, permission checks, persistence, route classes and transcripts.
 
-## Remaining work
+## Phase c independent review
 
-Phase b implementation and focused checks are ready for phase c review.
-Review the complete `eeprom-programming` change from `4d97348` through the
-wrapper's checked commit, including the public API and session state machine.
+Verified the ten paths and subject of `commit_20261214-061130.json` against
+`17e82bb28250a477f232f3bee1e5eebb1cfac974` over `91e5441`.
+Wrapper receipt `20261214-061713-native-39016` passed 57/57 on those
+edits before commit. The run log records commit at 06:18:37 and equality
+with origin/main at 06:18:40 Prague time. No deferred changes.
+
+Two independent read-only reviews ran in parallel on `4d97348..17e82bb`.
+One challenged session admission through shutdown, unlock, per-word
+deadlines, cancellation, reset vetoes, restart and reload. The other
+checked the image and scratch paths, read effects, transport, fixture,
+adapter permissions and ledger against the commissioning policy. Rechecked
+the diff, tests and pinned TI flows and tables listed above. Both local
+peers matched the input revisions and tracking references with no reported
+changes. Matching ID bits still require owner evidence of the physical unit.
+
+| Reproduction on the review baseline | Fix and regression |
+| --- | --- |
+| A second capture after a compatible ID change from 3117 to 1117 continued past ID. See `build/p60/review-image-red.log`. | [Image capture](../../src/PowerOnImage.cpp) returns `INVALID_CONFIG` on a timely revision change. [Continuity tests](../../test/test_power_on_image.cpp) verify the one-read trace, retained ID, unchanged CONFIG flags and loss of startup and comparison evidence on all four revision-bearing models. |
+| [Restoration](../../src/Programming.cpp) accepted a saved identity group inconsistent with its raw ID. See `build/p60/review-session-red.log`. | Compare the decoded group, revision validity and revision with the record. [Missing-history tests](../../test/test_programming.cpp) cover all six models and a change from 2117 to 3117 with the original revision retained. Malformed records preserve the veto without traffic. |
+| The API guide still described session writes as disabled. | Documented the two independent default-off write permissions, identity checks and timing scope. |
+
+Edited tree over `17e82bb`, same Release MinGW UBSan trap profile and tool
+versions as the image checks.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_header_checks tmp11x_programming_test tmp11x_power_on_image_test tmp11x_identity_test tmp11x_scratch_test tmp11x_eeprom_fixture_test tmp11x_register_transport_test tmp11x_eeprom_test tmp11x_adoption_test tmp11x_general_call_test tmp11x_diagnostics_test tmp11x_job_lifecycle_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test *> build/p60/review-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|power_on_image|identity|scratch|eeprom_fixture|register_transport|eeprom|adoption|general_call|diagnostics|job_lifecycle|arduino_adapter|idf_adapter|shared_bus)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/review-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B scripts/check_promptset.py
+git diff --check 4d97348 HEAD
+git diff --check HEAD
+```
+
+**PASS.** Header isolation and 17/17 focused tests including public
+Doxygen, both ledger suites, all three adapters and the two regressions.
+All 14 pinned hashes, managed PlatformIO 6.2.0, promptset and whitespace
+checks passed. The wrapper owns the new native receipt, commit and sync.
+
+## Remaining work
 
 Final acceptance needs the wrapper's full Release receipt, full UBSan
 trap build and CTest under `build/p60/trap`, paired consumer and affected

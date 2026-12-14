@@ -58,6 +58,8 @@ bool validHistory(const Config& binding, const ProgramPlan& history) noexcept {
   IdentityInfo decoded;
   if (id.model != binding.model || id.i2cAddress != binding.i2cAddress || !id.rawValid ||
       !id.compatible || !decodeIdentity(binding, id.raw, decoded).ok()) return false;
+  if (id.group != decoded.group || id.revisionValid != decoded.revisionValid ||
+      id.revision != decoded.revision) return false;
   if (!original.lock || original.lock->busy() || original.lock->unlocked() || original.failedPointer ||
       !history.unlockStatus || history.unlockStatus->is(Err::I2C_NOT_STARTED) ||
       history.unlockStatus->inProgress()) return false;

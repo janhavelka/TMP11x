@@ -120,7 +120,7 @@ warning settings and the two selected guides. Its negative cases run through
 - Automatic model selection based only on a secondary driver's Device ID
   convention: exact TMP11x identity/capability evidence must decide it.
 - EEPROM/FRAM write, unlock, persistence, retry or reconciliation machinery
-  from memory libraries. The planned session uses the TMP11x-specific locked
+  from memory libraries. The programming session uses the TMP11x-specific locked
   shutdown, per-word BUSY observations and documented reload.
 - Framework adapters, scheduler tasks, logging, GPIO or mutex ownership in
   the portable driver: application/example responsibility.

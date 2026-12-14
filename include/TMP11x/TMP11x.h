@@ -40,7 +40,7 @@ enum class ConfigReadSource : std::uint8_t {
   ADOPTION,      ///< Verify-only comparison before accepting a live profile.
   RESET_PREFLIGHT, ///< Live command input for resetUnverified().
   POWER_ON_IMAGE,  ///< CONFIG flags acknowledged during readPowerOnImage().
-  PROGRAM,         ///< CONFIG readback of locked shutdown before EEPROM unlock.
+  PROGRAM,         ///< CONFIG readback during locked shutdown or after a witnessed programming reload.
 };
 
 /// Origin of the first pending alert-mode event. Later observations may add either flag.
@@ -779,6 +779,7 @@ class TMP11x {
   /// startup and separate reads of 0x04, 0x01 through 0x03 and 0x05 through 0x08.
   /// CONFIG can acknowledge alerts and READY. Replaces @p out even on failure,
   /// including late complete words. Only OK qualifies the image for comparison.
+  /// A changed compatible revision returns INVALID_CONFIG before reading CONFIG.
   /// Never writes or initializes.
   Status readPowerOnImage(ReloadEvidence reload, RegisterSnapshot& out);
 
@@ -806,7 +807,8 @@ class TMP11x {
 
   /// Report possible programming on a fresh binding after controller restart, before bus use.
   /// Reconstruct @p history from durable values with static-lifetime status text. Never persist
-  /// object bytes. UNKNOWN with an empty plan or invalid history returns EEPROM_UNSAFE and
+  /// object bytes. The saved ID group and revision fields must match the raw word.
+  /// UNKNOWN with an empty plan or invalid history returns EEPROM_UNSAFE and
   /// blocks the target until a complete record is supplied. Clears live proof and any prior
   /// idle permission. Cannot replace a known session or resume writes. No callbacks.
   Status restoreProgrammingSession(ProgramHistory evidence, const ProgramPlan& history) noexcept;
