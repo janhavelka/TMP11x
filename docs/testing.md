@@ -208,8 +208,15 @@ feeds one complete averaging block after an explicit one-shot trigger.
 The fixed `host-fixture/scripted/native` metadata identifies the synthetic
 application in the golden files. [Framing and commands](cli-protocol.md)
 
+The fixture defaults to v1. Pass `--protocol 2` to the fixture or to
+the runner's `--fixture` command to select v2 before boot. The runner
+applies that choice to both ends of the pipe. Serial sessions take
+their protocol from the admitted image. The golden test checks that
+wrong-version requests leave the bus and request watermark untouched.
+
 ```sh
-ctest --test-dir build/host -C Release -R "^cli_(parser_cpp|operations_cpp|golden)$" --output-on-failure --no-tests=error
+ctest --test-dir build/host -C Release -R "^(cli_parser_cpp|cli_operations_cpp|cli_golden|hil_runner_fixture)$" --output-on-failure --no-tests=error
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 xfer
 ```
 
 ### Limits of the register fixture

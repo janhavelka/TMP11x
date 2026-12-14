@@ -100,10 +100,42 @@ at the R1 prefix check.
 | `python -B test/test_hil_fixture.py build/agent-loop/local-verification/host/tmp11x_cli_fixture.exe` | The existing v1 fixture passed all six model campaigns, short reads, jobs, finite watches, polling and soak. |
 | `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | 14 pinned PDF hashes matched. Managed PlatformIO 6.2.0. |
 
+## Compiled fixture framing
+
+The runner checkpoint `336bbca8a574005b257723f89e632ed5d18d5152` matched
+the 12 requested paths over `f4212d9`. Wrapper receipt
+`20261214-071538-native-29048` passed 57 native tests before commit.
+The run log confirmed equality with origin/main at 07:17:03 Prague time.
+
+On the edited tree over that checkpoint, the [shared CLI](../../examples/common/Tmp11xCli.cpp)
+fixes its protocol before boot. The compiled fixture and Python runner
+default to v1. Selecting `--protocol 2` changes framing only. Board
+profiles, accepted images and available commands are unchanged.
+
+Focused Release checks used MinGW GCC 15.1.0 and Python 3.12.10.
+
+```powershell
+cmake -S . -B build/p61/host -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial)$' --output-on-failure --no-tests=error
+```
+
+All seven tests passed. The [literal transcript](../../test/cli/protocol2.golden)
+covers boot, session-zero bootstrap, a rejected Q1 `begin`, reuse of its
+request number with zero transfer counts and an in-session version reply.
+The reverse mismatch also left counters and request ordering intact.
+Existing v1 golden files matched byte for byte. The runner read EEPROM
+rows for all six models and handled a TMP117 short read in both versions.
+
+`python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --protocol 2`
+with each of `xfer`, `observe`, `watch 2 10` and `job init` exited 0.
+All four reported a compiled fixture and no physical run.
+
 ## Remaining work
 
-Next, implement v2 framing in the shared C++ CLI and compiled fixture.
-Keep existing v1 transcripts and verify both versions against the runner.
+Next, expose the model-specific ID words through a v2 observation
+command and check the raw words against the existing EEPROM scan.
+Keep v1 unchanged and avoid inferring physical continuity from the words.
 Extend the profile checks when new image classes and firmware arrive.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts

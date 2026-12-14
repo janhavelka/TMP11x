@@ -688,9 +688,11 @@ class _ClockedFixtureInput:
 
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
-                           stimulus_period_us=None, reset_image=None, absent=False):
+                           stimulus_period_us=None, reset_image=None, absent=False, protocol=1):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
+    if protocol != 1:
+        options += ["--protocol", str(protocol)]
     if not live_clock:
         options += ["--clock", "fixed"]
     if stimulus is not None:
@@ -708,7 +710,7 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
         limit=1023,
     )
     try:
-        expected = ExpectedTarget(library, "host-fixture", "scripted", "native", model, 72)
+        expected = ExpectedTarget(library, "host-fixture", "scripted", "native", model, 72, protocol=protocol)
         if stimulus == "continuous":
             clock = _ClockedFixtureInput(process.stdin)
             session = FixtureSession(process.stdout, clock, expected)
@@ -730,7 +732,7 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
 async def _fixture_command(args):
     job = args.command == "job"
     polling = args.command == "poll-ready"
-    async with compiled_fixture(args.fixture, args.model, args.library,
+    async with compiled_fixture(args.fixture, args.model, args.library, protocol=args.protocol,
                                 live_clock=job or polling or args.command == "watch",
                                 stimulus="continuous" if polling else None) as session:
         await session.connect()
@@ -771,6 +773,7 @@ def main():
     parser.add_argument("--fixture", required=True, help="path to the tmp11x_cli_fixture executable")
     parser.add_argument("--library", required=True, help="expected linked library version")
     parser.add_argument("--model", choices=sorted(MODELS), default="TMP117")
+    parser.add_argument("--protocol", type=int, choices=(1, 2), default=1, help="compiled fixture wire version")
     parser.add_argument("--cancel-after-steps", type=int, help="cancel an active fixture job after N steps")
     parser.add_argument("--oneshot", type=int, metavar="MS", help="explicit per-sample one-shot watch deadline")
     parser.add_argument("--stop-after-samples", type=int, metavar="N", help="send stop after observing N watch samples")

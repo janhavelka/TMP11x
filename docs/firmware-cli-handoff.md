@@ -6,8 +6,9 @@ The ESP32-S2 and ESP32-S3 basic applications share the protocol-v1 parser, comma
 
 The [runner](cli-protocol.md#runner-protocol-selection) selects the wire
 version from the accepted image before sending the first request. The
-current firmware and image inventory support v1. V2 framing has only been
-tested with offline Python transcripts.
+current board builds and accepted images use v1. The [compiled host
+fixture](testing.md#run-the-compiled-cli-fixture) also supports explicit
+v2 framing. This option grants no additional routes or board permissions.
 
 Use the session header or passive session-zero `version` bootstrap. Match `protocol=1`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
 

@@ -25,8 +25,8 @@ reset boundaries and forbidden transaction cases used by the affected rows.
 
 [Stage 61](reports/prompt_61.md#receipt-import) checked CLI receipt imports
 against the selected link profile for 13 stage 60 builds and seven older
-images. [Runner framing](reports/prompt_61.md#runner-framing) covers v1 and
-v2 offline. The accepted inventory and available device commands remain v1.
+images. The [compiled fixture and runner](reports/prompt_61.md#compiled-fixture-framing)
+exchange v1 and v2 records for all six models. Accepted images still use v1.
 
 For R13 through R16, F05 and X01, [stage 60](reports/prompt_60.md#public-programming-entry)
 checks cooperative and blocking programming through reload verification on all six models.

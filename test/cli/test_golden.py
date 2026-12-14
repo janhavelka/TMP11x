@@ -24,25 +24,25 @@ def checksum(body):
     return f"{value:08x}".encode("ascii")
 
 
-def fields(line):
+def fields(line, protocol=1):
     assert line.endswith(b"\n") and b"\r" not in line and len(line) <= 1024, line
     body, integrity = line[:-1].rsplit(b" *", 1)
     assert checksum(body) == integrity, line
     marker, *tokens = body.decode("ascii").split(" ")
-    assert marker == "R1"
+    assert marker == f"R{protocol}"
     record = dict(token.split("=", 1) for token in tokens)
     assert len(record) == len(tokens), "duplicate field"
     return record
 
 
-def trial(executable, name, args):
+def trial(executable, name, args, *, protocol=1):
     completed = subprocess.run(
         [executable, "--session", "37", "--clock", "fixed", *args], input=stored(name + ".in"),
         capture_output=True, timeout=15, check=True,
     )
     assert not completed.stderr, completed.stderr
     lines = completed.stdout.splitlines(keepends=True)
-    records = [fields(line) for line in lines]
+    records = [fields(line, protocol) for line in lines]
     assert records[0]["type"] == "session" and records[0]["id"] == "null"
     assert [int(r["seq"]) for r in records] == list(range(1, len(records) + 1))
     assert all(r["session"] == "37" for r in records)
@@ -52,7 +52,12 @@ def trial(executable, name, args):
         rows = [r for r in records if r["type"] in ("row", "operation") and r["req"] == end["req"]]
         assert [int(r["index"]) for r in rows] == list(range(len(rows)))
         assert len(rows) == int(end["rows"])
-    if name == "observation":
+    if name == "protocol2":
+        assert records[0]["protocol"] == ends[0]["protocol"] == ends[2]["protocol"] == "2"
+        assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
+        assert records[2]["reason"] == "envelope"
+        assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "observation":
         assert [r["status"] for r in ends] == [
             "OK", "OK", "OK", "MEASUREMENT_NOT_READY", "OK", "OK", "OK",
         ]
@@ -80,6 +85,20 @@ def trial(executable, name, args):
             fromfile=name + ".golden", tofile="compiled fixture", lineterm="",
         )
         raise AssertionError("\n".join(diff))
+
+
+def protocol_selection(executable):
+    for args in (["0"], ["3"], ["02"], ["1", "--protocol", "2"]):
+        result = subprocess.run([executable, "--protocol", *args], input=b"", capture_output=True, timeout=5)
+        assert result.returncode == 2 and not result.stdout
+    # Default v1 must reject a valid Q2 mutation before dispatch or watermark advance.
+    commands = (b"Q2 37 1 begin", b"Q1 37 1 xfer")
+    wire = b"".join(body + b" *" + checksum(body) + b"\n" for body in commands)
+    result = subprocess.run([executable, "--session", "37"], input=wire, capture_output=True, timeout=5, check=True)
+    boot, error, counts = map(fields, result.stdout.splitlines(keepends=True))
+    assert boot["protocol"] == "1" and error["reason"] == "envelope"
+    assert counts["req"] == "1" and counts["status"] == "OK"
+    assert counts["pointer_writes"] == counts["reads"] == counts["data_writes"] == counts["mux_writes"] == "0"
 
 
 def interactive_boot(executable):
@@ -174,5 +193,7 @@ if __name__ == "__main__":
     trial(sys.argv[1], "observation", [])
     trial(sys.argv[1], "fault", ["--short-at", "3"])
     trial(sys.argv[1], "operations", [])
+    trial(sys.argv[1], "protocol2", ["--protocol", "2"], protocol=2)
+    protocol_selection(sys.argv[1])
     interactive_boot(sys.argv[1])
     stalled_output(sys.argv[1])

@@ -202,7 +202,7 @@ Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_
 
 void Cli::metadata() {
   auto& fields = reply_.terminal;
-  fields.number("protocol", 1);
+  fields.number("protocol", static_cast<unsigned>(platform_.protocol));
   fields.add("library", TMP11x::version());
   fields.add("firmware", safeValue(platform_.firmware, 96) ? platform_.firmware : "null");
   fields.add("build", safeValue(platform_.build, 96) ? platform_.build : "null");
@@ -280,7 +280,9 @@ void Cli::completeLine() {
   }
   std::uint64_t session{};
   std::uint32_t id{};
-  if (count < 4 || words[0] != "Q1" || !decimal(words[1], session) ||
+  const bool matchingProtocol = (platform_.protocol == Protocol::V1 && words[0] == "Q1") ||
+                                (platform_.protocol == Protocol::V2 && words[0] == "Q2");
+  if (count < 4 || !matchingProtocol || !decimal(words[1], session) ||
       !decimal(words[2], id) || !id) {
     frameError("envelope");
     return;
@@ -363,7 +365,8 @@ void Cli::prepareRecord(const char* type, const Fields& fields) {
   // The largest header, bounded fields and 11-byte trailer fit in one record.
   static_assert(700 + 300 + 11 < sizeof(output_), "reply exceeds record budget");
   const int n = std::snprintf(output_, sizeof(output_) - 11,
-      "R1 session=%llu seq=%llu req=%lu cmd=%s type=%s index=%u model=%s addr=%s id=%s%s%s",
+      "R%u session=%llu seq=%llu req=%lu cmd=%s type=%s index=%u model=%s addr=%s id=%s%s%s",
+      static_cast<unsigned>(platform_.protocol),
       static_cast<unsigned long long>(platform_.session), static_cast<unsigned long long>(++sequence_),
       static_cast<unsigned long>(request_), command_, type, static_cast<unsigned>(nextRow_),
       modelName(identity.model), addr, id, status, fields.data_);

@@ -128,6 +128,7 @@ int receive(std::uint8_t* bytes, unsigned capacity, bool& eof, bool waitForInput
 
 int main(int argc, char** argv) {
   TMP11x::Model model = TMP11x::Model::TMP117;
+  std::string_view protocol;
   std::uint64_t session = 0;
   std::uint32_t shortAt = 0;
   bool live = true;
@@ -140,6 +141,10 @@ int main(int argc, char** argv) {
   unsigned absent = 0;
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
+    if (key == "--protocol" && protocol.empty() && i + 1 < argc) {
+      protocol = argv[i + 1];
+      if (protocol == "1" || protocol == "2") continue;
+    }
     if ((key == "--image-revision" || key == "--image-elf") && i + 1 < argc) {
       if (key == "--image-revision") imageRevision = argv[i + 1];
       else imageElf = argv[i + 1];
@@ -162,7 +167,7 @@ int main(int argc, char** argv) {
           (key == "--profile" && std::string_view(argv[i + 1]) == "closure" && (closureProfile = true)) ||
           (key == "--reset-image" && std::string_view(argv[i + 1]) == "defaults" && (defaultsOnReset = true)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] [--reset-image defaults] [--absent 1]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--protocol 1|2] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] [--reset-image defaults] [--absent 1]\n", stderr);
       return 2;
     }
   }
@@ -215,6 +220,7 @@ int main(int argc, char** argv) {
     fixture.chip.words[3] = 0x8000;
   }
   auto platform = fixture.platform(session);
+  if (protocol == "2") platform.protocol = tmp11x_cli::Protocol::V2;
   if (closureProfile) {
     // The test transport emulates the selected image's boot announcement.
     platform.firmware = imageRevision;

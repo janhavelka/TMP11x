@@ -16,8 +16,9 @@ from hil_tmp11x_trace_capture import capture_trace
 from hil_tmp11x_trace_pages import decode_trace
 
 
-async def exchange(executable, model, library, short_read=False):
-    async with compiled_fixture(executable, model, library, short_at=3 if short_read else None) as session:
+async def exchange(executable, model, library, short_read=False, *, protocol=1):
+    async with compiled_fixture(executable, model, library, protocol=protocol,
+                                short_at=3 if short_read else None) as session:
         await session.connect(bootstrap_id=17 if short_read else None)
         result = await session.observe("dump" if short_read else "eeprom")
         if short_read:
@@ -38,10 +39,12 @@ async def main(executable):
     library = json.loads((ROOT / "library.json").read_text(encoding="utf-8"))["version"]
     for model in sorted(MODELS):
         await asyncio.wait_for(exchange(executable, model, library), 15)
+        await asyncio.wait_for(exchange(executable, model, library, protocol=2), 15)
         await asyncio.wait_for(observation_trial(executable, model, library), 15)
     for read_number in range(1, 19):
         await asyncio.wait_for(observation_trial(executable, "TMP117", library, short_at=read_number), 15)
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True), 15)
+    await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True, protocol=2), 15)
     await asyncio.wait_for(job_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
     await asyncio.wait_for(trace_trial(executable, library), 15)

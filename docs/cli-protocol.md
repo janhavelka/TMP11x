@@ -1,4 +1,4 @@
-# TMP11x diagnostic protocol v1
+# TMP11x diagnostic protocol
 
 The host fixture and the Arduino and native ESP-IDF consoles run the same C++17 command processor. On connection the owner supplies a boot identifier, image metadata and a bus-silently bound device. The processor emits a session header and waits for input. The first sensor transfer requires an explicit command. The firmware handoff identifies the linked backend profiles. [Firmware images](firmware-cli-handoff.md) [Observation fields](cli-observations.md) · [Host tests](testing.md)
 
@@ -12,10 +12,16 @@ integer `protocol=2` for offline v2 testing.
 V2 uses `Q2` requests and `R2` replies with the same envelope order, byte
 limits and checksum algorithm described below. The prefix is part of the
 checksum. Session announcements and successful version replies must carry
-`protocol=2`. A prefix or version mismatch ends the connection without a
-retry. The v2 session-zero bootstrap for request 1 is
-`Q2 0 1 version *fb403649`. The current C++ firmware and fixture still use
-the v1 grammar below.
+`protocol=2`. The runner ends the connection on a reply prefix or version
+mismatch without retrying. The v2 session-zero bootstrap for request 1 is
+`Q2 0 1 version *fb403649`.
+
+The shared CLI fixes `Platform::protocol` at construction. Board builds
+default to v1. The compiled host fixture accepts `--protocol 2` before
+boot. Both versions use the commands below. A checksummed request with
+the other version's prefix produces an `envelope` error in the selected
+format before any command runs or the request watermark advances.
+See the [requests](../test/cli/protocol2.in) and [expected replies](../test/cli/protocol2.golden).
 
 ## Request framing
 

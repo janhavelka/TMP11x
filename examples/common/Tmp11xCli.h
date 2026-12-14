@@ -14,6 +14,9 @@ struct Counters {
   bool saturated{};
 };
 
+/// Wire format fixed before boot. Selecting a format grants no device permissions.
+enum class Protocol : std::uint8_t { V1 = 1, V2 = 2 };
+
 /// Borrowed board metadata and passive hooks. The owner keeps these valid
 /// for the session. A discovery bit authorizes an ID read at 0x48 + bit index.
 struct Platform {
@@ -34,6 +37,8 @@ struct Platform {
   std::uint32_t resolutionUs{};
   /// Select callbacks for a local model and address without changing the live controller.
   void (*configureTransport)(TMP11x::Config&){};
+  /// Framing for the session, including bootstrap and unsolicited records.
+  Protocol protocol{Protocol::V1};
 };
 
 /// Space-separated machine fields. Invalid text or overflow poisons the reply.
@@ -122,7 +127,7 @@ class Cli {
   void finishTrace(TMP11x::Err outcome);
   TMP11x::Config currentBinding() const;
   TMP11x::TMP11x& device_;
-  Platform platform_;
+  const Platform platform_;
   TMP11x::IdentityInfo responseIdentity_{};
   Reply reply_{};
   char line_[257]{};
