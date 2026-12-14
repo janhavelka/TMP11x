@@ -69,4 +69,37 @@ inline bool refusesInvalidScratchFrames(const TMP11x::Config& c, const TMP11x::C
   return !write(addr, relock, 3, 1000, c.i2cUser).ok();
 }
 
+inline bool refusesInvalidSessionFrames(const TMP11x::Config& c, const TMP11x::Config& disabled) {
+  const auto write = c.i2cSessionWrite;
+  if (!write || disabled.i2cSessionWrite || c.i2cScratchWrite || !refusesProtectedFrames(c)) return false;
+  const auto addr = c.i2cAddress;
+  const std::uint8_t unlock[]{4, 0x80, 0, 0};
+  if (!write(addr, unlock, 3, 1000, disabled.i2cUser).is(TMP11x::Err::I2C_NOT_STARTED) ||
+      !write(addr, unlock, 3, 1, c.i2cUser).is(TMP11x::Err::I2C_NOT_STARTED) ||
+      write(addr ^ 1U, unlock, 3, 1000, c.i2cUser).ok() ||
+      write(addr, nullptr, 3, 1000, c.i2cUser).ok() ||
+      write(addr, unlock, 2, 1000, c.i2cUser).ok() ||
+      write(addr, unlock, 4, 1000, c.i2cUser).ok()) return false;
+  for (unsigned pointer = 0; pointer < 256; ++pointer) {
+    if (pointer >= 1 && pointer <= 8) continue;
+    const std::uint8_t frame[]{static_cast<std::uint8_t>(pointer), 0x80, 0};
+    if (write(addr, frame, 3, 1000, c.i2cUser).ok()) return false;
+  }
+  for (unsigned word = 0; word <= 0xFFFF; ++word) {
+    std::uint8_t frame[]{4, static_cast<std::uint8_t>(word >> 8), static_cast<std::uint8_t>(word)};
+    if (word != 0x8000 && write(addr, frame, 3, 1000, c.i2cUser).ok()) return false;
+    frame[0] = 1;
+    if ((word & 0xFC03) != 0x0400 && write(addr, frame, 3, 1000, c.i2cUser).ok()) return false;
+  }
+  return true;
+}
+
+inline bool sessionFrames(const TMP11x::Config& c) {
+  for (const std::uint8_t pointer : {4, 2, 3, 5, 6, 7, 8, 1}) {
+    const std::uint8_t frame[]{pointer, static_cast<std::uint8_t>(pointer == 1 ? 0x04 : 0x80), 0};
+    if (!c.i2cSessionWrite(c.i2cAddress, frame, 3, 1000, c.i2cUser).ok()) return false;
+  }
+  return true;
+}
+
 }  // namespace adapter_test

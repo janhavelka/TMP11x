@@ -123,15 +123,15 @@ class WireTransport {
     return bus->receiveOnly(address, rx, len, received, ms);
   }
 
-  template<TMP11x::Model model, bool scratch = false>
+  template<TMP11x::Model model, tmp11x_example::WriteClass kind = tmp11x_example::WriteClass::ORDINARY>
   static TMP11x::Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                               std::uint32_t timeoutMs, void* user) {
     if (!user) return invalidFrame();
     auto& bus = *static_cast<WireTransport*>(user);
     const auto start = bus.clock_();
     if (!tx || txLen != 3 || !TMP11x::isValidAddress(address)) return invalidFrame();
-    if (scratch && !bus.enabled_.scratchWrite) return Status::Error(Err::I2C_NOT_STARTED, "Scratch disabled");
-    if (!tmp11x_example::writable<model, scratch>(tx)) return invalidFrame();
+    if (!bus.enabled_.allowsWrite(kind)) return Status::Error(Err::I2C_NOT_STARTED, "Write class disabled");
+    if (!tmp11x_example::writable<model, kind>(tx)) return invalidFrame();
     return bus.transfer(address, tx, txLen, nullptr, start, timeoutMs);
   }
 

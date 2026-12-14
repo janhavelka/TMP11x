@@ -18,11 +18,14 @@ std::uint16_t matchingWords(Model model, const ProgramPlan& plan,
                             const std::array<std::uint16_t, 16>& image) noexcept;
 std::uint8_t matchingSettings(std::uint16_t pointers) noexcept;
 
-// Internal locked preparation only. A successful preflight is never permission
-// for a later job to unlock. The owner must retain the slot through any write.
+// One uninterrupted job through the last idle check. A returned plan grants no write access.
 struct ProgramSteps {
-  static Status admitPreflight(TMP11x& device, const ProgramRequest& request,
-                               std::uint32_t timeoutMs, OperationToken& token);
+  static Status admit(TMP11x& device, const ProgramRequest& request,
+                      std::uint32_t timeoutMs, OperationToken& token);
+  static bool allows(const RegisterTransport& transport, WriteAccess access,
+                     std::uint8_t pointer, std::uint16_t value) noexcept;
+  static Status verifyIdle(TMP11x& device, TMP11x* const* aliases, std::size_t count);
+  static void finish(TMP11x& device, Status status) noexcept;
 
  private:
   using Phase = TMP11x::ProgramState::Phase;

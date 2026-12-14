@@ -650,7 +650,9 @@ level, ESP32-P4 hardware, adapter callback wall time and post-fault
 quiescence, and the firmware-timed DATA_READY trace on hardware are not
 physically qualified. Retained TEMP reads, segment reset, SMBus alert
 response and locked scratch writes have host tests only. Example adapters
-gate these four operations independently. EEPROM programming remains unavailable.
+gate these four operations independently. A fifth permission, `sessionWrite`,
+is reserved for the private commissioning job. Leave it off. Public EEPROM
+programming and verification after reload remain unavailable.
 
 ## Development guides
 

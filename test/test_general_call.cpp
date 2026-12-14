@@ -7,11 +7,13 @@
 namespace TMP11x::detail {
 
 // Seed the two persisted commissioning vetoes independently of the job slot.
-// The production programming sequence belongs to stage 60.
+// Production sequences have separate literal traces in test_programming.cpp.
 struct OperationTestAccess {
   static void interruptSession(TMP11x& device, bool powerCycle) {
-    device._sessionVeto = powerCycle ? TMP11x::SessionVeto::POWER_CYCLE_REQUIRED
-                                     : TMP11x::SessionVeto::POSSIBLY_PROGRAMMING;
+    auto& session = device._session.emplace();
+    session.original.identity = device._identity;
+    session.awaitingReload = powerCycle;
+    session.powerCycleRequired = powerCycle;
   }
   static bool selected(const TMP11x& device) { return device._live.tempSelected; }
 };
@@ -338,6 +340,8 @@ void pendingAddressedReset(Model model) {
 
 void interruptedSession(Model model, bool powerCycle) {
   Segment f{model};
+  CHECK(f.alias.probe().ok());  // The seeded session retains the target ID across teardown.
+  f.bus.trace.clear();
   OperationToken token;
   OperationResult result;
   CHECK(f.alias.startInitialize(0, 100, token).inProgress());

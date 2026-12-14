@@ -191,6 +191,7 @@ struct Config {
   I2cWriteFn i2cGeneralCall = nullptr;      ///< Optional segment reset only. Address 0x00, one byte 0x06.
   ReceiveScope receiveScope = ReceiveScope::BOTH;  ///< Supported frames when i2cReceive is present.
   I2cWriteFn i2cScratchWrite = nullptr;    ///< Optional locked scratch write only. One mapped shadow word, never unlock.
+  I2cWriteFn i2cSessionWrite = nullptr;    ///< Optional commissioning only. Unlock or one selected stored word.
 };
 
 }  // namespace TMP11x

@@ -5,11 +5,21 @@
 #include <cstdlib>
 #include <vector>
 
+namespace TMP11x::detail {
+
+struct OperationTestAccess {
+  static const auto& session(const TMP11x& device) { return device._session; }
+  static void grantTransfer(TMP11x& device, bool grant) { device._job.transferAvailable = grant; }
+};
+
+}  // namespace TMP11x::detail
+
 namespace {
 
 using namespace ::TMP11x;
 using namespace ::TMP11x::test;
 using detail::ProgramRequest;
+using detail::OperationTestAccess;
 using detail::ProgramSteps;
 using Device = ::TMP11x::TMP11x;
 using Frames = std::vector<std::vector<std::uint8_t>>;
@@ -29,6 +39,7 @@ struct Fixture {
   std::uint32_t tick = 0;
   bool automatic = true;
   std::size_t expireAt = 0;
+  bool expireAfterIdle = false;
 
   explicit Fixture(Model model) : chip(model), four(model == Model::TMP116 || model == Model::TMP116N) {
     chip.words[15] = four ? 0x1116 : 0x2117;
@@ -40,12 +51,30 @@ struct Fixture {
     config.i2cAddress = 0x49;
     config.i2cUser = &bus;
     config.i2cWriteRead = FakeTmp11xBus::writeRead;
-    config.i2cWrite = FakeTmp11xBus::write;
-    config.i2cScratchWrite = FakeTmp11xBus::write;
+    config.i2cWrite = [](std::uint8_t a, const std::uint8_t* tx, std::size_t n, std::uint32_t ms, void* ctx) {
+      auto& bus = *static_cast<FakeTmp11xBus*>(ctx);
+      CHECK(n == 3 && tx[0] != 4);
+      CHECK(bus.trace.empty() || bus.trace.back().tx != std::vector<std::uint8_t>{4} ||
+            !(bus.trace.back().rx.at(0) & 0x80));
+      return FakeTmp11xBus::write(a, tx, n, ms, ctx);
+    };
+    config.i2cScratchWrite = [](std::uint8_t a, const std::uint8_t* tx, std::size_t n, std::uint32_t ms, void* ctx) {
+      CHECK(n == 3 && tx[0] == 5 && tx[1] == 0x12 && tx[2] == 0x34);
+      return FakeTmp11xBus::write(a, tx, n, ms, ctx);
+    };
+    config.i2cSessionWrite = [](std::uint8_t a, const std::uint8_t* tx, std::size_t n, std::uint32_t ms, void* ctx) {
+      const auto& guard = static_cast<FakeTmp11xBus*>(ctx)->trace.back();
+      CHECK(n == 3 && guard.tx == std::vector<std::uint8_t>{4} && guard.rx.size() == 2);
+      CHECK((guard.rx[0] & 0xC0) == (tx[0] == 4 ? 0 : 0x80));
+      return FakeTmp11xBus::write(a, tx, n, ms, ctx);
+    };
+    config.i2cGeneralCall = FakeTmp11xBus::generalCall;
+    bus.allowGeneralCall = true;
     config.timeUser = this;
     config.nowMs = [](void* user) {
       auto& f = *static_cast<Fixture*>(user);
       if (f.expireAt && f.bus.trace.size() == f.expireAt) f.tick += 1000;
+      if (f.expireAfterIdle && f.bus.trace.size() == 9) return f.tick++;
       return f.automatic ? f.tick++ : f.tick;
     };
     CHECK(device.bind(config).ok());
@@ -60,17 +89,20 @@ struct Fixture {
   void start(const ProgramRequest& request, std::uint16_t locations, std::uint32_t timeout = 100) {
     if (locations) chip.armSession(locations);
     automatic = false;
-    CHECK(ProgramSteps::admitPreflight(device, request, timeout, token).inProgress());
+    CHECK(ProgramSteps::admit(device, request, timeout, token).inProgress());
     CHECK(device.getOperationSnapshot().kind == OperationKind::PROGRAM);
     CHECK(device.poll(0, 0).inProgress() && bus.trace.empty());
     OperationToken second;
-    CHECK(ProgramSteps::admitPreflight(device, request, timeout, second).is(Err::BUSY));
+    CHECK(ProgramSteps::admit(device, request, timeout, second).is(Err::BUSY));
     CHECK(!second.issuer && device.invalidateDeviceState().is(Err::BUSY));
   }
 
   Status step(std::uint8_t allowance = 1) {
     const auto at = device.getOperationSnapshot().nextPollAtMs;
-    if (at) tick = *at;
+    if (at) {
+      chip.advanceMs(*at - tick);
+      tick = *at;
+    }
     const auto before = bus.trace.size();
     const auto status = device.poll(0, allowance);
     CHECK(bus.trace.size() <= before + allowance);
@@ -91,10 +123,18 @@ struct Fixture {
     CHECK(result.kind == OperationKind::PROGRAM && result.program && result.status.is(expected));
     CHECK(result.callbackCount == bus.trace.size());
     CHECK(!device.resultPending());
-    for (const auto& frame : bus.trace) {
-      CHECK(frame.combinedRead || (frame.tx.size() == 3 && frame.tx[0] == 1 && frame.tx[1] == 6 && frame.tx[2] == 0x20));
+    const auto& plan = *result.program;
+    const auto& session = OperationTestAccess::session(device);
+    CHECK(bool(session) == plan.lastPossibleWriteMs.has_value());
+    if (session) {
+      CHECK(session->lastPossibleWriteMs == plan.lastPossibleWriteMs && session->issued == plan.issued);
+      CHECK(session->awaitingReload == plan.awaitingReload && session->powerCycleRequired == plan.powerCycleRequired);
+      CHECK(device.getSettingsSnapshot().eepromUnsafe && !device.isInitialized());
     }
-    for (auto cycles : chip.cycles) CHECK(!cycles);
+    for (unsigned p = 0; p < chip.cycles.size(); ++p) {
+      CHECK(chip.cycles[p] <= ((plan.issued >> p) & 1u));
+      if ((plan.completed >> p) & 1u) CHECK(chip.cycles[p] == 1);
+    }
     return result;
   }
 
@@ -106,6 +146,16 @@ struct Fixture {
       CHECK(frame.combinedRead == (expected[i].size() == 1));
       CHECK(frame.rxLen == (frame.combinedRead ? 2u : 0u));
     }
+  }
+
+  GeneralCallResult reset() {
+    Device* list[]{&device};
+    return generalCallReset(config, list, 1);
+  }
+
+  Status idle() {
+    Device* list[]{&device};
+    return ProgramSteps::verifyIdle(device, list, 1);
   }
 
   ProgramRequest full() const {
@@ -127,6 +177,8 @@ ProgramRequest highOnly() {
   request.settings.limits.highCounts = 0x1200;
   return request;
 }
+
+const Frames highTrace{{15}, {4}, {1, 6, 0x20}, {1}, {4}, {4, 0x80, 0}, {4}, {2, 0x12, 0}, {4}};
 
 void plans(Model model) {
   for (const bool image : {false, true}) {
@@ -157,9 +209,24 @@ void plans(Model model) {
         CHECK(original.words[i].raw == cells->at(frames[i + 1][0]));
       }
       CHECK(result.writePossible == !allMatch);
-      if (!allMatch) frames.insert(frames.end(), {{1, 6, 0x20}, {1}, {4}});
+      if (!allMatch) {
+        frames.insert(frames.end(), {{1, 6, 0x20}, {1}, {4}, {4, 0x80, 0}, {4}});
+        if (!image) frames.insert(frames.end(), {{1, 6, 0x20}, {4}, {2, 0x12, 0}, {4}});
+        frames.insert(frames.end(), {{3, 0xFF, 0xFF}, {4}});
+        if (!change) frames[frames.size() - 2] = {3, 0xFE, 0};
+        if (!image) frames.insert(frames.end(), {{5, 0x12, 0x34}, {4}});
+        frames.insert(frames.end(), {{6, 0xA5, 0x5A}, {4}});
+        if (!change) frames[frames.size() - 2] = {6, 0, 0};
+        if (!image) frames.insert(frames.end(), {{7, 0xFF, 0xFE}, {4}, {8, 0xAB, 0xCD}, {4}});
+      }
       f.trace(frames);
-      CHECK(f.chip.generalCallImage == cells && f.chip.words[4] == 0);
+      CHECK(plan.issued == (image ? (change ? 0x48 : 0) : 0x01EE));
+      CHECK(plan.completed == plan.issued && !plan.ambiguous && !plan.failed);
+      CHECK(plan.awaitingReload == !allMatch && !plan.powerCycleRequired);
+      CHECK(f.tick == (image ? (change ? 16u : 0u) : 60u) + original.identityAtMs.value());
+      CHECK(f.chip.words[4] == (allMatch ? 0 : 0x8000));
+      CHECK((*f.chip.generalCallImage)[3] == (change ? 0xFFFF : 0xFE00));
+      CHECK((*f.chip.generalCallImage)[6] == (change ? 0xA55A : 0));
       CHECK(f.device.configTrust() == (allMatch ? ConfigTrust::UNKNOWN : ConfigTrust::DIRTY));
     }
   }
@@ -173,13 +240,21 @@ void plans(Model model) {
   const auto result = f.finish(Err::OK);
   CHECK(result.program->selected == expected && !result.program->skipped);
   CHECK(f.chip.words[7] == 0xFFFE);
+  CHECK((*f.chip.generalCallImage)[7] == (f.four ? 0 : 0xFFFE));
+  CHECK((*f.chip.generalCallImage)[8] == (f.four ? 0xABCD : 0));
+  CHECK(f.device.bind(f.config).ok());
+  CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));  // Even a direct rebind loses timed permission.
+  f.automatic = true;
+  CHECK(f.idle().ok() && f.reset().aggregateAck() && f.chip.words[4] == 0);
+  CHECK(f.device.invalidateDeviceState().ok() && f.device.recover().is(Err::EEPROM_UNSAFE));
+  CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
 }
 
 void admission(Model model) {
   Fixture f(model);
   OperationToken token{&f.device, 23};
   const auto reject = [&](const ProgramRequest& request, Err error) {
-    CHECK(ProgramSteps::admitPreflight(f.device, request, 100, token).is(error));
+    CHECK(ProgramSteps::admit(f.device, request, 100, token).is(error));
     CHECK(token.serial == 23 && !f.device.operationActive() && !f.device.resultPending());
     CHECK(f.bus.trace.empty() && !f.tick);
   };
@@ -201,7 +276,11 @@ void admission(Model model) {
     request.data[3] = 0;
     reject(request, Err::INVALID_PARAM);
   }
-  CHECK(ProgramSteps::admitPreflight(f.device, highOnly(), 0, token).is(Err::INVALID_PARAM));
+  CHECK(ProgramSteps::admit(f.device, highOnly(), 0, token).is(Err::INVALID_PARAM));
+  auto disabled = f.config;
+  disabled.i2cSessionWrite = nullptr;
+  CHECK(f.device.bind(disabled).ok());
+  reject(highOnly(), Err::UNSUPPORTED);
   f.config.nowMs = nullptr;
   CHECK(f.device.bind(f.config).ok());
   reject(highOnly(), Err::CLOCK_REQUIRED);
@@ -226,7 +305,7 @@ void continuity(Model model) {
   volatileWrite.start(highOnly(), 4);
   const auto prepared = volatileWrite.finish(Err::OK);
   CHECK(!prepared.program->skipped && prepared.program->selected == 4);
-  volatileWrite.trace({{15}, {4}, {1, 6, 0x20}, {1}, {4}});
+  volatileWrite.trace(highTrace);
 
   Fixture changed(model);
   changed.image();
@@ -260,7 +339,7 @@ void continuity(Model model) {
     CHECK(result.program->original.lock->raw == raw);
     if (raw & 0x8000) {
       unsafe.chip.words[4] = 0;
-      CHECK(ProgramSteps::admitPreflight(unsafe.device, highOnly(), 100, unsafe.token).is(Err::EEPROM_UNSAFE));
+      CHECK(ProgramSteps::admit(unsafe.device, highOnly(), 100, unsafe.token).is(Err::EEPROM_UNSAFE));
     }
   }
 
@@ -357,7 +436,9 @@ void busyVerification(Model model) {
     }
     const auto result = f.finish(expiry ? Err::OPERATION_TIMEOUT : Err::OK);
     const auto count = expiry ? expiry : expected.size();
-    f.trace(Frames(expected.begin(), expected.begin() + count));
+    auto frames = Frames(expected.begin(), expected.begin() + count);
+    if (!expiry) frames.insert(frames.end(), {{4, 0x80, 0}, {4}, {2, 0x12, 1}, {4}});
+    f.trace(frames);
     CHECK(result.writePossible == (count >= 3));
     CHECK(f.device.configTrust() == (count >= 3 ? ConfigTrust::DIRTY : ConfigTrust::UNKNOWN));
     if (count >= 4) {
@@ -379,7 +460,7 @@ void interruptedGuards(Model model) {
   for (const bool renew : {false, true}) {
     for (const auto outcome : {Err::OK, Err::EEPROM_UNSAFE, Err::CANCELLED, Err::OPERATION_TIMEOUT}) {
       Fixture f(model);
-      f.start(highOnly(), 4, 10);
+      f.start(highOnly(), 4, outcome == Err::OK ? 100 : 10);
       CHECK(f.step().inProgress() && f.step(2).inProgress());
       if (renew) f.chip.words[1] |= 0x1000;
       CHECK(f.step().inProgress());
@@ -408,7 +489,8 @@ void interruptedGuards(Model model) {
       }
       const auto result = f.finish(outcome);
       CHECK(result.writePossible && f.device.configTrust() == ConfigTrust::DIRTY);
-      CHECK(f.device.getSettingsSnapshot().eepromUnsafe == (outcome == Err::EEPROM_UNSAFE));
+      if (outcome == Err::OK) expected.insert(expected.end(), {{4, 0x80, 0}, {4}, {2, 0x12, 0}, {4}});
+      CHECK(f.device.getSettingsSnapshot().eepromUnsafe == (outcome == Err::EEPROM_UNSAFE || outcome == Err::OK));
       f.trace(expected);
     }
   }
@@ -423,7 +505,7 @@ void startupAndFaults(Model model) {
   CHECK(f.device.poll(0, 1).inProgress());
   f.trace({{15}});
   CHECK(f.finish(Err::OK).writePossible);
-  f.trace({{15}, {4}, {1, 6, 0x20}, {1}, {4}});
+  f.trace(highTrace);
 
   Fixture shortWait(model);
   shortWait.start(shortWait.full(), 0x01EE, 4);
@@ -442,7 +524,7 @@ void startupAndFaults(Model model) {
     CHECK(reset.step().inProgress() && reset.device.getOperationSnapshot().nextPollAtMs == 7);
     reset.trace({{15}});
     CHECK(reset.finish(Err::OK).writePossible);
-    reset.trace({{15}, {4}, {1, 6, 0x20}, {1}, {4}});
+    reset.trace(highTrace);
   }
 
   const std::size_t words = f.four ? 4 : 3;
@@ -461,6 +543,274 @@ void startupAndFaults(Model model) {
   }
 }
 
+void interruptedUnlock(Model model) {
+  for (const auto outcome : {Err::I2C_NOT_STARTED, Err::I2C_TIMEOUT, Err::CANCELLED, Err::I2C_SHORT_TRANSFER,
+                             Err::EEPROM_UNSAFE}) {
+    Fixture f(model);
+    f.tick = UINT32_MAX - 3;
+    f.bus.script.resize(6);
+    auto& unlock = f.bus.script.back();
+    if (outcome == Err::I2C_NOT_STARTED || outcome == Err::I2C_TIMEOUT) {
+      unlock.status = Status::Error(outcome, "unlock fault");
+      unlock.failedWriteWord = 0x8000;
+    }
+    if (outcome == Err::I2C_SHORT_TRANSFER) f.bus.script.emplace_back().receivedBytes = 1;
+    if (outcome == Err::EEPROM_UNSAFE) unlock.ignoreSuccessfulWrite = true;
+    f.start(highOnly(), 4);
+    if (outcome == Err::CANCELLED) {
+      CHECK(f.step().inProgress() && f.step(5).inProgress());
+      CHECK(f.device.cancel().is(Err::CANCELLED));
+      CHECK(f.idle().is(Err::BUSY) && f.reset().status.is(Err::BUSY));
+    }
+    const auto result = f.finish(outcome);
+    const auto& plan = *result.program;
+    CHECK(!plan.issued && !plan.completed && !plan.failed && !plan.awaitingReload && !plan.powerCycleRequired);
+    CHECK(plan.unlockStatus && plan.unlockStatus->is(outcome == Err::I2C_TIMEOUT || outcome == Err::I2C_NOT_STARTED
+                                                        ? outcome : Err::OK));
+    const auto count = outcome == Err::I2C_SHORT_TRANSFER || outcome == Err::EEPROM_UNSAFE ? 7u : 6u;
+    f.trace(Frames(highTrace.begin(), highTrace.begin() + count));
+    if (outcome == Err::I2C_NOT_STARTED) {
+      CHECK(result.writeRefusal && result.targetAttemptCount() == 5 && !plan.lastPossibleWriteMs);
+      CHECK(!f.device.getSettingsSnapshot().eepromUnsafe && f.device.configTrust() == ConfigTrust::DIRTY);
+      CHECK(f.reset().aggregateAck());
+      continue;
+    }
+    CHECK(plan.lastPossibleWriteMs == 0 && result.targetAttemptCount() == count);
+    CHECK(f.device.end().ok() && f.device.unbind().ok());
+    auto other = f.config;
+    other.i2cAddress = 0x48;
+    CHECK(f.device.bind(other).ok() && f.idle().is(Err::INVALID_CONFIG));
+    CHECK(f.device.bind(f.config).ok() && f.device.invalidateDeviceState().ok());
+    CHECK(f.device.recover().is(Err::EEPROM_UNSAFE) && f.device.probe().is(Err::EEPROM_UNSAFE));
+    AlertResponse reply;
+    Device* participants[]{&f.device};
+    f.config.i2cReceive = FakeTmp11xBus::receive;
+    const auto scan = scanAlertResponses(f.config, participants, 1, &reply, 1);
+    CHECK(scan.status.is(Err::EEPROM_UNSAFE) && !scan.callbackCount);
+    CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
+    ScratchResult scratch;
+    CHECK(f.device.writeEepromScratch(1, 0, TraceabilityLoss::ACKNOWLEDGE, scratch).is(Err::EEPROM_UNSAFE));
+    CHECK(ProgramSteps::admit(f.device, highOnly(), 100, f.token).is(Err::EEPROM_UNSAFE));
+    CHECK(f.bus.trace.size() == count);
+    f.automatic = true;
+    Device alias;
+    CHECK(alias.bind(f.config).ok());
+    Device* aliases[]{&alias, &f.device};
+    CHECK(ProgramSteps::verifyIdle(f.device, aliases, 1).is(Err::INVALID_PARAM));
+    CHECK(verifyGeneralCallIdle(aliases, 2).ok());
+    CHECK(generalCallReset(f.config, aliases, 2).status.is(Err::EEPROM_UNSAFE));
+    f.bus.script.emplace_back().receivedBytes = 1;
+    CHECK(f.idle().is(Err::I2C_SHORT_TRANSFER) && f.reset().status.is(Err::EEPROM_UNSAFE));
+    const auto start = f.tick;
+    CHECK(ProgramSteps::verifyIdle(f.device, aliases, 2).ok());
+    CHECK(f.tick - start >= 8 && f.bus.trace.back().tx == std::vector<std::uint8_t>{4});
+    CHECK(generalCallReset(f.config, aliases, 2).aggregateAck());
+    const auto& saved = *OperationTestAccess::session(f.device);
+    CHECK(saved.awaitingReload && !saved.issued && saved.lastPossibleWriteMs == 0);
+    CHECK(f.device.getSettingsSnapshot().eepromUnsafe);
+  }
+}
+
+void writeFailures(Model model) {
+  constexpr std::uint8_t pointers[]{1, 2, 3, 5, 6, 7, 8};
+  std::uint16_t prior = 0;
+  unsigned index = 0;
+  for (const auto pointer : pointers) {
+    for (const auto outcome : {Err::I2C_NOT_STARTED, Err::I2C_TIMEOUT, Err::I2C_NACK_DATA}) {
+      Fixture f(model);
+      const auto count = (f.four ? 12u : 11u) + 2 * index;
+      f.bus.script.resize(count);
+      auto& fault = f.bus.script.back();
+      fault.status = Status::Error(outcome, "word fault");
+      if (outcome == Err::I2C_TIMEOUT) fault.failedWriteWord = 0xA55A;
+      f.start(f.full(), 0x1EE);
+      const auto result = f.finish(outcome, 32);
+      const auto& plan = *result.program;
+      const bool refused = outcome == Err::I2C_NOT_STARTED;
+      const auto mask = 1u << pointer;
+      CHECK(f.bus.trace.size() == count && f.bus.trace.back().tx[0] == pointer && f.bus.trace.back().txLen == 3);
+      CHECK(plan.completed == prior && plan.failed == mask && !plan.awaitingReload);
+      CHECK(plan.ambiguous == (refused ? 0 : mask) && plan.issued == (prior | plan.ambiguous));
+      CHECK(plan.powerCycleRequired == !refused && bool(result.writeRefusal) == refused);
+      CHECK(f.chip.cycles[pointer] == (outcome == Err::I2C_TIMEOUT ? 1u : 0u));
+      CHECK(plan.lastPossibleWriteMs == (refused && index ? f.tick - 8 : f.tick));
+      CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
+      f.chip.advanceMs(100);
+      f.automatic = true;
+      CHECK(f.idle().ok());
+      const auto& saved = *OperationTestAccess::session(f.device);
+      CHECK(saved.awaitingReload && saved.issued == plan.issued && saved.ambiguous == plan.ambiguous);
+      if (refused) CHECK(f.reset().aggregateAck());
+      else CHECK(f.reset().status.is(Err::EEPROM_UNSAFE) && !f.reset().attempted());
+    }
+    prior |= 1u << pointer;
+    ++index;
+  }
+}
+
+void busyAndLoss(Model model) {
+  for (const bool expire : {false, true}) {
+    Fixture f(model);
+    f.chip.programMs = 11;
+    f.tick = UINT32_MAX - 7;
+    f.start(highOnly(), 4, expire ? 16 : 17);
+    CHECK(f.step().inProgress() && f.step(7).inProgress());
+    CHECK(f.device.getOperationSnapshot().nextPollAtMs == 4);
+    f.tick += 7;
+    f.chip.advanceMs(7);
+    CHECK(f.device.poll(0, 1).inProgress() && f.bus.trace.size() == 8);
+    CHECK(f.step().inProgress() && f.device.getOperationSnapshot().nextPollAtMs == 6);
+    CHECK(f.device.poll(0, 1).inProgress() && f.bus.trace.size() == 9);
+    const auto result = f.finish(expire ? Err::OPERATION_TIMEOUT : Err::OK);
+    const auto& plan = *result.program;
+    auto frames = highTrace;
+    frames.push_back({4});
+    if (!expire) frames.push_back({4});
+    f.trace(frames);
+    CHECK(plan.issued == 4 && plan.completed == (expire ? 0 : 4) && plan.failed == (expire ? 4 : 0));
+    CHECK(plan.lastPossibleWriteMs == UINT32_MAX - 3 && !plan.ambiguous);
+    CHECK(plan.powerCycleRequired == expire && plan.awaitingReload != expire);
+    if (expire) {
+      f.automatic = true;
+      CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
+      CHECK(f.idle().is(Err::MEASUREMENT_NOT_READY));
+      f.chip.advanceMs(1);
+      CHECK(f.idle().ok() && f.reset().status.is(Err::EEPROM_UNSAFE));
+    }
+  }
+
+  for (const auto error : {Err::EEPROM_UNSAFE, Err::CANCELLED, Err::OPERATION_TIMEOUT, Err::I2C_SHORT_TRANSFER}) {
+    Fixture f(model);
+    auto pair = highOnly();
+    pair.fields |= 2;
+    f.start(pair, 0x0C);
+    CHECK(f.step().inProgress() && f.step(7).inProgress());
+    if (error == Err::EEPROM_UNSAFE) f.chip.words[4] &= ~0x8000;
+    if (error == Err::CANCELLED) CHECK(f.device.cancel().is(error));
+    if (error == Err::OPERATION_TIMEOUT) {
+      f.tick = 100;
+      CHECK(f.device.poll(0, 0).is(error));
+    }
+    if (error == Err::I2C_SHORT_TRANSFER) f.bus.script.emplace_back().receivedBytes = 1;
+    const auto result = f.finish(error);
+    CHECK(result.program->issued == 4 && !result.program->completed && result.program->failed == 4);
+    CHECK(result.program->powerCycleRequired == (error == Err::OPERATION_TIMEOUT));
+    CHECK(!result.program->awaitingReload && !f.chip.cycles[3]);
+    CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
+  }
+}
+
+void sessionDeadlines(Model model) {
+  for (std::size_t expiry = 6; expiry <= highTrace.size(); ++expiry) {
+    Fixture f(model);
+    f.expireAt = expiry;
+    f.start(highOnly(), 4);
+    const auto result = f.finish(Err::OPERATION_TIMEOUT);
+    f.trace(Frames(highTrace.begin(), highTrace.begin() + expiry));
+    const auto& plan = *result.program;
+    CHECK(plan.unlockStatus && plan.unlockStatus->ok() && plan.lastPossibleWriteMs);
+    CHECK(!plan.awaitingReload && !plan.completed && !plan.ambiguous);
+    CHECK(plan.issued == (expiry >= 8 ? 4 : 0) && plan.failed == plan.issued);
+    CHECK(plan.powerCycleRequired == (expiry >= 8));
+    f.expireAt = 0;
+    f.automatic = true;
+    f.chip.advanceMs(7);
+    CHECK(f.reset().status.is(Err::EEPROM_UNSAFE) && f.idle().ok());
+    CHECK(f.reset().aggregateAck() == (expiry < 8));
+  }
+
+  for (const bool stuck : {false, true}) {
+    Fixture f(model);
+    f.start(highOnly(), 4, stuck ? 6 : 100);
+    CHECK(f.step().inProgress() && f.step(5).inProgress());
+    f.chip.words[4] = 0xC000;
+    const auto status = f.step();
+    f.chip.words[4] = 0x8000;
+    if (!stuck) {
+      CHECK(status.inProgress() && f.device.getOperationSnapshot().nextPollAtMs == 6);
+      CHECK(f.device.poll(0, 1).inProgress() && f.bus.trace.size() == 7);
+    }
+    const auto result = f.finish(stuck ? Err::OPERATION_TIMEOUT : Err::OK);
+    CHECK(result.program->powerCycleRequired == stuck && result.program->issued == (stuck ? 0 : 4));
+    if (stuck) {
+      f.automatic = true;
+      CHECK(f.idle().ok() && f.reset().status.is(Err::EEPROM_UNSAFE));
+    } else {
+      auto frames = highTrace;
+      frames.insert(frames.begin() + 6, std::vector<std::uint8_t>{4});
+      f.trace(frames);
+    }
+  }
+}
+
+void latePublication(Model model) {
+  Fixture f(model);
+  f.expireAfterIdle = true;
+  f.start(highOnly(), 4, 13);
+  const auto result = f.finish(Err::OPERATION_TIMEOUT);
+  f.trace(highTrace);
+  CHECK(result.lastRead && result.lastRead->observedAtMs == 12);
+  CHECK(result.program->completed == 4 && result.program->awaitingReload);
+  CHECK(!result.program->powerCycleRequired && f.reset().aggregateAck());
+}
+
+void aliasConflict(Model model) {
+  Fixture f(model);
+  if (f.four) return;
+  Device alias;
+  CHECK(alias.bind(f.config).ok());
+  Device* aliases[]{&alias, &f.device};
+  f.start(highOnly(), 4);
+  CHECK(f.step().inProgress() && f.step(5).inProgress());
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  CHECK(f.finish(Err::CANCELLED).program->original.identity.raw == 0x2117);
+  f.chip.words[15] = 0x3117;
+  CHECK(alias.probe().ok());
+  f.automatic = true;
+  const auto before = f.bus.trace.size();
+  CHECK(ProgramSteps::verifyIdle(f.device, aliases, 2).is(Err::IDENTITY_MISMATCH));
+  CHECK(!OperationTestAccess::session(f.device)->awaitingReload && f.bus.trace.size() == before);
+  CHECK(generalCallReset(f.config, aliases, 2).status.is(Err::EEPROM_UNSAFE));
+
+  Fixture finished(model);
+  CHECK(alias.bind(finished.config).ok());
+  aliases[1] = &finished.device;
+  finished.start(highOnly(), 4);
+  CHECK(finished.finish(Err::OK).program->awaitingReload);
+  finished.chip.words[15] = 0x3117;
+  CHECK(alias.probe().ok());
+  CHECK(generalCallReset(finished.config, aliases, 2).status.is(Err::IDENTITY_MISMATCH));
+  CHECK(finished.bus.trace.size() == 10);
+}
+
+void tokenBoundary(Model model) {
+  using detail::WritePurpose;
+  Fixture f(model);
+  f.start(highOnly(), 4);
+  CHECK(f.step().inProgress() && f.step(4).inProgress());
+  const auto transport = detail::RegisterTransport::tracked(f.device);
+  const auto denied = [&](WritePurpose purpose, OperationToken token, std::uint8_t p, std::uint16_t value) {
+    const auto count = f.bus.trace.size();
+    const auto write = detail::writeWord(transport, p, value, {purpose, true, true, token}, 50);
+    CHECK(!write.attempted && write.status.is(Err::EEPROM_UNSAFE) && f.bus.trace.size() == count);
+  };
+  denied(WritePurpose::SESSION_UNLOCK, f.token, 4, 0x8000);
+  CHECK(f.step(2).inProgress());
+  denied(WritePurpose::SESSION_PROGRAM, f.token, 2, 0x1200);
+  OperationTestAccess::grantTransfer(f.device, true);
+  denied(WritePurpose::LIMIT, {}, 2, 0x1200);
+  denied(WritePurpose::LOCKED_SCRATCH, {}, 5, 0x1234);
+  denied(WritePurpose::SESSION_PROGRAM, {}, 2, 0x1200);
+  denied(WritePurpose::SESSION_PROGRAM, {&f.device, f.token.serial + 1}, 2, 0x1200);
+  denied(WritePurpose::SESSION_PROGRAM, f.token, 3, 0x1200);
+  denied(WritePurpose::SESSION_PROGRAM, f.token, 2, 0x1201);
+  denied(WritePurpose::SESSION_UNLOCK, f.token, 4, 0x8000);
+  OperationTestAccess::grantTransfer(f.device, false);
+  CHECK(f.finish(Err::OK).program->completed == 4);
+  denied(WritePurpose::SESSION_PROGRAM, f.token, 2, 0x1200);
+  f.trace(highTrace);
+}
+
 }  // namespace
 
 int main() {
@@ -472,5 +822,12 @@ int main() {
     busyVerification(model);
     interruptedGuards(model);
     startupAndFaults(model);
+    interruptedUnlock(model);
+    writeFailures(model);
+    busyAndLoss(model);
+    sessionDeadlines(model);
+    latePublication(model);
+    tokenBoundary(model);
+    aliasConflict(model);
   }
 }

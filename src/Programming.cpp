@@ -101,14 +101,15 @@ std::uint8_t matchingSettings(std::uint16_t pointers) noexcept {
   return fields;
 }
 
-Status ProgramSteps::admitPreflight(TMP11x& device, const ProgramRequest& request,
-                                    std::uint32_t timeoutMs, OperationToken& token) {
+Status ProgramSteps::admit(TMP11x& device, const ProgramRequest& request,
+                           std::uint32_t timeoutMs, OperationToken& token) {
   if (device.jobOccupied()) return TMP11x::jobBusy;
   if (!device.isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
-  if (device._sessionVeto != TMP11x::SessionVeto::NONE) {
+  if (device._session) {
     return Status::Error(Err::EEPROM_UNSAFE, "Unresolved programming session");
   }
   const auto& binding = device._config;
+  if (!binding.i2cSessionWrite) return Status::Error(Err::UNSUPPORTED, "No session write callback");
   ProgramPlan plan;
   const auto selected = makePlan(binding.model, request, plan);
   if (!selected.ok()) return selected;
@@ -132,10 +133,53 @@ Status ProgramSteps::admitPreflight(TMP11x& device, const ProgramRequest& reques
   return status;
 }
 
+bool ProgramSteps::allows(const RegisterTransport& transport, WriteAccess access,
+                          std::uint8_t pointer, std::uint16_t value) noexcept {
+  const auto* device = transport.owner;
+  if (!device || &transport.binding != &device->_config || !device->_session) return false;
+  const auto& job = device->_job;
+  if (!device->operationActive() || job.step != dispatch || !job.transferAvailable ||
+      access.session != job.result.token || !device->_live.startupReady || !access.startupReady) return false;
+
+  const auto& session = *device->_session;
+  if (access.purpose == WritePurpose::SESSION_UNLOCK) {
+    return job.program.phase == Phase::UNLOCK && access.lockedIdle && !session.unlockStatus &&
+           pointer == command::eepromUnlock && value == command::unlock;
+  }
+  return access.purpose == WritePurpose::SESSION_PROGRAM && job.program.phase == Phase::PROGRAM &&
+         pointer == job.program.pointer && pointer < session.words.size() &&
+         (session.selected & bit(pointer)) && !((session.skipped | session.issued) & bit(pointer)) &&
+         value == session.words[pointer];
+}
+
+void ProgramSteps::finish(TMP11x& device, Status status) noexcept {
+  if (!device._session) return;
+  auto& session = *device._session;
+  // Includes expiry while parked or on a zero-transfer poll. Late publication
+  // cannot undo a timely idle read, and unlocking alone does not program a word.
+  if (device._job.program.awaitingIdle && status.is(Err::OPERATION_TIMEOUT)) {
+    session.powerCycleRequired = true;
+  }
+  session.failed |= session.issued & ~session.completed;
+  device._job.result.program = session;
+}
+
+Status ProgramSteps::verifyIdle(TMP11x& device, TMP11x* const* aliases, std::size_t count) {
+  if (device.jobOccupied()) return TMP11x::jobBusy;
+  if (!device._session || !device.isBound()) return Status::Error(Err::INVALID_CONFIG, "No bound session");
+  bool listed = false;
+  for (std::size_t i = 0; aliases && i < count; ++i) listed |= aliases[i] == &device;
+  if (!listed) return Status::Error(Err::INVALID_PARAM, "Missing programming owner");
+  // A rebind may have changed the clock epoch. Wait the full interval from entry.
+  const auto status = verifyGeneralCallIdle(aliases, count);
+  if (status.ok()) device._session->awaitingReload = true;
+  return status;
+}
+
 Status ProgramSteps::dispatch(TMP11x& device, std::uint32_t remainingMs) {
   auto& job = device._job;
   auto& phase = job.program.phase;
-  auto& plan = *job.result.program;
+  auto& plan = device._session ? *device._session : *job.result.program;
   auto& original = plan.original;
   const auto model = device._config.model;
   const auto& caps = findModelDescriptor(model)->capabilities;
@@ -214,9 +258,74 @@ Status ProgramSteps::dispatch(TMP11x& device, std::uint32_t remainingMs) {
     case Phase::FINAL_GUARD: {
       const auto guard = evidence.readTimedGuard(budget);
       if (!guard.ok()) return guard;
-      if (phase == Phase::FINAL_GUARD) return Status::Ok();
-      phase = Phase::VERIFY;
+      phase = phase == Phase::FINAL_GUARD ? Phase::UNLOCK : Phase::VERIFY;
       return pending;
+    }
+    case Phase::UNLOCK: {
+      // Reserve the physical lockout before dispatch. Only a proven refusal can undo it.
+      auto& session = device._session.emplace(plan);
+      const auto write = writeWord(transport, command::eepromUnlock, command::unlock,
+                                   {WritePurpose::SESSION_UNLOCK, live.startupReady, true, job.result.token},
+                                   remainingMs);
+      if (!write.attempted) {
+        if (write.completedMs) plan.unlockStatus = write.status;
+        device._session.reset();
+        return budget.finishTransfer(write);
+      }
+      session.unlockStatus = write.status;
+      session.lastPossibleWriteMs = write.completedMs;
+      device._eepromUnsafe = true;
+      live.initialized = false;
+      device._needsIdle |= device.targetBit();
+      device._confirmedIdle &= ~device.targetBit();
+      phase = Phase::CHECK_UNLOCK;
+      const auto status = budget.finishTransfer(write);
+      return status.ok() ? pending : status;
+    }
+    case Phase::CHECK_UNLOCK:
+    case Phase::CHECK_PROGRAM: {
+      std::uint16_t raw = 0;
+      const auto read = readWord(transport, command::eepromUnlock, raw, remainingMs);
+      if (read.status.ok() && (raw & command::unlockBusy)) job.program.awaitingIdle = true;
+      const auto status = budget.finishTransfer(read);
+      if (!status.ok()) return status;
+      if (!(raw & command::unlock)) return Status::Error(Err::EEPROM_UNSAFE, "Lost session unlock");
+      if (raw & command::unlockBusy) return budget.waitForUs(1000);
+
+      job.program.awaitingIdle = false;
+      auto& pointer = job.program.pointer;
+      if (phase == Phase::CHECK_PROGRAM) plan.completed |= bit(pointer);
+      while (++pointer < plan.words.size()) {
+        if ((plan.selected & bit(pointer)) && !(plan.skipped & bit(pointer))) {
+          phase = Phase::PROGRAM;
+          return pending;
+        }
+      }
+      plan.awaitingReload = true;
+      device._confirmedIdle |= device.targetBit();
+      return Status::Ok();
+    }
+    case Phase::PROGRAM: {
+      const auto pointer = job.program.pointer;
+      const auto value = plan.words[pointer];
+      const auto write = writeWord(transport, pointer, value,
+                                   {WritePurpose::SESSION_PROGRAM, live.startupReady, false, job.result.token},
+                                   remainingMs);
+      if (!write.attempted) {
+        if (write.completedMs) plan.failed |= bit(pointer);
+        return budget.finishTransfer(write);
+      }
+      plan.issued |= bit(pointer);
+      plan.lastPossibleWriteMs = write.completedMs;
+      if (!write.status.ok()) {
+        plan.ambiguous |= bit(pointer);
+        plan.powerCycleRequired = true;
+      }
+      evidence.observeWrite(pointer, value, write);
+      job.program.awaitingIdle = true;
+      phase = Phase::CHECK_PROGRAM;
+      const auto status = budget.finishTransfer(write);
+      return status.ok() ? budget.waitForUs(programWaitUs) : status;
     }
   }
   return Status::Error(Err::INVALID_CONFIG, "Unexpected commissioning phase");

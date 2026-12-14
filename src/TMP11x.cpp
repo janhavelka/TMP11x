@@ -22,6 +22,7 @@ Status TMP11x::bind(const Config& config) noexcept {
   if (!profile.ok()) return profile;
 
   _config = config;
+  if (_session) _confirmedIdle &= ~targetBit();  // Renew session idle proof in the new binding.
   if (_pendingReset) _pendingReset->originMs.reset();  // An accepted binding starts a new clock epoch.
   _live = {};
   clearObservations();
@@ -91,6 +92,7 @@ Status TMP11x::validateSameBinding(const Config& candidate) const noexcept {
       candidate.i2cWrite != _config.i2cWrite || candidate.i2cWriteRead != _config.i2cWriteRead ||
       candidate.i2cReceive != _config.i2cReceive || candidate.i2cGeneralCall != _config.i2cGeneralCall ||
       candidate.receiveScope != _config.receiveScope || candidate.i2cScratchWrite != _config.i2cScratchWrite ||
+      candidate.i2cSessionWrite != _config.i2cSessionWrite ||
       candidate.i2cUser != _config.i2cUser || candidate.i2cTimeoutMs != _config.i2cTimeoutMs ||
       candidate.operationTimeoutMs != _config.operationTimeoutMs || candidate.nowMs != _config.nowMs ||
       candidate.timeUser != _config.timeUser || candidate.clockResolutionMs != _config.clockResolutionMs ||
@@ -187,7 +189,7 @@ Status TMP11x::invalidateDeviceState() noexcept {
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   clearLiveState();
   _alerts.possibleLoss = true;  // Outside access or loss of power can acknowledge or erase latches.
-  _eepromUnsafe = false;  // Recovery must acquire new startup and lock evidence.
+  _eepromUnsafe = _session.has_value();  // Invalidation cannot prove a session reloaded.
   return Status::Ok();
 }
 

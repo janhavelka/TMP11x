@@ -2,8 +2,9 @@
 
 **PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
 comparison, the host EEPROM fixture, guarded scratch writes and private
-locked programming preparation are checked on all six models.
-Persistent programming remains disabled. No physical commands or deliberate CI dispatch.
+programming through idle are checked on all six models.
+Public programming remains disabled pending reload verification.
+No physical commands or deliberate CI dispatch.
 
 ## Inputs
 
@@ -310,13 +311,104 @@ cancellation. From verified continuous operation a THIGH-only request
 checks successful, ambiguous and refused shutdown dispatch. Every trace
 keeps the NVM cycle counters at zero.
 
+## Private programming through idle
+
+Verified the subject and 24 paths of `commit_20261214-045545.json`
+against `268aa52d2a0d85e94732c78a37e88d7d99c17c4c` over `a9b78cc`.
+The wrapper passed 57/57 native tests on the preparation edits before
+commit (`local-checks/20261214-051001-native-66648/receipt.json`).
+The run log records the commit at 05:11:36 and main equal to origin/main
+at 05:11:39 Prague time. No deferred changes. Both read-only peers
+matched their original revisions and local tracking references. Rechecked
+the callback and independent write-cycle ownership conventions and the
+pinned programming flows, timings and maps on SBOS740A pp.6,17-18,24-31,
+SNOSD82D pp.7,18-19,25-32 and SNIS236 pp.8,20-21,32-39.
+
+[ProgramSteps](../../src/Programming.cpp) now retains the original slot
+from admission through the last idle read. Only an active dispatch with
+the matching token and selected frame can invoke `i2cSessionWrite`.
+A locked shutdown and renewed guard precede `04 80 00`. The job reads
+`04` for unlocked idle before the first location and after each program.
+Every possible location write costs one cycle. The first check waits
+7 ms plus tick rounding. Further BUSY polls wait 1 ms plus rounding.
+Lost EUN stops the sequence. No retries, relock or implicit broadcast.
+
+[Session evidence](../api-contracts.md#commissioning-job-evidence) survives
+the job slot, invalidation and rebind. A possible unlock without a
+location write still supplies a completion tick. A proven pre-START
+refusal preserves any previous possible-write tick. The private timed
+idle check uses the stage 59 alias helper and waits from entry to handle
+clock replacement. A BUSY deadline or ambiguous location write keeps the
+general-call veto after later idle proof. A successful broadcast leaves
+individual verification outstanding. Alias enumeration, physical target
+continuity and excluding competing writers remain owner responsibilities.
+
+The [adapter gates](../board-integration.md#optional-bus-frames) default
+off. Wire, native IDF and shared bus check the controller permission,
+address, model, length and payload. The [ledger](../registers/tmp11x.json)
+enforces three unlock and 21 location records alongside the ten scratch
+records. Ordinary policies are unchanged. Stage 61 owns CLI exposure.
+
+### Review and regressions
+
+Two fresh read-only reviews challenged the state machine and write
+permissions over `268aa52`. Reproduced all four findings before fixing
+them. The logs below are under `build/p60/`.
+
+| Reproduction | Correction and regression |
+| --- | --- |
+| `session-review-alias-tests.log` qualified interrupted TMP117 ID 2117 using an alias that probed 3117. | `DeviceEvidence::checkSessionTarget` checks the original binding and known alias IDs before idle qualification or segment reset. `aliasConflict` exercises both paths. |
+| `session-review-clock-tests.log` charged a BUSY timeout when the final idle read finished at tick 12 and publication expired at 13. | `latePublication` preserves logical expiry and timely completion separately. Only an outstanding wait for idle creates the timeout veto. |
+| The same log shows direct Wire unlock on an unselected model. | `RegisterPolicy.h` requires the model's protected register class on unlock. Each adapter exercises the invalid template selection before controller or mux access. |
+| `session-review-purpose-tests.log` reached the ordinary callback with a LIMIT purpose inside the unlocked window. | A tracked transport now keeps the owner beyond active polls. It rejects ordinary and scratch purposes throughout a session. `tokenBoundary` also rejects stale tokens, wrong words and dispatch outside a granted step. |
+
+Additional deadline tests showed that expiry at unlock alone caused
+a permanent veto (`session-review-unlock-expiry-tests.log`). Timed idle
+can now qualify that interruption. Observed BUSY that never clears before
+expiry still requires a power cycle. A direct rebind also inherited a
+session grant (`session-review-rebind-tests.log`). Clearing all idle grants
+broke the existing two-target foreign unlock test in
+`session-segment-tests.log`. Rebinding now renews the session address
+only. The existing foreign-address test and new session test both pass.
+
+### Session checks
+
+Edited tree over `268aa52`. Reused the Release UBSan trap build and tools
+from the image checks. The [literal traces](../../test/test_programming.cpp)
+cover full, partial and equal selections on every model, ambiguous and
+refused writes at all seven locations, wrap, cancellation, busy and lost
+unlock, deadline boundaries and retained cycle charges. Adapter tests
+cover all 32 permission combinations and every disallowed unlock and
+session CONFIG payload.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_header_checks tmp11x_cli_fixture tmp11x_programming_test tmp11x_power_on_image_test tmp11x_scratch_test tmp11x_eeprom_fixture_test tmp11x_eeprom_test tmp11x_register_transport_test tmp11x_diagnostics_test tmp11x_binding_test tmp11x_value_types_test tmp11x_sync_api_test tmp11x_job_lifecycle_test tmp11x_configuration_jobs_test tmp11x_measurement_jobs_test tmp11x_adoption_test tmp11x_apply_test tmp11x_trust_test tmp11x_acquisition_test tmp11x_trigger_test tmp11x_health_test tmp11x_reset_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_general_call_test tmp11x_alert_response_test tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_shared_bus_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test *> build/p60/session-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|power_on_image|scratch|eeprom_fixture|eeprom|register_transport|diagnostics|binding|value_types|sync_api|job_lifecycle|configuration_jobs|measurement_jobs|adoption|apply|trust|acquisition|trigger|health|reset|unverified_reset|reset_outcomes|general_call|alert_response|cli_parser|cli_operations|cli_trace|shared_bus|arduino_adapter|idf_adapter)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions|cli_golden)$' --output-on-failure --no-tests=error *> build/p60/session-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B tools/check_register_ledger.py
+python -B tools/test_check_register_ledger.py *> build/p60/session-ledger.log
+python -B scripts/test_check_promptset.py *> build/p60/session-promptset.log
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** Header isolation and 34/34 focused tests including public Doxygen,
+CLI golden output, ordinary transport protection, scratch and segment
+operations. Ledger validation and 35 regressions, promptset validation
+and 40 regressions, all 14 pinned hashes and whitespace passed.
+Managed PlatformIO reported 6.2.0. The wrapper owns the new native
+receipt, commit and sync.
+
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Extend the job through unlock,
-programming and reload verification. Connect persistent physical states to the stage 59 segment
-vetoes. Keep ordinary no-program tests active. Enforce only admitted paths
-in the adapters and ledger. Complete the fault matrix, user guidance and
-independent state-machine review before closure. Stage 61 owns image,
+Continue phase b on `eeprom-programming`. Implement state 3 with
+owner-witnessed reload, new independent startup, locked idle proof and
+individual masked readback of every issued location. Retain the charge
+and ambiguity regardless of the resulting image. Exercise interrupted
+power at every boundary, MCU restart and missing history. Complete the
+public operations, guidance and independent review of the full session
+including reload before closure. Stage 61 owns image,
 comparison, commissioning and scratch CLI routes and durable runner budgets.
 
 Final acceptance needs the wrapper's full Release receipt, full UBSan

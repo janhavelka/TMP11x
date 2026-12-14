@@ -301,7 +301,7 @@ DRV pad strain or YBG mounting on the actual board.
 
 The [Arduino](../examples/arduino/main.cpp), [native IDF](../examples/esp_idf/basic/main/main.cpp)
 and [P4](../examples/esp_idf/p4/main/main.cpp) owners construct
-[`BusFrames`](../examples/common/BusFrames.h) with four permissions off.
+[`BusFrames`](../examples/common/BusFrames.h) with five permissions off.
 Set only the fields needed for an authorized operation before constructing
 the transport. Enabling a hook issues no traffic and grants no fixture access.
 The current CLI has no bus-command routes.
@@ -311,6 +311,7 @@ The current CLI has no bus-command routes.
 | `generalCallReset` | One `06` byte to `00`. Account for all responders, including root devices reachable with a mux branch selected. Supply the complete instance list to `generalCallReset`. |
 | `alertResponse` | Receive one byte from `0C`. Call `scanAlertResponses` with bounded storage and exclusive segment ownership. |
 | `scratchWrite` | Install `i2cScratchWrite` for one model-mapped data word. Use [locked scratch](api-contracts.md#locked-scratch) under exclusive ownership. Neither `04` nor OFFSET is allowed. |
+| `sessionWrite` | Reserved for commissioning. Installs `i2cSessionWrite` for exactly `04 80 00` or one stored word. CONFIG must encode shutdown with no command or reserved bits. The core owns selection, timing and token checks. Leave disabled until the public programming API is available. |
 | `retainedTemperature` | Receive two bytes from the bound address only after successful TEMP acquisition. Call `invalidateRetainedPointer` on route changes. Call `SharedBus::invalidateRoute` on lost mux continuity. Switching back cannot restore pointer evidence. |
 
 Set the BOM model, address and `i2cUser` before calling the direct

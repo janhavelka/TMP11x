@@ -229,10 +229,11 @@ until the owner has taken the external corrective action above.
 
 The [image capture and comparison API](api-contracts.md#power-on-image)
 and [locked scratch](api-contracts.md#locked-scratch) are available after
-v1.0.0. The ledger marks only `locked-scratch` as `enforced`. The
-[internal job](../src/Programming.cpp) implements selection and locked
-shutdown through the final guard in step 4. Unlock and program operations
-remain `planned`. Use the selected model's
+v1.0.0. The [internal job](../src/Programming.cpp) now reaches idle
+awaiting reload. The ledger enforces `locked-scratch`, `session-unlock`
+and `session-program` separately. Public session admission and verification
+after reload remain unavailable. Leave the session adapter permission
+off. Use the selected model's
 register map for each grade. Every model supports programming with
 stored CONFIG mask `0x07FC`. In a pointer-indexed traceability mask
 (`1 << pointer`), protect `0x01E0` on TMP116/N and `0x0160` on TMP117/M/N
@@ -327,6 +328,15 @@ ACK cannot advance it either. Following an MCU restart the owner calls
 history, and rebuilds evidence through `04` reads. If the last possible
 write time is lost, wait the full interval from resuming observation. With
 unknown ownership or unknown requested words, preserve the uncertainty.
+
+The job reserves the session before dispatching unlock. A proven
+pre-START refusal of unlock releases that reservation. Any other unlock
+outcome blocks ordinary writes until verified reload. The private idle check
+requires the owner in the alias list and waits the full interval from
+entry, so even a new clock epoch cannot shorten it. An alias reporting a
+different raw ID for this address blocks idle qualification and broadcast.
+The segment helper alone cannot advance the session. A new binding needs
+new timed permission. Matching identity bits cannot establish continuity.
 
 TI gives endurance without a per-word or per-device scope. For planning,
 charge the whole device and recommend at most 100 program writes over its

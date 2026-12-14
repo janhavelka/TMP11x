@@ -19,6 +19,8 @@ struct DeviceEvidence {
   void checkImageWord(std::uint8_t pointer, std::uint16_t raw) noexcept;
   // Record a complete EEPROM_UL word, including when its callback was late.
   Status observeGuard(std::uint16_t raw, std::optional<std::uint32_t> tick) noexcept;
+  bool possiblyProgramming() const noexcept { return device._session && !device._session->awaitingReload; }
+  Status checkSessionTarget(TMP11x* const* list, std::size_t count) const noexcept;
   Status admitGeneralCall() const noexcept;
   void observeGeneralCallIdle(std::uint16_t raw, const TransferResult& transfer, bool timely) noexcept;
   void invalidateForReset() noexcept;

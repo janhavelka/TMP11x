@@ -22,17 +22,17 @@
       "models": ["TMP116", "TMP116N"],
       "addressed_reset": null,
       "operations": [
-        {"operation": "session-unlock", "register": "EEPROM_UL", "status": "planned", "value": 32768},
-        {"operation": "session-program", "register": "CONFIG", "status": "planned", "mask": 2044, "stored_mod": 1, "continuous_start": "model-evidence-config-last"},
-        {"operation": "session-program", "register": "THIGH", "status": "planned", "mask": 65535},
-        {"operation": "session-program", "register": "TLOW", "status": "planned", "mask": 65535},
-        {"operation": "session-program", "register": "EEPROM1", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-unlock", "register": "EEPROM_UL", "status": "enforced", "value": 32768},
+        {"operation": "session-program", "register": "CONFIG", "status": "enforced", "mask": 2044, "stored_mod": 1, "continuous_start": "model-evidence-config-last"},
+        {"operation": "session-program", "register": "THIGH", "status": "enforced", "mask": 65535},
+        {"operation": "session-program", "register": "TLOW", "status": "enforced", "mask": 65535},
+        {"operation": "session-program", "register": "EEPROM1", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM1", "status": "enforced", "traceability_ack": true},
-        {"operation": "session-program", "register": "EEPROM2", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-program", "register": "EEPROM2", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM2", "status": "enforced", "traceability_ack": true},
-        {"operation": "session-program", "register": "EEPROM3", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-program", "register": "EEPROM3", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM3", "status": "enforced", "traceability_ack": true},
-        {"operation": "session-program", "register": "EEPROM4", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-program", "register": "EEPROM4", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM4", "status": "enforced", "traceability_ack": true}
       ],
       "fixture_observations": [],
@@ -367,7 +367,7 @@
               "nvm_mask": 0,
               "role": "lock",
               "read": "EUN=1 outside an owned session blocks ordinary writes. Clearing the unsafe condition requires a power cycle or eligible general-call reload, invalidation, new startup proof and per-target locked/idle evidence.",
-              "write": "Ordinary routes only read EUN. The planned session may write the unlock value 0x8000 after locked shutdown verification. No operation writes zero to relock.",
+              "write": "Ordinary routes only read EUN. The session may write the unlock value 0x8000 after locked shutdown verification. No operation writes zero to relock.",
               "encodings": {
                 "0": "locked (shadow writes volatile)",
                 "1": "unlocked (writes can program EEPROM)"
@@ -550,16 +550,16 @@
         "unknown_effects": ["eeprom-reload", "eun", "companion-bits", "bus-availability"]
       },
       "operations": [
-        {"operation": "session-unlock", "register": "EEPROM_UL", "status": "planned", "value": 32768},
-        {"operation": "session-program", "register": "CONFIG", "status": "planned", "mask": 2044, "stored_mod": 1, "continuous_start": "model-evidence-config-last"},
-        {"operation": "session-program", "register": "THIGH", "status": "planned", "mask": 65535},
-        {"operation": "session-program", "register": "TLOW", "status": "planned", "mask": 65535},
-        {"operation": "session-program", "register": "EEPROM1", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-unlock", "register": "EEPROM_UL", "status": "enforced", "value": 32768},
+        {"operation": "session-program", "register": "CONFIG", "status": "enforced", "mask": 2044, "stored_mod": 1, "continuous_start": "model-evidence-config-last"},
+        {"operation": "session-program", "register": "THIGH", "status": "enforced", "mask": 65535},
+        {"operation": "session-program", "register": "TLOW", "status": "enforced", "mask": 65535},
+        {"operation": "session-program", "register": "EEPROM1", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM1", "status": "enforced", "traceability_ack": true},
-        {"operation": "session-program", "register": "EEPROM2", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-program", "register": "EEPROM2", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM2", "status": "enforced", "traceability_ack": true},
-        {"operation": "session-program", "register": "OFFSET", "status": "planned", "mask": 65535, "managed_only": true},
-        {"operation": "session-program", "register": "EEPROM3", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-program", "register": "OFFSET", "status": "enforced", "mask": 65535, "managed_only": true},
+        {"operation": "session-program", "register": "EEPROM3", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM3", "status": "enforced", "traceability_ack": true}
       ],
       "fixture_observations": [],
@@ -908,7 +908,7 @@
               "nvm_mask": 0,
               "role": "lock",
               "read": "EUN=1 outside an owned session blocks ordinary writes. Clearing the unsafe condition requires a power cycle or eligible general-call reload, invalidation, new startup proof and per-target locked/idle evidence.",
-              "write": "Ordinary routes only read EUN. The planned session may write the unlock value 0x8000 after locked shutdown verification. No operation writes zero to relock.",
+              "write": "Ordinary routes only read EUN. The session may write the unlock value 0x8000 after locked shutdown verification. No operation writes zero to relock.",
               "encodings": {
                 "0": "locked (shadow writes volatile)",
                 "1": "unlocked (writes can program EEPROM)"
@@ -1101,16 +1101,16 @@
         "unknown_effects": ["eeprom-reload", "eun", "companion-bits", "bus-availability"]
       },
       "operations": [
-        {"operation": "session-unlock", "register": "EEPROM_UL", "status": "planned", "value": 32768},
-        {"operation": "session-program", "register": "CONFIG", "status": "planned", "mask": 2044, "stored_mod": 1, "continuous_start": "model-evidence-config-last"},
-        {"operation": "session-program", "register": "THIGH", "status": "planned", "mask": 65535},
-        {"operation": "session-program", "register": "TLOW", "status": "planned", "mask": 65535},
-        {"operation": "session-program", "register": "EEPROM1", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-unlock", "register": "EEPROM_UL", "status": "enforced", "value": 32768},
+        {"operation": "session-program", "register": "CONFIG", "status": "enforced", "mask": 2044, "stored_mod": 1, "continuous_start": "model-evidence-config-last"},
+        {"operation": "session-program", "register": "THIGH", "status": "enforced", "mask": 65535},
+        {"operation": "session-program", "register": "TLOW", "status": "enforced", "mask": 65535},
+        {"operation": "session-program", "register": "EEPROM1", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM1", "status": "enforced", "traceability_ack": true},
-        {"operation": "session-program", "register": "EEPROM2", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-program", "register": "EEPROM2", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM2", "status": "enforced", "traceability_ack": true},
-        {"operation": "session-program", "register": "OFFSET", "status": "planned", "mask": 65535, "managed_only": true},
-        {"operation": "session-program", "register": "EEPROM3", "status": "planned", "mask": 65535, "traceability_ack": true},
+        {"operation": "session-program", "register": "OFFSET", "status": "enforced", "mask": 65535, "managed_only": true},
+        {"operation": "session-program", "register": "EEPROM3", "status": "enforced", "mask": 65535, "traceability_ack": true},
         {"operation": "locked-scratch", "register": "EEPROM3", "status": "enforced", "traceability_ack": true}
       ],
       "fixture_observations": [],
@@ -1459,7 +1459,7 @@
               "nvm_mask": 0,
               "role": "lock",
               "read": "EUN=1 outside an owned session blocks ordinary writes. Clearing the unsafe condition requires a power cycle or eligible general-call reload, invalidation, new startup proof and per-target locked/idle evidence.",
-              "write": "Ordinary routes only read EUN. The planned session may write the unlock value 0x8000 after locked shutdown verification. No operation writes zero to relock.",
+              "write": "Ordinary routes only read EUN. The session may write the unlock value 0x8000 after locked shutdown verification. No operation writes zero to relock.",
               "encodings": {
                 "0": "locked (shadow writes volatile)",
                 "1": "unlocked (writes can program EEPROM)"

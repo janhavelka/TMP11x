@@ -11,7 +11,10 @@ qualified power-on image stops the write and invalidates startup evidence.
 Added `readPowerOnImage()` and `comparePowerOnDefaults()` for checking
 selected startup settings before initialization. All six models report
 the stored CONFIG mask, hardware programming capability and the pointers
-that may contain factory traceability data. EEPROM programming remains disabled.
+that may contain factory traceability data. The internal commissioning
+job now verifies shutdown, unlocks and polls selected writes through idle.
+`Config::i2cSessionWrite` defaults to null. Public programming remains
+disabled pending reload verification.
 
 Added `scanAlertResponses()` for bounded, opt-in SMBus alert response
 receives. Callers retain raw replies and the reason the scan stopped.

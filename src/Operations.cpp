@@ -2,6 +2,7 @@
 
 #include "Acquisition.h"
 #include "Apply.h"
+#include "Programming.h"
 #include "TMP11x/CommandTable.h"
 
 namespace TMP11x {
@@ -147,6 +148,7 @@ Status TMP11x::finishJob(Status status) noexcept {
       result.lastRead->profileGeneration = _live.profileGeneration;
     }
   }
+  if (result.kind == OperationKind::PROGRAM) detail::ProgramSteps::finish(*this, status);
   result.status = status;
   _job.state = OperationState::RESULT_PENDING;
   return status;

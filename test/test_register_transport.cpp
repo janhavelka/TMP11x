@@ -97,7 +97,7 @@ void invalidWritePurposes() {
     };
     // Include a negative representation and every value above the last defined purpose.
     for (int raw = -1; raw <= 255; ++raw) {
-      if (raw >= 0 && raw <= static_cast<int>(WritePurpose::LOCKED_SCRATCH)) continue;
+      if (raw >= 0 && raw <= static_cast<int>(WritePurpose::SESSION_PROGRAM)) continue;
       const WriteAccess access{static_cast<WritePurpose>(raw), true, true};
       for (const auto& test : cases) {
         const auto result = writeWord(config, test.pointer, 0x0220, access, 50);
@@ -119,8 +119,13 @@ void scratchPurpose() {
     constexpr WriteAccess scratch{WritePurpose::LOCKED_SCRATCH, true, true};
     checkRefused(writeWord(config, 5, 0xFFFF, scratch, 50), bus, 0);
     config.i2cScratchWrite = FakeTmp11xBus::write;
+    config.i2cSessionWrite = FakeTmp11xBus::write;
     for (unsigned i = 0; i <= 255; ++i) {
       const auto pointer = static_cast<std::uint8_t>(i);
+      // A bare binding has neither an active token nor an owned session.
+      for (const auto purpose : {WritePurpose::SESSION_UNLOCK, WritePurpose::SESSION_PROGRAM}) {
+        checkRefused(writeWord(config, pointer, 0x8000, {purpose, true, true}, 50), bus, 0);
+      }
       const bool data = i == 5 || i == 6 || i == 8 ||
           (i == 7 && (model == Model::TMP116 || model == Model::TMP116N));
       if (!data) {

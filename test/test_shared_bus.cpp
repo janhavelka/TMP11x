@@ -162,9 +162,52 @@ void scratchFrames() {
   }
 }
 
+void sessionFrames() {
+  using TMP11x::Model;
+  Fixture disabled;
+  auto other = disabled.bus.binding(second);
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Hardware hw;
+    auto& chip = hw.chips[1];
+    chip.model = model;
+    chip.generalCallImage = chip.words;
+    SharedBus<Hardware> bus(hw, 0x70, 5, {false, false, false, false, true});
+    auto binding = bus.binding(second);
+    const auto c = binding.tmp11xConfig(model);
+    const std::uint8_t invalid[]{4, 0x80, 0};
+    CHECK((!decltype(binding)::write<Model::UNSELECTED, tmp11x_example::WriteClass::SESSION>(
+        c.i2cAddress, invalid, 3, 1000, c.i2cUser).ok()));
+    CHECK(adapter_test::refusesInvalidSessionFrames(c, other.tmp11xConfig(model)));
+    CHECK(!bus.snapshot().muxWrites && !hw.mask && !disabled.hw.mask);
+
+    chip.armSession(0x01EE);
+    const auto read = [&](std::uint8_t pointer, std::uint8_t high) {
+      std::uint8_t rx[2]{};
+      CHECK(c.i2cWriteRead(0x48, &pointer, 1, rx, 2, 1000, c.i2cUser).ok());
+      CHECK(rx[0] == high && !rx[1]);
+    };
+    read(4, 0);
+    const std::uint8_t shutdown[]{1, 4, 0};
+    CHECK(c.i2cWrite(0x48, shutdown, 3, 1000, c.i2cUser).ok());
+    read(1, 4);
+    read(4, 0);
+    const std::uint8_t unlock[]{4, 0x80, 0};
+    CHECK(c.i2cSessionWrite(0x48, unlock, 3, 1000, c.i2cUser).ok());
+    read(4, 0x80);
+    for (const std::uint8_t pointer : {1, 2, 3, 5, 6, 7, 8}) {
+      const std::uint8_t frame[]{pointer, 4, 0};
+      CHECK(c.i2cSessionWrite(0x48, frame, 3, 1000, c.i2cUser).ok());
+      chip.advanceMs(7);
+      read(4, 0x80);
+      CHECK(chip.cycles[pointer] == 1);
+    }
+    CHECK(bus.snapshot().muxWrites == 1 && hw.routes[0].trace.empty() && bus.snapshot().dataWrites == 9);
+  }
+}
+
 void optionalFrames() {
-  for (unsigned flags = 0; flags < 16; ++flags) {
-    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4), bool(flags & 8)};
+  for (unsigned flags = 0; flags < 32; ++flags) {
+    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4), bool(flags & 8), bool(flags & 16)};
     Hardware hw;
     auto& route = hw.routes[1];
     route.allowAlertResponse = enabled.alertResponse;
@@ -174,6 +217,7 @@ void optionalFrames() {
     auto binding = bus.binding(second);
     const auto c = binding.tmp117Config();
     CHECK(bool(c.i2cScratchWrite) == enabled.scratchWrite);
+    CHECK(bool(c.i2cSessionWrite) == enabled.sessionWrite);
     CHECK(bool(c.i2cGeneralCall) == enabled.generalCallReset);
     CHECK(bool(c.i2cReceive) == (enabled.alertResponse || enabled.retainedTemperature));
     CHECK(adapter_test::refusesProtectedFrames(c));
@@ -585,6 +629,7 @@ int main() {
   collisions();
   registerPolicy();
   scratchFrames();
+  sessionFrames();
   optionalFrames();
   independentReceives();
   selectorNackDuringScan();

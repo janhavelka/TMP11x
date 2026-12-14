@@ -37,7 +37,7 @@ below before running them.
 | `power_on_image_cpp` | Trace ID, startup, lock and seven stored words on all six models. Check partial and late reads, CONFIG effects, field masks, private image lifetime, revision changes and loss of eligibility after possible writes. |
 | `eeprom_fixture_cpp` | Drive literal frames on six models through the [register fake](../test/test_eeprom_fixture.cpp). Check separate scratch and programming gates, shutdown verification, BUSY, interruption outcomes, cycle counts, reload and readback through a second bus. |
 | `scratch_cpp` | Trace [locked scratch](../test/test_scratch.cpp) on every mapped word. Check acknowledgement, compatible identity, replacement, startup, all original words before the final guard, short and late callbacks, sticky EUN, attempt accounting and simulated reload. |
-| `programming_cpp` | Trace [private locked preparation](../test/test_programming.cpp) on six models. Check selection and skips, original shadows, ID and startup, shutdown effects, cancellation, refusal before START, ambiguous writes, BUSY, renewed and final guards, timeout and zero NVM cycles. |
+| `programming_cpp` | Trace [private programming](../test/test_programming.cpp) on six models. Check skips, originals, ID and startup, shutdown and unlock guards, token checks, per-word waits, cancellation, refusal, ambiguity, lost EUN, alias conflicts, deadline edges, cycle charges and reset vetoes. |
 | `diagnostics_cpp` | Exercise checked register reads and the ID-first dump across all six BOM selections. Check full pointer-byte validation, model-specific labels and signed values, stopping at the first failed pointer, and CONFIG/TEMP effects on retained alerts and readiness. |
 | `health_cpp` | Compare tracked outcomes with the callback trace, including mixed reads and writes, local refusals and an ordinary success from OFFLINE. Check neutral identity diagnostics, lifecycle resets, saturating counters, optional and wrapping timestamps, and the online predicate. |
 | `temperature_cpp` | Check independent signed TEMP and threshold vectors, half-count ties, invalid inputs and round trips for all 65,536 register words. |
@@ -81,7 +81,7 @@ below before running them.
 | `version_generator_check` | Compare `Version.h`, the ESP-IDF version and the Doxygen project number with `library.json` using the generator's check command. |
 | `version_sync` | Run the delegated version check through the checker script. |
 | `version_generator_regressions` | Exercise manifest and Doxyfile drift, ambiguous assignments and an unwritable mirror. |
-| `register_ledger` | Validate the six-model register ledger, ordinary write policy, enforced locked scratch, planned session operations and separate fixture observations. |
+| `register_ledger` | Validate the six-model register ledger, ordinary write policy, enforced scratch and session operations and separate fixture observations. |
 | `register_ledger_regressions` | Exercise the ledger validator against valid and deliberately inconsistent inputs. |
 
 Run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library <linked-version>` to verify the default observation campaign. The runner reads the actual ID, verifies the capabilities of the selected BOM model, decodes CONFIG flags, reads TEMP, then verifies the model-specific EEPROM scan and full register dump. Each command has a following passive counter snapshot. A successful direct-route campaign makes 19 combined word reads for TMP116/N and 18 for the four other models, with zero sensor data writes since boot. A short transfer stops dependent commands and retains the final counters, complete rows and possible read-clear effects. Limits and supported offset in the dump use signed counts of 1/128 °C. All observations are sequential.
@@ -262,12 +262,14 @@ unlocked idle readback before programming. Scratch permits one locked
 shadow write after an adjacent guard and rejects every write to `04`.
 The ordinary transport tests keep both gates off.
 
-The Wire, native IDF and shared-bus suites vary all 16 combinations of
-the four independent adapter permissions. They check every pointer under
-the scratch permission, ordinary denials, address and length checks,
+The Wire, native IDF and shared-bus suites vary all 32 combinations of
+the five independent adapter permissions. They check every pointer under
+scratch and session permissions, every disallowed unlock and session
+CONFIG value, ordinary denials, address and length checks,
 disabled controllers and insufficient grants before dispatch. The routed
 suite runs `writeEepromScratch` through the selected mux channel, including
-capture of the previous scratch value on the next call.
+capture of the previous scratch value on the next call. It also executes
+the guarded unlock and seven location writes through that channel.
 
 Advance the device explicitly with `advanceMs`. The default simulated
 program lasts 7 ms and leaves live shadows unchanged until reload.

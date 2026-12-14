@@ -108,12 +108,29 @@ void DeviceEvidence::observeBusy(std::optional<std::uint32_t> tick) noexcept {
   live.readyPending = false;
 }
 
+// The owner supplies the physical route. Contradictory alias evidence still vetoes
+// a timed check or a broadcast, even when both IDs belong to a compatible family.
+Status DeviceEvidence::checkSessionTarget(TMP11x* const* list, std::size_t count) const noexcept {
+  if (!device._session) return Status::Ok();
+  const auto& target = device._session->original.identity;
+  if (device._config.i2cAddress != target.i2cAddress || device._config.model != target.model) {
+    return Status::Error(Err::INVALID_CONFIG, "Restore the programming target");
+  }
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto& alias = list[i]->_identity;
+    if (alias.i2cAddress != target.i2cAddress) continue;
+    if (alias.model != target.model || (alias.rawValid && alias.raw != target.raw)) {
+      return Status::Error(Err::IDENTITY_MISMATCH, "Conflicting programming target", alias.raw);
+    }
+  }
+  return Status::Ok();
+}
+
 Status DeviceEvidence::admitGeneralCall() const noexcept {
-  if (device._sessionVeto == TMP11x::SessionVeto::POWER_CYCLE_REQUIRED) {
+  if (device._session && device._session->powerCycleRequired) {
     return Status::Error(Err::EEPROM_UNSAFE, "Session requires a power cycle");
   }
-  if (device._sessionVeto == TMP11x::SessionVeto::POSSIBLY_PROGRAMMING ||
-      (device._needsIdle & ~device._confirmedIdle)) {
+  if (possiblyProgramming() || (device._needsIdle & ~device._confirmedIdle)) {
     return Status::Error(Err::EEPROM_UNSAFE, "Segment participant may be programming");
   }
   return Status::Ok();

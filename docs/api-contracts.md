@@ -55,6 +55,7 @@ can install a different binding.
 | `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP and SMBus alert response. Changing the hook in a device binding requires rebinding. |
 | `receiveScope` | An installed hook handles `ReceiveScope::BOTH` by default. Choose `ALERT_RESPONSE_ONLY` or `RETAINED_TEMP_ONLY` for one frame class. A disabled operation returns `UNSUPPORTED` before dispatch, without losing evidence. The scope belongs to the binding. |
 | `i2cGeneralCall` | Optional segment write callback using `i2cUser`. Only seven-bit address `00`, payload `06`. Defaults to null. The ordinary write callback never carries this command. |
+| `i2cSessionWrite` | Optional `I2cWriteFn` for the private commissioning job. Defaults to null. The callback uses `i2cUser`. Rebind to change it. No public session start yet. |
 | `i2cScratchWrite` | Optional `I2cWriteFn` using `i2cUser`. Only a guarded data shadow at the bound address. Defaults to null. Changing the hook requires rebinding. |
 | `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, image capture, scratch, trigger-only issuance, addressed and segment resets, general-call idle checks and alert scans, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
@@ -85,7 +86,7 @@ sends pointer, MSB and LSB. The separate general-call write sends only
 bytes delivered, including on error. The adapter checks lengths and reports
 a short transfer as an error even if the controller returned success.
 
-Only write callbacks (`i2cWrite`, `i2cScratchWrite` and `i2cGeneralCall`) may return
+Only write callbacks (`i2cWrite`, `i2cScratchWrite`, `i2cSessionWrite` and `i2cGeneralCall`) may return
 `I2C_NOT_STARTED`. It guarantees the adapter
 never started the target transaction, for example when route selection
 failed or used up the grant. Count separate mux traffic at board level.
@@ -436,7 +437,10 @@ capabilities belong to the bus transport.
   Report lost ownership with `invalidateDeviceState()` on affected aliases.
   After invalidation, reset or teardown, repeat the timed check for each
   affected address with a prior hazard, even if the earlier idle word
-  showed EUN=0. The helper cannot release a session veto.
+  showed EUN=0. The helper cannot release a session veto. A programming
+  session retains its original model, address and raw ID. A changed
+  binding or conflicting alias ID blocks qualification and broadcast.
+  Restoring the binding requires renewed timed idle proof.
 
   Send the one-byte payload `06` to seven-bit
   address `00`. ACK is aggregate. After every attempted transfer, even a
@@ -575,6 +579,24 @@ contradictory stored word or changed ID including revision discards it.
 Teardown, rebind and explicit device invalidation also discard it. Matching
 ID bits cannot detect a same-revision replacement. Keep ownership through
 comparison and report any possible interference, including access by an alias.
+
+### Commissioning job evidence
+
+The internal PROGRAM job has no public start or CLI route. A possible
+unlock blocks ordinary mutations even after cancellation, result
+consumption, invalidation or rebinding. Until idle is proven, the owner
+can only perform timed lock checks or arrange an external power cycle.
+A listed participant in this state also vetoes an alert scan.
+
+`ProgramPlan` masks use one bit per register pointer. Every bit in
+`issued` costs one possible program cycle. `ambiguous` is the subset with
+a failed callback. `completed` records ACK and timely unlocked idle.
+`failed` includes a refused location and issued locations without that
+completion evidence. Unvisited selections have none of those bits.
+`lastPossibleWriteMs` belongs to the original clock epoch and includes
+unlock when it was the last possible write. `awaitingReload` records
+idle, even if `powerCycleRequired` independently forbids general call.
+No mask proves the stored result before individual readback after reload.
 
 ### Implemented operation gates
 

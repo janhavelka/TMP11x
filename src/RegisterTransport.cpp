@@ -4,6 +4,7 @@
 
 #include "ModelDescriptor.h"
 #include "Operations.h"
+#include "Programming.h"
 #include "TMP11x/CommandTable.h"
 
 namespace TMP11x::detail {
@@ -163,8 +164,8 @@ TransferResult writeGeneralCallReset(const Config& binding, std::uint32_t remain
 }
 
 Status RegisterTransport::authorizeJobTransfer(std::uint32_t& remainingMs) const {
-  if (!jobOwner) return Status::Ok();
-  auto& job = jobOwner->_job;
+  if (!inJob()) return Status::Ok();
+  auto& job = owner->_job;
   job.budget.advance(binding.nowMs(binding.timeUser));
   remainingMs = std::min(remainingMs, job.budget.remainingMs);
   if (!remainingMs) return OperationBudget::timeout;
@@ -211,7 +212,7 @@ TransferResult readFrame(RegisterTransport transport, const std::uint8_t* tx, st
   const auto status = binding.i2cWriteRead(binding.i2cAddress, tx, txLen, scratch,
                                            sizeof(scratch), grant, binding.i2cUser);
   const auto result = callbackResult(transport, status, false);
-  if (transport.jobOwner) Operations{*transport.jobOwner}.recordRead(tx[0], decodeWord(scratch), result);
+  if (transport.inJob()) Operations{*transport.owner}.recordRead(tx[0], decodeWord(scratch), result);
   if (result.status.ok()) {
     rx[0] = scratch[0];
     rx[1] = scratch[1];
@@ -227,17 +228,29 @@ TransferResult writeFrame(RegisterTransport transport, const std::uint8_t* tx, s
   if (tx == nullptr || txLen != 3) {
     return {Status::Error(Err::INVALID_PARAM, "Expected a pointer and two data bytes"), false};
   }
-  const auto permission = checkWrite(binding.model, tx[0], decodeWord(tx + 1), access);
-  if (!permission.ok()) return {permission, false};
-  const auto write = access.purpose == WritePurpose::LOCKED_SCRATCH ? binding.i2cScratchWrite : binding.i2cWrite;
-  if (!write) return {Status::Error(Err::UNSUPPORTED, "No scratch write callback"), false};
+  const auto value = decodeWord(tx + 1);
+  auto write = binding.i2cWrite;
+  if (access.purpose == WritePurpose::SESSION_UNLOCK || access.purpose == WritePurpose::SESSION_PROGRAM) {
+    if (!ProgramSteps::allows(transport, access, tx[0], value)) {
+      return {Status::Error(Err::EEPROM_UNSAFE, "Frame outside active programming step"), false};
+    }
+    write = binding.i2cSessionWrite;
+  } else {
+    if (transport.hasSession()) {
+      return {Status::Error(Err::EEPROM_UNSAFE, "Session forbids ordinary and scratch writes"), false};
+    }
+    const auto permission = checkWrite(binding.model, tx[0], value, access);
+    if (!permission.ok()) return {permission, false};
+    if (access.purpose == WritePurpose::LOCKED_SCRATCH) write = binding.i2cScratchWrite;
+  }
+  if (!write) return {Status::Error(Err::UNSUPPORTED, "Missing dedicated write callback"), false};
 
   const auto allowed = transport.authorizeJobTransfer(remainingMs);
   if (!allowed.ok()) return {allowed, false};
   const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
   const auto status = write(binding.i2cAddress, tx, txLen, grant, binding.i2cUser);
   const auto result = callbackResult(transport, status, true);
-  if (transport.jobOwner) Operations{*transport.jobOwner}.recordWrite(result);
+  if (transport.inJob()) Operations{*transport.owner}.recordWrite(result);
   return result;
 }
 

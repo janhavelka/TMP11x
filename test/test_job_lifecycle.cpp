@@ -152,7 +152,7 @@ void admissionPreservesBinding() {
         detail::ProgramRequest request;
         request.settings = candidate.settings;
         request.fields = static_cast<std::uint8_t>(SettingsField::HIGH_LIMIT);
-        status = detail::ProgramSteps::admitPreflight(f.device, request, timeout, token);
+        status = detail::ProgramSteps::admit(f.device, request, timeout, token);
         break;
       }
     }
@@ -166,6 +166,7 @@ void admissionPreservesBinding() {
   reject(read, latest, f.config, 100, Err::NOT_INITIALIZED);
   reject(configure, latest, f.config, 100, Err::NOT_INITIALIZED);
   reject(read, static_cast<ReadKind>(77), f.config, 100, Err::INVALID_PARAM);
+  f.config.i2cSessionWrite = f.config.i2cWrite;
   f.config.nowMs = nullptr;
   CHECK(f.device.bind(f.config).ok());
   reject(OperationKind::INITIALIZE, latest, f.config, 100, Err::CLOCK_REQUIRED);
@@ -188,6 +189,7 @@ void admissionPreservesBinding() {
   const Change changes[]{
       [](Config& c, Fixture&) { c.model = Model::TMP119; },
       [](Config& c, Fixture&) { ++c.i2cAddress; },
+      [](Config& c, Fixture&) { c.i2cSessionWrite = nullptr; },
       [](Config& c, Fixture&) { c.i2cWrite = FakeTmp11xBus::write; },
       [](Config& c, Fixture&) { c.i2cWriteRead = FakeTmp11xBus::writeRead; },
       [](Config& c, Fixture& o) { c.i2cUser = &o; },

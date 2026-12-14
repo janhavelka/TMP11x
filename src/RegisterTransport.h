@@ -29,7 +29,7 @@ struct RegisterTransport {
   static RegisterTransport tracked(TMP11x& device) noexcept {
     RegisterTransport transport{device._config, &device._health};
     transport.tempSelected = &device._live.tempSelected;
-    if (device._job.state == OperationState::ACTIVE) transport.jobOwner = &device;
+    transport.owner = &device;
     return transport;
   }
 
@@ -38,7 +38,9 @@ struct RegisterTransport {
   const Config& binding;
   HealthSnapshot* health;
   bool* tempSelected = nullptr;  // Tracked callbacks revoke the previous selection.
-  TMP11x* jobOwner = nullptr;  // Active owner poll, if this is one of its tracked steps.
+  TMP11x* owner = nullptr;
+  bool inJob() const noexcept { return owner && owner->operationActive(); }
+  bool hasSession() const noexcept { return owner && owner->_session.has_value(); }
 };
 
 constexpr bool isOnline(bool initialized, DriverState state) noexcept {
@@ -53,7 +55,7 @@ struct TransferResult {
   std::optional<std::uint32_t> completedMs{};  // Callback return tick for deadline accounting.
 };
 
-enum class WritePurpose { STABLE_CONFIG, LIMIT, MANAGED_OFFSET, ONE_SHOT, ADDRESSED_RESET, LOCKED_SCRATCH };
+enum class WritePurpose { STABLE_CONFIG, LIMIT, MANAGED_OFFSET, ONE_SHOT, ADDRESSED_RESET, LOCKED_SCRATCH, SESSION_UNLOCK, SESSION_PROGRAM };
 
 // Supplied by the typed operation owner. Both proofs belong to the current
 // target and uninterrupted operation. The serializer never acquires a guard.
@@ -61,6 +63,7 @@ struct WriteAccess {
   WritePurpose purpose;
   bool startupReady;
   bool lockedIdle;
+  OperationToken session{};  // The active PROGRAM job alone can supply a session frame.
 };
 
 // Borrow an owner-serialized binding for the call. Timed owners supply the

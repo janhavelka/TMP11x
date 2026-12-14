@@ -173,13 +173,13 @@ class Transport {
     return transfer(nullptr, rx, len, &received, ms, backend_.nowUs(), select);
   }
 
-  template<TMP11x::Model model, bool scratch = false>
+  template<TMP11x::Model model, tmp11x_example::WriteClass kind = tmp11x_example::WriteClass::ORDINARY>
   static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                       std::uint32_t budgetMs, void* user) {
     if (!user) return invalid();
     auto& bus = *static_cast<Transport*>(user);
-    if (scratch && !bus.enabled_.scratchWrite) return Status::Error(Err::I2C_NOT_STARTED, "Scratch disabled");
-    return bus.writeOn(address, tx, txLen, budgetMs, tmp11x_example::writable<model, scratch>, bus.direct(address));
+    if (!bus.enabled_.allowsWrite(kind)) return Status::Error(Err::I2C_NOT_STARTED, "Write class disabled");
+    return bus.writeOn(address, tx, txLen, budgetMs, tmp11x_example::writable<model, kind>, bus.direct(address));
   }
 
   template<TMP11x::Model model>

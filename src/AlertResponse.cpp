@@ -41,6 +41,11 @@ AlertScanResult scanAlertResponses(const Config& transport, TMP11x* const* parti
   if (count) {
     const auto admission = detail::checkParticipants(participants, count);
     if (!admission.ok()) return {admission};
+    for (std::size_t i = 0; i < count; ++i) {
+      if (detail::DeviceEvidence{*participants[i]}.possiblyProgramming()) {
+        return {Status::Error(Err::EEPROM_UNSAFE, "Programming participant needs idle proof")};
+      }
+    }
   }
 
   const auto routes = resolveRoutes(participants, count);

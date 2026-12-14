@@ -63,7 +63,7 @@ For continuous acquisition, initialize a continuous profile, then use `read --fr
 
 After a short, failed or late write, inspect the returned status, desired settings and configuration trust. A write may have reached the sensor. Correct the transport fault, confirm access to the intended part and use explicit recovery to replay the owned profile. Recovery includes limits and any explicitly managed offset. For unmanaged calibration it observes the live value.
 
-On `EEPROM_UNSAFE` the device reported an unlocked EEPROM. Suspend writes and have the board owner resolve the device state. Once corrected, report the outside change with `invalidateDeviceState()` and establish a verified profile. On TMP116/N, pointer `0x07` is an EEPROM data shadow. Offset management and addressed reset return `UNSUPPORTED` on those models.
+On `EEPROM_UNSAFE` an unlock or programming cycle may be unresolved. Suspend writes and have the board owner resolve the device state. After correcting a foreign unlock, report the outside change with `invalidateDeviceState()` and establish a verified profile. An owned session still requires reload verification. On TMP116/N, pointer `0x07` is an EEPROM data shadow. Offset management and addressed reset return `UNSUPPORTED` on those models.
 
 If `writeEepromScratch` returns `UNSUPPORTED`, check the separate
 `i2cScratchWrite` hook and the adapter's default-off `scratchWrite` flag.
@@ -77,10 +77,11 @@ On scratch `INVALID_CONFIG`, check the ID revision and the raw word at
 contradicts a qualified image invalidates startup evidence. Confirm the
 physical unit, route and exclusive ownership before another attempt.
 
-v1.0.0 does not implement EEPROM programming. Under the specified
-contract, a programming session that times out while BUSY remains
-uncertain. Polling `04` can establish idle. Acknowledgement, cancellation and taking
-the result cannot. See the [commissioning states](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults) before any reload.
+Public programming remains disabled. In the private commissioning job,
+a BUSY timeout or an ambiguous location write requires an application
+power cycle even if a later timed `04` read proves idle. Preserve all
+`issued` bits for endurance accounting. Never retry a possible write.
+A broadcast ACK, result consumption and invalidation cannot prove reload. See the [commissioning states](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults) before any reload.
 
 ## A job owns the instance
 

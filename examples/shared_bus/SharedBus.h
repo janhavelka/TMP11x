@@ -111,13 +111,13 @@ class SharedBus {
       return status;
     }
 
-    template<TMP11x::Model model, bool scratch = false>
+    template<TMP11x::Model model, tmp11x_example::WriteClass kind = tmp11x_example::WriteClass::ORDINARY>
     static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t n,
                         std::uint32_t ms, void* ctx) {
       auto* self = static_cast<Binding*>(ctx);
-      if (scratch && (!self || !self->bus_.transport_.frames().scratchWrite))
-        return Status::Error(Err::I2C_NOT_STARTED, "Scratch disabled");
-      return writeWord(address, tx, n, ms, ctx, tmp11x_example::writable<model, scratch>);
+      if (!self || !self->bus_.transport_.frames().allowsWrite(kind))
+        return Status::Error(Err::I2C_NOT_STARTED, "Write class disabled");
+      return writeWord(address, tx, n, ms, ctx, tmp11x_example::writable<model, kind>);
     }
 
     template<TMP11x::Model model>

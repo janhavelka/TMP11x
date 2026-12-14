@@ -16,8 +16,11 @@ GeneralCallResult generalCallReset(const Config& transport, TMP11x* const* parti
   const auto admission = detail::checkParticipants(participants, count);
   if (!admission.ok()) return {admission};
   for (std::size_t i = 0; i < count; ++i) {
-    const auto eligible = detail::DeviceEvidence{*participants[i]}.admitGeneralCall();
+    const detail::DeviceEvidence evidence{*participants[i]};
+    const auto eligible = evidence.admitGeneralCall();
     if (!eligible.ok()) return {eligible};
+    const auto target = evidence.checkSessionTarget(participants, count);
+    if (!target.ok()) return {target};
   }
   const auto grant = budget.beforeDispatch(transport.nowMs(transport.timeUser));
   if (!grant.ok()) return {grant};
@@ -36,6 +39,8 @@ Status verifyGeneralCallIdle(TMP11x* const* aliases, std::size_t count) {
   const auto transport = detail::RegisterTransport::tracked(*aliases[0]);
   const auto& binding = transport.binding;
   for (std::size_t i = 0; i < count; ++i) {
+    const auto target = detail::DeviceEvidence{*aliases[i]}.checkSessionTarget(aliases, count);
+    if (!target.ok()) return target;
     const auto alias = aliases[i]->identityInfo();
     if (alias.i2cAddress != binding.i2cAddress || alias.model != binding.model) {
       return Status::Error(Err::INVALID_PARAM, "Expected aliases of one physical target");
@@ -48,7 +53,7 @@ Status verifyGeneralCallIdle(TMP11x* const* aliases, std::size_t count) {
   if (!timing.ok()) return timing;
   detail::OperationBudget budget;
   budget.start(binding, binding.operationTimeoutMs);
-  auto grant = budget.waitForUs(7000);
+  auto grant = budget.waitForUs(detail::programWaitUs);
   while (grant.inProgress()) grant = budget.beforeDispatch(binding.nowMs(binding.timeUser));
   if (!grant.ok()) return grant;
 

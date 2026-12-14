@@ -244,7 +244,7 @@ struct SettingsSnapshot {
   std::uint32_t verifiedGeneration = 0;            ///< Generation established by the last full replay or adoption.
   std::optional<std::uint32_t> verifiedAtMs;       ///< Last successful full check, including read-only verification.
   std::optional<OffsetObservation> offset;          ///< Last complete OFFSET, including the word that exposed drift.
-  bool eepromUnsafe{};  ///< Observed EEPROM unlock, sticky across rebind until explicit device invalidation.
+  bool eepromUnsafe{};  ///< Possible unlock. Invalidation alone cannot clear a commissioning session.
   bool startupReady{};  ///< The required startup wait has been established for this device.
   bool readyPending{};  ///< Unconsumed DATA_READY evidence for the current generation, possibly held by a job.
 };
@@ -319,12 +319,21 @@ enum class OperationKind : std::uint8_t {
 };
 
 /// Selection and observations for commissioning. Masks use bit (1 << register pointer).
-/// A selection alone supplies no evidence of dispatch, persistence or verification.
+/// One possible program per issued bit counts against endurance, including ambiguous writes.
+/// An idle observation cannot establish stored values. Only a documented reload permits verification.
 struct ProgramPlan {
   std::uint16_t selected{};               ///< Requested settings and explicitly selected data words.
   std::uint16_t skipped{};                ///< Selected words equal to the qualified image at comparison.
   std::array<std::uint16_t, 9> words{};   ///< Raw targets by pointer. Only selected entries are meaningful.
   EepromSnapshot original{};              ///< ID, original shadows for data requests and pre-shutdown guard.
+  std::optional<Status> unlockStatus{};   ///< Unlock callback outcome, including a proven pre-START refusal.
+  std::optional<std::uint32_t> lastPossibleWriteMs{};  ///< Unlock or latest program completion in the original epoch.
+  std::uint16_t issued{};                 ///< Location writes that may have reached the device.
+  std::uint16_t ambiguous{};              ///< Issued locations whose callbacks failed.
+  std::uint16_t completed{};              ///< Acknowledged locations followed by timely unlocked idle proof.
+  std::uint16_t failed{};                 ///< Refused or interrupted locations, excluding unvisited selections.
+  bool awaitingReload{};                  ///< Timed idle established after the sequence, including interrupted work.
+  bool powerCycleRequired{};              ///< BUSY deadline or ambiguous location write forbids broadcast finish.
 };
 
 /// An active request and its unconsumed terminal result both own the device.
@@ -410,7 +419,8 @@ struct AlertScanResult {
 
 /// Receive one byte per callback at seven-bit 0x0C under exclusive segment ownership.
 /// Supply a Config with i2cReceive enabled for ARA, bus context, clock and timeouts. List bound, free
-/// instances on this route, including aliases. An empty list leaves every address unknown.
+/// instances on this route, including aliases. A possibly programming participant vetoes the scan.
+/// An empty list leaves every address unknown.
 /// The caller lends @p responses for @p capacity entries. Capacity also caps callbacks,
 /// so allow room for the empty receive. No retries, per-device health charge or CONFIG reads.
 /// Matching instances retain the latest uncertain reply. A failed transfer loses pointer
@@ -625,7 +635,8 @@ class TMP11x {
   /// and live observations without calling any hooks. Keeps unresolved dirty fields,
   /// target, health, last verification and historical samples/events.
   /// Marks possible alert history loss. After external
-  /// correction of an EEPROM unlock, this permits a fresh locked/idle check. Requires a binding.
+  /// correction of a foreign unlock, this permits a fresh locked/idle check. Requires a binding.
+  /// A commissioning session retains its own lockout across invalidation.
   Status invalidateDeviceState() noexcept;
 
   /// Read CONFIG once after initialization. Publishes a complete observation even on
@@ -881,7 +892,10 @@ class TMP11x {
     bool lockedIdle = false;
   };
   struct ProgramState {
-    enum class Phase { RESET_WAIT, IDENTITY, ORIGINALS, GUARD, SHUTDOWN, VERIFY, RENEW_GUARD, FINAL_GUARD };
+    enum class Phase { RESET_WAIT, IDENTITY, ORIGINALS, GUARD, SHUTDOWN, VERIFY, RENEW_GUARD, FINAL_GUARD,
+                       UNLOCK, CHECK_UNLOCK, PROGRAM, CHECK_PROGRAM };
+    std::uint8_t pointer = 0;
+    bool awaitingIdle = false;  // A location was issued or BUSY was observed after unlock.
     Phase phase = Phase::IDENTITY;
   };
   struct OperationSlot {
@@ -972,9 +986,8 @@ class TMP11x {
   std::uint8_t targetBit() const noexcept {
     return static_cast<std::uint8_t>(1u << (_config.i2cAddress - 0x48));
   }
-  // A session owns this veto independently of foreign observations and the job slot.
-  enum class SessionVeto : std::uint8_t { NONE, POSSIBLY_PROGRAMMING, POWER_CYCLE_REQUIRED };
-  SessionVeto _sessionVeto = SessionVeto::NONE;
+  // From possible unlock through verified reload. The job slot and binding can both expire first.
+  std::optional<ProgramPlan> _session;
   HealthSnapshot _health{};
   std::optional<Sample> _lastSample;
 };

@@ -19,7 +19,7 @@ Status TMP11x::writeEepromScratch(std::uint8_t index, std::uint16_t value, Trace
   if (!index || index > map.capabilities.eepromWordCount) {
     return Status::Error(Err::INVALID_PARAM, "EEPROM index outside the selected model's range", index);
   }
-  if (_eepromUnsafe || _sessionVeto != SessionVeto::NONE) {
+  if (_eepromUnsafe || _session) {
     return Status::Error(Err::EEPROM_UNSAFE, "EEPROM unavailable for scratch");
   }
   if (!_config.i2cScratchWrite) return Status::Error(Err::UNSUPPORTED, "No scratch write callback");

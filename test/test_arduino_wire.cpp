@@ -303,12 +303,29 @@ void scratchFrames() {
   }
 }
 
+void sessionFrames() {
+  using TMP11x::Model;
+  Fixture disabled;
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Fixture f({false, false, false, false, true});
+    const auto c = f.config(model, 0x49);
+    const std::uint8_t invalid[]{4, 0x80, 0};
+    CHECK((!Fixture::Adapter::write<Model::UNSELECTED, tmp11x_example::WriteClass::SESSION>(
+        c.i2cAddress, invalid, 3, 1000, c.i2cUser).ok()));
+    CHECK(adapter_test::refusesInvalidSessionFrames(c, disabled.config(model, 0x49)));
+    CHECK(!f.wire.begins && !disabled.wire.begins);
+    CHECK(adapter_test::sessionFrames(c));
+    CHECK(f.adapter.snapshot().dataWrites == 8);
+  }
+}
+
 void optionalFrames() {
-  for (unsigned flags = 0; flags < 16; ++flags) {
-    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4), bool(flags & 8)};
+  for (unsigned flags = 0; flags < 32; ++flags) {
+    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4), bool(flags & 8), bool(flags & 16)};
     Fixture f(enabled);
     const auto& c = f.words;
     CHECK(bool(c.i2cScratchWrite) == enabled.scratchWrite);
+    CHECK(bool(c.i2cSessionWrite) == enabled.sessionWrite);
     CHECK(bool(c.i2cGeneralCall) == enabled.generalCallReset);
     CHECK(bool(c.i2cReceive) == (enabled.alertResponse || enabled.retainedTemperature));
     CHECK(adapter_test::refusesProtectedFrames(c));
@@ -423,6 +440,7 @@ void testArduinoWire() {
   frameAndCounterCases();
   registerPolicy();
   scratchFrames();
+  sessionFrames();
   optionalFrames();
   receiveFailures();
   shortAndErrorCases();

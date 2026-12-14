@@ -10,6 +10,12 @@ struct BusFrames {
   bool alertResponse{};
   bool retainedTemperature{};
   bool scratchWrite{};
+  bool sessionWrite{};
+
+  bool allowsWrite(WriteClass kind) const {
+    return kind == WriteClass::ORDINARY || (kind == WriteClass::SCRATCH && scratchWrite) ||
+           (kind == WriteClass::SESSION && sessionWrite);
+  }
 
   bool allowsReceive(std::uint8_t address, std::size_t length) const {
     if (address == 0x0C) return alertResponse && length == 1;
@@ -31,8 +37,13 @@ TMP11x::Status receiveAt(std::uint8_t address, std::uint8_t* rx, std::size_t len
 
 template<class Adapter>
 void bindFrames(TMP11x::Config& c, BusFrames enabled) {
-  if (enabled.scratchWrite && c.i2cUser) bindRegisters<Adapter, true>(c);
-  else bindRegisters<Adapter>(c);
+  if ((enabled.scratchWrite || enabled.sessionWrite) && c.i2cUser) {
+    bindRegisters<Adapter, true>(c);
+    if (!enabled.scratchWrite) c.i2cScratchWrite = nullptr;
+    if (!enabled.sessionWrite) c.i2cSessionWrite = nullptr;
+  } else {
+    bindRegisters<Adapter>(c);
+  }
   c.i2cGeneralCall = nullptr;
   c.i2cReceive = nullptr;
   c.receiveScope = TMP11x::ReceiveScope::BOTH;

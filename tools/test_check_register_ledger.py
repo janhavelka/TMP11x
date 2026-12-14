@@ -315,8 +315,8 @@ class RegisterLedgerTests(unittest.TestCase):
             ("session-program", "EEPROM2", "traceability_ack", False),
             ("locked-scratch", "EEPROM3", "traceability_ack", 1),
             ("locked-scratch", "EEPROM1", "status", "planned"),
-            ("session-unlock", "EEPROM_UL", "status", "enforced"),
-            ("session-program", "THIGH", "status", "enforced"),
+            ("session-unlock", "EEPROM_UL", "status", "planned"),
+            ("session-program", "THIGH", "status", "planned"),
         ):
             with self.subTest(kind=kind, register=register, field=field):
                 record = self.operation(kind, register)

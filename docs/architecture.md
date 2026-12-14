@@ -133,7 +133,7 @@ can establish the next verified generation. [Reset implementation](../src/Reset.
 
 | Owner | Exclusive decision and callers |
 | --- | --- |
-| Model and transport | One pure model/capability table supplies family, ID policy, EEPROM index map, offset/reset support. One checked transport maps the requested function to a permitted single-word transfer and accounts its physical outcome once. Deny holes, aliases and writes to TEMP/ID/EEPROM_UL. Ordinary routes also deny shadow writes and command encodings on the settings path. Private typed commands have distinct permission. No transfer accepts an arbitrary caller-supplied bus address. |
+| Model and transport | One pure model/capability table supplies family, ID policy, EEPROM index map, offset/reset support. One checked transport maps the requested function to a permitted single-word transfer and accounts its physical outcome once. Deny holes, aliases and writes to TEMP/ID. Ordinary routes also deny EEPROM_UL and shadow writes and command encodings on the settings path. Private typed commands have distinct permission. No transfer accepts an arbitrary caller-supplied bus address. |
 | Identity | Managed and diagnostic reads pass each complete ID word through the same family decoder. The private `detail::readIdentity` returns both family status and the tracked transfer result to managed operations. A complete incompatible ID counts as a physical success there. Neutral diagnostics publish the complete ID and stop a dump on mismatch. [Identity interface](../src/Identity.h), [diagnostic implementation](../src/Diagnostics.cpp). |
 | Configuration | One encoder/expected-state comparison for CONFIG. The configuration engine owns `0x04` safety decisions, stable CONFIG fields, THIGH/TLOW and supported managed OFFSET, including ordered apply and final verification. It supplies the guarded SD/command encoder to measurement and the explicit reset command. It also owns common observation bookkeeping for CONFIG/TEMP and generation/trust invalidation. Every reader calls it. It exposes retained alert events. |
 | Measurement | One signed-word codec for TEMP, limits and offset. One acquisition engine owns the TEMP-to-Sample publication point, continuous-ready evidence, one-shot preflight/baseline/trigger sequence, and last-good sample. It asks configuration to compare CONFIG and enforce the guard. It never installs a new profile. |
@@ -160,14 +160,23 @@ The scratch path excludes the lock register and OFFSET. A possible
 write at TMP116/N pointer `07` affects image eligibility without dirtying
 the managed profile.
 
-[Locked programming preparation](../src/Programming.cpp) uses the same
+[The programming job](../src/Programming.cpp) uses the same
 timed original-word reader as scratch. Either path stops when a shadow
 contradicts a qualified image, even if the ID still matches. The private
 job copies selected targets into the operation slot and shares encoding
 and masked comparison with the image API. If any selected word needs
 programming, the job writes volatile shutdown while locked and verifies
-it under the job budget. The final guard ends this internal check. No
-public operation starts it. Its result cannot authorize a later unlock.
+it under the job budget. A fresh guard admits only the next unlock step
+in that slot. `SESSION_UNLOCK` and `SESSION_PROGRAM` require the active
+token, expected phase, exact word and remaining transfer allowance.
+The transport routes both to `i2cSessionWrite`. Each location needs a
+complete unlocked idle read and consumes its selection once.
+
+The instance retains the session separately from the slot. The result
+copies dispatch evidence on every exit. `DeviceEvidence` checks the
+segment veto and the original identity against known alias IDs.
+The private job stops at idle awaiting reload. Public session entry
+and post-reload verification remain open.
 
 The public `configure` checks the binding and
 passes the candidate settings to that same apply engine. Cache inspection
@@ -307,7 +316,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 
 | ID | Boundary across typed calls, jobs and shared CLI |
 | --- | --- |
-| X01 | Ordinary routes forbid unlock, programming and data-shadow writes. The separate `writeEepromScratch` requires all original words, traceability acknowledgement and an immediate guard. The programming session remains pending. Stage 61 owns the CLI. |
+| X01 | Ordinary routes forbid unlock, programming and data-shadow writes. The separate `writeEepromScratch` requires all original words, traceability acknowledgement and an immediate guard. The private programming job reaches idle awaiting reload. Stage 61 owns the CLI. |
 | X02 | Only `generalCallReset` uses the optional segment write hook. `verifyGeneralCallIdle` checks a target and its aliases after observed EUN or BUSY. TEMP pointer `0x00` always goes to the bound unicast address. |
 | X03 | Only `scanAlertResponses` receives at `0x0C`. Caller storage bounds work and preserves raw responses, including uncertain bytes. Only an identified address NACK with zero bytes finishes normally. `config` uses addressed CONFIG acknowledgement. |
 | X04 | A retained TEMP receive requires continuous ownership since a successful acquisition. Diagnostics and snapshots always send a pointer and invalidate the selection. Arbitrary writes and multiword bursts remain excluded. |
