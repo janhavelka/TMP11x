@@ -60,6 +60,7 @@ below before running them.
 | `trigger_cpp` | Check six-model trigger-only traces, prelatched and late READY, retriggers, shared ALERT, route and polarity drift, destructive reads, ambiguous and late writes, lifecycle interlocks and managed-shot boundaries. |
 | `unverified_reset_cpp` | Check six-model reset admission, live command encoding, identity and startup, guard renewal, destructive CONFIG reads, late and ambiguous callbacks and the retained wait across recovery and rebind. |
 | `general_call_cpp` | Trace one `00 06` broadcast on six models, mixed reload outcomes, startup timing, retained history and live invalidation. Check pre-START refusal, owned slots, foreign EUN through aliases, timed idle reads, pending addressed reset and both injected session vetoes. |
+| `alert_response_cpp` | Trace one-byte receives at `0C` on all six models. Check lowest-address arbitration in both directions, therm persistence, DATA_READY uncertainty, alias routing, retained CONFIG history, raw unknown and repeated responders, count errors, wrap, capacity and expiry. Distinguish an empty address NACK from every indeterminate receive. |
 | `apply_cpp` | Exercise synchronous initialization and recovery and drive the same private steps individually. Inspect startup timing, EEPROM guards, comparator transitions, dirty intent, CONFIG and limit readback, offset ownership and drift, and public latest reads. |
 | `adoption_cpp` | Compare synchronous and cooperative read-only traces on six models. Check crossed alert and therm limits, startup, guard renewal, reset waits, failed and late callbacks, offset capability, MOD normalization, consumed flags, cancellation, expiry and preservation of the prior target. |
 | `trust_cpp` | Exercise public configuration observation and verification on six models. Check per-field timestamps, partial scans, ambiguous writes, retained dirty causes, and recovery after external correction of an EEPROM unlock. |
@@ -222,6 +223,15 @@ The trace has no TX bytes. The device holds its pointer across fixture
 aliases. Both the combined-read and write callbacks keep their original
 frame checks. Pointer retention in this fixture assumes continuity across
 STOP. Stage 64 owns that measurement on hardware.
+
+`FakeTmp11xBus::allowAlertResponse` separately enables a one-byte receive
+at `0x0C`. Seed `activeAlertHigh` on each active threshold pin with its
+direction. The lowest address wins. The fixture follows the timing
+diagrams for this case and leaves CONFIG flags intact while releasing
+only the winning alert-mode pin. A therm assertion can win again. Use
+`TransferOutcome::alertByte` for explicitly scripted replies, including
+foreign responders and DATA_READY routing. This keeps those cases separate
+from the threshold model. The real flag outcome still needs a CONFIG read.
 
 The lifecycle suite uses fixed-storage callbacks to count ordinary C++
 allocations, bus transfers and clock reads through successful begin, configure,

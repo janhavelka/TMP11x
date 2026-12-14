@@ -15,6 +15,8 @@ struct DeviceEvidence {
   Status admitGeneralCall() const noexcept;
   void observeGeneralCallIdle(std::uint16_t raw, const TransferResult& transfer, bool timely) noexcept;
   void invalidateForReset() noexcept;
+  AlertPinEffect alertPinEffect() const noexcept;
+  void observeAlertResponse(const AlertResponse* response, AlertPinEffect route) noexcept;
   // One tracked guard read. Only callers that wait schedule a paced BUSY recheck.
   Status readGuard(OperationBudget& budget);
   Status readTimedGuard(OperationBudget& budget);

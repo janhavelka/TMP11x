@@ -28,6 +28,7 @@ void consumeFlags(FakeTmp11xDevice& device, std::uint8_t pointer) {
   }
   if (pointer == 0x01 && (config & 0x0010) == 0) {
     config &= 0x3FFF;  // Alert-mode HIGH/LOW latches acknowledge on CONFIG.
+    device.activeAlertHigh.reset();
   }
 }
 
@@ -132,6 +133,7 @@ Status exchange(FakeTmp11xDevice* device, TransferTrace& frame, const std::uint8
 
 void FakeTmp11xDevice::loadResetImage(const RegisterWords& image) {
   words = image;
+  activeAlertHigh.reset();
   selectedPointer = 0;
   _loading = false;
   _sum = 0;
@@ -279,12 +281,46 @@ TransferOutcome FakeTmp11xBus::nextOutcome() {
   return outcome;
 }
 
+Status FakeTmp11xBus::alertResponse(TransferTrace& frame, std::uint8_t& raw, std::size_t& received) {
+  const auto outcome = nextOutcome();
+  auto byte = outcome.alertByte;
+  FakeTmp11xDevice* winner = nullptr;
+  if (!byte) {
+    for (std::size_t i = 0; i < _devices.size(); ++i) {
+      auto* device = _devices[i];
+      if (!device || !device->activeAlertHigh || (device->words[1] & 0x0004)) continue;
+      winner = device;
+      byte = static_cast<std::uint8_t>(((0x48 + i) << 1) | *device->activeAlertHigh);
+      break;
+    }
+  }
+  if (!byte && outcome.status.ok() && !outcome.receivedBytes) {
+    return Status::Error(Err::I2C_NACK_ADDR, "No active fixture responder");
+  }
+  received = outcome.receivedBytes.value_or(outcome.status.ok() ? 1 : 0);
+  if (received) {
+    if (!byte) throw std::logic_error("Missing fixture alert response byte");
+    raw = *byte;
+    frame.rx.push_back(raw);
+  }
+  if (winner && ((outcome.status.ok() && received == 1) || outcome.consumeOnFailure) &&
+      !(winner->words[1] & 0x0010)) {
+    // Model the timing diagrams. Only the winning alert-mode pin releases.
+    winner->activeAlertHigh.reset();
+  }
+  return outcome.status;
+}
+
 Status FakeTmp11xBus::receive(std::uint8_t address, std::uint8_t* rx, std::size_t rxLen,
                              std::size_t& received, std::uint32_t timeoutMs, void* user) {
   auto& bus = *static_cast<FakeTmp11xBus*>(user);
   bus.trace.push_back({false, address, 0, rxLen, timeoutMs, {}, {}, {}});
   auto& frame = bus.trace.back();
   received = 0;
+  if (bus.allowAlertResponse && address == 0x0C && rx && rxLen == 1 && timeoutMs) {
+    frame.result = bus.alertResponse(frame, rx[0], received);
+    return frame.result;
+  }
   if (!bus.allowRetainedTemperature || !targetAddress(address) || !rx || rxLen != 2) {
     throw std::logic_error("Forbidden fixture transfer on receive");
   }

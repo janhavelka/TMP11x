@@ -52,7 +52,7 @@ can install a different binding.
 | --- | --- |
 | `model`, `i2cAddress` | Select one of `Model::{TMP116,TMP116N,TMP117,TMP117M,TMP117N,TMP119}` from the BOM. Supply the unshifted seven-bit address `0x48–0x4B` of the known target. |
 | `i2cWrite`, `i2cWriteRead`, `i2cUser` | Both synchronous callbacks are required. One opaque context serves both. A stateless function may use `nullptr`. |
-| `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP reads. Changing the hook requires rebinding. |
+| `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP and SMBus alert response. Changing the hook in a device binding requires rebinding. |
 | `i2cGeneralCall` | Optional segment write callback using `i2cUser`. Only seven-bit address `00`, payload `06`. Defaults to null. The ordinary write callback never carries this command. |
 | `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, trigger-only issuance and reset, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
@@ -218,7 +218,7 @@ zero physical outcomes.
 | `AdoptionEvidence` | Complete settings words, first failed pointer when known, observed flags, possible loss and separate live and stored-default match claims. An ADOPT job returns this record in `OperationResult::adoption` even on cancellation. |
 | `TriggerResult` | Acknowledgement, optional write completion tick and profile generation at dispatch. Issuance alone supplies no sample. |
 | `Sample` | `uint16_t raw`, `int16_t counts`, `double celsius`, `uint32_t observedAtMs`, `bool timestampValid`, `ReadKind acquisitionKind`, `bool freshConversion`, `uint32_t profileGeneration`, `ConfigTrust configTrust` and `OffsetProvenance offset`. TMP116/N reports `UNAVAILABLE`. On offset-capable parts, latest reads report `UNKNOWN` and confirmed fresh conversions carry `OBSERVED_UNMANAGED` or `VERIFIED_MANAGED` with valid signed counts. |
-| `AlertStatus` | Pending alert-mode HIGH/LOW events, separately observed therm HIGH level and validity, source of CONFIG read, generation/mode, observation time/validity and possible history loss. A mixed/unknown marker bounds the record when events span profiles, modes or uncertain observations. |
+| `AlertStatus` | Pending alert-mode HIGH/LOW events, separately observed therm HIGH level and validity, source of CONFIG read, generation/mode, observation time/validity and possible history loss. A mixed/unknown marker bounds the record when events span profiles, modes or uncertain observations. `lastResponse` keeps the latest matching SMBus reply separately. |
 | `RegisterObservation`, `RegisterSnapshot`, `EepromSnapshot` | Selected model, identity evidence, ordered pointers and complete raw words, time validity, read effects and uncertainty per observation. Preserve completed prefix and first unsuccessful pointer in a failed composite. Report only available fields. EEPROM snapshot records lock/busy and one-based indexed shadows. |
 | `OperationResult` | Token, kind/read kind, terminal status, last physical status/validity, callback count, read effects and possible writes. If the last callback completed a word read, `lastRead` holds its `RegisterObservation` (pointer, raw word and completion timestamp/validity), even at expiry. A write, a failed/short read or zero callbacks leaves this field empty. Only a timely successful READ supplies a `Sample`. Result copies preserve the instance's alert events. |
 | `OperationSnapshot` | Slot state (`FREE`, `ACTIVE`, `RESULT_PENDING`). An occupied slot supplies its token and operation kind, plus the read kind for READ. Only a waiting ACTIVE slot has a `nextPollAtMs` tick. An ACTIVE slot without a tick can run immediately. Only a pending result supplies a terminal status. A free snapshot carries no previous operation. |
@@ -396,9 +396,9 @@ TMP119 from the TMP117 family. See the [startup and programming policy](eeprom-a
 
 ### Stage 59 bus operations
 
-The core implements retained TEMP and general call. ARA and the example
-adapter enables are pending. Missing support refuses before bus traffic.
-Adapters must gate general call, ARA,
+The core implements retained TEMP, general call and SMBus alert response
+(ARA). Example adapter enables are pending. Missing callback support
+refuses before bus traffic. Adapters must gate general call, ARA,
 retained TEMP, session writes and locked scratch independently, all off
 by default. Write allowlists use the bound model, including its `07`
 meaning. General call and ARA capabilities belong to the bus transport.
@@ -448,18 +448,44 @@ meaning. General call and ARA capabilities belong to the bus transport.
   samples, pending alert events, dirty causes, addressed-reset waits and
   desired settings survive. After correcting an observed unlock, report
   invalidation and obtain new startup and locked-idle proof per target.
-- **ARA.** Receive one byte from `0C`. Keep each raw byte, decode the
-  seven-bit responder and direction (1 high, 0 low), and mark unlisted or
-  unexpected addresses unknown. Only a device with active ALERT acknowledges.
-  The lowest active responder wins. Deliver
-  uncertain alert evidence to its listed instance. Stop on a repeated
-  responder, work cap, deadline, failure or identified address NACK. Only
-  `I2C_NACK_ADDR` with zero bytes received identifies an empty receive.
-  Keep responders recorded before that terminator. An address NACK reported
-  with data, a short success or an undifferentiated failure is indeterminate.
-  On Wire 3.3.11 and IDF 5.5.5 an undifferentiated
-  ARA receive failure does not retire the bus. An identified timeout, busy bus
-  or bus fault still does. A later addressed transfer may expose a fault. Use
+- **ARA.** `scanAlertResponses(transport, participants, count, responses, capacity)`
+  uses the `Config` receive hook, context, clock and timeouts. Hold exclusive
+  segment ownership. List bound, free instances on the route, including
+  aliases. An empty list leaves all responders unknown. The caller supplies
+  a nonempty array of `AlertResponse`. Each callback receives one byte at
+  `0C` without transmitting a pointer. The lowest active address wins.
+  The operation never changes participant health counters.
+
+  Inspect the first `responseCount` entries on every outcome. The raw byte
+  includes the seven-bit address and direction (1 high, 0 low). Unlisted and
+  out-of-range addresses have `listed == false`. An error with data still
+  contributes its byte with `transferOk == false`. A late success retains
+  the byte and transfer success. The deadline takes precedence over any
+  other termination cause. `lastTransferStatus` and `lastReceived` describe
+  the final callback, even when the next dispatch expires.
+
+  | `AlertScanStop` | Meaning |
+  | --- | --- |
+  | `REFUSED` | Invalid arguments, missing callback or clock, or an unavailable participant. Zero receives. |
+  | `ADDRESS_NACK` | Only `I2C_NACK_ADDR` with zero bytes completes a scan successfully. Keep earlier replies. |
+  | `INDETERMINATE` | Other receive failure, including address NACK with data, malformed count or unclassified failure. |
+  | `REPEATED_ADDRESS` | Stop with `WORK_LIMIT` and retain the repeat even when direction changed. |
+  | `WORK_LIMIT` | Capacity caps callbacks, including the terminating receive. A full buffer leaves the scan incomplete. |
+  | `DEADLINE` | `OPERATION_TIMEOUT` before dispatch or at callback return. |
+
+  A matching byte sets `lastResponse` and `possibleLoss` on every listed
+  alias. An indeterminate receive marks possible loss across the whole list.
+  A failed transfer, including an address NACK, drops retained TEMP selection.
+  Preserve CONFIG history and the therm observation. Only a complete reply
+  with verified, consistent threshold routing supports `MAY_DEASSERT` in
+  alert mode or `THERM_HELD` in therm mode. Otherwise report `UNSPECIFIED`.
+  Discard pending readiness when the affected route could signal DATA_READY.
+  No response supplies a new conversion, GPIO level or CONFIG flags.
+
+  The pending Wire 3.3.11 and IDF 5.5.5 adapter changes must leave the bus
+  available after an undifferentiated ARA receive failure. An identified
+  timeout, busy bus or bus fault must still retire it. A later addressed
+  transfer may expose a fault. Use
   per-device CONFIG reads for deterministic identification, retaining their
   read-clear effects. Admission is independent of one sensor's mode.
   Report possible pin release separately from flags. With threshold routing,
@@ -587,8 +613,8 @@ outside access or an incompatible ID after startup can leave a gap in event
 history (`possibleLoss`). Events captured before that gap retain their origin.
 
 `takeAlertEvents(out)` succeeds even with an empty record. It copies the
-status and clears the pending bits, first-event origin, mixed marker and loss
-indication. The latest read metadata and therm level remain available.
+status and clears the pending bits, first-event origin, mixed marker, loss
+indication and `lastResponse`. The latest CONFIG metadata and therm level remain available.
 `readAlertPinLevel(high)` returns `NOT_BOUND` before binding and `UNSUPPORTED`
 when the binding omits the hook. A failed GPIO sample preserves the caller's
 level and transport health. A hook returning `IN_PROGRESS` violates its

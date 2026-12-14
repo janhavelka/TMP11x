@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+Added `scanAlertResponses()` for bounded, opt-in SMBus alert response
+receives. Callers retain raw replies and the reason the scan stopped.
+`AlertStatus::lastResponse` keeps the latest matching byte separately
+from events observed in CONFIG.
+
 Added `generalCallReset()` with a separate opt-in `Config::i2cGeneralCall`
 hook. An attempted reset invalidates all listed instances on the segment.
 `verifyGeneralCallIdle()` checks one target and its aliases after a foreign

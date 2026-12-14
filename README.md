@@ -436,6 +436,34 @@ DATA_READY routing it signals a completed conversion. Active-low assertion
 sinks the open-drain line and active-high assertion releases it to the pullup.
 [Comparator and pin behavior](https://github.com/janhavelka/TMP11x/blob/main/docs/device-behavior.md#comparator-and-pin-evidence).
 
+## Scan for SMBus alert responders
+
+Use `scanAlertResponses` only with authorization and exclusive ownership of
+the current segment. Supply a `Config` with `i2cReceive`, the bus context,
+clock and timeouts. List the bound instances on that route, including aliases.
+Their operation slots must be free. Each callback reads one byte at seven-bit
+address `0x0C`. A winning sensor can release its ALERT pin.
+
+```cpp
+TMP11x::TMP11x* participants[] = {&sensor};
+TMP11x::AlertResponse replies[5]{};
+const auto scan = TMP11x::scanAlertResponses(cfg, participants, 1, replies, 5);
+```
+
+Inspect `replies[0]` through `replies[scan.responseCount - 1]` when the count
+is positive, even on failure. Each entry keeps the raw byte, decoded address
+and direction, list match, transfer success and possible pin effect. The
+array capacity limits the number of receives. Allow one extra slot for the
+terminating receive. Only an identified address NACK with zero bytes ends
+the scan normally. A repeated address, full buffer, deadline or ambiguous
+failure leaves the scan incomplete. Check `scan.stop` to distinguish them.
+
+`getAlertStatus().lastResponse` holds the latest matching reply until
+`takeAlertEvents`. The direction bit cannot establish which CONFIG flags
+remain set. For deterministic per-sensor evidence use `readConfiguration`
+and account for the flags it acknowledges. See the [response and routing
+rules](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-59-bus-operations).
+
 ## Inspect configuration trust
 
 After initialization, `readConfiguration(out)` reads CONFIG once and returns
@@ -575,9 +603,9 @@ same campaigns. [Hardware evidence](https://github.com/janhavelka/TMP11x/blob/ma
 TMP116/N, TMP117M/N and TMP119 have native fixture tests only. The ALERT pin
 level, ESP32-P4 hardware, adapter callback wall time and post-fault
 quiescence, and the firmware-timed DATA_READY trace on hardware are not
-physically qualified. Retained TEMP reads and segment reset have host
-tests only. EEPROM programming, general-purpose EEPROM word writes and
-SMBus alert response remain unavailable.
+physically qualified. Retained TEMP reads, segment reset and SMBus alert
+response have host tests only. Example adapter enables are pending.
+EEPROM programming and general-purpose EEPROM word writes remain unavailable.
 
 ## Development guides
 

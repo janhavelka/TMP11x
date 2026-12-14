@@ -3,22 +3,6 @@
 #include "TMP11x/CommandTable.h"
 
 namespace TMP11x {
-namespace {
-
-Status checkParticipants(TMP11x* const* list, std::size_t count) noexcept {
-  if (!list || !count) return Status::Error(Err::INVALID_PARAM, "Missing segment participants");
-  for (std::size_t i = 0; i < count; ++i) {
-    const auto* device = list[i];
-    if (!device) return Status::Error(Err::INVALID_PARAM, "Null segment participant");
-    if (!device->isBound()) return Status::Error(Err::NOT_BOUND, "Unbound segment participant");
-    if (device->operationActive() || device->resultPending()) {
-      return Status::Error(Err::BUSY, "Operation or result owns a segment participant");
-    }
-  }
-  return Status::Ok();
-}
-
-}  // namespace
 
 GeneralCallResult generalCallReset(const Config& transport, TMP11x* const* participants, std::size_t count) {
   if (!transport.i2cGeneralCall) return {Status::Error(Err::UNSUPPORTED, "No general-call callback")};
@@ -29,7 +13,7 @@ GeneralCallResult generalCallReset(const Config& transport, TMP11x* const* parti
   if (!timing.ok()) return {timing};
   detail::OperationBudget budget;
   budget.start(transport, transport.operationTimeoutMs);
-  const auto admission = checkParticipants(participants, count);
+  const auto admission = detail::checkParticipants(participants, count);
   if (!admission.ok()) return {admission};
   for (std::size_t i = 0; i < count; ++i) {
     const auto eligible = detail::DeviceEvidence{*participants[i]}.admitGeneralCall();
@@ -47,7 +31,7 @@ GeneralCallResult generalCallReset(const Config& transport, TMP11x* const* parti
 }
 
 Status verifyGeneralCallIdle(TMP11x* const* aliases, std::size_t count) {
-  const auto admission = checkParticipants(aliases, count);
+  const auto admission = detail::checkParticipants(aliases, count);
   if (!admission.ok()) return admission;
   const auto transport = detail::RegisterTransport::tracked(*aliases[0]);
   const auto& binding = transport.binding;

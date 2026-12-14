@@ -196,6 +196,14 @@ void forbiddenFixtureTransfers(Model model, const TransferTrace& guard, const Wi
   bus.allowRetainedTemperature = true;
   expectForbidden([&] { bus.receive(0x00, rx, 2, received, 50, &bus); });
   expectForbidden([&] { bus.receive(0x0C, rx, 1, received, 50, &bus); });
+  bus.allowAlertResponse = true;
+  bus.allowRetainedTemperature = false;
+  expectForbidden([&] { bus.receive(0x4B, rx, 2, received, 50, &bus); });
+  expectForbidden([&] { bus.receive(0x0C, rx, 2, received, 50, &bus); });
+  expectForbidden([&] { bus.receive(0x0C, nullptr, 1, received, 50, &bus); });
+  expectForbidden([&] { bus.receive(0x0C, rx, 1, received, 0, &bus); });
+  expectForbidden([&] { bus.writeRead(0x0C, nullptr, 0, rx, 1, 50, &bus); });
+  bus.allowRetainedTemperature = true;
   expectForbidden([&] { bus.receive(0x4B, rx, 1, received, 50, &bus); });
   expectForbidden([&] { bus.writeRead(0x4B, nullptr, 0, rx, 2, 50, &bus); });
   CHECK(bus.writeRead(0x4B, &reset, 1, rx, 2, 50, &bus).ok());  // EEPROM2 selected.

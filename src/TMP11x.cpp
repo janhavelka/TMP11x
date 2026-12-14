@@ -263,6 +263,7 @@ Status TMP11x::takeAlertEvents(AlertStatus& out) noexcept {
   _alerts.possibleLoss = false;
   _alerts.mixedOrUnknown = false;
   _alerts.firstEvent.reset();
+  _alerts.lastResponse.reset();
   return Status::Ok();
 }
 

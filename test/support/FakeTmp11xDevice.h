@@ -22,6 +22,9 @@ struct FakeTmp11xDevice {
   std::optional<std::uint8_t> selectedPointer;  // Shared by all fixture aliases.
   // Only seeded participants reload on an attempted general call, even on a reported error.
   std::optional<RegisterWords> generalCallImage;
+  // Engaged only for a scenario's active threshold pin. Direction comes from
+  // the scenario because TI leaves priority with both flags set unspecified.
+  std::optional<bool> activeAlertHigh;
 
   // Install a scenario's register image with an empty conversion accumulator.
   void loadResetImage(const RegisterWords& image);
@@ -75,6 +78,8 @@ struct TransferOutcome {
   // Select which existing READY/alert latches disappear at the SD boundary.
   // Therm HIGH obeys hysteresis. Its value cannot be cleared by this mask.
   std::uint16_t clearOnShutdown = 0;
+  // Explicit reply for foreign devices, reassertion or unspecified DATA_READY routing.
+  std::optional<std::uint8_t> alertByte{};
 };
 
 struct TransferTrace {
@@ -101,6 +106,7 @@ class FakeTmp11xBus {
   static Status receive(std::uint8_t address, std::uint8_t* rx, std::size_t rxLen,
                         std::size_t& received, std::uint32_t timeoutMs, void* user);
   bool allowRetainedTemperature = false;
+  bool allowAlertResponse = false;
   static Status generalCall(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                             std::uint32_t timeoutMs, void* user);
   bool allowGeneralCall = false;
@@ -110,6 +116,7 @@ class FakeTmp11xBus {
 
  private:
   TransferOutcome nextOutcome();
+  Status alertResponse(TransferTrace& frame, std::uint8_t& raw, std::size_t& received);
   Status transfer(bool combinedRead, std::uint8_t address, const std::uint8_t* tx,
                   std::size_t txLen, std::uint8_t* rx, std::size_t rxLen,
                   std::uint32_t timeoutMs);

@@ -124,6 +124,30 @@ Status checkWrite(Model model, std::uint8_t pointer, std::uint16_t value, WriteA
 
 }  // namespace
 
+Status checkParticipants(TMP11x* const* list, std::size_t count) noexcept {
+  if (!list || !count) return Status::Error(Err::INVALID_PARAM, "Missing segment participants");
+  for (std::size_t i = 0; i < count; ++i) {
+    const auto* device = list[i];
+    if (!device) return Status::Error(Err::INVALID_PARAM, "Null segment participant");
+    if (!device->isBound()) return Status::Error(Err::NOT_BOUND, "Unbound segment participant");
+    if (device->operationActive() || device->resultPending()) {
+      return Status::Error(Err::BUSY, "Operation or result owns a segment participant");
+    }
+  }
+  return Status::Ok();
+}
+
+TransferResult receiveAlertResponse(const Config& binding, std::uint32_t remainingMs,
+                                    std::uint8_t& raw, std::size_t& received) {
+  const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);
+  received = 0;
+  auto status = binding.i2cReceive(0x0C, &raw, 1, received, grant, binding.i2cUser);
+  if (status.ok() && received != 1) {
+    status = Status::Error(Err::I2C_SHORT_TRANSFER, "Expected one alert response byte");
+  }
+  return {normalizeCallbackStatus(status), true, binding.nowMs(binding.timeUser)};
+}
+
 TransferResult writeGeneralCallReset(const Config& binding, std::uint32_t remainingMs) {
   const std::uint8_t reset = 0x06;
   const auto grant = std::min(binding.i2cTimeoutMs, remainingMs);

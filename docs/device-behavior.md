@@ -357,8 +357,10 @@ the two threshold flags. Keep completion and threshold evidence independent.
 A third-party SMBus alert response can deassert the winning threshold-alert
 pin in alert mode. In the timing diagrams LOW survives this acknowledgement
 until the illustrated CONFIG read. The ARA prose says the winner clears
-its alert status. The specified alert-response operation records the raw ARA
-byte and possible pin release. v1.0.0 does not implement it.
+its alert status. [scanAlertResponses](api-contracts.md#stage-59-bus-operations)
+records each raw byte and the possible pin effect. ARA cannot clear a
+threshold-routed therm assertion. With DATA_READY routing its effect is
+unspecified. A repeated address stops the scan even if the direction changes.
 Report a sensor's HIGH and LOW flags from its actual CONFIG read and retain
 the uncertainty about flags between the two transactions.
 [TMP116 pp.15–16, 21, 26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=15),

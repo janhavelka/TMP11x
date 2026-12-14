@@ -1,9 +1,9 @@
 # Stage 59 — Bus commands and retained TEMP
 
 **PARTIAL, phase b, 2026-12-14.** The core, transport and register fixture
-cover retained TEMP and general-call reset on all six models. SMBus alert
-response (ARA) and example adapters remain open. No physical commands,
-firmware links or deliberate remote CI this turn.
+cover retained TEMP, general-call reset and SMBus alert response (ARA)
+on all six models. Example adapters, full review and acceptance remain
+open. No physical commands, firmware links or deliberate remote CI this turn.
 
 ## Inputs
 
@@ -145,18 +145,77 @@ declarations. The initial log is `build/p59/general-doxygen-failure.log`.
 All 14 pinned hashes, promptset and whitespace checks passed. The wrapper
 owns native checks, commit and sync of this checkpoint.
 
+## Alert response checkpoint
+
+Input `d720fc3becd876f8f59a5f354d931adf0d2e6940` matches the segment
+reset request's subject and 29 paths over
+`cc616357bcc70e580b4908d2e5abe97de46edf1e`. The wrapper passed 52/52
+native tests on the edited parent tree and committed at 02:55:34. It
+confirmed main equal to origin/main at 02:55:37 Prague time. No deferred edits.
+
+Rechecked the pinned ARA pages in the table above. SNIS236 p.24 also
+warns of a low-address continuous responder blocking higher addresses.
+The scan stops on a repeat without changing anyone's mode. TMP1x2 at
+the clean revision above separates its bus operations in `src/BusOperations.cpp`.
+Kept the free-function convention. Its reserved-address rejection and
+model-dependent direction decoding would lose evidence here. No code copied.
+
+- `src/AlertResponse.cpp` uses caller storage to cap dispatches and retain
+  all delivered bytes. It checks repeats by seven-bit address across the
+  full response range. `src/RegisterTransport.cpp` clips each receive at
+  `0C` to the remaining budget. Only a timely identified address NACK with
+  zero bytes finishes normally. A byte supplied with an error remains
+  uncertain. A late reply cannot turn expiry into success.
+- `src/DeviceEvidence.cpp` and `AlertStatus::lastResponse` separate pin
+  effects and possible history loss from actual CONFIG flags. Matches
+  reach all aliases. Indeterminate failures affect the entire list.
+  `takeAlertEvents` drains response evidence along with the event record.
+  [Six-model traces](../../test/test_alert_response.cpp) check both
+  directions, arbitration, all stop reasons, unexpected addresses,
+  aliases, deadlines across wrap and independent CONFIG history. The
+  fixture models the timing diagrams for threshold pins and scripts
+  DATA_READY replies. Ordinary fixture paths still reject `00` and `0C`.
+
+### Focused read-effect review
+
+An independent read-only review of the edited scan over `d720fc3` found
+that a verified threshold instance could preserve READY after an
+indeterminate receive despite an unverified alias. Reproduced in
+`uncertainAlias` with a zero-byte failure before the fix. The log is
+`build/p59/ara-alias-failure.log`. Routing now combines alias evidence
+per physical address before dispatch. The zero-byte and one-byte failure
+cases pass on all six models. Both aliases record possible loss, the
+CONFIG history survives and the first subsequent READY establishes a
+baseline. Phase c still owns the full independent review.
+
+### Alert response checks
+
+Used the same Release UBSan trap toolchain as above and confirmed managed
+PlatformIO 6.2.0. The final focused run passed 17/17 checks, including
+the ledger suites and public Doxygen. Header isolation, 14 pinned PDF
+hashes, promptset and whitespace checks passed. The wrapper owns the
+native suite, commit and sync for this checkpoint.
+
+```powershell
+cmake -S . -B build/p59/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error" *> build/p59/ara-configure.log
+cmake --build build/p59/trap --config Release --parallel 6 --target tmp11x_alert_response_test tmp11x_alert_comparator_test tmp11x_general_call_test tmp11x_register_transport_test tmp11x_sync_api_test tmp11x_diagnostics_test tmp11x_job_lifecycle_test tmp11x_acquisition_test tmp11x_measurement_jobs_test tmp11x_trigger_test tmp11x_apply_test tmp11x_reset_test tmp11x_health_test tmp11x_trust_test tmp11x_header_checks *> build/p59/ara-build.log
+ctest --test-dir build/p59/trap -C Release -R '^(alert_response|alert_comparator|general_call|register_transport|sync_api|diagnostics|job_lifecycle|acquisition|measurement_jobs|trigger|apply|reset|health|trust)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error
+python -B scripts/check_references.py
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
 ## Remaining phase b and acceptance
 
-1. Implement bounded ARA with raw byte evidence, arbitration and all
-   [stage 59 termination cases](../prompts/59_bus-level-commands.md#verification-and-exit-criteria).
-   Keep pin effects separate from flag history. Update F09 and X03.
-2. Extend `examples/arduino/WireTransport.h`, native `IdfTransport.h`,
+1. Extend `examples/arduino/WireTransport.h`, native `IdfTransport.h`,
    `examples/shared_bus/SharedBus.h` and P4 hardware. Current adapters
    use TMP117 write policy. Bind permissions to the selected model,
    including CLI rebinding in `examples/common/CliOperations.cpp`. Test
-   every enable off/on, route changes and TMP116/N 07 denial. Finish F03
-   and X04. The adapter tests above cover the existing paths only.
-3. After review, require the wrapper's clean Release acceptance receipt.
+   every enable off/on, route changes and TMP116/N 07 denial. Keep an
+   unidentified ARA receive failure indeterminate without retiring the
+   adapter. Explicit timeout, busy bus or bus fault still retires it.
+   Update F03, F09, F12 and X02–X04 for actual adapter evidence.
+2. After review, require the wrapper's clean Release acceptance receipt.
    Build the full trap tree with
    `cmake --build build/p59/trap --config Release --parallel 6` and run
    `ctest --test-dir build/p59/trap -C Release -j 3 --output-on-failure --no-tests=error`.

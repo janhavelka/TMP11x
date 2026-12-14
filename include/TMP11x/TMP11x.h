@@ -48,17 +48,37 @@ struct AlertEventOrigin {
   std::optional<std::uint32_t> observedAtMs;   ///< Callback completion tick when available, including zero.
 };
 
-/// Comparator evidence captured by addressed CONFIG reads. Repeated excursions can coalesce.
+/// What a response can establish about the winning pin, independent of CONFIG flags.
+enum class AlertPinEffect : std::uint8_t {
+  UNSPECIFIED,  ///< Unknown responder, uncertain transfer, unverified route or DATA_READY routing.
+  MAY_DEASSERT, ///< Threshold alert mode. The winning pin can release without a CONFIG read.
+  THERM_HELD,   ///< Threshold therm mode. A response cannot clear an assertion.
+};
+
+/// One reported SMBus alert response byte. This is uncertain alert evidence.
+struct AlertResponse {
+  std::uint8_t raw = 0;  ///< Unmodified byte, even on a failed receive that reported data.
+  bool transferOk = false;  ///< A complete successful receive, possibly late.
+  bool listed = false;  ///< Address matches at least one listed instance. Other responders are unknown.
+  AlertPinEffect pinEffect = AlertPinEffect::UNSPECIFIED;  ///< No claim about the current GPIO level.
+  /// Decode the unshifted address without discarding unexpected values.
+  std::uint8_t address() const noexcept { return raw >> 1; }
+  /// Direction bit. One indicates above THIGH, zero below TLOW. Never infer the CONFIG flags.
+  bool high() const noexcept { return (raw & 1u) != 0; }
+};
+
+/// Addressed CONFIG observations and separate bus response evidence. Excursions can coalesce.
 struct AlertStatus {
   bool pendingHigh = false;    ///< At least one acknowledged above-high event since the previous take.
   bool pendingLow = false;     ///< At least one acknowledged below-low event since the previous take.
-  bool possibleLoss = false;   ///< Alert history may have a gap after a failed CONFIG read or loss of device state.
+  bool possibleLoss = false;   ///< History may have a gap after a failed CONFIG read, alert response or state loss.
   bool mixedOrUnknown = false; ///< Mixed/unverified captures, or pending events retained across a reset attempt.
   std::optional<AlertEventOrigin> firstEvent; ///< Retained attribution while either event is pending.
   std::optional<bool> thermHigh;              ///< HIGH at the last applicable therm observation. LOW is always zero.
   std::optional<ConfigReadSource> lastConfigSource; ///< Source of the most recent complete CONFIG read.
   std::optional<std::uint32_t> lastConfigAtMs;      ///< Time of that read and of thermHigh when present.
   std::uint16_t readClearMask = 0; ///< Flags acknowledged by that read: 0xE000 in alert or 0x2000 in therm.
+  std::optional<AlertResponse> lastResponse; ///< Latest matching response since takeAlertEvents(), separate from flags.
 };
 
 /// Per-instance evidence since the last accepted bind, end or unbind.
@@ -336,6 +356,36 @@ struct OperationResult {
     return writeRefusal && callbackCount ? callbackCount - 1 : callbackCount;
   }
 };
+
+/// Why a synchronous SMBus alert response scan stopped.
+enum class AlertScanStop : std::uint8_t {
+  REFUSED,          ///< Admission failed without bus traffic.
+  ADDRESS_NACK,     ///< Identified address NACK with zero bytes. The only normal terminator.
+  REPEATED_ADDRESS, ///< A responder appeared twice, even if its direction changed.
+  WORK_LIMIT,       ///< No space for another possible response.
+  DEADLINE,         ///< The whole-operation budget expired before or during a receive.
+  INDETERMINATE,    ///< A failed or malformed receive could not identify an empty bus.
+};
+
+/// Scan outcome. Inspect the response prefix even when the scan did not finish normally.
+struct AlertScanResult {
+  Status status;  ///< OK only on ADDRESS_NACK. Both repeat and capacity stops report WORK_LIMIT.
+  AlertScanStop stop = AlertScanStop::REFUSED; ///< Distinguishes terminal causes.
+  std::size_t responseCount = 0;  ///< Bytes recorded, including repeat, late or failed replies with data.
+  std::size_t callbackCount = 0;  ///< Receive attempts including a zero-byte terminator.
+  std::optional<Status> lastTransferStatus{}; ///< Normalized last callback outcome, independent of expiry.
+  std::size_t lastReceived = 0;  ///< Byte count reported by the last callback.
+};
+
+/// Receive one byte per callback at seven-bit 0x0C under exclusive segment ownership.
+/// Supply a Config with i2cReceive, bus context, clock and timeouts. List bound, free
+/// instances on this route, including aliases. An empty list leaves every address unknown.
+/// The caller lends @p responses for @p capacity entries. Capacity also caps callbacks,
+/// so allow room for the empty receive. No retries, per-device health charge or CONFIG reads.
+/// Matching instances retain the latest uncertain reply. A failed transfer loses pointer
+/// ownership across the list. An indeterminate receive risks alert loss on any participant.
+AlertScanResult scanAlertResponses(const Config& transport, TMP11x* const* participants, std::size_t count,
+                                   AlertResponse* responses, std::size_t capacity);
 
 /// Segment outcome. No callback result establishes a reload or lock on any one device.
 struct GeneralCallResult {
@@ -726,7 +776,7 @@ class TMP11x {
   /// TEMP acknowledges DATA_READY alone. Therm HIGH changes at completed threshold comparisons.
   AlertStatus getAlertStatus() const noexcept { return _alerts; }
 
-  /// Copy the current status to @p out, then clear pending events, their origin and loss indicators.
+  /// Copy status to @p out, then clear pending events, their origin, lastResponse and loss indicators.
   /// Succeeds even with no pending event. Keeps the therm level and last read effects. Zero callbacks.
   Status takeAlertEvents(AlertStatus& out) noexcept;
 

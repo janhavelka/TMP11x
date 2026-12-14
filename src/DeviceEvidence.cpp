@@ -94,6 +94,22 @@ void DeviceEvidence::invalidateForReset() noexcept {
   if (device._alerts.firstEvent) device._alerts.mixedOrUnknown = true;
 }
 
+AlertPinEffect DeviceEvidence::alertPinEffect() const noexcept {
+  const auto& settings = device._config.settings;
+  if (device._live.trust != ConfigTrust::VERIFIED || settings.pinFunction == PinFunction::DATA_READY) {
+    return AlertPinEffect::UNSPECIFIED;
+  }
+  return settings.alertMode == AlertMode::THERM ? AlertPinEffect::THERM_HELD : AlertPinEffect::MAY_DEASSERT;
+}
+
+void DeviceEvidence::observeAlertResponse(const AlertResponse* response, AlertPinEffect route) noexcept {
+  // The arbitration prose and timing diagrams disagree about CONFIG flags.
+  // An indeterminate receive may have acknowledged an unidentified participant.
+  device._alerts.possibleLoss = true;
+  if (response) device._alerts.lastResponse = *response;
+  if (route == AlertPinEffect::UNSPECIFIED) loseReadiness();
+}
+
 void DeviceEvidence::loseReadiness() noexcept {
   auto& live = device._live;
   live.readyPending = false;

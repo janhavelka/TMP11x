@@ -176,7 +176,7 @@ struct Config {
   void* gpioUser = nullptr;                 ///< Borrowed GPIO context.
   std::uint8_t offlineThreshold = 5;        ///< Positive consecutive tracked failure threshold.
   SensorSettings settings{};                ///< Stable desired settings and limit counts.
-  I2cReceiveFn i2cReceive = nullptr;        ///< Optional receive-only callback for retained TEMP reads.
+  I2cReceiveFn i2cReceive = nullptr;        ///< Optional retained TEMP (two bytes) or alert response (one at 0x0C).
   I2cWriteFn i2cGeneralCall = nullptr;      ///< Optional segment reset only. Address 0x00, one byte 0x06.
 };
 
