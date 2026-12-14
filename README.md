@@ -68,6 +68,13 @@ The same console supports retained jobs, finite watch and passive transfer count
 [Board wiring and transport limits](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md) and
 [Firmware image identities](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md).
 
+The host fixture also supports `--protocol 2`. Its `unique-id` command
+reads the [current EEPROM shadows](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-observations.md#raw-unique-id-words).
+Their contents can change and cannot authenticate a unit.
+To start managed operation without writing registers, supply a complete
+candidate to [`adopt` or `job start adopt`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#verify-only-adoption).
+Only a live match installs the candidate. Reading CONFIG can consume flags.
+
 The ESP32-P4 example runs managed initialization and a one-shot measurement
 on the application's selected route. It supports a second TMP117 or an
 optional TMP102 on the same controller. Supply the board settings before

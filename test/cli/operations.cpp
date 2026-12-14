@@ -208,6 +208,77 @@ void serviceOnce(Harness& h) {
   CHECK(h.f.bus.trace.size() <= before + 1);
 }
 
+void adoption() {
+  const std::string candidate = "continuous 0 1 0 0 alert low threshold unmanaged";
+  const auto sync = "adopt " + candidate;
+  const auto start = "job start adopt 1000 " + candidate;
+  Harness legacy;
+  CHECK(legacy.run("help").find("adopt") == std::string::npos);
+  status(legacy, sync, "INVALID_PARAM");
+  status(legacy, start, "INVALID_PARAM");
+  CHECK(legacy.f.bus.trace.empty());
+  const auto v2 = [](Fixture& f) {
+    f.advanceClock = true;
+    auto platform = f.platform(37);
+    platform.protocol = tmp11x_cli::Protocol::V2;
+    return platform;
+  };
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    const bool offset = model != Model::TMP116 && model != Model::TMP116N;
+    for (bool job : {false, true}) {
+      Harness h(model, v2);
+      const std::string prefix = job ? "job start adopt 1000 " : "adopt ";
+      status(h, prefix + candidate + " reload", "INVALID_PARAM");
+      status(h, prefix + "continuous 0 1 1 0 therm low threshold unmanaged", "INVALID_CONFIG");
+      if (!offset) status(h, prefix + "continuous 0 1 0 0 alert low threshold 0", "UNSUPPORTED");
+      CHECK(h.f.bus.trace.empty());
+      std::string result;
+      if (job) {
+        status(h, "job auto 0");
+        CHECK(field(h.run(start), "kind", "ADOPT"));
+        status(h, sync, "BUSY");
+        CHECK(h.f.bus.trace.empty());
+        for (int step = 0; step < 20 && h.f.device.operationActive(); ++step) {
+          const auto before = h.f.bus.trace.size();
+          h.run("job step");
+          CHECK(h.f.bus.trace.size() <= before + 1);
+        }
+        status(h, sync, "BUSY");
+        status(h, "job result 2", "TOKEN_MISMATCH");
+        result = h.run("job result 1");
+        CHECK(field(result, "op_status", "OK") && field(result, "kind", "ADOPT"));
+        CHECK(field(result, "callbacks", offset ? "6" : "5"));
+      } else {
+        result = h.run(sync);
+        CHECK(field(result, "profile_trust", "VERIFIED") && field(result, "write_attempts", "0"));
+      }
+      CHECK(field(result, "status", "OK") && field(result, "write_possible", "0"));
+      CHECK(field(result, "live_match", "1") && field(result, "defaults_match", "0"));
+      CHECK(field(result, "config_raw", "57344") && field(result, "observed_flags", "57344"));
+      CHECK(field(result, "offset_raw", offset ? "13107" : "null"));
+      CHECK(field(h.run("settings"), "managed_offset", "null") && h.f.device.isInitialized());
+      status(h, sync, "INVALID_CONFIG");
+      const std::uint8_t expected[]{15, 4, 1, 2, 3, 7};
+      CHECK(h.f.bus.trace.size() == (offset ? 6u : 5u) && h.f.counts.dataWrites == 0);
+      for (std::size_t n = 0; n < h.f.bus.trace.size(); ++n) {
+        const auto& transfer = h.f.bus.trace[n];
+        CHECK(transfer.combinedRead && transfer.tx == std::vector<std::uint8_t>{expected[n]});
+      }
+      allowedTransfers(h, offset);
+    }
+  }
+  Harness h(Model::TMP119, v2);
+  h.f.chip.words[1] = 0x0c00;
+  status(h, "adopt shutdown 0 1 0 0 alert low threshold unmanaged", "CONFIG_MISMATCH");
+  h.f.chip.words[1] = 0x0800;
+  const auto mismatch = h.run("adopt continuous 0 1 0 0 alert low threshold -1");
+  CHECK(field(mismatch, "status", "CONFIG_MISMATCH") && field(mismatch, "failed_ptr", "7"));
+  CHECK(field(mismatch, "offset_raw", "13107") && field(mismatch, "profile_trust", "UNKNOWN"));
+  CHECK(!h.f.device.isInitialized() && field(h.run("settings"), "managed_offset", "null"));
+  status(h, "adopt continuous 0 1 0 0 alert low threshold 13107");
+  CHECK(field(h.run("settings"), "managed_offset", "13107") && h.f.counts.dataWrites == 0);
+}
+
 void manualAndAutomatic() {
   Harness h;
   CHECK(field(h.run("job auto"), "auto", "1"));
@@ -403,6 +474,7 @@ int main() {
   invalidAndForbidden();
   modelRebind();
   lifecycleAndSettings();
+  adoption();
   manualAndAutomatic();
   destructiveJobFailure();
   writeRefusal();

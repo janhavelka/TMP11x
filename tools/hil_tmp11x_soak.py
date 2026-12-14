@@ -80,7 +80,7 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
         end = await request("config")
         reads += 1
         if end is not None:
-            check_config(end)
+            check_config(end, protocol=session.expected.protocol)
             integer(end, "at", 0, U32_MAX)
         return end
 

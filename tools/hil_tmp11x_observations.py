@@ -1,12 +1,18 @@
-"""Verify the words and read effects emitted by the protocol-v1 observation formatter."""
+"""Verify the words and read effects emitted by the CLI observation formatter."""
 
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 
 TMP116_MODELS = {"TMP116", "TMP116N"}
 TRANSPORT_ERRORS = {"I2C_ERROR", "I2C_NACK", "I2C_NACK_ADDR", "I2C_NACK_DATA",
                     "I2C_SHORT_TRANSFER", "I2C_TIMEOUT", "I2C_BUS"}
-OBSERVATION_STEPS = (("identity", "identity"), ("caps", "capabilities"), ("config", "configuration"),
-                     ("read", "temperature"), ("eeprom", "eeprom"), ("dump", "registers"))
+SCAN_COMMANDS = {"eeprom", "unique-id", "dump"}
+
+
+def observation_steps(protocol):
+    """Keep one shadow scan and the same evidence slot and transfer budget on each wire version."""
+    shadows = "unique-id" if protocol == 2 else "eeprom"
+    return (("identity", "identity"), ("caps", "capabilities"), ("config", "configuration"),
+            ("read", "temperature"), (shadows, "eeprom"), ("dump", "registers"))
 
 
 def nullable_integer(fields, key, low, high):
@@ -77,14 +83,15 @@ def check_identity(word, previous_id, model):
         failed_word(word, 0)
 
 
-def check_alert_history(record):
+def check_alert_history(record, protocol):
+    max_source = 6 if protocol == 2 else 5  # ADOPTION can retain a pending event on v2.
     for key in ("pending_high", "pending_low", "mixed", "alert_loss"):
         integer(record, key, 0, 1)
     nullable_integer(record, "therm_high", 0, 1)
-    nullable_integer(record, "last_config_source", 0, 5)
+    nullable_integer(record, "last_config_source", 0, max_source)
     nullable_integer(record, "last_config_at", 0, U32_MAX)
     pending = "1" in (record["pending_high"], record["pending_low"])
-    for key, maximum in (("first_source", 5), ("first_mode", 2), ("first_generation", U32_MAX)):
+    for key, maximum in (("first_source", max_source), ("first_mode", 2), ("first_generation", U32_MAX)):
         if pending:
             integer(record, key, 0, maximum)
         else:
@@ -106,8 +113,8 @@ def check_captured_flags(history, word, raw):
             expect(history, mixed=1)
 
 
-def check_config(word):
-    check_alert_history(word)
+def check_config(word, *, protocol=1):
+    check_alert_history(word, protocol)
     if word["status"] != "OK":
         failed_word(word, 0xe000)
         return
@@ -117,10 +124,16 @@ def check_config(word):
     check_captured_flags(word, word, raw)
 
 
-def check_scan(reply, cached_id, model, prior_config=None):
+def check_scan(reply, cached_id, model, prior_config=None, *, protocol=1):
     """Return the lower and upper read-attempt bounds for this sequential scan."""
     end = reply.terminal
-    eeprom = end["cmd"] == "eeprom"
+    eeprom = end["cmd"] in ("eeprom", "unique-id")
+    if end["cmd"] == "unique-id":
+        # A watch or trace can refuse the live command before a snapshot exists.
+        if end["status"] == "BUSY" and not reply.rows and "shadows" not in end:
+            expect(end, id=cached_id)
+            return 0, 0
+        expect(end, provenance="UNKNOWN")
     shadows = [5, 6, 7, 8] if model in TMP116_MODELS else [5, 6, 8]
     pointers = [15, 4, *shadows] if eeprom else [15, 0, 1, 2, 3, 4, 5, 6, 7, 8]
     names = {15: "DEVICE_ID", 0: "TEMP", 1: "CONFIG", 2: "THIGH", 3: "TLOW", 4: "EEPROM_UL", 7: "OFFSET"}
@@ -151,7 +164,7 @@ def check_scan(reply, cached_id, model, prior_config=None):
     if eeprom:
         expect(end, shadows=max(0, n - 2))
     else:
-        check_alert_history(end)
+        check_alert_history(end, protocol)
         if n >= 3:
             word = reply.rows[2]
             check_captured_flags(end, word, int(word["raw"]))

@@ -19,6 +19,7 @@ from hil_tmp11x_protocol import checksum
 
 FIELDS = {"fixture": "s2 fixture", "port": "COM17", "model": "TMP117", "address": "0x48",
           "route": "direct", "peers": "none", "campaigns": "observe"}
+ADOPT = "continuous 0 1 0 0 alert low threshold unmanaged".split()
 
 
 def grant(fields):
@@ -105,6 +106,32 @@ class SerialTests(unittest.TestCase):
         with self.assertRaises(hil.Blocked):
             hil.check_grant(grant(fields), self.args)
         hil.check_grant(grant({**fields, "exclusive": "yes"}), self.args)
+
+    def test_adoption_grant_and_v1_refusal(self):
+        self.args.adopt = ADOPT
+        prose = b"Observe and adopt this profile on the isolated s2 fixture, TMP117 COM17 at 0x48."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "100 kHz direct, adoption only",
+                  "scope": FIELDS, "bus_hz": 100000, "poll_ready": False, "trial_cycle": None}
+        for raw in (grant(FIELDS), json.dumps(FIELDS).encode()):
+            hil.check_grant(raw, self.args)
+        with self.assertRaisesRegex(hil.Blocked, "adopt"):
+            hil.check_grant(prose, self.args, json.dumps(review).encode())
+        review["adopt"] = ADOPT
+        hil.check_grant(prose, self.args, json.dumps(review).encode())
+        for source, selection in ((prose + b" Changed.", ADOPT), (prose, [*ADOPT[:-1], "0"])):
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(source, self.args, json.dumps({**review, "adopt": selection}).encode())
+        with patch.object(hil, "open_port") as opened:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(self.argv + ["--adopt", *ADOPT]), 2)
+            self.assertIn("protocol 2 observation image", json.loads(out.getvalue())["reason"])
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(["dry-run", "--model", "TMP117", "--adopt", *ADOPT]), 0)
+            self.assertEqual(json.loads(out.getvalue())["commands"], hil.observation_commands(2, ADOPT))
+            for other in (["--trial-cycle", "1"], ["--poll-ready"], ["--expect-absent"]):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(["dry-run", "--model", "TMP117", "--adopt", *ADOPT, *other]), 2)
+            opened.assert_not_called()
 
     def test_prose_review_is_bound_to_original_and_selected_campaign(self):
         prose = b"Only observe the TMP117 on the isolated s2 fixture. Use COM17 at 0x48. No changes."
@@ -405,7 +432,7 @@ class SerialTests(unittest.TestCase):
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
                            bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1, trace_caps=None,
-                           protocol=1):
+                           protocol=1, adopt=None):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -423,6 +450,10 @@ class SerialTests(unittest.TestCase):
             caps.extend(trace_caps)
         def frame(tokens):
             if protocol == 2:
+                if "cmd=eeprom" in tokens:
+                    tokens = ["cmd=unique-id" if t == "cmd=eeprom" else t for t in tokens]
+                    if "type=end" in tokens:
+                        tokens.append("provenance=UNKNOWN")
                 tokens = ["R2", *("protocol=2" if t == "protocol=1" else t for t in tokens[1:])]
             body = " ".join(tokens).encode("ascii")
             return body + b" *" + checksum(body) + b"\n"
@@ -430,24 +461,64 @@ class SerialTests(unittest.TestCase):
                                model="TMP117", address=72, timeout=3, bus_hz=bus_hz,
                                trial_cycle=trial_cycle, poll_ready=poll_ready, soak_ready=soak_ready,
                                soak_snapshot_s=600.0, soak_poll_ms=None, campaign=campaign, repeat=repeat,
-                               alert="open")
+                               alert="open", adopt=adopt)
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
         summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN",
-                   "image": {"address_mask": 1, "protocol": protocol}}
+                   "image": {"address_mask": 1, "protocol": protocol, "route_classes": ["observe"]}}
         if trace_caps is not None:
             args.trace_sweep = "guarded"
             args.trace_plan = {"cells": [{"limits": {"max_clock_us": 10}, "interval_us": 1000}]}
             summary["image"]["route_classes"] = ["observe", "volatile-cycle", "trace"]
         return port, summary, hil.run_session(args, wire, summary, self.root, verify_scope)
 
+    def test_adoption_observation_and_scope_recheck(self):
+        def terminal(seq, req, cmd, fields):
+            body = (f"R2 session=37 seq={seq} req={req} cmd={cmd} type=end index=0 model=TMP117 addr=72 id=279 "
+                    f"status=OK detail=0 rows=0 {fields}").encode()
+            return body + b" *" + checksum(body) + b"\n"
+        def counts(n):
+            return f"pointer_writes={n} data_writes=0 reads={n} mux_writes=0 saturated=0"
+        before = terminal(33, 16, "xfer", counts(18))
+        end = terminal(34, 17, "adopt", "config_raw=0 config_at=110 high_raw=0 high_at=111 low_raw=0 low_at=112 "
+                       "offset_raw=13107 offset_at=113 failed_ptr=null observed_flags=0 possible_loss=0 live_match=1 "
+                       "defaults_match=0 route_may_clear=57344 write_possible=0 write_attempts=0 profile_trust=VERIFIED")
+        settings = terminal(36, 19, "settings", "trust=VERIFIED generation=1 verified_at=110 dirty_reason=0 affected=0 "
+                            "verified_fields=0 mode=0 cycle=0 avg_code=0 alert_mode=0 polarity=0 pin=0 low_counts=0 "
+                            "high_counts=0 managed_offset=null")
+        with patch.object(hil.secrets, "randbelow", return_value=54):
+            suffix = before + end + terminal(35, 18, "xfer", counts(24)) + settings
+            port, summary, run = self.observation_replay(protocol=2, adopt=ADOPT, suffix=suffix)
+            self.assertTrue(asyncio.run(run))
+            self.assertEqual(summary["suites"], {"observe": "PASS", "adopt": "PASS"})
+            sent = [" ".join(line.decode().split()[3:-1]) for line in port.frames.splitlines()]
+            self.assertEqual(["version (bootstrap)", *sent[1:]], hil.observation_commands(2, ADOPT))
+            def withdrawn():
+                raise hil.Blocked("grant changed")
+            port, summary, run = self.observation_replay(protocol=2, adopt=ADOPT, suffix=before, verify_scope=withdrawn)
+            with self.assertRaisesRegex(hil.Blocked, "grant changed"):
+                asyncio.run(run)
+            self.assertNotIn(b" adopt ", port.frames)
+            self.assertEqual(summary["suites"]["observe"], "PASS")
+            for protocol, classes in ((1, ["observe"]), (2, ["volatile-cycle"])):
+                port, summary, run = self.observation_replay(protocol=protocol, adopt=ADOPT)
+                summary["image"]["route_classes"] = classes
+                with self.assertRaises(hil.Blocked):
+                    asyncio.run(run)
+                self.assertFalse(port.frames)
+
     def test_serial_framing_follows_the_image_before_bootstrap(self):
         with patch.object(hil.secrets, "randbelow", return_value=54):
-            port, _, run = self.observation_replay(protocol=2)
+            port, summary, run = self.observation_replay(protocol=2)
             self.assertTrue(asyncio.run(run))
             self.assertTrue(port.frames.startswith(b"Q2 0 55 version *680f80d8\nQ2 37 1 bus *4fc3d4bd\n"))
             self.assertTrue(all(line.startswith(b"Q2 ") for line in port.frames.splitlines()))
+            commands = [line.split()[3].decode() for line in port.frames.splitlines()]
+            self.assertEqual(["version (bootstrap)", *commands[1:]], hil.observation_commands(2))
+            self.assertIn("unique-id", commands)
+            self.assertNotIn("eeprom", commands)
+            self.assertEqual(summary["observation"]["eeprom"]["terminal"]["provenance"], "UNKNOWN")
             for selected, received in ((1, 2), (2, 1)):
                 with self.subTest(selected=selected):
                     port, summary, run = self.observation_replay(protocol=received)
@@ -456,6 +527,24 @@ class SerialTests(unittest.TestCase):
                         asyncio.run(run)
                     self.assertEqual(len(port.frames.splitlines()), 1)
                     self.assertTrue(port.frames.startswith(f"Q{selected} 0 55 version ".encode()))
+
+    def test_invalid_unique_id_stops_after_counter_snapshot(self):
+        for field, replacement in ((b"provenance=UNKNOWN", b"provenance=FACTORY"),
+                                   (b"pointer_writes=8", b"pointer_writes=7"),
+                                   (b"data_writes=0", b"data_writes=1")):
+            with self.subTest(field=field), patch.object(hil.secrets, "randbelow", return_value=54):
+                port, summary, run = self.observation_replay(protocol=2, trial_cycle=3)
+                lines = b"".join(port.chunks).splitlines(keepends=True)
+                end = next(i for i, line in enumerate(lines) if b"provenance=UNKNOWN" in line)
+                index = end if field.startswith(b"provenance") else end + 1
+                self.assertIn(field, lines[index])
+                body = lines[index].split(b" *")[0].replace(field, replacement)
+                lines[index] = body + b" *" + checksum(body) + b"\n"
+                port.chunks = lines[:end + 2]
+                self.assertFalse(asyncio.run(run))
+                self.assertEqual(summary["suites"]["observe"], "FAIL")
+                self.assertIsNone(summary["observation"]["registers"])
+                self.assertEqual([r.split()[3] for r in port.frames.splitlines()][-2:], [b"unique-id", b"xfer"])
 
     def test_trace_clock_and_capability_refuse_before_write(self):
         for caps in ([], ["trace=0", "clock_us=1"], ["trace=1", "clock_us=0"], ["trace=1", "clock_us=11"]):

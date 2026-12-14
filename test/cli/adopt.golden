@@ -1,0 +1,17 @@
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12
+R2 session=37 seq=2 req=1 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 mux_writes=0 saturated=0 *c208f891
+R2 session=37 seq=3 req=2 cmd=adopt type=end index=0 model=TMP117 addr=72 id=279 status=I2C_SHORT_TRANSFER detail=1 rows=0 config_raw=null config_at=null high_raw=null high_at=null low_raw=null low_at=null offset_raw=null offset_at=null failed_ptr=1 observed_flags=0 possible_loss=1 live_match=0 defaults_match=0 route_may_clear=57344 write_possible=0 write_attempts=0 profile_trust=UNKNOWN reason=Incomplete_fixture_read *4b444aa9
+R2 session=37 seq=4 req=3 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=3 data_writes=0 reads=3 mux_writes=0 saturated=0 *72162b7e
+R2 session=37 seq=5 req=4 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=3 data_writes=0 reads=3 mux_writes=0 saturated=0 *2c6a3a54
+R2 session=37 seq=6 req=5 cmd=job type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 auto=0 *9343f77b
+R2 session=37 seq=7 req=6 cmd=job type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 token=1 kind=ADOPT read_kind=null *f2b54ce2
+R2 session=37 seq=8 req=7 cmd=job type=end index=0 model=TMP117 addr=72 id=279 status=IN_PROGRESS detail=0 rows=0 *c4633730
+R2 session=37 seq=9 req=8 cmd=job type=end index=0 model=TMP117 addr=72 id=279 status=IN_PROGRESS detail=0 rows=0 *4da633ee
+R2 session=37 seq=10 req=9 cmd=job type=end index=0 model=TMP117 addr=72 id=279 status=IN_PROGRESS detail=0 rows=0 *eb5d809f
+R2 session=37 seq=11 req=10 cmd=job type=end index=0 model=TMP117 addr=72 id=279 status=IN_PROGRESS detail=0 rows=0 *8d98b224
+R2 session=37 seq=12 req=11 cmd=job type=end index=0 model=TMP117 addr=72 id=279 status=IN_PROGRESS detail=0 rows=0 *2a35a584
+R2 session=37 seq=13 req=12 cmd=job type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 *f8130d33
+R2 session=37 seq=14 req=13 cmd=job type=operation index=0 model=TMP117 addr=72 id=279 token=1 kind=ADOPT read_kind=null op_status=OK op_detail=0 write_possible=0 callbacks=6 last_physical_status=OK last_detail=0 cleared=57344 possible_cleared=0 observed_flags=0 last_ptr=7 last_raw=0 last_at=47 last_cleared=0 last_trust=VERIFIED last_generation=1 last_startup_proven=1 valid=0 *97b96bb8
+R2 session=37 seq=15 req=13 cmd=job type=end index=1 model=TMP117 addr=72 id=279 status=OK detail=0 rows=1 config_raw=256 config_at=32 high_raw=0 high_at=37 low_raw=0 low_at=42 offset_raw=0 offset_at=47 failed_ptr=null observed_flags=0 possible_loss=0 live_match=1 defaults_match=0 *17957195
+R2 session=37 seq=16 req=14 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=9 data_writes=0 reads=9 mux_writes=0 saturated=0 *fa193891
+R2 session=37 seq=17 req=15 cmd=settings type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 trust=VERIFIED generation=1 verified_at=32 dirty_reason=0 affected=0 verified_fields=0 mode=0 cycle=2 avg_code=0 alert_mode=0 polarity=0 pin=0 low_counts=0 high_counts=0 managed_offset=null *8f3c9cc0

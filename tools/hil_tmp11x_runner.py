@@ -11,14 +11,15 @@ from dataclasses import asdict, dataclass, field
 from hil_tmp11x_protocol import MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
 from hil_tmp11x_polling import run_polling
 from hil_tmp11x_soak import run_ready_soak
+from hil_tmp11x_adoption import ADMISSION_ERRORS, candidate_settings, check_adoption
 from hil_tmp11x_observations import (
-    OBSERVATION_STEPS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
-    check_scan, expect, nullable_integer as _nullable_integer,
+    SCAN_COMMANDS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
+    check_scan, expect, nullable_integer as _nullable_integer, observation_steps,
 )
 
 OBSERVATIONS = ("version", "model", "addr", "caps", "health", "settings", "jobs", "bus",
-                "latest", "xfer", "read", "identity", "config", "status", "dump", "eeprom")
-JOB_KINDS = {"init": ("INITIALIZE", "null"), "recover": ("RECOVER", "null"),
+                "latest", "xfer", "read", "identity", "config", "status", "dump", "eeprom", "unique-id")
+JOB_KINDS = {"init": ("INITIALIZE", "null"), "recover": ("RECOVER", "null"), "adopt": ("ADOPT", "null"),
              "configure": ("CONFIGURE", "null"), "read": ("READ", "LATEST"),
              "tryfresh": ("READ", "CONTINUOUS_FRESH"), "oneshot": ("READ", "ONE_SHOT")}
 READ_STATUSES = TRANSPORT_ERRORS | {
@@ -322,6 +323,7 @@ class ObservationSession:
         self.last_request = 0
         self._busy = False
         self._failed = False
+        self._last_reported_id = None
         self._deadline = math.inf
         self._last_counts = None
         self._counter_error = None
@@ -372,6 +374,7 @@ class ObservationSession:
         if record["type"] == "error":
             raise ProtocolError(f"firmware framing error: {record['reason']}")
         self.expected.check_route(record)
+        self._last_reported_id = record["id"]
         return record
 
     async def connect(self, *, bootstrap_id=None):
@@ -409,7 +412,68 @@ class ObservationSession:
             raise ProtocolError("connect before sending a request")
         if command not in OBSERVATIONS:
             raise ValueError("unsupported synchronous observation")
-        return await self._bounded(self._request, command)
+        if command == "unique-id" and self.expected.protocol != 2:
+            raise ValueError("unique-id requires protocol 2")
+        return await self._bounded(self._observe, command)
+
+    async def _observe(self, command):
+        cached_id = self._last_reported_id
+        reply = await self._request(command)
+        if command == "unique-id":
+            self._check_observation(command, reply, cached_id, None)
+        return reply
+
+    async def run_adopt(self, *profile, verify_scope=None) -> Reply:
+        """Verify and install an explicit live target without sensor writes."""
+        if not self.session:
+            raise ProtocolError("connect before sending a request")
+        if self.expected.protocol != 2:
+            raise ValueError("adopt requires protocol 2")
+        candidate = candidate_settings(self.expected.model, profile)
+        return await self._bounded(self._checked_adoption, candidate, verify_scope, self._request, "adopt", *profile)
+
+    async def _checked_adoption(self, candidate, verify_scope, perform, *args):
+        prior = self._last_reported_id
+        initial = (await self._request("xfer")).terminal
+        expect(initial, id=prior)
+        before = self._direct_observation_counts(initial)
+        if verify_scope:
+            verify_scope()
+        reply = await perform(*args)
+        final = (await self._request("xfer")).terminal
+        reads = self._direct_observation_counts(final)["reads"] - before["reads"]
+        op = None
+        if isinstance(reply, JobReply):
+            expect(reply.admission, id=prior)
+            if reply.admission["status"] != "OK":
+                if reply.admission["status"] not in ADMISSION_ERRORS or "token" in reply.admission:
+                    raise ProtocolError("invalid adoption admission refusal")
+                expect(final, id=prior, reads=before["reads"])
+                return reply
+            op, end = reply.operation, reply.retrieval
+            if op is None:
+                raise ProtocolError("lost adoption result")
+            expect(reply.control, id=end["id"])
+            status = op["op_status"]
+        else:
+            end = reply.terminal
+            status = end["status"]
+        expect(final, id=end["id"])
+        if not reads or prior != "null" or (status in TRANSPORT_ERRORS and end.get("failed_ptr") == "15"):
+            expect(end, id=prior)
+        if status not in READ_STATUSES:
+            raise ProtocolError("unknown adoption status")
+        if status == "BUSY" and not reads and "live_match" not in end:
+            return reply
+        check_adoption(end, op, status, self.expected.model, candidate, reads)
+        if status == "OK":
+            settings = (await self._request("settings")).terminal
+            expect(settings, status="OK", id=end["id"], trust="VERIFIED", verified_at=end["config_at"],
+                   dirty_reason=0, affected=0, **candidate)
+            integer(settings, "generation", 0, U32_MAX)
+            if op is not None:
+                expect(op, last_generation=settings["generation"])
+        return reply
 
     async def run_observation_campaign(self) -> ObservationCampaign:
         """Check each observation and its transfer attempts on the selected direct route."""
@@ -476,12 +540,12 @@ class ObservationSession:
                 expect(end, offset=supported, addressed_reset=supported, eeprom_words=4 - supported)
             return 0, 0
         elif command == "config":
-            check_config(end)
+            check_config(end, protocol=self.expected.protocol)
         elif command == "read":
             expect(end, source="REGISTER")
             _check_ordinary_read(end)
         else:
-            return check_scan(reply, cached_id, model, prior_config)
+            return check_scan(reply, cached_id, model, prior_config, protocol=self.expected.protocol)
         return int(status == "OK"), int(status == "OK" or status in TRANSPORT_ERRORS)
 
     async def _run_observation_campaign(self):
@@ -499,15 +563,15 @@ class ObservationSession:
             result.failure = f"initial counters: {error}"
             return result
 
-        for command, attribute in OBSERVATION_STEPS:
+        for command, attribute in observation_steps(self.expected.protocol):
             reply = await self._request(command)
             end = reply.terminal
-            setattr(result, attribute, reply if command in ("eeprom", "dump") else end)
+            scan = command in SCAN_COMMANDS
+            setattr(result, attribute, reply if scan else end)
             # Keep the counter reply even when the device returned a correlated failure.
             result.final = (await self._request("xfer")).terminal
             result.checkpoints[command] = result.final
             expect(result.final, id=end["id"])
-            scan = command in ("eeprom", "dump")
             if command != "identity" and not scan:
                 expect(end, id=cached_id)
             changed_target = scan and end["id"] != cached_id
@@ -592,7 +656,7 @@ class ObservationSession:
             if command == "stop" or (command == "job" and args[0] == "result"):
                 if record["type"] != "operation" or rows:
                     raise ProtocolError("unexpected record while waiting for operation terminal")
-            elif record["type"] != "row" or command not in {"dump", "eeprom", "trace-page"}:
+            elif record["type"] != "row" or (command not in SCAN_COMMANDS and command != "trace-page"):
                 raise ProtocolError("unexpected record while waiting for request terminal")
             rows.append(record)
 
@@ -609,12 +673,18 @@ class FixtureSession(ObservationSession):
     async def run_job(self, kind, timeout_ms, *profile, cancel_after_steps=None) -> JobReply:
         if not self.session:
             raise ProtocolError("connect before sending a request")
-        if kind not in JOB_KINDS or len(profile) != (9 if kind == "configure" else 0):
+        if kind not in JOB_KINDS or len(profile) != (9 if kind in ("configure", "adopt") else 0):
             raise ValueError("invalid job selector or profile arity")
         if type(timeout_ms) is not int or not 1 <= timeout_ms <= 0x7fffffff:
             raise ValueError("invalid job timeout")
         if cancel_after_steps is not None and (type(cancel_after_steps) is not int or cancel_after_steps < 0):
             raise ValueError("cancel step count must be a nonnegative integer")
+        if kind == "adopt":
+            if self.expected.protocol != 2:
+                raise ValueError("adopt requires protocol 2")
+            candidate = candidate_settings(self.expected.model, profile)
+            return await self._bounded(self._checked_adoption, candidate, None, self._run_job,
+                                       kind, timeout_ms, profile, cancel_after_steps)
         return await self._bounded(self._run_job, kind, timeout_ms, profile, cancel_after_steps)
 
     async def _run_job(self, kind, timeout_ms, profile, cancel_after_steps):
@@ -733,7 +803,7 @@ async def _fixture_command(args):
     job = args.command == "job"
     polling = args.command == "poll-ready"
     async with compiled_fixture(args.fixture, args.model, args.library, protocol=args.protocol,
-                                live_clock=job or polling or args.command == "watch",
+                                live_clock=job or polling or args.command in ("watch", "adopt"),
                                 stimulus="continuous" if polling else None) as session:
         await session.connect()
         if polling:
@@ -743,6 +813,9 @@ async def _fixture_command(args):
         elif args.command == "observe":
             reply = await session.run_observation_campaign()
             ok = reply.ok
+        elif args.command == "adopt":
+            reply = await session.run_adopt(*args.arguments)
+            ok = reply.terminal["status"] == "OK"
         elif job:
             reply = await session.run_job(args.arguments[0], args.job_timeout_ms, *args.arguments[1:],
                                           cancel_after_steps=args.cancel_after_steps)
@@ -778,9 +851,17 @@ def main():
     parser.add_argument("--oneshot", type=int, metavar="MS", help="explicit per-sample one-shot watch deadline")
     parser.add_argument("--stop-after-samples", type=int, metavar="N", help="send stop after observing N watch samples")
     parser.add_argument("--job-timeout-ms", type=int, help="firmware job deadline in milliseconds (default 1000)")
-    parser.add_argument("command", nargs="?", default="observe", choices=(*OBSERVATIONS, "observe", "job", "watch", "poll-ready"))
-    parser.add_argument("arguments", nargs="*", help="watch count and interval (ms), or job selector and optional profile")
+    parser.add_argument("command", nargs="?", default="observe", choices=(*OBSERVATIONS, "observe", "adopt", "job", "watch", "poll-ready"))
+    parser.add_argument("arguments", nargs="*", help="watch count and interval (ms), adoption profile or job selector and optional profile")
     args = parser.parse_args()
+    adoption = args.command == "adopt" or (args.command == "job" and args.arguments[:1] == ["adopt"])
+    if (args.command == "unique-id" or adoption) and args.protocol != 2:
+        parser.error(f"{'adopt' if adoption else 'unique-id'} requires --protocol 2")
+    if adoption:
+        try:
+            candidate_settings(args.model, args.arguments[1:] if args.command == "job" else args.arguments)
+        except ValueError as error:
+            parser.error(str(error))
     if args.command != "watch" and (args.oneshot is not None or args.stop_after_samples is not None):
         parser.error("watch options require the watch command")
     if args.command == "job":
@@ -792,7 +873,7 @@ def main():
         parser.error("job options require the job command")
     elif args.command == "watch" and len(args.arguments) != 2:
         parser.error("watch requires count and interval in milliseconds")
-    elif args.command != "watch" and args.arguments:
+    elif args.command not in ("watch", "adopt") and args.arguments:
         parser.error("unexpected observation arguments")
     try:
         return asyncio.run(_fixture_command(args))

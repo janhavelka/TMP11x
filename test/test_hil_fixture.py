@@ -33,6 +33,62 @@ async def exchange(executable, model, library, short_read=False, *, protocol=1):
         counts = (await session.observe("xfer")).terminal
         assert counts["status"] == "OK" and counts["saturated"] == counts["data_writes"] == "0"
         assert counts["pointer_writes"] == counts["reads"] == str(3 if short_read else len(result.rows))
+        if protocol == 2 and not short_read:
+            words = await session.observe("unique-id")
+            assert words.terminal["status"] == "OK" and words.terminal["provenance"] == "UNKNOWN"
+            for scan in (result, words):
+                assert [(r["shadow"], r["ptr"], int(r["raw"])) for r in scan.rows[2:]] == [
+                    (str(i), ptr, (int(ptr) - 4) * 0x1111) for i, ptr in enumerate(shadows, 1)
+                ]
+            counts = (await session.observe("xfer")).terminal
+            assert counts["reads"] == counts["pointer_writes"] == str(2 * len(result.rows))
+            assert counts["data_writes"] == counts["mux_writes"] == counts["saturated"] == "0"
+
+
+async def adoption_trials(executable, library):
+    profile = "continuous 0 1 0 0 alert low threshold unmanaged".split()
+    for model in sorted(MODELS):
+        offset = model not in {"TMP116", "TMP116N"}
+        for job in (False, True):
+            async with compiled_fixture(executable, model, library, protocol=2, live_clock=True) as session:
+                await session.connect()
+                if job:
+                    reply = await session.run_job("adopt", 3000, *profile)
+                    assert reply.ok and reply.operation["callbacks"] == ("6" if offset else "5")
+                    end = reply.retrieval
+                else:
+                    end = (await session.run_adopt(*profile)).terminal
+                assert end["status"] == "OK" and end["live_match"] == "1" and end["defaults_match"] == "0"
+                assert end["observed_flags"] == "57344" and end["offset_raw"] == ("13107" if offset else "null")
+                assert (await session.observe("health")).terminal["initialized"] == "1"
+                assert (await session.run_adopt(*profile)).terminal["status"] == "INVALID_CONFIG"
+                counts = (await session.observe("xfer")).terminal
+                assert counts["reads"] == ("6" if offset else "5") and counts["data_writes"] == "0"
+    for job in (False, True):
+        for n, ptr in enumerate((15, 4, 1, 2, 3, 7), 1):
+            async with compiled_fixture(executable, "TMP117", library, protocol=2, live_clock=True, short_at=n) as session:
+                await session.connect()
+                if job:
+                    reply = await session.run_job("adopt", 3000, *profile)
+                    assert not reply.ok and reply.operation["op_status"] == "I2C_SHORT_TRANSFER"
+                    end = reply.retrieval
+                else:
+                    end = (await session.run_adopt(*profile)).terminal
+                    assert end["status"] == "I2C_SHORT_TRANSFER"
+                assert end["failed_ptr"] == str(ptr) and end["possible_loss"] == str(int(ptr == 1))
+                assert end["live_match"] == "0" and (await session.observe("settings")).terminal["trust"] == "UNKNOWN"
+                assert (await session.observe("xfer")).terminal["reads"] == str(n)
+                if ptr == 2:
+                    campaign = await session.run_observation_campaign()
+                    assert campaign.ok, campaign.failure
+                    assert campaign.configuration["first_source"] == "6"
+    async with compiled_fixture(executable, "TMP119", library, protocol=2, live_clock=True) as session:
+        await session.connect()
+        cancelled = await session.run_job("adopt", 3000, *profile, cancel_after_steps=0)
+        assert cancelled.operation["op_status"] == "CANCELLED" and cancelled.operation["callbacks"] == "0"
+        mismatch = await session.run_adopt(*profile[:-1], "-1")
+        assert mismatch.terminal["status"] == "CONFIG_MISMATCH" and mismatch.terminal["failed_ptr"] == "7"
+        assert (await session.run_job("adopt", 3000, *profile[:-1], "13107")).ok
 
 
 async def main(executable):
@@ -41,11 +97,16 @@ async def main(executable):
         await asyncio.wait_for(exchange(executable, model, library), 15)
         await asyncio.wait_for(exchange(executable, model, library, protocol=2), 15)
         await asyncio.wait_for(observation_trial(executable, model, library), 15)
+        await asyncio.wait_for(observation_trial(executable, model, library, protocol=2), 15)
+    for model, last in (("TMP116N", 9), ("TMP117", 8)):
+        for read_number in range(4, last + 1):
+            await asyncio.wait_for(observation_trial(executable, model, library, read_number, protocol=2), 15)
     for read_number in range(1, 19):
         await asyncio.wait_for(observation_trial(executable, "TMP117", library, short_at=read_number), 15)
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True), 15)
     await asyncio.wait_for(exchange(executable, "TMP117", library, short_read=True, protocol=2), 15)
     await asyncio.wait_for(job_trials(executable, library), 30)
+    await asyncio.wait_for(adoption_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
     await asyncio.wait_for(trace_trial(executable, library), 15)
     await asyncio.wait_for(polling_trial(executable, library), 15)
@@ -227,14 +288,19 @@ async def polling_timestamp_faults(executable, library):
                 assert not backwards and not result["ok"] and "TEMP followed READY" in result["failure"]
 
 
-async def observation_trial(executable, model, library, short_at=None):
-    async with compiled_fixture(executable, model, library, short_at=short_at) as session:
+async def observation_trial(executable, model, library, short_at=None, *, protocol=1):
+    async with compiled_fixture(executable, model, library, short_at=short_at, protocol=protocol) as session:
         await session.connect()
         campaign = await session.run_observation_campaign()
         assert campaign.ok == (short_at is None), campaign.failure
         assert campaign.version["model"] == model and campaign.version["addr"] == "72"
         assert campaign.initial["reads"] == campaign.initial["pointer_writes"] == "0"
         tmp116 = model in {"TMP116", "TMP116N"}
+        pointers = [15, 4, 5, 6, 7, 8] if tmp116 else [15, 4, 5, 6, 8]
+        if short_at is None or short_at >= 4:
+            command = "unique-id" if protocol == 2 else "eeprom"
+            assert campaign.eeprom.terminal["cmd"] == command and command in campaign.checkpoints
+            assert campaign.eeprom.terminal.get("provenance") == ("UNKNOWN" if protocol == 2 else None)
         reads = short_at or (19 if tmp116 else 18)
         assert campaign.final["reads"] == campaign.final["pointer_writes"] == str(reads)
         for snapshot in (campaign.initial, campaign.final):
@@ -249,10 +315,12 @@ async def observation_trial(executable, model, library, short_at=None):
                 assert campaign.configuration["alert_loss"] == "1"
             elif short_at == 3:
                 assert campaign.temperature["possible_cleared"] == "8192"
-            elif short_at <= 8:
+            elif short_at <= 3 + len(pointers):
                 assert len(campaign.eeprom.rows) == short_at - 4
+                assert campaign.eeprom.terminal["failed_ptr"] == str(pointers[short_at - 4])
+                assert campaign.registers is None
             else:
-                assert len(campaign.registers.rows) == short_at - 9
+                assert len(campaign.registers.rows) == short_at - 4 - len(pointers)
         else:
             id_word = "4374" if tmp116 else "279"
             assert campaign.initial["id"] == "null"

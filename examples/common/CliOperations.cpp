@@ -46,6 +46,28 @@ SensorSettings profile(const Word* args) {
   return settings;
 }
 
+void adoptionFields(Fields& fields, const AdoptionEvidence& evidence) {
+  const auto word = [&](const char* name, const char* at, const std::optional<LimitObservation>& value) {
+    if (value) fields.number(name, value->raw);
+    else fields.add(name, "null");
+    if (value && value->observedAtMs) fields.number(at, *value->observedAtMs);
+    else fields.add(at, "null");
+  };
+  if (evidence.config) fields.number("config_raw", evidence.config->raw);
+  else fields.add("config_raw", "null");
+  if (evidence.config && evidence.config->timestampValid) fields.number("config_at", evidence.config->observedAtMs);
+  else fields.add("config_at", "null");
+  word("high_raw", "high_at", evidence.high);
+  word("low_raw", "low_at", evidence.low);
+  word("offset_raw", "offset_at", evidence.offset);
+  if (evidence.failedPointer) fields.number("failed_ptr", *evidence.failedPointer);
+  else fields.add("failed_ptr", "null");
+  fields.number("observed_flags", evidence.observedFlags);
+  fields.flag("possible_loss", evidence.possibleLoss);
+  fields.flag("live_match", evidence.liveMatch);
+  fields.flag("defaults_match", evidence.comparedDefaultsMatch);
+}
+
 void operationFields(Fields& fields, const OperationResult& result) {
   fields.number("token", result.token.serial);
   fields.add("kind", jobName(result.kind));
@@ -138,7 +160,11 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   const auto before = platform_.counters ? platform_.counters(platform_.user) : Counters{};
   Status status{};
   if (name == "begin") status = device_.begin();
-  else if (name == "recover") status = device_.recover();
+  else if (name == "adopt") {
+    AdoptionEvidence evidence{};
+    status = device_.adopt(profile(args), evidence);
+    adoptionFields(reply_.terminal, evidence);
+  } else if (name == "recover") status = device_.recover();
   else if (name == "reset") status = device_.reset();
   else if (name == "shutdown" || name == "mode") {
     status = device_.setMode(name == "shutdown" ? Mode::SHUTDOWN : mode(args[0]));
@@ -206,7 +232,10 @@ Status Cli::job(const Word* args, std::size_t count) {
   if (args[0] == "result") {
     OperationResult result{};
     const auto status = device_.takeResult({&device_, number<std::uint32_t>(args[1])}, result);
-    if (status.ok()) operationFields(reply_.addOperation(), result);
+    if (status.ok()) {
+      operationFields(reply_.addOperation(), result);
+      if (platform_.protocol == Protocol::V2 && result.adoption) adoptionFields(reply_.terminal, *result.adoption);
+    }
     return status;
   }
 
@@ -215,6 +244,7 @@ Status Cli::job(const Word* args, std::size_t count) {
   const auto kind = args[1];
   Status status{};
   if (kind == "init") status = device_.startInitialize(0, timeout, token);
+  else if (kind == "adopt") status = device_.startAdopt(profile(args + 3), 0, timeout, token);
   else if (kind == "recover") status = device_.startRecover(0, timeout, token);
   else if (kind == "configure") {
     if (!platform_.discoveryBinding) return missingBoard;

@@ -356,8 +356,11 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
   else if (is("identity")) scalar(device, ::TMP11x::command::deviceId, out);
   else if (is("status") || is("config")) scalar(device, ::TMP11x::command::config, out);
   else if (is("dump")) dump(device, out);
-  else if (is("eeprom")) eeprom(device, out);
-  else if (is("discover")) discovery(device, platform, out);
+  else if (is("eeprom") || is("unique-id")) {
+    eeprom(device, out);
+    // Scratch and persistent writes can both change the factory words.
+    if (is("unique-id")) fields.add("provenance", "UNKNOWN");
+  } else if (is("discover")) discovery(device, platform, out);
   else out.status = ::TMP11x::Status::Error(::TMP11x::Err::UNSUPPORTED, "Unavailable observation");
 }
 }  // namespace tmp11x_cli

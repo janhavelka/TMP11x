@@ -310,8 +310,8 @@ class CampaignTests(unittest.TestCase):
 
         original = hil_tmp11x_trial._profile
 
-        def without_offset(*args):
-            profile = original(*args)
+        def without_offset(*args, **kwargs):
+            profile = original(*args, **kwargs)
             profile["offset_counts"] = None
             return profile
 

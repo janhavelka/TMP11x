@@ -24,8 +24,10 @@ inline std::string checksum(std::string_view text) {
   return result;
 }
 
-inline std::string request(std::uint32_t id, const std::string& command, std::uint64_t session = 37) {
-  const auto body = "Q1 " + std::to_string(session) + " " + std::to_string(id) + " " + command;
+inline std::string request(std::uint32_t id, const std::string& command, std::uint64_t session = 37,
+                           tmp11x_cli::Protocol protocol = tmp11x_cli::Protocol::V1) {
+  const auto body = (protocol == tmp11x_cli::Protocol::V2 ? "Q2 " : "Q1 ") +
+                    std::to_string(session) + " " + std::to_string(id) + " " + command;
   return body + " *" + checksum(body) + "\n";
 }
 
@@ -68,7 +70,8 @@ struct Harness {
       const auto line = out.data.substr(start, end - start);
       const auto trailer = line.rfind(" *");
       CHECK(trailer != std::string::npos && line.substr(trailer + 2) == checksum(line.substr(0, trailer)));
-      CHECK(line.find("R1 session=" + std::to_string(platform.session) + " ") == 0);
+      const auto prefix = platform.protocol == tmp11x_cli::Protocol::V2 ? "R2 session=" : "R1 session=";
+      CHECK(line.find(prefix + std::to_string(platform.session) + " ") == 0);
       CHECK(field(line, "seq", std::to_string(++sequence)));
       start = end + 1;
     }
@@ -88,7 +91,7 @@ struct Harness {
 
   std::string run(const std::string& command) {
     const auto id = ++next;
-    auto result = send(request(id, command, platform.session));
+    auto result = send(request(id, command, platform.session, platform.protocol));
     CHECK(field(result, "req", std::to_string(id)) && field(result, "type", "end"));
     return result;
   }

@@ -74,6 +74,7 @@ struct Route {
   const char* name;
   Word arguments;
   bool observation;
+  Protocol since = Protocol::V1;
 };
 constexpr Route routes[] = {
     {"help", "", true}, {"version", "", true}, {"model", "", true}, {"addr", "", true},
@@ -81,6 +82,9 @@ constexpr Route routes[] = {
     {"bus", "", true}, {"latest", "", true}, {"xfer", "", true}, {"read", "", true},
     {"read", "--fresh", true}, {"identity", "", true}, {"config", "", true},
     {"status", "", true}, {"dump", "", true}, {"eeprom", "", true}, {"discover", "", true},
+    {"unique-id", "", true, Protocol::V2},
+    {"adopt", "MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},
+    {"job", "start adopt MS MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},
     {"bind", "MODEL ADDR", false}, {"unbind", "", false}, {"end", "", false},
     {"begin", "", false}, {"invalidate", "", false}, {"mode", "MODE", false},
     {"cycle", "CYCLE", false}, {"avg", "AVG", false}, {"limits", "COUNT COUNT", false},
@@ -109,10 +113,11 @@ bool matches(Word syntax, const Word* words, std::size_t count) {
   return syntax.empty();
 }
 
-void help(Fields& fields) {
+void helpCommands(Fields& fields, Protocol since) {
   char names[570]{};
   std::size_t used = 0;
   for (const auto& route : routes) {
+    if (route.since != since) continue;
     const auto start = used;
     const int n = std::snprintf(names + used, sizeof(names) - used, "%s%s%s%s",
         used ? "," : "", route.name, route.arguments.empty() ? "" : ":",
@@ -125,7 +130,13 @@ void help(Fields& fields) {
     std::replace(names + start, names + used, ' ', ':');
   }
   fields.add("commands", names);
-  fields.add("job_kinds", "init,configure,recover,read,tryfresh,oneshot");
+}
+
+void help(Reply& reply, Protocol protocol) {
+  // The original list and job selectors already fill the terminal buffer.
+  if (protocol == Protocol::V2) helpCommands(reply.addRow(), Protocol::V2);
+  helpCommands(reply.terminal, Protocol::V1);
+  reply.terminal.add("job_kinds", "init,configure,recover,read,tryfresh,oneshot");
 }
 
 }  // namespace
@@ -303,16 +314,16 @@ void Cli::completeLine() {
   reply_.reset();
   reply_.status = TMP11x::Status::Error(TMP11x::Err::INVALID_PARAM, "Unknown command or invalid arguments");
   for (const auto& route : routes) {
-    if (words[3] != route.name) continue;
+    if (route.since > platform_.protocol || words[3] != route.name) continue;
     command_ = route.name;
     if (!matches(route.arguments, words + 4, count - 4)) continue;
     const Word name = route.name;
     reply_.status = TMP11x::Status::Ok();
     if (name == "version") metadata();
-    else if (name == "help") help(reply_.terminal);
+    else if (name == "help") help(reply_, platform_.protocol);
     else if (route.observation) {
       const bool live = name == "read" || name == "identity" || name == "config" || name == "status" ||
-                        name == "dump" || name == "eeprom" || name == "discover";
+                        name == "dump" || name == "eeprom" || name == "unique-id" || name == "discover";
       if (live && (watch_.remaining || trace_.token)) {
         reply_.status = TMP11x::Status::Error(TMP11x::Err::BUSY, "Device is owned");
       } else {

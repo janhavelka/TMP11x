@@ -1,0 +1,16 @@
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP116N addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *ad03c25b
+R2 session=37 seq=2 req=1 cmd=unique-id type=row index=0 model=TMP116N addr=72 id=4374 reg=DEVICE_ID ptr=15 raw=4374 at=100 group=TMP116 compatible=1 revision=null *424fbcb0
+R2 session=37 seq=3 req=1 cmd=unique-id type=row index=1 model=TMP116N addr=72 id=4374 reg=EEPROM_UL ptr=4 raw=0 at=100 unlocked=0 busy=0 *94e5f78c
+R2 session=37 seq=4 req=1 cmd=unique-id type=row index=2 model=TMP116N addr=72 id=4374 reg=SHADOW shadow=1 ptr=5 raw=4369 at=100 *bccd5c0d
+R2 session=37 seq=5 req=1 cmd=unique-id type=row index=3 model=TMP116N addr=72 id=4374 reg=SHADOW shadow=2 ptr=6 raw=8738 at=100 *934c7545
+R2 session=37 seq=6 req=1 cmd=unique-id type=row index=4 model=TMP116N addr=72 id=4374 reg=SHADOW shadow=3 ptr=7 raw=13107 at=100 *3459f9ef
+R2 session=37 seq=7 req=1 cmd=unique-id type=row index=5 model=TMP116N addr=72 id=4374 reg=SHADOW shadow=4 ptr=8 raw=17476 at=100 *f8604b34
+R2 session=37 seq=8 req=1 cmd=unique-id type=end index=6 model=TMP116N addr=72 id=4374 status=OK detail=0 rows=6 shadows=4 failed_ptr=null provenance=UNKNOWN *4735c27a
+R2 session=37 seq=9 req=2 cmd=xfer type=end index=0 model=TMP116N addr=72 id=4374 status=OK detail=0 rows=0 pointer_writes=6 data_writes=0 reads=6 mux_writes=0 saturated=0 *27fb8727
+R2 session=37 seq=10 req=3 cmd=unique-id type=row index=0 model=TMP116N addr=72 id=4374 reg=DEVICE_ID ptr=15 raw=4374 at=100 group=TMP116 compatible=1 revision=null *2c193431
+R2 session=37 seq=11 req=3 cmd=unique-id type=row index=1 model=TMP116N addr=72 id=4374 reg=EEPROM_UL ptr=4 raw=0 at=100 unlocked=0 busy=0 *51f78f1d
+R2 session=37 seq=12 req=3 cmd=unique-id type=row index=2 model=TMP116N addr=72 id=4374 reg=SHADOW shadow=1 ptr=5 raw=4369 at=100 *6b3b9f9a
+R2 session=37 seq=13 req=3 cmd=unique-id type=row index=3 model=TMP116N addr=72 id=4374 reg=SHADOW shadow=2 ptr=6 raw=8738 at=100 *5269f572
+R2 session=37 seq=14 req=3 cmd=unique-id type=row index=4 model=TMP116N addr=72 id=4374 reg=SHADOW shadow=3 ptr=7 raw=13107 at=100 *2458e8f6
+R2 session=37 seq=15 req=3 cmd=unique-id type=end index=5 model=TMP116N addr=72 id=4374 status=I2C_SHORT_TRANSFER detail=1 rows=5 shadows=3 failed_ptr=8 provenance=UNKNOWN *63a86308
+R2 session=37 seq=16 req=4 cmd=xfer type=end index=0 model=TMP116N addr=72 id=4374 status=OK detail=0 rows=0 pointer_writes=12 data_writes=0 reads=12 mux_writes=0 saturated=0 *3289b673

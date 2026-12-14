@@ -214,10 +214,40 @@ applies that choice to both ends of the pipe. Serial sessions take
 their protocol from the admitted image. The golden test checks that
 wrong-version requests leave the bus and request watermark untouched.
 
+The v2 observation campaign uses `unique-id` in the EEPROM step.
+It preserves the `eeprom` result slot and records the counter snapshot
+under `checkpoints["unique-id"]`. The transfer totals stay the same.
+For v1 the runner refuses a standalone `unique-id` before sending it.
+The [TMP116N](../test/cli/unique-id-TMP116N.golden) and
+[TMP117](../test/cli/unique-id-TMP117.golden) transcripts show the two
+maps and a short final word. [Interpreting the raw rows](cli-observations.md#raw-unique-id-words)
+
+For [adoption](cli-protocol.md#verify-only-adoption), choose the entire
+expected live profile explicitly. The commands below match the ordinary
+fixture's synthetic zero limits. The runner brackets the operation with
+`xfer`, checks each available word and verifies the installed `settings`
+on success. The [timed transcript](../test/cli/adopt.golden) uses a separate
+CONV 2 stimulus. It retains a short CONFIG read followed by a successful
+job under a new request.
+
 ```sh
 ctest --test-dir build/host -C Release -R "^(cli_parser_cpp|cli_operations_cpp|cli_golden|hil_runner_fixture)$" --output-on-failure --no-tests=error
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 xfer
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 unique-id
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 job adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --adopt continuous 0 1 0 0 alert low threshold unmanaged
 ```
+
+Serial `--adopt` requires a v2 image with the `observe` class. All
+currently accepted images fail this check before the port opens. The
+serial runner performs the observation baseline first and rechecks the
+original observation grant immediately before synchronous adoption.
+A reviewed prose interpretation must include `adopt` as the exact array
+of nine argument strings. Use this selection alone. A match changes the
+driver's desired profile and initializes it. The runner leaves this
+verified state in place. The command can consume flags and sends no
+sensor data writes.
 
 ### Limits of the register fixture
 

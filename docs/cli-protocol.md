@@ -18,7 +18,9 @@ mismatch without retrying. The v2 session-zero bootstrap for request 1 is
 
 The shared CLI fixes `Platform::protocol` at construction. Board builds
 default to v1. The compiled host fixture accepts `--protocol 2` before
-boot. Both versions use the commands below. A checksummed request with
+boot. Both versions support the common commands below. V2 also offers
+[`unique-id`](cli-observations.md#raw-unique-id-words) and
+[verify-only adoption](#verify-only-adoption). A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
 See the [requests](../test/cli/protocol2.in) and [expected replies](../test/cli/protocol2.golden).
@@ -69,7 +71,7 @@ The owner calls `feed` with received bytes, retains its unconsumed suffix, and c
 
 ## Implemented command grammar
 
-Commands and arguments are case-sensitive. Each line in this table is exhaustive. Invalid syntax or an unknown command returns INVALID_PARAM before device I/O. Unsupported model operations return UNSUPPORTED. Passive `help` lists all forms in the comma-separated `commands` field, with colon-separated argument positions. `job_kinds` expands the job selectors.
+Commands and arguments are case-sensitive. Each line in this table is exhaustive. Invalid syntax or an unknown command returns INVALID_PARAM before device I/O. Unsupported model operations return UNSUPPORTED. Passive `help` lists forms in comma-separated `commands` fields, with colon-separated argument positions. The terminal lists the common forms and `job_kinds` lists the common job selectors. V2 sends an additional `commands` row before the terminal for v2-only forms.
 
 | Command | Effect and bound |
 | --- | --- |
@@ -79,6 +81,7 @@ Commands and arguments are case-sensitive. Each line in this table is exhaustive
 | `identity`, `config`, `status` | One addressed ID or CONFIG read. CONFIG acknowledges DATA_READY and, in alert mode, comparator flags. Retained software alert evidence is available alongside the observation. |
 | `dump` | One sequential identity-first register snapshot, up to ten words. A failure stops acquisition and retains earlier evidence. |
 | `eeprom` | Identity, lock/busy and up to four model-mapped volatile shadows. Each word has its own observation time. No register-data writes. |
+| `unique-id` (v2 only) | Read the same raw shadows once with `provenance=UNKNOWN`. No arguments. V1 treats the command as unknown and returns `cmd=null status=INVALID_PARAM` before any transfer. |
 | `discover` | At most four explicitly authorized candidate ID reads through application-supplied bindings. Never implicit. Active/pending ownership prevents discovery. A compatible response alone cannot establish the exact part. |
 
 ## Lifecycle, settings and owner commands
@@ -96,6 +99,8 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `oneshot ms`, `reset` | Explicit bounded guarded one-shot, or typed model-gated addressed reset. One-shot requires desired shutdown and its own guarded baseline. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
+| `adopt mode code samples low-counts high-counts comparator polarity pin offset-value` (v2) | Verify the candidate against the live device. A complete timely match installs it without register writes. |
+| `job start adopt ms mode code samples low-counts high-counts comparator polarity pin offset-value` (v2) | Copy the same candidate into an ADOPT job. Admission is bus-silent. Poll and retrieve the result by token. |
 | `job auto`, `job auto 0\|1`, `job step` | Query/set automatic polling. Default is 1. One automatic owner turn or one manual step has a one-transfer budget. Manual mode preserves the admission deadline. |
 | `job cancel`, `job result token` | Bus-silent cancellation or take of the matching retained operation. Token is a decimal serial from 1–4294967295. Report any earlier possible hardware effect. |
 | `watch n ms`, `watch n ms --oneshot timeout-ms`, `stop` | Finite count 1–65535 and positive interval in milliseconds. Default observes TEMP. Explicit one-shot uses the supplied positive deadline for each sample. Stop cancels scheduling without I/O and reports partial effects. |
@@ -121,6 +126,37 @@ A continuous-fresh operation record includes `ready_at_admission`. A successful 
 Synchronous begin, recover, reset, setting and one-shot replies include `write_attempts` when the adapter supplies unsaturated counters across the driver call. The count includes failed attempts. Missing or saturated evidence yields null. The cycle trial compares this count with the change in since-boot counters, including when a command returns a logical failure.
 
 Protocol-v1 EEPROM routes observe volatile shadows. v1.0.0 provides no commissioning or bus-command route: there is no EEPROM programming, raw write, general-call reset or alert-response route. The runner's opt-in cycle trial restores the original cycle through the guarded settings API and verifies the stable profile, including any unmanaged offset. [Trial and restoration](testing.md#serial-acquisition-and-dry-run) · [Lifecycle and campaign contract](prompts/CLI_CONTRACT.md)
+
+### Verify-only adoption
+
+Use the complete `job start configure` profile in either v2 form. The
+driver must be bound, uninitialized and free with UNKNOWN trust and no
+unresolved dirty state. Maintain stable power and ownership through the
+comparison. Neither form invalidates, rebinds, calls `begin` or repairs a
+mismatch. V1 rejects both forms before any transfer.
+
+The [driver](api-contracts.md#stage-57-adoption-trigger-and-reset-contract)
+checks identity, startup and EEPROM_UL before reading CONFIG, THIGH, TLOW
+and any supported OFFSET. With an idle guard that takes five combined reads
+on TMP116/N and six on other models. BUSY can require another guard and
+CONFIG read within the deadline. CONFIG can consume flags. Select
+`unmanaged` to leave calibration with its owner. TMP116/N requires this
+selection and skips pointer 7.
+
+The synchronous terminal and the terminal after a retrieved ADOPT
+operation carry the following evidence. For a job use the operation's
+`op_status` to decide success. Retrieval itself can succeed after a
+cancellation or fault. A syntax or ownership refusal can precede any
+attempt and omit these fields.
+
+| Fields | Interpretation |
+| --- | --- |
+| `config_raw high_raw low_raw offset_raw` and corresponding `config_at high_at low_at offset_at` | Unsigned complete words and millisecond completion ticks, null where absent. A mismatched or late complete word remains visible. |
+| `failed_ptr` | First failed transfer or comparison when known. Expiry between steps or cancellation can leave it null. |
+| `observed_flags possible_loss` | Union of HIGH, LOW and READY across completed CONFIG reads, including BUSY words, and possible acknowledgement on an incomplete CONFIG read. |
+| `live_match defaults_match` | Only a timely match installs a VERIFIED generation with `verified_at=config_at`. These commands provide no reload evidence, so `defaults_match` stays 0. |
+
+[Example transcript](../test/cli/adopt.golden) · [Runner checks](testing.md#run-the-compiled-cli-fixture)
 
 ## Firmware-timed READY trace
 

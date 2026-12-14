@@ -1,6 +1,6 @@
 # Stage 61 — CLI and HIL runner integration
 
-**PARTIAL, 2026-12-14.** Started on main at
+**PARTIAL, 2026-12-15.** Started on main at
 `ea522d7903099e23b000e531f0ea641043c1e4e7`. The stage 60 closure
 matched the requested subject and four documentation paths over
 `b703673`. Wrapper receipt `20261214-064457-docs-45432` passed. The run
@@ -131,11 +131,121 @@ rows for all six models and handled a TMP117 short read in both versions.
 with each of `xfer`, `observe`, `watch 2 10` and `job init` exited 0.
 All four reported a compiled fixture and no physical run.
 
+## Raw unique-ID words
+
+The compiled framing checkpoint `4f101ea3c1dd14e732239e6b71d4a435e783fb5a`
+matched the requested subject and 15 paths over `336bbca`. Wrapper receipt
+`20261214-072304-native-50280` passed 57/57 on those edits before commit.
+The run log records commit at 07:24:27 and equality with origin/main at
+07:24:30 Prague time on December 14. This slice uses that base.
+
+Rechecked the [pinned maps and conflicting ID descriptions](../variants.md#eeprom-shadow-and-traceability)
+in SBOS740A pp.17,24,29–31, SNOSD82D pp.18,25,30–32 and SNIS236
+pp.20,32,37–39. TMP116/N have data shadows at 05–08 hex. TMP117/M/N
+and TMP119 have 05, 06 and 08 despite references to four words.
+Their 07 is OFFSET. SBAT024 pp.2–4 requires the shipment lot code
+for tier 1B. No bit layout or read authenticates the current contents.
+The local TMP1x2 checkout still matched `0d5b1ab` with no reported
+changes. Its firmware identity check supplies no EEPROM decoding rule.
+
+The [shared CLI](../../examples/common/Tmp11xCli.cpp) lists v2 additions
+in a help row. V1 already uses 596 bytes of a 600-byte terminal buffer.
+[`unique-id`](../cli-observations.md#raw-unique-id-words) reuses the
+stage 60 handoff's `readEepromSnapshot` path. It reads DEVICE_ID,
+EEPROM_UL and the raw one-based shadows, marking provenance unknown.
+The [runner](../../tools/hil_tmp11x_runner.py) uses one scan per campaign,
+`eeprom` on v1 and `unique-id` on v2. The summary keeps the EEPROM slot.
+It never uses these words as a physical unit identifier.
+
+During implementation the runner accepted a change from null to 279
+after a failed first read without an ID row. It now checks the
+[preceding reported ID](../../test/test_hil_runner.py) when no word
+arrived. A malformed standalone reply ends the connection. A correlated
+scan failure retains the campaign counter snapshot and stops dependent work.
+
+Reused the MinGW Release directory and repeated the exact build and
+seven-test CTest commands under [compiled fixture framing](#compiled-fixture-framing)
+with CMake 4.0.1, GCC 15.1.0 and Python 3.12.10. All four targets built
+and all seven tests passed, including 52 runner and 36 serial unit tests.
+
+| Focus | Result on edits over `4f101ea` |
+| --- | --- |
+| [CLI traces](../../test/cli/parser.cpp) and [fixture](../../test/test_hil_fixture.py) | All six models matched `eeprom`. Six combined reads on TMP116/N and five on the other models. No data writes, CONFIG, TEMP, OFFSET or segment traffic. Extra arguments, watch, active and retained jobs and traces refused without traffic. A mismatched ID stopped after one read. |
+| [TMP116N](../../test/cli/unique-id-TMP116N.golden) and [TMP117](../../test/cli/unique-id-TMP117.golden) | Literal replies matched, including a short last word. Campaign faults at every scan position kept only completed rows. V1 golden files stayed identical. Boot, help, unknown-command and counter checksums matched the pre-edit v1 fixture. |
+| [Serial replay](../../test/test_hil_serial.py) | V2 requests matched the plan. Forged provenance, inconsistent counters and a data write each stopped after `xfer`, before `dump` or a trial. |
+| `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --protocol 2 --model MODEL COMMAND` | `unique-id` and `observe` exited 0 for each model. Campaigns used 19 or 18 combined reads. Default and explicit v1 refused `unique-id` at argument parsing with exit 2. |
+| `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | 14 pinned PDF hashes matched. Managed PlatformIO 6.2.0. |
+| `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py` | Six-model ledger and 35 regressions passed. |
+| `python -B scripts/check_promptset.py`, `git diff --check HEAD` | 70 stages and whitespace passed. |
+
+## Verify-only adoption
+
+The wrapper deferred the 27 paths in `commit_20261214-235704.json` over
+`4f101ea3c1dd14e732239e6b71d4a435e783fb5a`. Receipt
+`20261215-000732-native-19968` passed configure and build and 56 of 57
+tests. In `04.log`, Doxygen treated the local link in
+[CLI observations](../cli-observations.md#raw-unique-id-words) as a
+reference to a heading outside the public inputs. The guide now uses the
+repository URL for that heading. The combined checkpoint retains the
+raw ID changes. No intermediate commit or new upstream claim.
+
+Rechecked the register maps and CONFIG, limit, EEPROM_UL and OFFSET
+tables in SBOS740A pp.17,24–31, SNOSD82D pp.18,25–32 and SNIS236
+pp.20,32–39 against the [adoption contract](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract),
+[apply steps](../../src/Apply.cpp) and [comparison](../../src/Configuration.cpp).
+The startup wait and the separate EEPROM guard remain in the driver.
+The clean local TMP1x2 checkout still matched `0d5b1ab`. Its runner
+correlates admitted jobs. TMP11x uses the token, operation and retrieval
+records of its own protocol.
+
+The [CLI](../../examples/common/CliOperations.cpp) accepts the same nine
+profile arguments as configure for v2 `adopt` and `job start adopt`.
+Both use the driver with unknown reload provenance. The synchronous
+terminal and the job retrieval terminal report the completed words,
+ticks, failed pointer, observed flags, possible loss and match flags.
+The job record retains its separate outcome and transfer evidence.
+Neither route changes the binding or emits sensor data writes.
+
+The [runner](../../tools/hil_tmp11x_runner.py) checks counters on both
+sides, [validates the evidence](../../tools/hil_tmp11x_adoption.py) and
+checks the installed profile and CONFIG timestamp on success. The
+[serial option](../../tools/hil_tmp11x_serial.py) selects synchronous
+adoption after a successful observation campaign. It requires the v2
+observation class and observation grant. It rechecks scope immediately
+before dispatch. Prose review binds the exact candidate. All accepted
+images remain v1. Serial v2 evidence below is synthetic.
+
+After an injected THIGH failure the next campaign rejected a retained
+alert from source 6. The observation validators now admit ADOPTION only
+on v2. The expanded run first failed in the soak and offset test doubles
+because they lacked the target or protocol argument. Updated those doubles
+and repeated the affected checks. Damaged transcripts also exposed missing
+checks for a refusal with traffic, a changed terminal poll ID and lost
+CONFIG acknowledgement. Each now fails the runner's evidence check.
+
+Focused Release checks used CMake 4.0.1, MinGW GCC 15.1.0 and Python
+3.12.10 on the combined edits over `4f101ea`, in the existing build tree.
+
+```powershell
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep)$' --output-on-failure --no-tests=error
+```
+
+| Check | Result |
+| --- | --- |
+| Build and CTest above | Four targets built. All 10 tests passed, including trial, campaign and trace consumers. Logs in `build/p61/build.log` and `build/p61/cli-final.log`. |
+| [CLI traces](../../test/cli/operations.cpp), [literal transcript](../../test/cli/adopt.golden) and [compiled fixture](../../test/test_hil_fixture.py) | Both forms passed on six models. Idle traces read 15, 4, 1, 2, 3 and only on capable models 7. Zero data writes or segment traffic. Short reads at each position, cancellation, model gates, MOD aliases, offset mismatch and retained alerts checked. V1 transcripts unchanged. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py` | 56 and 38 passed. Covered changed words, ticks, counters, identity and provenance, serial replay, narrowed prose, grant changes before dispatch and refusal of v1 before port open. |
+| `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --protocol 2 --model MODEL COMMAND` | `unique-id`, `adopt continuous 0 1 0 0 alert low threshold unmanaged` and `job adopt continuous 0 1 0 0 alert low threshold unmanaged` passed for all six models. Default and explicit v1 refused each with exit 2. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | Doxygen 1.13.2 passed all 138 pages, anchors and local links. All 14 pinned PDF hashes matched. Managed PlatformIO 6.2.0. |
+| `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Six-model ledger, 35 regressions, 70 stages and whitespace passed. |
+
 ## Remaining work
 
-Next, expose the model-specific ID words through a v2 observation
-command and check the raw words against the existing EEPROM scan.
-Keep v1 unchanged and avoid inferring physical continuity from the words.
+Next, expose power-on image capture only with a witnessed same-target
+reload and continuous ownership. Compare selected fields without I²C.
+Preserve the evidence boundary between a live adoption and stored
+defaults. Keep v1 unchanged.
 Extend the profile checks when new image classes and firmware arrive.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts

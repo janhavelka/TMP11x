@@ -173,6 +173,16 @@ void localRefusalsAndCache() {
   CHECK(h.f.counts.reads == reads + 1 && h.f.counts.dataWrites == writes);
 }
 
+void checkShadowReads(const Harness& h, std::size_t start, bool four) {
+  const std::vector<std::uint8_t> expected = four ? std::vector<std::uint8_t>{15, 4, 5, 6, 7, 8}
+                                                 : std::vector<std::uint8_t>{15, 4, 5, 6, 8};
+  CHECK(h.f.bus.trace.size() == start + expected.size());
+  for (std::size_t i = 0; i < expected.size(); ++i) {
+    const auto& trace = h.f.bus.trace[start + i];
+    CHECK(trace.combinedRead && trace.address == 0x48 && trace.tx == std::vector<std::uint8_t>{expected[i]});
+  }
+}
+
 void shadowMapsAndEffects() {
   using TMP11x::Model;
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
@@ -186,13 +196,7 @@ void shadowMapsAndEffects() {
     CHECK(field(config, "raw", "49152") && field(config, "cleared", "57344") && h.f.chip.words[1] == 0);
     const auto start = h.f.bus.trace.size();
     CHECK(field(h.run("eeprom"), "status", "OK"));
-    const std::vector<std::uint8_t> expected = four ? std::vector<std::uint8_t>{15, 4, 5, 6, 7, 8}
-                                                   : std::vector<std::uint8_t>{15, 4, 5, 6, 8};
-    CHECK(h.f.bus.trace.size() == start + expected.size());
-    for (std::size_t i = 0; i < expected.size(); ++i) {
-      const auto& trace = h.f.bus.trace[start + i];
-      CHECK(trace.combinedRead && trace.address == 0x48 && trace.tx == std::vector<std::uint8_t>{expected[i]});
-    }
+    checkShadowReads(h, start, four);
     const auto beforeDiscover = h.f.bus.trace.size();
     CHECK(field(h.run("discover"), "status", "OK"));
     CHECK(h.f.bus.trace.size() == beforeDiscover + 1 && h.f.bus.trace.back().tx[0] == 15 &&
@@ -211,6 +215,58 @@ void shadowMapsAndEffects() {
     CHECK(partial.f.bus.trace.size() == 3 && partial.f.counts.dataWrites == 0);
     CHECK(field(partial.run("xfer"), "pointer_writes", "3") && field(partial.run("xfer"), "reads", "3"));
   }
+}
+
+void uniqueIdObservations() {
+  using TMP11x::Model;
+  const auto v2 = [](Fixture& f) {
+    auto platform = f.platform(37);
+    platform.protocol = tmp11x_cli::Protocol::V2;
+    return platform;
+  };
+  Harness legacy;
+  CHECK(legacy.run("help").find("unique-id") == std::string::npos);
+  const auto unknown = legacy.run("unique-id");
+  CHECK(field(unknown, "cmd", "null") && field(unknown, "status", "INVALID_PARAM"));
+  CHECK(legacy.f.bus.trace.empty());
+
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Harness h(model, v2);
+    const auto help = h.run("help");
+    CHECK(field(help, "status", "OK") && field(help, "rows", "1"));
+    CHECK(help.find("unique-id") != std::string::npos && help.find(",eeprom,") != std::string::npos);
+    CHECK(field(h.run("unique-id 1"), "status", "INVALID_PARAM") && h.f.bus.trace.empty());
+    h.f.chip.words[5] = 0;
+    h.f.chip.words[6] = 0xff81;
+    const auto result = h.run("unique-id");
+    CHECK(field(result, "status", "OK") && field(result, "provenance", "UNKNOWN"));
+    CHECK(result.find(" shadow=1 ptr=5 raw=0 ") != std::string::npos);
+    CHECK(result.find(" shadow=2 ptr=6 raw=65409 ") != std::string::npos);
+    checkShadowReads(h, 0, model == Model::TMP116 || model == Model::TMP116N);
+    CHECK(h.f.counts.dataWrites == 0);
+    CHECK(h.f.chip.words[1] == 0xe000 && !h.f.device.isInitialized());
+  }
+
+  Harness h(Model::TMP117, v2);
+  CHECK(field(h.run("watch 2 10"), "status", "OK"));
+  CHECK(field(h.run("unique-id"), "status", "BUSY"));
+  CHECK(field(h.run("stop"), "status", "OK"));
+  CHECK(field(h.run("job start init 100"), "status", "OK"));
+  CHECK(field(h.run("unique-id"), "status", "BUSY"));
+  CHECK(field(h.run("job cancel"), "status", "CANCELLED"));
+  CHECK(field(h.run("unique-id"), "status", "BUSY"));
+  CHECK(field(h.run("job result 1"), "status", "OK"));
+  CHECK(field(h.run("trace-ready 2 500 3000"), "status", "OK"));
+  CHECK(field(h.run("unique-id"), "status", "BUSY"));
+  CHECK(field(h.run("stop"), "retained", "1"));
+  CHECK(field(h.run("unique-id"), "status", "BUSY"));
+  CHECK(field(h.run("stop"), "retained", "0"));
+  CHECK(h.f.bus.trace.empty());
+  h.f.chip.words[15] = 0x1116;
+  const auto mismatch = h.run("unique-id");
+  CHECK(field(mismatch, "status", "IDENTITY_MISMATCH") && field(mismatch, "rows", "1"));
+  CHECK(field(mismatch, "failed_ptr", "15") && field(mismatch, "shadows", "0"));
+  CHECK(h.f.bus.trace.size() == 1 && h.f.bus.trace[0].tx[0] == 15);
 }
 
 void passiveJobsAtExpiry() {
@@ -333,6 +389,7 @@ int main() {
   maximumWidthOutput();
   localRefusalsAndCache();
   shadowMapsAndEffects();
+  uniqueIdObservations();
   discoveryModels();
   passiveJobsAtExpiry();
   retainedReplyIdentity();

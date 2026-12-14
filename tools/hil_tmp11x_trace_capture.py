@@ -35,7 +35,7 @@ async def _capture(session, cell, identity, expected_config, verify_scope):
 
     async def config():
         record = await request("config")
-        check_config(record)
+        check_config(record, protocol=session.expected.protocol)
         return record
 
     # Canonical stable CONFIG[10:2], plus EEPROM_BUSY must remain clear.

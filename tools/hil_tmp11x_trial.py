@@ -39,11 +39,11 @@ def successful(reply):
     return record
 
 
-def _profile(dump, model, identity, after_shot=False):
+def _profile(dump, model, identity, after_shot=False, *, protocol=1):
     if dump.terminal["id"] != identity or (dump.rows and dump.rows[0].get("raw") != identity):
         raise ContinuityLost("snapshot device word changed")
     try:
-        check_scan(dump, identity, model)
+        check_scan(dump, identity, model, protocol=protocol)
     except ProtocolError as error:
         raise TrialFailure(f"incomplete or inconsistent register snapshot: {error}") from error
     raw = {row["reg"]: int(row["counts"] if row["counts"] != "null" else row["raw"]) for row in dump.rows}
@@ -142,7 +142,8 @@ class Trial:
         self.scope()
         dump = await self.request("dump")
         successful(dump)
-        profile = _profile(dump, self.session.expected.model, self.identity, after_shot or self.shot)
+        profile = _profile(dump, self.session.expected.model, self.identity, after_shot or self.shot,
+                           protocol=self.session.expected.protocol)
         settings = successful(await self.request("settings"))
         health = successful(await self.request("health"))
         counters = await self.direct_counters()
@@ -233,7 +234,7 @@ class Trial:
 
     async def config(self):
         end = await self.observe("config")
-        check_config(end)
+        check_config(end, protocol=self.session.expected.protocol)
         integer(end, "at", 0, U32_MAX)
         return end
 

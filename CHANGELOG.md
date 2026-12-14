@@ -2,6 +2,15 @@
 
 ## Unreleased
 
+Added synchronous and cooperative verify-only adoption to the v2 host
+fixture and runner. A complete live match installs the requested profile
+without writing registers. Partial evidence survives a failed comparison
+or cancelled job.
+
+Added `unique-id` to protocol v2 in the host CLI fixture and Python
+runner. It reads the model's three or four raw EEPROM shadows and reports
+unknown provenance. Current board images continue to use v1.
+
 Added `writeEepromScratch()` for a single volatile shadow write. It requires
 explicit traceability-loss acknowledgement and a separate, default-off
 `Config::i2cScratchWrite` hook. It returns the original shadow words and

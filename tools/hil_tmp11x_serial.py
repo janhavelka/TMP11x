@@ -21,6 +21,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from hil_tmp11x_images import INVENTORY, TraceUnavailable, accepted_image as match_image, mutating
+from hil_tmp11x_adoption import candidate_settings
 from hil_tmp11x_protocol import MODELS, ProtocolError, integer
 from hil_tmp11x_trace_plan import build_trace_plan, capture_cell
 import hil_tmp11x_restoration as restoration
@@ -36,7 +37,7 @@ CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # volatile-soak grant one of them alone.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("soak_ready", "campaign", "soak_oneshot", "soak_watch", "expect_absent", "repeat", "reboot_recovery",
+SELECTIONS = ("adopt", "soak_ready", "campaign", "soak_oneshot", "soak_watch", "expect_absent", "repeat", "reboot_recovery",
               "reboot_command", "restore_baseline", "restore_witness")
 # Bound only when a watch soak is selected, because both have defaults.
 CADENCE = ("soak_interval_ms", "soak_window")
@@ -429,6 +430,9 @@ async def run_sweep(session, plan, observation, bus, as_found, summary, run, ver
 
 async def run_session(args, wire, summary, run, verify_scope, *, disposition=None, held=None):
     from hil_tmp11x_runner import ExpectedTarget, ObservationSession
+    adopt = getattr(args, "adopt", None)
+    if adopt:
+        require_adoption_image(summary["image"])
     summary["active_suite"] = "observe"
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address,
                               protocol=summary["image"]["protocol"])
@@ -508,7 +512,7 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
         # The bound-only observation precedes every write: the reset campaign's reload target.
         from hil_tmp11x_trial import _profile
         try:
-            reset_image = _profile(result.registers, args.model, result.identity["raw"])
+            reset_image = _profile(result.registers, args.model, result.identity["raw"], protocol=expected.protocol)
         except ValueError:
             reset_image = None
     trace_plan = getattr(args, "trace_plan", None)
@@ -570,6 +574,14 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
                                      sort_keys=True) + "\n")
                 out.flush()
                 os.fsync(out.fileno())
+    if result.ok and adopt:
+        summary["active_suite"] = "adopt"
+        adoption = await session.run_adopt(*adopt, verify_scope=verify_scope)
+        summary["adoption"] = asdict(adoption)
+        status = adoption.terminal["status"]
+        suites["adopt"] = summary["primary"] = "PASS" if status == "OK" else "FAIL"
+        if status != "OK":
+            summary["error"] = f"adoption returned {status}"
     if result.ok and args.poll_ready:
         summary["active_suite"] = "poll-ready"
         verify_scope()
@@ -743,7 +755,7 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     summary["restoration"] = (next((r for r in restorations if r not in ("PASS", "NOT RUN")), None)
                               or ("PASS" if "PASS" in restorations else "NOT RUN"))
     # A requested suite that stayed unresolved or NOT RUN keeps the run from a PASS without failing it.
-    requested = {"observe", "poll-ready" if args.poll_ready else None,
+    requested = {"observe", "adopt" if adopt else None, "poll-ready" if args.poll_ready else None,
                  "soak-ready" if args.soak_ready is not None else None,
                  "volatile-cycle" if args.trial_cycle is not None else None,
                  "trace-sweep" if getattr(args, "trace_sweep", None) else None,
@@ -839,6 +851,8 @@ def parser():
     p.add_argument("--timeout", type=float, help="positive finite host deadline in seconds")
     p.add_argument("--output", type=Path, help="acquisition directory; each run gets a new directory")
     p.add_argument("--poll-ready", action="store_true", help="run the read-only DATA_READY polling campaign")
+    p.add_argument("--adopt", nargs=9, metavar=("MODE", "CYCLE", "AVG", "LOW", "HIGH", "ALERT", "POL", "PIN", "OFFSET"),
+                   help="v2 only, verify and adopt this live profile after observation without register writes")
     p.add_argument("--trial-cycle", type=int, choices=range(8), help="opt in to a volatile cycle change and restoration")
     p.add_argument("--soak-ready", type=int, metavar="N",
                    help="after --poll-ready, read TEMP after each of N DATA_READY indications (read-only)")
@@ -882,16 +896,35 @@ def parser():
     return p
 
 
-def execute(args):
-    from hil_tmp11x_runner import OBSERVATION_STEPS
+def require_adoption_image(image):
+    if image["protocol"] != 2 or "observe" not in image["route_classes"]:
+        raise Blocked("adoption requires a protocol 2 observation image")
+
+
+def observation_commands(protocol, adopt=None):
+    from hil_tmp11x_observations import observation_steps
     commands = ["version (bootstrap)", "bus", "version", "xfer"]
-    for command, _field in OBSERVATION_STEPS:
+    for command, _field in observation_steps(protocol):
         commands.extend((command, "xfer"))
-    plan = {"commands": commands, "trial_cycle": args.trial_cycle,
+    if adopt:
+        commands.extend(("xfer", "adopt " + " ".join(adopt), "xfer", "settings"))
+    return commands
+
+
+def execute(args):
+    plan = {"trial_cycle": args.trial_cycle,
             "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
                                  if mutating(args) else "none"}
     args.trace_plan = build_trace_plan(args)
+    if args.adopt:
+        if (not args.model or args.expect_absent or args.trace_plan or args.poll_ready or mutating(args)
+                or args.soak_ready is not None or args.soak_watch is not None):
+            raise Blocked("--adopt needs --model and runs with the observation baseline alone")
+        plan["adopt"] = candidate_settings(args.model, args.adopt)
+        plan["commands"] = observation_commands(2, args.adopt)
+        plan["required_protocol"] = 2
+        plan["restoration_scope"] = "on match the driver keeps the verified live profile, no sensor writes"
     sample_limit = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
     budget = (LIMIT + (args.soak_ready or 0) * sample_limit
               + len(args.campaign or ()) * args.repeat * CAMPAIGN_BYTES
@@ -969,6 +1002,7 @@ def execute(args):
             "read back original hardware, desired ownership and initialization state, then verify final counters",
         ]
     if args.mode == "dry-run":
+        plan.setdefault("commands", observation_commands(1))
         print(json.dumps({"mode": "dry-run", "physical": "NOT RUN", "model": args.model,
                           "address": args.address, "port": args.port, **plan}))
         return 0
@@ -1021,6 +1055,9 @@ def execute(args):
     except TraceUnavailable as error:
         print(json.dumps({"physical": "NOT RUN", "reason": str(error)}))
         return 3
+    if args.adopt:
+        require_adoption_image(image)
+    plan.setdefault("commands", observation_commands(image["protocol"]))
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]
     fixture_slug = re.sub(r"[^A-Za-z0-9_-]+", "-", args.fixture).strip("-")[:64] or "fixture"
@@ -1058,6 +1095,9 @@ def execute(args):
             if not (n == 14 and args.model not in {"TMP116", "TMP116N"}
                     or n in (15, 16) and args.model in {"TMP116", "TMP116N"})]
     suites = {"observe": "NOT RUN", "poll-ready": "NOT RUN", "soak-ready": "NOT RUN", "volatile-cycle": "NOT RUN"}
+    if args.adopt:
+        suites["adopt"] = "NOT RUN"
+        rows.append("F21")
     suites.update({"volatile-" + name: "NOT RUN" for name in args.campaign or ()})
     if args.trace_sweep:
         suites["trace-sweep"] = "NOT RUN"

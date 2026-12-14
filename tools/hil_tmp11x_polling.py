@@ -98,7 +98,7 @@ async def run_polling(session, observation, check_read, sleep):
             elapsed_ms(last_word, end)
         last_word = end
         if name == "config":
-            check_config(end)
+            check_config(end, protocol=session.expected.protocol)
             if stable is not None and int(end["raw"]) & 0x0ffc != stable:
                 raise ProtocolError("CONFIG settings changed during polling")
         else:

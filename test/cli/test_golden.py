@@ -35,9 +35,14 @@ def fields(line, protocol=1):
     return record
 
 
-def trial(executable, name, args, *, protocol=1):
+def trial(executable, name, args, *, protocol=1, requests=None):
+    wire = stored((requests or name) + ".in")
+    if "--stimulus" in args and "continuous" in args:
+        # Virtual millisecond ticks allow FIRST_ACK to elapse deterministically.
+        wire = b"".join(i.to_bytes(4, "little") + line
+                        for i, line in enumerate(wire.splitlines(keepends=True), 1))
     completed = subprocess.run(
-        [executable, "--session", "37", "--clock", "fixed", *args], input=stored(name + ".in"),
+        [executable, "--session", "37", "--clock", "fixed", *args], input=wire,
         capture_output=True, timeout=15, check=True,
     )
     assert not completed.stderr, completed.stderr
@@ -57,6 +62,26 @@ def trial(executable, name, args, *, protocol=1):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "adopt":
+        fault, taken, settings = ends[1], ends[-3], ends[-1]
+        assert fault["status"] == "I2C_SHORT_TRANSFER" and fault["failed_ptr"] == fault["possible_loss"] == "1"
+        assert fault["live_match"] == "0" and fault["config_raw"] == "null"
+        op, = (r for r in records if r["type"] == "operation")
+        assert op["kind"] == "ADOPT" and op["callbacks"] == "6" and op["op_status"] == "OK"
+        assert taken["live_match"] == "1" and taken["defaults_match"] == "0"
+        assert settings["trust"] == "VERIFIED" and settings["verified_at"] == taken["config_at"]
+        counts = [end for end in ends if end["cmd"] == "xfer"]
+        assert [c["reads"] for c in counts] == ["0", "3", "3", "9"]
+        assert all(c["data_writes"] == c["mux_writes"] == "0" for c in counts)
+    elif requests == "unique-id":
+        pointers = ["15", "4", "5", "6", "7", "8"] if records[0]["model"] == "TMP116N" else ["15", "4", "5", "6", "8"]
+        assert [r["status"] for r in ends] == ["OK", "OK", "I2C_SHORT_TRANSFER", "OK"]
+        for i, sequence in enumerate((pointers, pointers[:-1])):
+            scan, counts = ends[2 * i:2 * i + 2]
+            assert [r["ptr"] for r in records if r["req"] == scan["req"] and r["type"] == "row"] == sequence
+            assert scan["failed_ptr"] == ("8" if i else "null") and scan["provenance"] == "UNKNOWN"
+            assert counts["pointer_writes"] == counts["reads"] == str((i + 1) * len(pointers))
+            assert counts["data_writes"] == counts["mux_writes"] == "0"
     elif name == "observation":
         assert [r["status"] for r in ends] == [
             "OK", "OK", "OK", "MEASUREMENT_NOT_READY", "OK", "OK", "OK",
@@ -194,6 +219,10 @@ if __name__ == "__main__":
     trial(sys.argv[1], "fault", ["--short-at", "3"])
     trial(sys.argv[1], "operations", [])
     trial(sys.argv[1], "protocol2", ["--protocol", "2"], protocol=2)
+    trial(sys.argv[1], "adopt", ["--protocol", "2", "--stimulus", "continuous", "--short-at", "3"], protocol=2)
+    for model, short_at in (("TMP116N", "12"), ("TMP117", "10")):
+        trial(sys.argv[1], "unique-id-" + model, ["--protocol", "2", "--model", model, "--short-at", short_at],
+              protocol=2, requests="unique-id")
     protocol_selection(sys.argv[1])
     interactive_boot(sys.argv[1])
     stalled_output(sys.argv[1])

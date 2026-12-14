@@ -200,6 +200,15 @@ class PollingTests(unittest.TestCase):
             self.assertEqual(spacing["max_poll_gap_ms"], gap)
             self.assertEqual(spacing["within_observation_window"], gap < 1000)
 
+    def test_adoption_alert_source_is_v2_only(self):
+        config = next(r for r in iter_replies([golden("campaign.golden")]) if r["cmd"] == "config")
+        previous = {**config, "first_source": "6"}
+        check_config(previous, protocol=2)
+        with self.assertRaises(ProtocolError):
+            check_config(previous)
+        with self.assertRaises(ProtocolError):
+            check_config({**previous, "first_source": "7"}, protocol=2)
+
     def test_stage40_read_sequences(self):
         bench = HERE.parent / "docs/hil/2026-12-05-likal-coils-u2-com3"
         for run, final_snapshot in (("154556-7737f03b8f2b", False), ("154646-202106fd601b", True)):
@@ -273,6 +282,62 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         session = self.campaign_stream(edits, **kwargs)
         await session.connect()
         return session, await session.run_observation_campaign()
+
+    async def test_unique_id_refuses_v1_without_sending(self):
+        session = self.stream(self.header)
+        await session.connect()
+        with self.assertRaisesRegex(ValueError, "protocol 2"):
+            await session.observe("unique-id")
+        self.assertEqual(session.writer.sent, [])
+        self.assertEqual(session.last_request, 0)
+
+    async def test_unique_id_rejects_malformed_scans(self):
+        bodies = [line.split(b" *")[0] for line in golden("unique-id-TMP117.golden").splitlines()]
+        for index, old, new in (
+            (1, b"compatible=1", b"compatible=0"), (2, b"busy=0", b"busy=1"),
+            (3, b"raw=4369", b"raw=65536"), (4, b"shadow=2", b"shadow=1"),
+            (5, b"ptr=8", b"ptr=7"), (5, b"at=100", b"at=-1"), (5, b"SHADOW", b"OFFSET"),
+            (6, b"shadows=3", b"shadows=4"), (6, b"failed_ptr=null", b"failed_ptr=8"),
+            (6, b" provenance=UNKNOWN", b""), (6, b"UNKNOWN", b"FACTORY"),
+            (6, b"status=OK", b"status=OTHER"),
+        ):
+            with self.subTest(field=old):
+                data = bodies.copy()
+                self.assertIn(old, data[index])
+                data[index] = data[index].replace(old, new)
+                session = self.stream(b"".join(map(frame, data)), protocol=2)
+                await session.connect()
+                with self.assertRaises(ProtocolError):
+                    await session.observe("unique-id")
+                with self.assertRaises(ProtocolError):
+                    await session.observe("xfer")
+                self.assertEqual(session.writer.sent, golden("unique-id.in").splitlines(keepends=True)[:1])
+
+    async def test_unique_id_keeps_partial_shadow_evidence(self):
+        session = self.stream(golden("unique-id-TMP117.golden"), protocol=2)
+        await session.connect()
+        complete = await session.observe("unique-id")
+        self.assertEqual((await session.observe("xfer")).terminal["reads"], "5")
+        partial = await session.observe("unique-id")
+        self.assertEqual(partial.terminal["status"], "I2C_SHORT_TRANSFER")
+        self.assertEqual(partial.terminal["failed_ptr"], "8")
+        self.assertEqual([r["raw"] for r in partial.rows], [r["raw"] for r in complete.rows[:-1]])
+        self.assertEqual((await session.observe("xfer")).terminal["reads"], "10")
+        self.assertEqual(b"".join(session.writer.sent), golden("unique-id.in"))
+
+    async def test_unique_id_failed_first_read_preserves_cached_id(self):
+        line = (b"R2 session=37 seq=2 req=1 cmd=unique-id type=end index=0 model=TMP117 addr=72 id=null "
+                b"status=I2C_SHORT_TRANSFER detail=1 rows=0 shadows=0 failed_ptr=15 provenance=UNKNOWN")
+        for reported in (b"null", b"279"):
+            session = self.stream(V2_BOOT + frame(line.replace(b"id=null", b"id=" + reported)), protocol=2)
+            await session.connect()
+            if reported == b"null":
+                result = await session.observe("unique-id")
+                self.assertEqual(result.terminal["status"], "I2C_SHORT_TRANSFER")
+                self.assertFalse(result.rows)
+            else:
+                with self.assertRaisesRegex(ProtocolError, "inconsistent id"):
+                    await session.observe("unique-id")
 
     async def test_polling_requires_contiguous_baseline_id_and_counters(self):
         baseline = golden("campaign.golden")
@@ -715,6 +780,75 @@ class OneShotWatchTests(unittest.IsolatedAsyncioTestCase):
 
 
 class JobTests(unittest.IsolatedAsyncioTestCase):
+    profile = "continuous 2 1 0 0 alert low threshold unmanaged".split()
+
+    def adoption_exchange(self, edit=None, *, protocol=2, model="TMP117"):
+        reader = asyncio.StreamReader(limit=1023)
+        if protocol == 1:
+            data = golden("operations.golden")
+        else:
+            bodies = [line.split(b" *")[0] for line in golden("adopt.golden").splitlines()]
+            bodies[0] = bodies[0].replace(b"TMP117", model.encode())
+            if edit:
+                index, old, new = edit
+                self.assertIn(old, bodies[index])
+                bodies[index] = bodies[index].replace(old, new)
+            data = b"".join(map(frame, bodies))
+        reader.feed_data(data)
+        reader.feed_eof()
+        return FixtureSession(reader, RecordingWriter(), replace(CorrelationTests.target, protocol=protocol, model=model))
+
+    async def test_adoption_checks_before_sending(self):
+        for protocol, model, profile in (
+                (1, "TMP117", self.profile), (2, "TMP116N", [*self.profile[:-1], "0"]),
+                (2, "TMP117", self.profile[:-1]), (2, "TMP117", ["oneshot", *self.profile[1:]]),
+                (2, "TMP117", "shutdown 8 1 0 0 alert low threshold unmanaged".split()),
+                (2, "TMP119", "shutdown 1 8 1 -1 therm high ready unmanaged".split())):
+            with self.subTest(protocol=protocol, model=model, profile=profile):
+                session = self.adoption_exchange(protocol=protocol, model=model)
+                await session.connect()
+                with self.assertRaises(ValueError):
+                    await session.run_adopt(*profile)
+                with self.assertRaises(ValueError):
+                    await session.run_job("adopt", 1000, *profile)
+                self.assertEqual(session.writer.sent, [])
+
+    async def test_adoption_retrieval_after_short_config(self):
+        session = self.adoption_exchange()
+        await session.connect()
+        failure = await session.run_adopt(*self.profile)
+        self.assertEqual(failure.terminal["status"], "I2C_SHORT_TRANSFER")
+        self.assertEqual(failure.terminal["possible_loss"], "1")
+        result = await session.run_job("adopt", 1000, *self.profile)
+        self.assertTrue(result.ok)
+        self.assertEqual(result.retrieval["live_match"], "1")
+        self.assertEqual(b"".join(session.writer.sent), golden("adopt.in"))
+
+    async def test_adoption_rejects_inconsistent_evidence(self):
+        for edit in (
+            (2, b"failed_ptr=1", b"failed_ptr=2"), (2, b"possible_loss=1", b"possible_loss=0"),
+            (2, b"write_attempts=0", b"write_attempts=1"), (3, b"reads=3", b"reads=2"),
+            (2, b"status=I2C_SHORT_TRANSFER", b"status=INVALID_CONFIG"),
+            (6, b"status=OK", b"status=GARBAGE"),
+            (12, b"id=279", b"id=280"),
+            (13, b"callbacks=6", b"callbacks=5"), (13, b"write_possible=0", b"write_possible=1"),
+            (13, b"cleared=57344", b"cleared=0"),
+            (13, b"last_ptr=7", b"last_ptr=3"), (14, b"live_match=1", b"live_match=0"),
+            (14, b"defaults_match=0", b"defaults_match=1"), (14, b"config_raw=256", b"config_raw=3328"),
+            (14, b"high_raw=0", b"high_raw=1"), (14, b"low_at=42", b"low_at=null"),
+            (14, b"offset_raw=0 offset_at=47", b"offset_raw=null offset_at=null"),
+            (15, b"data_writes=0", b"data_writes=1"), (16, b"verified_at=32", b"verified_at=33"),
+            (16, b"generation=1", b"generation=2"), (16, b"managed_offset=null", b"managed_offset=0"),
+        ):
+            with self.subTest(edit=edit):
+                session = self.adoption_exchange(edit)
+                await session.connect()
+                with self.assertRaises(ProtocolError):
+                    await session.run_adopt(*self.profile)
+                    await session.run_job("adopt", 1000, *self.profile)
+                with self.assertRaises(ProtocolError):
+                    await session.observe("xfer")
+
     def cancelled_exchange(self, edits=(), drop=()):
         # Skip the golden's deliberate wrong-token take. Renumber the subsequent
         # retrieval request and both reply sequences for a single correct take.
@@ -856,6 +990,7 @@ class ScriptedSoakDevice:
     """Continuous 1 s conversions on a virtual millisecond clock; selected indications never appear."""
 
     def __init__(self, dropped=(), period=1000, counts=2944, stall=None):
+        self.expected = CorrelationTests.target
         self.clock = 0
         self.period = period
         self.dropped = set(dropped)
@@ -905,7 +1040,7 @@ class SoakTests(unittest.IsolatedAsyncioTestCase):
         from unittest.mock import patch
         from hil_tmp11x_soak import CRITERIA, run_ready_soak
         result, rows = {}, []
-        with patch("hil_tmp11x_soak.check_config", lambda word: None):
+        with patch("hil_tmp11x_soak.check_config", lambda word, *, protocol: None):
             await run_ready_soak(device, device.observation, samples, result, check_read=lambda word: None,
                                  sleep=device.sleep, snapshot_ms=5000, sink=rows.append,
                                  criteria={**CRITERIA, **criteria}, poll_ms=poll_ms)
