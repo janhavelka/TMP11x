@@ -238,11 +238,14 @@ class Transport {
     const auto route = select(deadline, counts_, handle);
     const auto afterRouteUs = deadline.remainingUs(backend_.nowUs());
     if (!afterRouteUs) return refused(exhausted(route.detail));
+    const bool alert = received && len == 1;
+    // Only a NACK from the receive at 0x0C can terminate an alert scan.
+    if (alert && route.is(Err::I2C_NACK_ADDR))
+      return Status::Error(Err::I2C_ERROR, "Alert route selection failed", route.detail);
     if (!route.ok()) return refused(route);
     const auto ms = timing::timeoutFor(afterRouteUs / 1000, chip_, hz_, rx != nullptr);
     if (!ms) return refused(exhausted());
 
-    const bool alert = received && len == 1;
     Status status;
     if (received) {
       auto* storage = alert ? &alertByte_ : rx_;

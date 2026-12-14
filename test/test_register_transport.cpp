@@ -205,6 +205,9 @@ void forbiddenFixtureTransfers(Model model, const TransferTrace& guard, const Wi
   expectForbidden([&] { bus.writeRead(0x0C, nullptr, 0, rx, 1, 50, &bus); });
   bus.allowRetainedTemperature = true;
   expectForbidden([&] { bus.receive(0x4B, rx, 1, received, 50, &bus); });
+  chip.words[1] = 0x2000;
+  expectForbidden([&] { bus.receive(0x4B, rx, 2, received, 0, &bus); });
+  CHECK(received == 0 && chip.words[1] == 0x2000);
   expectForbidden([&] { bus.writeRead(0x4B, nullptr, 0, rx, 2, 50, &bus); });
   CHECK(bus.writeRead(0x4B, &reset, 1, rx, 2, 50, &bus).ok());  // EEPROM2 selected.
   expectForbidden([&] { bus.receive(0x4B, rx, 2, received, 50, &bus); });

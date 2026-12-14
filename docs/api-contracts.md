@@ -55,7 +55,7 @@ can install a different binding.
 | `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP and SMBus alert response. Changing the hook in a device binding requires rebinding. |
 | `receiveScope` | An installed hook handles `ReceiveScope::BOTH` by default. Choose `ALERT_RESPONSE_ONLY` or `RETAINED_TEMP_ONLY` for one frame class. A disabled operation returns `UNSUPPORTED` before dispatch, without losing evidence. The scope belongs to the binding. |
 | `i2cGeneralCall` | Optional segment write callback using `i2cUser`. Only seven-bit address `00`, payload `06`. Defaults to null. The ordinary write callback never carries this command. |
-| `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, trigger-only issuance and reset, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
+| `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, trigger-only issuance, addressed and segment resets, general-call idle checks and alert scans, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
 | `readAlertPin`, `gpioUser` | Optional `Status (*)(bool& high, void*)` reading the physical GPIO level. The context identifies the pin. A missing hook makes this observation unavailable. No pin setup or interrupt handling occurs. |
 | `offlineThreshold` | Positive consecutive tracked failure count at which health becomes OFFLINE. |
@@ -68,6 +68,8 @@ using I2cWriteFn = Status (*)(uint8_t address, const uint8_t* tx, size_t txLen,
 using I2cWriteReadFn = Status (*)(uint8_t address, const uint8_t* tx, size_t txLen,
                                   uint8_t* rx, size_t rxLen, uint32_t timeoutMs,
                                   void* user);
+using I2cReceiveFn = Status (*)(uint8_t address, uint8_t* rx, size_t rxLen,
+                                size_t& received, uint32_t timeoutMs, void* user);
 ```
 
 All non-owning contexts may be null if their functions support it. The owner
@@ -76,10 +78,11 @@ access to the instance, including getters. Each callback must return a
 terminal result, complete within its budget including lock acquisition, and
 release all borrowed buffers before returning. Callback re-entry and ISR use
 are unsupported. A successful combined read completes one pointer byte and both
-MSB-first data bytes in a single repeated-START transfer. A successful write
-completes pointer, MSB and LSB. The adapter checks lengths and reports a short
-transfer as an error even if the controller returned success. A status-only
-core cannot infer missing bytes from a buffer's contents.
+MSB-first data bytes in a single repeated-START transfer. A register write
+sends pointer, MSB and LSB. The separate general-call write sends only
+`06`. A receive-only transfer sends no pointer and reports the number of
+bytes delivered, including on error. The adapter checks lengths and reports
+a short transfer as an error even if the controller returned success.
 
 Only write callbacks (`i2cWrite` and `i2cGeneralCall`) may return
 `I2C_NOT_STARTED`. It guarantees the adapter
@@ -87,7 +90,7 @@ never started the target transaction, for example when route selection
 failed or used up the grant. Count separate mux traffic at board level.
 After a possible target START report the transport outcome, including
 an address NACK, short write or timeout. All such errors leave the write
-ambiguous. A combined read returning the write-only code becomes
+ambiguous. A combined or receive-only read returning the write-only code becomes
 `I2C_ERROR` with the usual possible read effects.
 
 | `SensorSettings` field | Replay contract |
@@ -429,8 +432,10 @@ capabilities belong to the bus transport.
   guarded work. A short read, expiry or another EUN or BUSY observation
   cannot supply permission. Keep instances associated with their physical
   segment. A read at a different address cannot resolve the hazard.
-  Report lost ownership with `invalidateDeviceState()` on affected aliases
-  and repeat the check. The helper cannot release a session veto.
+  Report lost ownership with `invalidateDeviceState()` on affected aliases.
+  After invalidation, reset or teardown, repeat the timed check for each
+  affected address with a prior hazard, even if the earlier idle word
+  showed EUN=0. The helper cannot release a session veto.
 
   Send the one-byte payload `06` to seven-bit
   address `00`. ACK is aggregate. After every attempted transfer, even a
@@ -469,7 +474,7 @@ capabilities belong to the bus transport.
   | `AlertScanStop` | Meaning |
   | --- | --- |
   | `REFUSED` | Invalid arguments, missing callback or clock, or an unavailable participant. Zero receives. |
-  | `ADDRESS_NACK` | Only `I2C_NACK_ADDR` with zero bytes completes a scan successfully. Keep earlier replies. |
+  | `ADDRESS_NACK` | Only `I2C_NACK_ADDR` from the receive at `0C` with zero bytes completes a scan successfully. A selector NACK is indeterminate. Keep earlier replies. |
   | `INDETERMINATE` | Other receive failure, including address NACK with data, malformed count or unclassified failure. |
   | `REPEATED_ADDRESS` | Stop with `WORK_LIMIT` and retain the repeat even when direction changed. |
   | `WORK_LIMIT` | Capacity caps callbacks, including the terminating receive. A full buffer leaves the scan incomplete. |

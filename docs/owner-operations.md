@@ -138,6 +138,8 @@ recover explicitly under restored power and exclusive ownership.
 | Managed readConfiguration, readLimits, readTemperatureOffset, verifyConfiguration | Optional | Respect initialization and model gates. At most 1, 2, 1 and 3–4 tracked reads respectively. |
 | `readLatest`, `tryReadFresh` | Optional | One tracked TEMP for latest. Untimed continuous try uses at most three tracked callbacks and never waits. |
 | `readRetainedTemperature` | Optional | One tracked receive without a pointer. Requires a free slot, initialization, receive hook and exclusive TEMP selection. |
+| `verifyGeneralCallIdle` | Required on first alias | Wait at least 7 ms and make one tracked EEPROM_UL read within the first alias's `operationTimeoutMs`. |
+| `generalCallReset`, `scanAlertResponses` | Required on transport | One broadcast write or up to the supplied capacity of receives within the transport's `operationTimeoutMs`. Neither operation charges individual health counters. |
 | Both begin overloads, adopt, configure/setters, recover, reset and resetUnverified | Required | `operationTimeoutMs` bounds the entire synchronous operation. Check a replacement binding's clock before installation. |
 | `triggerOneShot` | Required | One EEPROM_UL read and at most one CONFIG write within `operationTimeoutMs`. BUSY at the sensor ends the call with `MEASUREMENT_NOT_READY`. |
 | `readFreshBlocking`, `readOneShotBlocking`, all starts and active poll, including a LATEST job | Required | Explicit whole-operation timeout, including time between owner turns. |

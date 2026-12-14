@@ -321,7 +321,7 @@ Status FakeTmp11xBus::receive(std::uint8_t address, std::uint8_t* rx, std::size_
     frame.result = bus.alertResponse(frame, rx[0], received);
     return frame.result;
   }
-  if (!bus.allowRetainedTemperature || !targetAddress(address) || !rx || rxLen != 2) {
+  if (!bus.allowRetainedTemperature || !targetAddress(address) || !rx || rxLen != 2 || !timeoutMs) {
     throw std::logic_error("Forbidden fixture transfer on receive");
   }
   auto* device = bus._devices[address - 0x48];

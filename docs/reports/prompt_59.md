@@ -1,11 +1,11 @@
 # Stage 59 — Bus commands and retained TEMP
 
-**PARTIAL, phase b, 2026-12-14.** The core, transport and register fixture
+**PARTIAL, phase c, 2026-12-14.** The core, transport and register fixture
 cover retained TEMP, general-call reset and SMBus alert response (ARA)
 on all six models. Wire, native IDF, shared-bus and P4 adapters now
-gate the three frames independently. Focused checks passed. Fresh
-review and clean-source acceptance remain open. No physical commands
-or deliberate remote CI this turn.
+gate the three frames independently. [Independent review](#independent-review)
+and focused retests passed after fixes. Clean-source acceptance remains
+open. No physical commands or deliberate remote CI this turn.
 
 ## Inputs
 
@@ -328,18 +328,87 @@ git diff --no-index --check -- /dev/null examples/common/RegisterPolicy.h
 git diff --no-index --check -- /dev/null test/support/AdapterRegisters.h
 ```
 
-## Remaining review and acceptance
+## Independent review
 
-1. Review the complete `bus-commands` change from the stage input,
-   including the new receive scope, independently in phase c. No ownership
-   or sequence change. Stage 60 must connect production commissioning
-   transitions to the session vetoes exercised here via test access.
-2. After review, require the wrapper's clean Release acceptance receipt.
+Reviewed the cumulative `bus-commands` diff from `f2f9665` through
+`ba9fd005ab6641fc1f11490e04296a85b7975b7f`. The latter matched the adapter
+request's subject and 31 paths over `cbcbb88`. Wrapper receipt
+`20261214-033404-native-16688` passed 53/53 on the edited parent tree.
+The wrapper recorded the commit at 03:35:42 and equality with origin/main
+at 03:35:45 Prague time. No deferred changes.
+
+Two independent read-only reviewers worked in parallel on segment reset
+and on ARA and retained TEMP. Both returned final findings. The lead
+verified them on source, reviewed the adapters, CLI, register fixture
+and six-model traces, and checked F03, F09, F12 and X02–X04. Rechecked
+the [pinned pages](#pinned-ti-evidence), including LOW outlasting pin
+release in figures 23, 7-5 and 7-6. Neither that conflict nor TMP116
+startup BUSY is resolved by the fake. TMP1x2 was still clean at
+`0d5b1ab`. Kept its free-function convention and preserved raw replies
+outside the device address range.
+
+- The reset reviewer identified lost history after a timed locked word.
+  [lostIdleProof](../../test/test_general_call.cpp) injects `04=C000` through
+  an alias, checks both `0000` and `8000` idle outcomes, invalidates the
+  aliases and tries to broadcast. Previously `0000` erased the address
+  hazard. [DeviceEvidence](../../src/DeviceEvidence.cpp) now retains it
+  separately from current permission. Invalidation requires another
+  timed idle read. An ordinary clear read still permits zero broadcasts.
+- The read reviewer found that [the fake](../../test/support/FakeTmp11xDevice.cpp)
+  could consume READY on a zero-budget retained receive. It now rejects
+  that frame before reading TEMP. [forbiddenFixtureTransfers](../../test/test_register_transport.cpp)
+  checks the count and untouched READY. Clarified the receive signature,
+  frame lengths, operation budgets, adapter enables and TEMP ledger entries.
+- The lead reproduced a false empty scan with an address NACK from the
+  mux selector. [IdfTransport](../../examples/esp_idf/basic/main/IdfTransport.h)
+  now distinguishes a selector failure from a NACK at `0C`. The
+  [routed regression](../../test/test_shared_bus.cpp) requires an
+  indeterminate result with native detail, one selector attempt and zero
+  target reads. The pinned SDK still cannot classify an empty receive.
+
+### Review checks
+
+Reused the Release UBSan trap and paired profiles above with the same
+tool versions. The first two commands reproduced all three failures on
+the review input with new tests (`build/p59/review-before.log`). After
+fixes, 23/23 focused checks and header isolation passed on the edited tree.
+
+```powershell
+cmake --build build/p59/trap --config Release --parallel 6 --target tmp11x_general_call_test tmp11x_register_transport_test tmp11x_shared_bus_test *> build/p59/review-before-build.log
+ctest --test-dir build/p59/trap -C Release -R '^(general_call|register_transport|shared_bus)_cpp$' --output-on-failure --no-tests=error *> build/p59/review-before.log
+cmake --build build/p59/trap --config Release --parallel 6 --target tmp11x_general_call_test tmp11x_register_transport_test tmp11x_alert_response_test tmp11x_sync_api_test tmp11x_reset_test tmp11x_reset_outcomes_test tmp11x_unverified_reset_test tmp11x_eeprom_test tmp11x_diagnostics_test tmp11x_apply_test tmp11x_adoption_test tmp11x_trigger_test tmp11x_acquisition_test tmp11x_measurement_jobs_test tmp11x_job_lifecycle_test tmp11x_alert_comparator_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_cli_operations_test tmp11x_header_checks *> build/p59/review-build.log
+ctest --test-dir build/p59/trap -C Release -j 3 -R '^(general_call|register_transport|alert_response|sync_api|reset|reset_outcomes|unverified_reset|eeprom|diagnostics|apply|adoption|trigger|acquisition|measurement_jobs|job_lifecycle|alert_comparator|arduino_adapter|idf_adapter|shared_bus|cli_operations)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p59/review-tests.log
+cmake --build build/p59/paired --config Release --parallel 6 *> build/p59/review-paired-build.log
+ctest --test-dir build/p59/paired -C Release --output-on-failure --no-tests=error
+.\build\p59\paired\tmp11x_shared_bus_consumer.exe
+python -B tools/check_register_ledger.py
+python -B tools/test_check_register_ledger.py
+python -B scripts/check_references.py
+python -B scripts/check_promptset.py
+git diff --check f2f9665 HEAD
+git diff --check HEAD
+```
+
+Paired test passed 1/1 with fresh 25 °C and −1 °C results. Repeated the
+[three focused links](#adapter-checks) with log names prefixed `review-`.
+Native IDF 5.5.5 S3 two-address and P4 paired linked. Managed PlatformIO
+6.2.0 linked Arduino S3 two-address at 1 kHz. Offline uv cache access
+failed during dependency refresh. Installed esptool 5.3.0 produced the
+image. These links used the edited tree with permissions off. Six-model
+ledger validation, 35 regressions, 14 pinned hashes, 70-stage promptset
+and whitespace checks passed. The wrapper owns native checks, commit and
+sync for this review.
+
+## Remaining acceptance
+
+1. Verify the review commit and the wrapper's clean Release acceptance receipt.
    Build the full trap tree with
    `cmake --build build/p59/trap --config Release --parallel 6` and run
    `ctest --test-dir build/p59/trap -C Release -j 3 --output-on-failure --no-tests=error`.
    Require all registered tests, [11 IDF links](prompt_58.md#esp-idf-links)
    and [seven managed Arduino links](prompt_58.md#arduino-links) with
-   current image checks on the reviewed revision. Stage 61 owns CLI and
-   runner commands. COMMON batches deliberate CI. Physical verification
-   stays with stage 64 under action-specific grants.
+   current image checks on the reviewed revision.
+2. Stage 60 connects production commissioning transitions to the session
+   vetoes exercised here via test access. Stage 61 owns CLI and runner
+   commands. COMMON batches deliberate CI. Physical verification stays
+   with stage 64 under action-specific grants.

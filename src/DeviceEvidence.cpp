@@ -79,12 +79,10 @@ void DeviceEvidence::observeGeneralCallIdle(std::uint16_t raw, const TransferRes
   else device._live.guardInterruption = transfer.status;
   if (!timely || !transfer.status.ok() || (raw & command::unlockBusy)) {
     requireIdleCheck();
-  } else if (raw & command::unlock) {
-    device._confirmedIdle |= device.targetBit();
   } else {
-    // The full wait and a locked, idle word resolve this address's hazard.
-    device._needsIdle &= ~device.targetBit();
-    device._confirmedIdle &= ~device.targetBit();
+    // Even a locked word proves idle only under uninterrupted ownership.
+    // Retain the address history so invalidation requires a new timed read.
+    device._confirmedIdle |= device.targetBit();
   }
 }
 

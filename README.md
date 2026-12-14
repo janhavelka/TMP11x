@@ -265,7 +265,8 @@ without bus traffic.
 On a routed bus call `invalidateRetainedPointer()` on every affected instance
 when the route changes, even if you switch back. For possible power loss or
 foreign access, use `invalidateDeviceState()` and re-establish initialization.
-The example adapters still leave the receive hook unset.
+The [example adapters](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#optional-bus-frames)
+leave each optional frame disabled by default.
 
 ## Reset a physical segment
 
@@ -276,9 +277,11 @@ and authorization for the whole segment. Supply a `Config` with the optional
 bound device pointers including every alias. The library cannot detect an
 omitted device or another general-call responder.
 
-Resolve occupied slots and programming hazards first. After a foreign unlock,
+Resolve occupied slots and programming hazards first. After observing EUN or BUSY,
 exclude other writers and call `TMP11x::verifyGeneralCallIdle(aliases, count)`
-for the affected physical target. See the [segment admission rules](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-59-bus-operations).
+for the affected physical target. Repeat that check after losing ownership,
+even if the previous check found the device locked.
+See the [segment admission rules](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-59-bus-operations).
 
 Check `result.status` and `result.attempted()`. Even a NACK or fault can
 leave live state invalid on every participant. `result.aggregateAck()` cannot
@@ -604,7 +607,7 @@ TMP116/N, TMP117M/N and TMP119 have native fixture tests only. The ALERT pin
 level, ESP32-P4 hardware, adapter callback wall time and post-fault
 quiescence, and the firmware-timed DATA_READY trace on hardware are not
 physically qualified. Retained TEMP reads, segment reset and SMBus alert
-response have host tests only. Example adapter enables are pending.
+response have host tests only. Example adapters gate the three frames independently.
 EEPROM programming and general-purpose EEPROM word writes remain unavailable.
 
 ## Development guides

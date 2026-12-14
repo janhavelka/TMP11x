@@ -19,7 +19,7 @@ row disappears merely because it is application-owned or lacks hardware.
 | Correct signed measurement and thresholds | 16–17; 21–22; 32–33 | Independent raw literal vectors |
 | Retained TEMP | 56, 59, 61, 64 | [Stage 59](../reports/prompt_59.md) checks two-byte receive, ownership loss and DATA_READY. Adapter and physical evidence remain separate. |
 | General-call reset | 56, 59–61, 64 | [Stage 59](../reports/prompt_59.md#segment-reset-checkpoint) checks the isolated callback, alias and session vetoes, timed idle evidence and per-device invalidation. Production commissioning belongs to stage 60. |
-| SMBus alert response | 56, 59, 61, 64 | [Stage 59](../reports/prompt_59.md#alert-response-checkpoint) checks lowest-address arbitration, termination, raw evidence and uncertainty across aliases. Adapter and physical tests remain open. |
+| SMBus alert response | 56, 59, 61, 64 | [Stage 59](../reports/prompt_59.md#alert-response-checkpoint) checks lowest-address arbitration, termination, raw evidence and uncertainty across aliases. [Adapter tests](../reports/prompt_59.md#adapter-checks) cover independent enables and retirement. Physical tests remain open. |
 | Startup and EEPROM-busy lock | 6–9; 14; 18–21; 23–25; 29–32; 41 | Operation-local 0x04 guard, internal FIRST_ACK/lifecycle invalidation and deterministic I2C traces; fixture evidence stays separate |
 | Conversion cycle, average, mode, one-shot | 6; 20–21; 30 | Correct register/timing and fresh samples |
 | Alert DATA_READY and destructive-read semantics | 6; 21–22; 26; 30; 56; 59 | Check stale readiness and CONFIG read-clear masks (`0xE000` in alert mode, `0x2000` in therm mode). Keep [ARA pin effects](../eeprom-and-reset-policy.md#operation-boundaries) separate from flag evidence. |

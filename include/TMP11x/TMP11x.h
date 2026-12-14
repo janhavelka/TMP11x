@@ -897,7 +897,7 @@ class TMP11x {
   // Sticky across ordinary begin/recover, teardown and rebind. The owner must
   // correct a known unlocked part before reporting device-state invalidation.
   bool _eepromUnsafe = false;
-  // Keep unresolved foreign evidence by address across invalidation and rebind.
+  // Remember addresses needing timed idle proof across invalidation and rebind.
   // The owner retains each instance with its physical segment and route.
   std::uint8_t _needsIdle = 0;
   std::uint8_t _confirmedIdle = 0;  // Timed observations under uninterrupted ownership.

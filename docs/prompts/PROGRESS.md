@@ -3,7 +3,7 @@
 **State:** All six model selections support guarded initialization and recovery, configuration verification and dirty-state tracking, typed conversion settings and timing estimates, latest and fresh temperature reads, and explicit one-shot acquisition. The driver also supports signed temperature limits, therm hysteresis, retained alert events and optional ALERT pin sampling.
 TMP117/M/N and TMP119 preserve unmanaged calibration and support guarded volatile offset writes. Fresh samples record the calibration used. TMP116/N refuses offset operations before I²C.
 All six models support read-only observations of individual EEPROM shadows and a non-atomic snapshot with identity and lock/busy evidence.
-TMP117/M/N and TMP119 support guarded addressed reset. TMP116/N refuses reset before I²C.
+TMP117/M/N and TMP119 support guarded addressed reset. TMP116/N refuses addressed reset before I²C.
 All six models support checked register reads after binding. An ordered dump checks identity first and retains completed words and possible flag loss on failure.
 The synchronous API can apply a full settings profile, return the last sample with its original acquisition evidence, and measure its age using the bound clock.
 The cooperative slot retains its terminal result until a matching take. Configuration jobs use the shared Apply phases. LATEST, CONTINUOUS_FRESH and ONE_SHOT use the shared Acquisition phases.
@@ -44,7 +44,7 @@ the [stage 56 contract record](../reports/prompt_56.md) and the
 | [57](57_verify-only-adoption.md) | Verify-only adoption, unverified reset, trigger-only one-shot | COMPLETE — [Clean-source acceptance](../reports/prompt_57.md#clean-source-acceptance) passed 51/51 tests in both Release and UBSan trap builds at `9e02d03`, including the six-model regression for unresolved writes. |
 | [58](58_owner-loop-integration.md) | Wait hint and owner-loop integration for shared-bus consumers | COMPLETE — [Clean-source acceptance](../reports/prompt_58.md#clean-source-acceptance) passed 51/51 tests in both Release and UBSan trap builds at `d33d676`. The pinned peer, managed package and 18 local firmware links passed. |
 | [62](62_audit-56-58.md) | Audit prompts 56–58 | COMPLETE — Two rounds of parallel review led to runner fixes. [Clean-source acceptance](../reports/prompt_62.md#clean-source-acceptance) passed 51/51 tests in both Release and UBSan trap builds at `86770a6`. The pinned peer, managed package and 18 local firmware links passed. |
-| [59](59_bus-level-commands.md) | General-call reset, SMBus alert response, pointer-retained reads | PARTIAL — [Core and adapters](../reports/prompt_59.md) passed six-model traces, independent frame gates and focused links. Fresh review and clean-source acceptance remain open. |
+| [59](59_bus-level-commands.md) | General-call reset, SMBus alert response, pointer-retained reads | PARTIAL — [Independent review](../reports/prompt_59.md#independent-review) fixed idle proof after ownership loss, selector NACK handling and a fixture timeout gap. Focused checks passed. Clean-source acceptance remains open. |
 | [60](60_eeprom-programming.md) | EEPROM programming, power-on defaults, general-purpose words | NOT_STARTED |
 | [61](61_cli-runner-full-features.md) | CLI, HIL runner and examples for the full feature set | NOT_STARTED |
 | [63](63_audit-59-61.md) | Audit prompts 59–61 | NOT_STARTED |

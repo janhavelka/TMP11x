@@ -270,6 +270,27 @@ void foreignUnlock(Model model) {
   CHECK(f.reset().aggregateAck());
 }
 
+void lostIdleProof(Model model) {
+  for (const auto idle : {0x0000, 0x8000}) {
+    Segment f{model};
+    RegisterObservation word;
+    f.a.words[4] = 0xC000;
+    CHECK(f.alias.readRegister(4, word).ok() && word.raw == 0xC000);
+    f.a.words[4] = idle;
+    CHECK(verifyGeneralCallIdle(f.aliases, 2).ok());
+    CHECK(f.bus.trace.back().rx == Bytes({static_cast<std::uint8_t>(idle >> 8), 0}));
+    f.a.words[4] = 0;  // Ownership interrupted and the owner reports a power cycle.
+    for (auto* alias : f.aliases) CHECK(alias->invalidateDeviceState().ok());
+    f.bus.trace.clear();
+    f.blocked(Err::EEPROM_UNSAFE);
+    CHECK(f.first.readRegister(4, word).ok() && word.raw == 0);
+    f.blocked(Err::EEPROM_UNSAFE);
+    CHECK(verifyGeneralCallIdle(f.aliases, 2).ok());
+    CHECK(f.reset().aggregateAck());
+    CHECK(f.bus.trace.size() == 3 && f.bus.trace.back().tx == Bytes{6});
+  }
+}
+
 void twoTargets(Model model) {
   Segment f{model};
   RegisterObservation word;
@@ -343,6 +364,7 @@ int main() {
     attempted(model, Status::Error(Err::INVALID_PARAM, "Malformed callback"));
     attempted(model, Status::Ok(), true);
     foreignUnlock(model);
+    lostIdleProof(model);
     twoTargets(model);
     pendingAddressedReset(model);
     interruptedSession(model, false);

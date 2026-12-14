@@ -206,6 +206,23 @@ void independentReceives() {
   }
 }
 
+void selectorNackDuringScan() {
+  struct MissingMux : Hardware {
+    Status selectMask(const std::uint8_t*, int) {
+      return Status::Error(Err::I2C_NACK_ADDR, "Mux absent", 17);
+    }
+  } hw;
+  SharedBus<MissingMux> bus(hw, 0x70, 5, {false, true, false});
+  auto binding = bus.binding(first);
+  const auto c = binding.tmp117Config();
+  TMP11x::AlertResponse replies[1]{};
+  const auto scan = TMP11x::scanAlertResponses(c, nullptr, 0, replies, 1);
+  CHECK(scan.stop == TMP11x::AlertScanStop::INDETERMINATE);
+  CHECK(scan.status.is(Err::I2C_ERROR) && scan.status.detail == 17);
+  CHECK(scan.callbackCount == 1 && !scan.responseCount && !scan.lastReceived);
+  CHECK(bus.snapshot().muxWrites == 1 && !bus.snapshot().reads && !bus.routeSelected(0));
+}
+
 void retainedRoute() {
   Hardware hw;
   hw.routes[0].allowRetainedTemperature = true;
@@ -528,6 +545,7 @@ int main() {
   registerPolicy();
   optionalFrames();
   independentReceives();
+  selectorNackDuringScan();
   retainedRoute();
   rootAndDownstream();
   singleDirectSensor();
