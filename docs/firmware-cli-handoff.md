@@ -12,10 +12,10 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The [Arduino S3 bench image](#arduino-s3-bench-image-at-c563ed1) and its [400 kHz variant](#arduino-s3-400-khz-bench-image-at-74fb5da) were added on 2026-12-07. The [hosted images at 35af3ec](#hosted-images-at-35af3ec) followed on 2026-12-08 and include CI's 400 kHz `0x4B` bench profile. The minimal and P4 applications have separate compatibility receipts.
 
-CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions to produce the same receipt. For example, the stage 40 native profile uses the following arguments.
+CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions and repeat `--route-class` once for each class supported by the image. Current Arduino and ESP-IDF CLI jobs declare `observe`, `volatile-cycle` and `trace`. The checker compares the trace declaration with the BIN markers. The earlier stage 40 native image has just two classes.
 
 ```text
-python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision 0e3db4c7796a0e5312c30718352111b4325f0252 --backend IDF --profile address --address-mask 8 --bus-hz 100000 --record <build-directory>/image-receipt.json
+python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision 0e3db4c7796a0e5312c30718352111b4325f0252 --backend IDF --profile address --address-mask 8 --bus-hz 100000 --route-class observe --route-class volatile-cycle --record <build-directory>/image-receipt.json
 ```
 
 To admit a new image, verify the artifact source and compare the receipt metadata to the link job's build definitions. Keep the matching ELF and map beside the BIN, then run the import below and review the inventory diff. The importer rechecks the linked files, clean source stamp, target, embedded ELF identity, CLI markers and BIN trailer before appending. Reimporting an identical record is safe.

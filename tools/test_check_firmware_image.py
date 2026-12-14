@@ -14,6 +14,7 @@ import unittest
 from hil_tmp11x_images import INVENTORY, accepted_image, load_inventory
 
 ROOT = Path(__file__).resolve().parents[1]
+TRACE_ROUTES = ["--route-class", "observe", "--route-class", "volatile-cycle", "--route-class", "trace"]
 
 
 def fixture_application(elf, revision):
@@ -64,13 +65,14 @@ class FirmwareImageTests(unittest.TestCase):
             image.with_suffix(".map").write_text("cli link")
             check = [sys.executable, "-B", ROOT / "tools/check_firmware_image.py", image,
                      "--target", "esp32s3", "--revision", revision, "--cli"]
-            subprocess.run([*check, "--record", receipt, "--profile", "address", "--backend", "IDF",
-                            "--address-mask", "8", "--bus-hz", "100000"], check=True, capture_output=True)
+            create = [*check, "--profile", "address", "--backend", "IDF", "--address-mask", "8",
+                      "--bus-hz", "100000", "--record"]
+            subprocess.run([*create, receipt, *TRACE_ROUTES], check=True, capture_output=True)
             import_cmd = [*check, "--record", inventory, "--from-receipt", receipt]
             for _ in range(2):
                 subprocess.run(import_cmd, check=True, capture_output=True)
             row, = load_inventory(inventory)
-            self.assertIn("trace", row["route_classes"])
+            self.assertEqual(row["route_classes"], ["observe", "volatile-cycle", "trace"])
             args = SimpleNamespace(firmware=revision, target="esp32s3", build=row["elf_sha256"], route="direct",
                                    address=0x4b, bus_hz=100000, trial_cycle=None, image=image)
             self.assertEqual(accepted_image(args, inventory), {**row, "path": str(image.resolve()),
@@ -83,9 +85,13 @@ class FirmwareImageTests(unittest.TestCase):
             legacy_row = {**row, "route_classes": ["observe", "volatile-cycle"],
                           "bin_sha256": hashlib.sha256(legacy).hexdigest()}
             image.write_bytes(legacy)
-            receipt.write_text(json.dumps([legacy_row]))
+            legacy_receipt = out / "legacy-receipt.json"
+            subprocess.run([*create, legacy_receipt, "--route-class", "observe",
+                            "--route-class", "volatile-cycle"], check=True, capture_output=True)
+            self.assertEqual(load_inventory(legacy_receipt), [legacy_row])
             historical = out / "historical.json"
-            subprocess.run([*check, "--record", historical, "--from-receipt", receipt], check=True, capture_output=True)
+            subprocess.run([*check, "--record", historical, "--from-receipt", legacy_receipt],
+                           check=True, capture_output=True)
             self.assertEqual(load_inventory(historical), [legacy_row])
             receipt.write_text(json.dumps([{**legacy_row, "route_classes": row["route_classes"]}]))
             refused = subprocess.run([*check, "--record", historical, "--from-receipt", receipt], capture_output=True)
@@ -114,6 +120,39 @@ class FirmwareImageTests(unittest.TestCase):
             receipt.write_text(json.dumps([{**row, "bin_sha256": hashlib.sha256(mixed).hexdigest()}]))
             with self.assertRaisesRegex(ValueError, "linked ELF"):
                 accepted_image(args, receipt)
+
+    def test_receipt_requires_explicit_route_classes(self):
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "firmware.bin"
+            receipt = image.with_name("image-receipt.json")
+            revision = "a" * 40
+            elf = b"\x7fELFcli"
+            image.write_bytes(fixture_application(elf, revision)[2])
+            image.with_suffix(".elf").write_bytes(elf)
+            image.with_suffix(".map").write_bytes(b"map")
+            check = [sys.executable, "-B", ROOT / "tools/check_firmware_image.py", image,
+                     "--target", "esp32s3", "--revision", revision, "--cli"]
+            create = [*check, "--record", receipt, "--backend", "Arduino", "--profile", "bench",
+                      "--address-mask", "8", "--bus-hz", "400000"]
+            for classes, reason in (([], b"--route-class"), (["observe"], b"trace class disagrees"),
+                                    (["trace"], b"invalid image route classes"),
+                                    (["observe", "trace", "trace"], b"invalid image route classes"),
+                                    (["observe", "trace", "unknown"], b"invalid choice")):
+                with self.subTest(classes=classes):
+                    options = [arg for name in classes for arg in ("--route-class", name)]
+                    result = subprocess.run([*create, *options], capture_output=True)
+                    self.assertNotEqual(result.returncode, 0)
+                    self.assertIn(reason, result.stderr)
+                    self.assertFalse(receipt.exists())
+            subprocess.run([*create, *TRACE_ROUTES], check=True, capture_output=True)
+            inventory = image.with_name("inventory.json")
+            refused = subprocess.run([*check, "--record", inventory, "--from-receipt", receipt,
+                                      "--route-class", "observe"], capture_output=True)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(b"--from-receipt supplies", refused.stderr)
+            self.assertFalse(inventory.exists())
 
     def test_archived_idf_flash_set(self):
         revision = "a" * 40
@@ -144,7 +183,8 @@ class FirmwareImageTests(unittest.TestCase):
             (out / "flasher_args.json").write_text(json.dumps(flash))
             subprocess.run([sys.executable, "-B", ROOT / "tools/check_firmware_image.py", out / (app_name + ".bin"),
                             "--target", "esp32s3", "--revision", revision, "--cli", "--record", out / "image-receipt.json",
-                            "--profile", "address", "--backend", "IDF", "--address-mask", "8", "--bus-hz", "100000"],
+                            "--profile", "address", "--backend", "IDF", "--address-mask", "8", "--bus-hz", "100000",
+                            *TRACE_ROUTES],
                            check=True, capture_output=True)
             check = [sys.executable, "-B", ROOT / "tools/check_fixture_flash.py", out, "IDF", "address", revision]
             subprocess.run([*check, "--record"], check=True, capture_output=True)
@@ -190,7 +230,8 @@ class FirmwareImageTests(unittest.TestCase):
             (out / "firmware.map").write_bytes(b"map")
             subprocess.run([sys.executable, "-B", ROOT / "tools/check_firmware_image.py", out / "firmware.bin",
                             "--target", "esp32s3", "--revision", revision, "--cli", "--record", out / "image-receipt.json",
-                            "--profile", "bench", "--backend", "Arduino", "--address-mask", "8", "--bus-hz", "400000"],
+                            "--profile", "bench", "--backend", "Arduino", "--address-mask", "8", "--bus-hz", "400000",
+                            *TRACE_ROUTES],
                            check=True, capture_output=True)
             self.assertEqual(describe(out, "Arduino", "bench", revision)["files"]["boot_app0.bin"]["offset"], "0xe000")
             merged[0xc000] = 0  # Unexpected bytes between the table and OTA data.

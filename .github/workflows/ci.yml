@@ -141,6 +141,7 @@ jobs:
             out="$PLATFORMIO_BUILD_DIR/$environment"
             python tools/check_firmware_image.py "$out/firmware.bin" --cli --target "$PROFILE" --revision "$GITHUB_SHA" \
               --backend Arduino --profile "$variant" --bus-hz "$bus_hz" --address-mask "$((1 << (address - 0x48) | second << 1))" \
+              --route-class observe --route-class volatile-cycle --route-class trace \
               --record "$out/image-receipt.json"
             if [[ "$environment" == esp32s3fixture ]]; then
               cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$out/"

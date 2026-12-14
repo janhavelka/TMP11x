@@ -75,7 +75,7 @@ below before running them.
 | `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
 | `package_consumers` | Build and run the native example from a source snapshot, an extracted archive and a moved installation. Check the installed headers, static library, license, CMake files and dependency-free imported target. |
 | `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths, extra reference, CLI or test files, and README links to files absent from the archive. |
-| `firmware_image_regressions` | Check historical image records, receipt import, malformed inventories, embedded ELF and BIN identity, profile matching and image route restrictions. |
+| `firmware_image_regressions` | Check historical image records, [explicit route declarations](firmware-cli-handoff.md#accepted-firmware-builds), receipt import, malformed inventories, embedded ELF and BIN identity, profile matching and image route restrictions. |
 | `doxygen_public` | Generate a fresh public reference with fatal documentation warnings. Verify every published member description and anchor, all local links and the input inventory. |
 | `doxygen_regressions` | Reject an undocumented member in a real Doxygen build, missing HTML targets or anchors, empty API descriptions and out-of-scope inputs. |
 | `version_generator_check` | Compare `Version.h`, the ESP-IDF version and the Doxygen project number with `library.json` using the generator's check command. |

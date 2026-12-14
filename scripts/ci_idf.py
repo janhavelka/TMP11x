@@ -36,7 +36,8 @@ def main():
         if app == "basic":
             mask = 1 << (address - 0x48) | int(second) << 1
             check.extend(["--cli", "--backend", "IDF", "--profile", profile, "--address-mask", str(mask),
-                          "--bus-hz", str(scl_hz), "--record", out / "image-receipt.json"])
+                          "--bus-hz", str(scl_hz), "--route-class", "observe", "--route-class", "volatile-cycle",
+                          "--route-class", "trace", "--record", out / "image-receipt.json"])
         subprocess.run(check, check=True)
         if fixture:
             subprocess.run([sys.executable, "tools/check_fixture_flash.py", out, "IDF",
