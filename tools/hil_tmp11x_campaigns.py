@@ -11,6 +11,7 @@ import asyncio
 import statistics
 from fractions import Fraction
 
+from hil_tmp11x_observations import TRANSPORT_ERRORS
 from hil_tmp11x_polling import nominal_cycle_ms
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 from hil_tmp11x_trace import conversion_criterion_us
@@ -32,8 +33,6 @@ MARGIN_COUNTS = 256  # 2 C between the sensor temperature and a test limit.
 SAMPLES = (1, 8, 32, 64)
 SHOT_WRITES = 2  # Guarded shutdown boundary and trigger (src/Acquisition.cpp).
 ONESHOT_WINDOW_MAX = 60  # Shots the firmware may schedule after one host guard.
-TRANSPORT = {"I2C_ERROR", "I2C_NACK", "I2C_NACK_ADDR", "I2C_NACK_DATA", "I2C_SHORT_TRANSFER", "I2C_TIMEOUT",
-             "I2C_BUS", "IDENTITY_MISMATCH"}
 
 
 def _at(record):
@@ -515,6 +514,14 @@ def _profile_args(desired):
 JOB_WRITES = {"read": 0, "tryfresh": 0, "oneshot": SHOT_WRITES}
 
 
+def _check_job_continuity(op, context):
+    # A logical timeout can mask either a refused write or a physical fault.
+    if "write_refused_detail" in op:
+        raise ContinuityLost(f"{context} lost its write grant before target START")
+    if op.get("op_status") in TRANSPORT_ERRORS or op.get("last_physical_status") in TRANSPORT_ERRORS:
+        raise ContinuityLost(f"{context} ended with a transport fault")
+
+
 async def _job(trial, kind, timeout_ms, *profile, cancel=False, writes=None):
     """Run one cooperative job under owner polling and attribute its writes; return a summary.
 
@@ -522,7 +529,7 @@ async def _job(trial, kind, timeout_ms, *profile, cancel=False, writes=None):
     synchronous command reported on this profile. A mismatch is lost attribution and blocks
     any restoration write.
     """
-    from hil_tmp11x_runner import JOB_KINDS, TRANSPORT_ERRORS, _check_operation_evidence
+    from hil_tmp11x_runner import JOB_KINDS, _check_operation_evidence
     before = await trial.guard()
     counters = dict(trial.session._last_counts)
     trial.mutation_attempted = True
@@ -559,10 +566,7 @@ async def _job(trial, kind, timeout_ms, *profile, cancel=False, writes=None):
     if (op.get("token"), op.get("kind"), op.get("read_kind")) != (token, *JOB_KINDS[kind]):
         raise TrialFailure("operation record does not match the admitted job")
     _check_operation_evidence(op, JOB_KINDS[kind][1])
-    if "write_refused_detail" in op:
-        raise ContinuityLost(f"job {kind} lost its write grant before target START")
-    if op["op_status"] in TRANSPORT_ERRORS or op.get("last_physical_status") in TRANSPORT_ERRORS:
-        raise ContinuityLost(f"job {kind} ended with a transport fault")
+    _check_job_continuity(op, f"job {kind}")
     end = await trial.request("xfer")
     successful(end)
     now = trial.session._last_counts
@@ -637,7 +641,6 @@ async def run_absent_campaign(session):
     An adapter may dispatch the first transfer and then refuse later ones locally with
     I2C_BUS until the application recovers the bus. Each command is bracketed by counters.
     """
-    from hil_tmp11x_runner import TRANSPORT_ERRORS
     result = {"ok": False, "commands": {}, "reads": {}}
 
     async def request(*command):
@@ -784,21 +787,28 @@ async def run_watch_soak(session, count, interval_ms, result, *, window_samples=
             raise ContinuityLost("window counter snapshot failed or changed route")
         reads = now["reads"] - counts["reads"]
         writes = now["data_writes"] - counts["data_writes"]
-        expected = SHOT_WRITES * n if shots else 0
         window = _window(reply.samples)
         window.update(reads=reads, data_writes=writes)
         result["windows"].append(window)
         result["checkpoints"].append({k: end[k] for k in ("pointer_writes", "data_writes", "reads", "mux_writes")})
-        failed = any(s["status"] != "OK" for s in reply.samples)
-        if writes != expected and not (failed and shots and writes <= expected):
-            # Writes nobody requested: no restoration may follow on this evidence.
-            raise ContinuityLost(f"window wrote {writes} words, expected {expected}")
+        if sink is not None:
+            for sample in reply.samples:
+                sink({k: sample.get(k) for k in ("index", "status", "raw", "counts", "at", "fresh", "token")})
+        # The watch ends at the first failure. Unissued shots cannot
+        # account for writes, even when the window was much larger.
+        last = reply.samples[-1]
+        minimum = maximum = SHOT_WRITES * window["ok"] if shots else 0
+        if shots and last["status"] != "OK":
+            _check_job_continuity(last, "one-shot watch")
+            if last.get("write_possible") == "1":
+                minimum += 1
+                maximum += SHOT_WRITES
+        if not minimum <= writes <= maximum:
+            raise ContinuityLost(f"window wrote {writes} words, expected {minimum} to {maximum}")
         if shots:
             trial.expected_writes = now["data_writes"]
         for sample in reply.samples:
-            if sink is not None:
-                sink({k: sample.get(k) for k in ("index", "status", "raw", "counts", "at", "fresh", "token")})
-            if sample["status"] in TRANSPORT:
+            if sample["status"] in TRANSPORT_ERRORS or sample["status"] == "IDENTITY_MISMATCH":
                 raise ContinuityLost(f"sample {result['samples']} returned {sample['status']}")
             if sample["status"] != "OK":
                 result["failure"] = f"sample {result['samples']} returned {sample['status']}"

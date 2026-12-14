@@ -134,6 +134,13 @@ Add `--campaign <names>` with names from `mode`, `avg`, `limits`, `offset`, `rec
 
 Each serial run records fixture and firmware identity, timestamps, requested and accepted TX bytes, RX bytes (including incomplete lines), counts and suite verdicts. If a partial write returns after the deadline, the journal retains the accepted prefix and the runner stops sending. An operator interrupt closes the port and preserves the partial acquisition. An interruption during the trial after baseline persistence leaves unverified restoration BLOCKED. The acquisition directory retains the raw journal, summary and any trial baseline. For a run that opened the port, the runner also writes a hash-verified review copy and manifest under `docs/hil/<date>-<fixture>/<run>/`. Preserve that evidence in the fixture checkpoint. Physical PASS applies to the reported campaign. Independently proving bus traffic or the electrical state of ALERT needs a fixture trace.
 
+For a one-shot watch, a failed sample ends the window. Count two writes
+per completed shot. Only a failed shot with `write_possible=1` can add
+one or two more. A pre-START refusal or physical transport fault blocks
+restoration even when the job reports `OPERATION_TIMEOUT`. Check
+`write_refused_detail` and `last_physical_status` before accepting the
+counter increase.
+
 ### Interpreting bench observations
 
 | Question and evidence rows | Finite observation recipe and remaining uncertainty |

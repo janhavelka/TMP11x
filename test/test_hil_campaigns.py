@@ -17,7 +17,7 @@ import hil_tmp11x_trial
 from hil_tmp11x_campaigns import (_avg_abort, _ready_period, period_bounds, run_absent_campaign, run_campaign, run_oneshot_soak,
                                   run_reboot_recovery, run_watch_soak)
 from hil_tmp11x_protocol import MODELS, ProtocolError, encode_request
-from hil_tmp11x_runner import FixtureSession, compiled_fixture
+from hil_tmp11x_runner import FixtureSession, WatchReply, compiled_fixture
 from hil_tmp11x_trace import ReadyRead, TraceLimits, TraceSummary, estimate_trace, fit_periods
 from hil_tmp11x_trace_capture import capture_trace
 
@@ -379,6 +379,47 @@ class CampaignTests(unittest.TestCase):
         result, commands = asyncio.run(self.campaign(None, soak="oneshot", fault="withdrawn_window"))
         self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"), result)
         self.assertEqual(sum(c.startswith("watch") for c in commands), 1)
+
+    def test_oneshot_soak_stops_after_lost_write_access(self):
+        # Substitute only the watch window. The fixture still owns the
+        # baseline, shutdown, counter checks and any restoration commands.
+        for status, physical in (("I2C_NOT_STARTED", "OK"), ("OPERATION_TIMEOUT", "OK"),
+                                 ("OPERATION_TIMEOUT", "I2C_BUS")):
+            with self.subTest(status=status, physical=physical):
+                reply = WatchReply({"req": "7", "id": "279", "remaining": "2"}, [], oneshot=True)
+                sample = dict(type="watch", cmd="watch", req="7", id="279", index="0", remaining="1",
+                              done="1", status=status, detail="0", op_status=status, op_detail="0",
+                              token="1", kind="READ", read_kind="ONE_SHOT", valid="0", write_possible="0",
+                              campaign_write_possible="0", callbacks="3" if physical == "OK" else "1",
+                              last_physical_status=physical, last_detail="0", last_raw="null",
+                              cleared="57344" if physical == "OK" else "0", possible_cleared="0", observed_flags="0")
+                if physical == "OK":
+                    sample.update(write_refused_detail="0", target_attempts="2")
+                reply.accept_sample(sample)
+                with patch("hil_tmp11x_campaigns.watch_window", return_value=reply) as window:
+                    result, commands = asyncio.run(self.campaign(None, soak="oneshot"))
+                window.assert_awaited_once()
+                self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"))
+                self.assertTrue(result["continuity_lost"])
+                self.assertEqual([c for c in commands if c.split()[0] in MUTATIONS], ["mode shutdown"])
+
+    def test_failed_shot_cannot_account_for_unissued_writes(self):
+        # A late guard read ended the first shot without a write. Only a
+        # matching counter allows the trial to restore its original mode.
+        async def late_guard(session, count, *args, identity):
+            if extra_write:
+                other = await session._request("cycle", "4")
+                self.assertEqual(other.terminal["status"], "OK")
+            return SimpleNamespace(samples=[dict(status="OPERATION_TIMEOUT", op_status="OPERATION_TIMEOUT",
+                                                 last_physical_status="OK", write_possible="0")])
+
+        for extra_write in (False, True):
+            with self.subTest(extra_write=extra_write), patch("hil_tmp11x_campaigns.watch_window", late_guard):
+                result, commands = asyncio.run(self.campaign(None, soak="oneshot", window=5))
+                self.assertEqual(result["primary"], "FAIL")
+                self.assertEqual(result["continuity_lost"], extra_write)
+                self.assertEqual(result["restoration"], "BLOCKED" if extra_write else "PASS")
+                self.assertEqual("mode continuous" in commands, not extra_write)
 
     def test_failed_recover_is_restored_by_recovery(self):
         result, commands = asyncio.run(self.campaign("recover", fault="invalidate_check"))

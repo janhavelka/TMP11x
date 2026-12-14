@@ -87,9 +87,10 @@ the application's routing and ownership guarantees.
 
 1. Require startup evidence independently of BUSY. After any pending reset
    wait, timestamp the operation's own first successful compatible ID read
-   using the owner clock (`FIRST_ACK`) if startup proof is absent. The
-   specified adoption and power-on image capture, which v1.0.0 does not
-   implement, can establish this proof using reads alone. Running a writing initializer first would invalidate the image.
+   using the owner clock (`FIRST_ACK`) if startup proof is absent.
+   Synchronous and cooperative adoption establish this proof using reads
+   alone. The planned power-on image capture requires the same sequence.
+   Running a writing initializer first would invalidate the image.
    A read can succeed during the load. Wait at least 3 ms from that completion,
    rounding conservatively for the clock resolution. Bind time and caller
    timestamps supply no origin. The post-reset path below also uses a new
@@ -107,7 +108,7 @@ the application's routing and ownership guarantees.
    mirrors CONFIG bit 12. Mask the returned word with `0xC000`. The guard passes
    when the masked value is zero. Bits 13:0 are unused. CONFIG
    reads consume flags and cannot supply this guard. The guard applies to
-   initialize/apply/recover, settings (including shutdown), limits, managed
+   adoption, initialize/apply/recover, settings (including shutdown), limits, managed
    offset, one-shot, addressed reset and every managed fresh attempt.
    `readLatest()` requires initialization, accepts dirty settings and reads
    stored TEMP without a new lock guard. A bound caller can inspect TEMP
@@ -299,8 +300,9 @@ SNIS236 pp.8,20–21,32–39.
    Physical evidence or a model-specific TI clarification must establish that an
    unlocked CONFIG write preserves live shutdown through BUSY clear until
    reload before MOD=00 can be admitted for that model. Program that CONFIG
-   last. Use a shutdown start at commissioning, verify-only adoption at boot,
-   then volatile CONFIG to enter continuous mode or explicit one-shots.
+   last. Use a shutdown start at commissioning and verify-only adoption
+   at boot. Then issue explicit one-shots or call `setMode(Mode::CONTINUOUS)`.
+   The mode change uses the full guarded volatile apply sequence.
 
 | Persistent session state | Evidence and permitted transition |
 | --- | --- |

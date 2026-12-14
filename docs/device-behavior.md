@@ -154,8 +154,9 @@ power-up. A clear observation is compatible with an unfinished load.
 When proof is absent, begin/recover records **FIRST_ACK** internally at the
 completion of its first successful compatible read. Use a **3 ms policy wait**
 from that origin, rounded up, to allow twice the typical reset interval.
-The specified adoption and commissioning operations, which v1.0.0 does not
-implement, use their own compatible ID read in the same way, including when capturing an image before any write.
+Synchronous `adopt()` and the poll steps after `startAdopt()` establish
+missing startup proof this way without writing settings. Stage 60 requires
+the same evidence for power-on image capture before any data write.
 This sets a finite wait despite the missing silicon maximum. Bind time and
 caller timestamps supply no origin. The owner must ensure stable power and
 exclude outside reset/access from that read through every dependent operation.

@@ -387,7 +387,10 @@ then TLOW) with `CONFIG_MISMATCH`. The bound target and trust remain unchanged.
 TI specifies hysteresis behavior without a write-rejection rule.
 Silicon sources for this section
 are SBOS740A pp.13–17,24–29, SNOSD82D pp.14–18,25–31 and SNIS236
-pp.16–20,32–38. See the [startup and programming policy](eeprom-and-reset-policy.md).
+pp.16–20,32–38. The [identity rules](variants.md#identity-decision)
+use SBOS740A p.31, SNOSD82D p.32 and SNIS236 pp.32,39. The two TMP119
+defaults differ in the revision nibble. A compatible ID cannot distinguish
+TMP119 from the TMP117 family. See the [startup and programming policy](eeprom-and-reset-policy.md).
 
 ### Stage 59 bus operations
 

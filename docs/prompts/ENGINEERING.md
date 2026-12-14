@@ -208,13 +208,13 @@ and p.29 tables: busy==0 alone must not prove completed startup. The roughly
 bounded readback; preserve this source conflict rather than guessing hardware.
 FIRST_ACK is the only startup-origin policy: when proof is absent, use completion
 of the current operation's first compatible ID read after any pending reset
-wait. Initialize and recover use this rule. The planned adoption and
-commissioning operations can establish the same proof before their guard
-without writing settings. Store that timestamp internally using the
-authoritative clock hook;
-it is not a Config field or an API/CLI input. An old bind/operation timestamp
-cannot substitute. Startup reads are permitted (TMP116 p.17; TMP117 p.18;
-TMP119 p.20), so this is a conservative power-present anchor, not completed POR.
+wait. Initialize, recover and both adoption paths use this rule.
+Adoption establishes proof without writing settings. Planned power-on
+image capture requires the same proof. Obtain the timestamp internally
+from the authoritative clock hook. Reject caller-supplied origins and
+timestamps from binding or earlier operations. Reads can succeed during
+startup (TMP116 p.17, TMP117 p.18, TMP119 p.20). FIRST_ACK establishes
+when the device had power. POR may still be in progress.
 The owner must ensure continuously stable power/no outside reset from that
 read through every operation relying on the retained proof. Unknown power
 stability refuses mutation. The wait remains policy: TMP117 tRESET=1.5 ms
@@ -233,10 +233,10 @@ origin/proof. Stage 25 clears it before the reset attempt, honors the separate
 before later writes. Stage 19 owns public invalidation; before it exists,
 stage 18 tests use fresh bind/private state seams, not a placeholder API.
 
-Acquire an operation-local 0x04 guard at the start of each mutating operation
-(apply/recover, limits, offset, shutdown, one-shot, reset) or freshness-producing
-acquisition, before its first write/freshness observation under exclusive
-ownership. EUN=1 refuses immediately. EUN=0/busy=1 permits paced successful
+Under exclusive ownership, acquire a new 0x04 guard before comparing
+an adoption candidate, writing any register (apply/recover, limits,
+offset, shutdown, one-shot, reset) or checking for a fresh conversion.
+EUN=1 refuses immediately. EUN=0/busy=1 permits paced successful
 0x04 re-reads only, bounded by deadline and work cap; no retries after transfer
 failure and no writes before observing EUN=0/busy=0. Use neither destructive
 CONFIG busy nor a previous operation's lock check as a substitute. Reuse the safe word only

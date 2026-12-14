@@ -15,7 +15,7 @@ protocol authority. Stage 8 freezes any needed exact signatures in
 | States | `UNINIT`, `READY`, `DEGRADED`, `OFFLINE` passive transport health, independent of initialization | TMP1x2 vocabulary; deliberate state-transition difference, see ENGINEERING |
 | Mode and capability | `Model::{TMP116,TMP116N,TMP117,TMP117M,TMP117N,TMP119}`; explicit variant capabilities | TMP1x2 Model style, revised for correct silicon |
 | Sample | Raw/counts/Celsius, observation time/validity, fresh flag, acquisition kind, profile generation, trust and offset provenance; exact fields frozen at stage 8 | TMP1x2 Sample, OPT4001 freshness; extended provenance |
-| Operations | `OperationKind`, token, `startInitialize`, `startConfigure`, `startRecover`, `startRead`, `poll`, `cancel`, `takeResult` | TMP1x2 jobs; do not duplicate scheduler |
+| Operations | `OperationKind`, token, `startInitialize`, `startConfigure`, `startRecover`, `startAdopt`, `startRead`, `poll`, `cancel`, `takeResult` | TMP1x2 jobs; do not duplicate scheduler |
 | Tests | CMake/CTest native independent register device model; PlatformIO native; Arduino & native ESP-IDF link gates | TMP1x2 tests and examples |
 | Packaging | `library.json` version authority; generated checked-in Version.h; standalone CMake and ESP-IDF component | TMP1x2, OPT4001 |
 | CLI | one framework-neutral parser, thin Arduino/ESP-IDF transport adapters; bounded output | TMP1x2 examples/common |
@@ -51,18 +51,18 @@ protocol authority. Stage 8 freezes any needed exact signatures in
   the shot and after completion/cancellation/timeout until successful SD or invalidation,
   without proving completion. Cancellation never restores or retriggers.
 - FIRST_ACK is the only startup policy: internally timestamp the first
-  successful compatible read in the current initialization/recovery operation
+  successful compatible ID read in the current operation
   when proof is absent. Require stable power/no reset; bind time alone is no
   origin. No Config seed or caller timestamp exists. Stage 19's bus-silent
   invalidateDeviceState() clears old proof before recovery; end/reset also
-  clear it, and a later begin/recover must establish a new origin.
+  clear it. A later begin, recover or adoption establishes a new origin.
 - Acquisition kinds are explicit: latest register read, continuous try-fresh
   (and its bounded wait), or owned one-shot. No mode-dependent read silently
   triggers a conversion. Dirty/uninitialized profiles reject fresh requests;
   latest diagnostics can return untrusted observations.
 - Binding fields are immutable during settings/owner operations. Changing
   model/address/callbacks/contexts/clock epoch requires explicit rebind; INITIALIZE,
-  CONFIGURE and RECOVER jobs reuse the established binding.
+  CONFIGURE, ADOPT and RECOVER jobs reuse the established binding.
 - `Err::OK` / `Status::Ok()` report a successful **call**, not a new conversion.
   Return `MEASUREMENT_NOT_READY` or explicit `freshConversion=false` as
   contract requires. `I2C_NACK_ADDR` only when transport knows the phase.
