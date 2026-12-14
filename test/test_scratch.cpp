@@ -157,6 +157,20 @@ void refusals(Model model) {
 }
 
 void replacementBeforeScratch(Model model) {
+  for (const bool late : {false, true}) {
+    Fixture f(model);
+    RegisterSnapshot image;
+    CHECK(f.device.readPowerOnImage(ReloadEvidence::SAME_TARGET_UNCHANGED, image).ok());
+    f.chip.words[5] ^= 1;
+    f.bus.trace.clear();
+    f.chip.armScratch(5);
+    if (late) f.expireAt = 2;
+    CHECK(f.write().is(late ? Err::OPERATION_TIMEOUT : Err::INVALID_CONFIG));
+    CHECK(!f.device.getSettingsSnapshot().startupReady);
+    CHECK(f.result.original.failedPointer == 5 && f.result.original.wordCount == 1);
+    CHECK(f.result.original.words[0].raw == f.chip.words[5]);
+    f.noWrite(2);
+  }
   if (model == Model::TMP116 || model == Model::TMP116N) return;
   for (const bool diagnostic : {true, false}) {
     Fixture f(model);

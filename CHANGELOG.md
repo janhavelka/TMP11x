@@ -5,7 +5,8 @@
 Added `writeEepromScratch()` for a single volatile shadow write. It requires
 explicit traceability-loss acknowledgement and a separate, default-off
 `Config::i2cScratchWrite` hook. It returns the original shadow words and
-checks the lock immediately before writing.
+checks the lock immediately before writing. A shadow that contradicts a
+qualified power-on image stops the write and invalidates startup evidence.
 
 Added `readPowerOnImage()` and `comparePowerOnDefaults()` for checking
 selected startup settings before initialization. All six models report

@@ -159,6 +159,16 @@ Only the private `LOCKED_SCRATCH` purpose can select `i2cScratchWrite`.
 The scratch path excludes the lock register and OFFSET. A possible
 write at TMP116/N pointer `07` affects image eligibility without dirtying
 the managed profile.
+
+[Locked programming preparation](../src/Programming.cpp) uses the same
+timed original-word reader as scratch. Either path stops when a shadow
+contradicts a qualified image, even if the ID still matches. The private
+job copies selected targets into the operation slot and shares encoding
+and masked comparison with the image API. If any selected word needs
+programming, the job writes volatile shutdown while locked and verifies
+it under the job budget. The final guard ends this internal check. No
+public operation starts it. Its result cannot authorize a later unlock.
+
 The public `configure` checks the binding and
 passes the candidate settings to that same apply engine. Cache inspection
 copies the last published sample. Only an age query calls the bound clock.

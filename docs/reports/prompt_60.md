@@ -1,7 +1,8 @@
 # Stage 60 — EEPROM programming and power-on defaults
 
 **PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
-comparison, the host EEPROM fixture and guarded scratch writes are checked.
+comparison, the host EEPROM fixture, guarded scratch writes and private
+locked programming preparation are checked on all six models.
 Persistent programming remains disabled. No physical commands or deliberate CI dispatch.
 
 ## Inputs
@@ -221,10 +222,98 @@ validation and 40 regressions, 14 pinned hashes and whitespace passed.
 Managed PlatformIO reported 6.2.0. The wrapper owns native checks, commit
 and synchronization for these edits.
 
+## Locked programming preparation
+
+Verified the 39 paths and subject of `commit_20261214-043830.json` against
+`a9b78cc75fb5307ecc657e3a133857e77ca67901` over `57ae880`. The wrapper
+passed 56/56 native tests on the scratch edits before committing them
+(`local-checks/20261214-045359-native-32068/receipt.json`). The run log
+records the commit at 04:55:40 and equality with origin/main at 04:55:43
+Prague time. No deferred changes. Both read-only peers stayed at the
+revisions above. Rechecked shutdown, programming, map and guard evidence
+on SBOS740A pp.6,13,17–18,24,26,29, SNOSD82D pp.7,14,18–19,25,27,30
+and SNIS236 pp.8,17,20–21,32,34,37.
+
+[ProgramSteps](../../src/Programming.cpp) admits a private cooperative
+preparation job. The free slot takes a copy of the encoded selection,
+including explicit zero data words. The public image comparison shares
+the settings mapping and stored masks. Data selection uses the model's
+ordered shadows and requires explicit traceability-loss acknowledgement.
+OFFSET needs an engaged target and supporting model. CONFIG selection
+requires shutdown start. Admission, cancellation and result consumption
+use the existing bus-silent lifecycle.
+
+After any pending addressed-reset delay the job checks ID, establishes
+missing startup proof and captures all original shadows for data requests.
+It requires a fresh locked, idle guard before comparison. Equal selections
+finish without a write. Missing evidence leaves the whole selection due.
+Otherwise the only write is volatile shutdown. It uses the bound profile
+with ALERT because the live limit pair may be unknown. It preserves desired
+settings. Possible dispatch dirties CONFIG and invalidates live readiness,
+shot and pin evidence. A proven refusal before START preserves trust.
+A BUSY CONFIG requires a paced guard and another CONFIG observation.
+Verification requires BUSY clear, MOD=01 and stable fields matching the
+shutdown word. A final timely locked and idle guard ends preparation.
+
+The private job has no public start or CLI command. Its success covers
+preparation only. A returned plan grants no access to unlock. The next
+implementation must keep the slot and exclusive ownership across the
+final guard and unlock. The transport and adapters still refuse session
+writes. Their ledger records remain planned.
+
+### Independent preflight review
+
+A fresh read-only review found that an original shadow contradicting
+a qualified image could revoke the image while leaving startup proof
+intact. Reproduced on both paths with unchanged DEVICE_ID. The job
+completed after nine callbacks and scratch also failed the refusal test
+(`build/p60/preflight-red-tests.log`). The shared
+[original reader](../../src/DeviceEvidence.cpp) now retains the raw prefix
+and conflicting pointer, clears live evidence and stops before either
+write. Expiry still wins on a late observation. Both regressions passed
+(`build/p60/preflight-fixed-tests.log`). This review covered locked
+preparation. The complete production session needs independent review.
+
+## Preparation checks
+
+Edited tree over `a9b78cc`, same Release MinGW profile as the image checks.
+
+```powershell
+cmake -S . -B build/p60/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error" *> build/p60/preflight-configure.log
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_header_checks tmp11x_cli_fixture tmp11x_programming_test tmp11x_power_on_image_test tmp11x_scratch_test tmp11x_eeprom_fixture_test tmp11x_eeprom_test tmp11x_register_transport_test tmp11x_diagnostics_test tmp11x_binding_test tmp11x_value_types_test tmp11x_sync_api_test tmp11x_job_lifecycle_test tmp11x_configuration_jobs_test tmp11x_measurement_jobs_test tmp11x_adoption_test tmp11x_apply_test tmp11x_trust_test tmp11x_acquisition_test tmp11x_trigger_test tmp11x_health_test tmp11x_reset_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_general_call_test tmp11x_alert_response_test tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_shared_bus_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test *> build/p60/preflight-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|power_on_image|scratch|eeprom_fixture|eeprom|register_transport|diagnostics|binding|value_types|sync_api|job_lifecycle|configuration_jobs|measurement_jobs|adoption|apply|trust|acquisition|trigger|health|reset|unverified_reset|reset_outcomes|general_call|alert_response|cli_parser|cli_operations|cli_trace|shared_bus|arduino_adapter|idf_adapter)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions|cli_golden)$' --output-on-failure --no-tests=error *> build/p60/preflight-tests.log
+python -B scripts/check_references.py; if($LASTEXITCODE){exit 1}
+.\scripts\pio.cmd --version; if($LASTEXITCODE){exit 1}
+python -B tools/check_register_ledger.py; if($LASTEXITCODE){exit 1}
+python -B scripts/check_promptset.py; if($LASTEXITCODE){exit 1}
+git diff --check HEAD; if($LASTEXITCODE){exit 1}
+foreach($file in 'src/Programming.h','src/Programming.cpp','test/test_programming.cpp') {
+  git diff --no-index --check -- /dev/null $file
+  if ($LASTEXITCODE -ne 1) {throw "Unexpected whitespace result for $file, exit $LASTEXITCODE"}
+}
+```
+
+**PASS.** Header isolation and 34/34 focused UBSan trap checks passed,
+including public Doxygen, ordinary transport refusal, ledger regressions,
+the adapter suites and CLI golden output. The first focused target list
+omitted the executable needed by `cli_golden`. The log
+`build/p60/preflight-missing-fixture.log` records WinError 2.
+Adding `tmp11x_cli_fixture` to the build above fixed the invocation.
+Reference hashes, managed PlatformIO 6.2.0, ledger, promptset and whitespace
+checks passed. The wrapper owns the new native receipt, commit and sync.
+
+[Six-model literal traces](../../test/test_programming.cpp) check full,
+partial and equal plans, image loss after volatile writes, startup across
+clock wrap, addressed-reset delay on supported models, replacement, sticky
+EUN, short reads, BUSY renewal, expiry at each shutdown boundary and
+cancellation. From verified continuous operation a THIGH-only request
+checks successful, ambiguous and refused shutdown dispatch. Every trace
+keeps the NVM cycle counters at zero.
+
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Implement the cooperative programming
-job and persistent states. Connect those states to the stage 59 segment
+Continue phase b on `eeprom-programming`. Extend the job through unlock,
+programming and reload verification. Connect persistent physical states to the stage 59 segment
 vetoes. Keep ordinary no-program tests active. Enforce only admitted paths
 in the adapters and ledger. Complete the fault matrix, user guidance and
 independent state-machine review before closure. Stage 61 owns image,

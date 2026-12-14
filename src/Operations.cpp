@@ -18,7 +18,7 @@ Status detail::Operations::admit(OperationKind kind, ReadKind readKind, const Co
   if (!device.isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   const bool reading = kind == OperationKind::READ;
   if (reading && readKind > ReadKind::ONE_SHOT) return Status::Error(Err::INVALID_PARAM, "Unknown read kind");
-  if (!step || kind > OperationKind::ADOPT) return Status::Error(Err::UNSUPPORTED, "Operation engine unavailable");
+  if (!step || kind > OperationKind::PROGRAM) return Status::Error(Err::UNSUPPORTED, "Operation engine unavailable");
   const auto& binding = device._config;
   if (!isValidInterval(timeoutMs) || timeoutMs < binding.clockResolutionMs) {
     return Status::Error(Err::INVALID_PARAM, "Timeout must cover at least one clock tick");

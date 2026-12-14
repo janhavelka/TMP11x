@@ -15,6 +15,7 @@ set(TMP11X_SOURCES
   src/OperationBudget.cpp
   src/Operations.cpp
   src/PowerOnImage.cpp
+  src/Programming.cpp
   src/RegisterTransport.cpp
   src/Reset.cpp
   src/Scratch.cpp
@@ -147,6 +148,11 @@ if(TMP11X_BUILD_TESTS)
   add_executable(tmp11x_scratch_test test/test_scratch.cpp test/support/FakeTmp11xDevice.cpp)
   target_link_libraries(tmp11x_scratch_test PRIVATE TMP11x)
   add_test(NAME scratch_cpp COMMAND tmp11x_scratch_test)
+
+  add_executable(tmp11x_programming_test test/test_programming.cpp test/support/FakeTmp11xDevice.cpp)
+  target_link_libraries(tmp11x_programming_test PRIVATE TMP11x)
+  target_include_directories(tmp11x_programming_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/src")
+  add_test(NAME programming_cpp COMMAND tmp11x_programming_test)
 
   add_executable(tmp11x_diagnostics_test
     test/test_diagnostics.cpp
@@ -311,7 +317,7 @@ if(TMP11X_BUILD_TESTS)
                  tmp11x_configuration_test tmp11x_apply_test tmp11x_trust_test tmp11x_timing_test
                  tmp11x_conversion_settings_test tmp11x_averaging_blocks_test tmp11x_acquisition_test tmp11x_trigger_test
                  tmp11x_limits_test tmp11x_alert_comparator_test tmp11x_eeprom_test tmp11x_power_on_image_test
-                 tmp11x_eeprom_fixture_test tmp11x_scratch_test tmp11x_reset_test
+                 tmp11x_eeprom_fixture_test tmp11x_scratch_test tmp11x_programming_test tmp11x_reset_test
                  tmp11x_reset_outcomes_test tmp11x_unverified_reset_test tmp11x_diagnostics_test tmp11x_general_call_test
                  tmp11x_alert_response_test tmp11x_sync_api_test tmp11x_job_lifecycle_test
                  tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_measurement_jobs_test tmp11x_arduino_adapter_test

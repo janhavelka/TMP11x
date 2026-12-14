@@ -4,6 +4,7 @@
 #include "Identity.h"
 #include "ModelDescriptor.h"
 #include "OperationBudget.h"
+#include "Programming.h"
 
 namespace TMP11x {
 
@@ -79,35 +80,11 @@ Status TMP11x::comparePowerOnDefaults(const SensorSettings& settings, std::uint8
   matchingFields = 0;
   if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
-  constexpr auto config = static_cast<std::uint8_t>(SettingsField::CONFIG);
-  constexpr auto high = static_cast<std::uint8_t>(SettingsField::HIGH_LIMIT);
-  constexpr auto low = static_cast<std::uint8_t>(SettingsField::LOW_LIMIT);
-  constexpr auto offset = static_cast<std::uint8_t>(SettingsField::OFFSET);
-  if (!fields || (fields & ~(config | high | low | offset))) {
-    return Status::Error(Err::INVALID_PARAM, "Select stored settings fields");
-  }
-  const auto& capabilities = detail::findModelDescriptor(_config.model)->capabilities;
-  if ((fields & offset) && !capabilities.hasOffset) {
-    return Status::Error(Err::UNSUPPORTED, "Selected model has no temperature offset");
-  }
-  std::uint16_t desired = 0;
-  const auto encoded = encodeConfiguration(_config.model, settings, desired);
-  if (!encoded.ok()) return encoded;
-  if ((fields & offset) && !settings.managedOffsetCounts) {
-    return Status::Error(Err::INVALID_PARAM, "No managed offset target");
-  }
+  ProgramPlan plan;
+  const auto status = detail::selectDefaults(_config.model, settings, fields, plan);
+  if (!status.ok()) return status;
   if (!_live.powerOnImage) return Status::Error(Err::RESULT_NOT_AVAILABLE, "No qualified power-on image");
-  const auto& image = *_live.powerOnImage;
-  if ((image[command::config] & capabilities.storedConfigMask) == desired) matchingFields |= fields & config;
-  if (image[command::highLimit] == static_cast<std::uint16_t>(settings.limits.highCounts)) {
-    matchingFields |= fields & high;
-  }
-  if (image[command::lowLimit] == static_cast<std::uint16_t>(settings.limits.lowCounts)) {
-    matchingFields |= fields & low;
-  }
-  if ((fields & offset) && image[command::offset] == static_cast<std::uint16_t>(*settings.managedOffsetCounts)) {
-    matchingFields |= offset;
-  }
+  matchingFields = detail::matchingSettings(detail::matchingWords(_config.model, plan, *_live.powerOnImage));
   return Status::Ok();
 }
 

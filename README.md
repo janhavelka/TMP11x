@@ -190,7 +190,9 @@ Call `writeEepromScratch(index, value, TMP11x::TraceabilityLoss::ACKNOWLEDGE, re
 with the same one-based index as `readEepromWord`. The driver checks ID
 and startup, saves all live data words in `TMP11x::ScratchResult::original`,
 then checks for locked, idle EEPROM before a single write. Keep the result
-even on failure. If `result.attempted()` is true, the live word may have
+even on failure. If a shadow differs from a qualified power-on image,
+the driver stops before writing. Check the target and route before continuing.
+If `result.attempted()` is true, the live word may have
 changed. Read it explicitly before deciding what to do next.
 
 ### Compare startup settings before initialization

@@ -229,8 +229,10 @@ until the owner has taken the external corrective action above.
 
 The [image capture and comparison API](api-contracts.md#power-on-image)
 and [locked scratch](api-contracts.md#locked-scratch) are available after
-v1.0.0. The ledger marks only `locked-scratch` as `enforced`. Unlock and
-program operations remain `planned`. Use the selected model's
+v1.0.0. The ledger marks only `locked-scratch` as `enforced`. The
+[internal job](../src/Programming.cpp) implements selection and locked
+shutdown through the final guard in step 4. Unlock and program operations
+remain `planned`. Use the selected model's
 register map for each grade. Every model supports programming with
 stored CONFIG mask `0x07FC`. In a pointer-indexed traceability mask
 (`1 << pointer`), protect `0x01E0` on TMP116/N and `0x0160` on TMP117/M/N
@@ -267,7 +269,9 @@ SNIS236 pp.8,20–21,32–39.
    writes need a prior read of the original words returned to the caller
    and explicit traceability-loss acknowledgement. For a scratch write,
    verify compatible identity and establish startup proof before reading
-   the original words. Keep exclusive ownership through a fresh `04` read
+   the original words. On either path, if an original contradicts a
+   qualified image, retain the conflicting word, discard live proof and
+   stop before writing. Keep exclusive ownership through a fresh `04` read
    (EUN=0, BUSY=0) immediately before the single write. It obscures the live
    word until reload and consumes zero NVM cycles. `writeEepromScratch`
    requires `TraceabilityLoss::ACKNOWLEDGE` and the separate

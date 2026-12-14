@@ -72,6 +72,11 @@ Preserve `result.original` before another call. After a timeout, check
 have obscured a factory ID word even if no ACK arrived. Verify the unit
 and read the live shadow explicitly. Recovery does not restore that word.
 
+On scratch `INVALID_CONFIG`, check the ID revision and the raw word at
+`result.original.failedPointer`. A changed revision or a shadow that
+contradicts a qualified image invalidates startup evidence. Confirm the
+physical unit, route and exclusive ownership before another attempt.
+
 v1.0.0 does not implement EEPROM programming. Under the specified
 contract, a programming session that times out while BUSY remains
 uncertain. Polling `04` can establish idle. Acknowledgement, cancellation and taking

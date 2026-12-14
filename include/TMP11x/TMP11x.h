@@ -25,6 +25,7 @@ struct Reset;
 struct TransferResult;
 struct LatestRead;
 struct Operations;
+struct ProgramSteps;
 struct OperationTestAccess;
 }
 
@@ -39,6 +40,7 @@ enum class ConfigReadSource : std::uint8_t {
   ADOPTION,      ///< Verify-only comparison before accepting a live profile.
   RESET_PREFLIGHT, ///< Live command input for resetUnverified().
   POWER_ON_IMAGE,  ///< CONFIG flags acknowledged during readPowerOnImage().
+  PROGRAM,         ///< CONFIG readback of locked shutdown before EEPROM unlock.
 };
 
 /// Origin of the first pending alert-mode event. Later observations may add either flag.
@@ -206,6 +208,7 @@ enum class DirtyReason : std::uint8_t {
   READBACK_MISMATCH,  ///< A complete owned register differed from its expected value.
   AMBIGUOUS_WRITE,    ///< The callback failed after a write was attempted.
   INCOMPLETE_APPLY,   ///< Replay started writing and has yet to verify the entire target.
+  PROGRAM_SHUTDOWN,   ///< Commissioning interrupted the live profile with a locked shutdown.
 };
 
 /// Field bits for profile evidence and power-on default selection.
@@ -312,6 +315,16 @@ enum class OperationKind : std::uint8_t {
   RECOVER,            ///< Replay the owned profile after loss of trust.
   READ,               ///< Acquire a sample using the admitted ReadKind.
   ADOPT,              ///< Verify a copied candidate without writing settings.
+  PROGRAM,            ///< EEPROM commissioning, including locked preparation.
+};
+
+/// Selection and observations for commissioning. Masks use bit (1 << register pointer).
+/// A selection alone supplies no evidence of dispatch, persistence or verification.
+struct ProgramPlan {
+  std::uint16_t selected{};               ///< Requested settings and explicitly selected data words.
+  std::uint16_t skipped{};                ///< Selected words equal to the qualified image at comparison.
+  std::array<std::uint16_t, 9> words{};   ///< Raw targets by pointer. Only selected entries are meaningful.
+  EepromSnapshot original{};              ///< ID, original shadows for data requests and pre-shutdown guard.
 };
 
 /// An active request and its unconsumed terminal result both own the device.
@@ -366,6 +379,7 @@ struct OperationResult {
   std::optional<AdoptionEvidence> adoption;       ///< Present for ADOPT, including partial scans and cancellation.
   /// Terminal I2C_NOT_STARTED write refusal, including its detail even when the deadline wins.
   std::optional<Status> writeRefusal{};
+  std::optional<ProgramPlan> program;             ///< PROGRAM selection and original words, including partial reads.
   /// Excludes the single terminal write refusal and any separate mux transfers.
   /// Every combined read counts as an attempt, even on a routing failure.
   /// Consult board counters for actual controller dispatches.
@@ -835,6 +849,7 @@ class TMP11x {
   friend struct detail::Reset;
   friend struct detail::LatestRead;
   friend struct detail::Operations;
+  friend struct detail::ProgramSteps;
   friend struct detail::OperationTestAccess;
 
   using OperationStep = Status (*)(TMP11x&, std::uint32_t remainingMs);
@@ -865,6 +880,10 @@ class TMP11x {
     std::uint16_t shutdownWord = 0;
     bool lockedIdle = false;
   };
+  struct ProgramState {
+    enum class Phase { RESET_WAIT, IDENTITY, ORIGINALS, GUARD, SHUTDOWN, VERIFY, RENEW_GUARD, FINAL_GUARD };
+    Phase phase = Phase::IDENTITY;
+  };
   struct OperationSlot {
     OperationState state = OperationState::FREE;
     OperationResult result{};
@@ -872,6 +891,7 @@ class TMP11x {
     detail::OperationBudget budget{};
     ApplyState apply{};
     AcquisitionState acquisition{};
+    ProgramState program{};
     OperationStep step = nullptr;
     bool transferAvailable = false;  // One physical call per granted phase dispatch.
   };

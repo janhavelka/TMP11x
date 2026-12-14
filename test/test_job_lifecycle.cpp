@@ -1,4 +1,5 @@
 #include "Operations.h"
+#include "Programming.h"
 #include "DeviceEvidence.h"
 #include "support/FakeTmp11xDevice.h"
 
@@ -147,6 +148,13 @@ void admissionPreservesBinding() {
       case OperationKind::RECOVER: status = f.device.startRecover(99, timeout, token); break;
       case OperationKind::READ: status = f.device.startRead(read, 99, timeout, token); break;
       case OperationKind::ADOPT: status = f.device.startAdopt(candidate.settings, 99, timeout, token); break;
+      case OperationKind::PROGRAM: {
+        detail::ProgramRequest request;
+        request.settings = candidate.settings;
+        request.fields = static_cast<std::uint8_t>(SettingsField::HIGH_LIMIT);
+        status = detail::ProgramSteps::admitPreflight(f.device, request, timeout, token);
+        break;
+      }
     }
     CHECK(status.is(expected));
     CHECK(token == sentinel && f.device.getOperationSnapshot().state == OperationState::FREE);
@@ -162,6 +170,7 @@ void admissionPreservesBinding() {
   CHECK(f.device.bind(f.config).ok());
   reject(OperationKind::INITIALIZE, latest, f.config, 100, Err::CLOCK_REQUIRED);
   reject(OperationKind::ADOPT, latest, f.config, 100, Err::CLOCK_REQUIRED);
+  reject(OperationKind::PROGRAM, latest, f.config, 100, Err::CLOCK_REQUIRED);
   reject(read, latest, f.config, 100, Err::CLOCK_REQUIRED);
   f.config.nowMs = Fixture::now;
   f.config.clockResolutionMs = 10;
@@ -169,6 +178,7 @@ void admissionPreservesBinding() {
   for (auto timeout : {0u, 9u, 0x80000000u}) {
     reject(OperationKind::INITIALIZE, latest, f.config, timeout, Err::INVALID_PARAM);
     reject(OperationKind::ADOPT, latest, f.config, timeout, Err::INVALID_PARAM);
+    reject(OperationKind::PROGRAM, latest, f.config, timeout, Err::INVALID_PARAM);
     reject(read, latest, f.config, timeout, Err::INVALID_PARAM);
   }
   f.config.clockResolutionMs = 1;

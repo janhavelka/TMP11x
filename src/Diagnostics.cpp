@@ -187,13 +187,7 @@ Status TMP11x::readEepromWords(EepromSnapshot& out, detail::OperationBudget* bud
       auto status = budget->awaitDispatch(_config, _live.startupReady ? 0 : detail::startupWaitUs);
       if (!status.ok()) return status;
       _live.startupReady = true;
-      std::uint16_t raw{};
-      const auto read = detail::readWord(detail::RegisterTransport::tracked(*this), pointer, raw, budget->remainingMs);
-      if (read.status.ok()) {
-        detail::DeviceEvidence{*this}.checkImageWord(pointer, raw);
-        out.words[out.wordCount++] = {pointer, raw, read.completedMs};
-      }
-      status = budget->finishTransfer(read);
+      status = detail::DeviceEvidence{*this}.readOriginal(out, *budget);
       if (!status.ok()) return status;
     } else {
       RegisterObservation word;

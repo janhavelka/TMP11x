@@ -527,7 +527,11 @@ missing startup proof. Any observed change between compatible ID revisions
 discards live evidence, including startup proof, even on a diagnostic or late
 read. If scratch itself observes that change it stops with `INVALID_CONFIG`.
 Recheck the unit and route. A matching ID alone cannot establish continuity.
-Next it reads every mapped shadow in order and finally reads `04` once.
+Next it reads every mapped shadow in order. A word that contradicts a
+qualified power-on image also clears live evidence and stops the scan.
+The result includes that word and its pointer. A timely contradiction
+returns `INVALID_CONFIG`. Late completion returns `OPERATION_TIMEOUT`.
+After a complete scan the driver reads `04` once.
 EUN latches `EEPROM_UNSAFE`. BUSY alone returns `MEASUREMENT_NOT_READY`.
 Only a timely safe guard and remaining budget allow a single shadow write.
 

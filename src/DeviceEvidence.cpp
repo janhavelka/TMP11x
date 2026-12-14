@@ -1,6 +1,7 @@
 #include "DeviceEvidence.h"
 
 #include "Identity.h"
+#include "ModelDescriptor.h"
 #include "OperationBudget.h"
 #include "TMP11x/CommandTable.h"
 #include "TMP11x/Temperature.h"
@@ -309,6 +310,41 @@ Status DeviceEvidence::observeRegister(std::uint8_t pointer, std::uint16_t raw,
   }
   if (verification) live.verificationReads |= static_cast<std::uint8_t>(*field);
   return match;
+}
+
+Status DeviceEvidence::readOriginal(EepromSnapshot& out, OperationBudget& budget) {
+  const auto& map = *findModelDescriptor(device._config.model);
+  if (!device._live.startupReady || out.wordCount >= map.capabilities.eepromWordCount) {
+    return Status::Error(Err::INVALID_CONFIG, "Expected startup proof and a mapped shadow");
+  }
+  const auto pointer = map.eepromPointers[out.wordCount];
+  out.failedPointer = pointer;
+  std::uint16_t raw{};
+  const auto read = readWord(RegisterTransport::tracked(device), pointer, raw, budget.remainingMs);
+  const auto status = budget.finishTransfer(read);
+  if (read.status.ok()) {
+    out.words[out.wordCount++] = {pointer, raw, read.completedMs};
+    // A compatible ID cannot establish continuity when an untouched shadow changed.
+    const auto& image = device._live.powerOnImage;
+    if (image && (*image)[pointer] != raw) {
+      device.clearLiveState();
+      return status.ok() ? Status::Error(Err::INVALID_CONFIG, "EEPROM shadow changed since reload", pointer) : status;
+    }
+  }
+  if (status.ok()) out.failedPointer.reset();
+  return status;
+}
+
+void DeviceEvidence::observeProgramShutdown(std::uint16_t raw, const TransferResult& transfer) noexcept {
+  if (!transfer.attempted) return;
+  observeWrite(command::config, raw, transfer);
+  markDirty(DirtyReason::PROGRAM_SHUTDOWN, SettingsField::CONFIG);
+  loseReadiness();
+  device._live.trigger = OwnedTrigger::NONE;
+  device._live.verificationReads = 0;
+  // Shutdown can interrupt a conversion and change the pin. Keep historical events.
+  device._alerts.possibleLoss = true;
+  if (device._alerts.firstEvent) device._alerts.mixedOrUnknown = true;
 }
 
 void DeviceEvidence::observeWrite(std::uint8_t pointer, std::uint16_t raw,
