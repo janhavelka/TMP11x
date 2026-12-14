@@ -598,6 +598,13 @@ unlock when it was the last possible write. `awaitingReload` records
 idle, even if `powerCycleRequired` independently forbids general call.
 No mask proves the stored result before individual readback after reload.
 
+On reported power loss, cancel an active job before polling again, take
+the terminal result and invalidate live evidence. In that result,
+`issued & failed` identifies writes with an unknown outcome, including
+an acknowledged write interrupted before idle. A matching readback after
+a witnessed reload establishes the resulting value. It leaves that mask
+and the cycle charge intact.
+
 The private verifier accepts an owner-witnessed power cycle or, for an
 eligible idle session, a witnessed general-call reload. Hold the same unit
 and exclude intervening writes. The verifier establishes identity and

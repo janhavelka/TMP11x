@@ -464,10 +464,58 @@ ledger and ordinary-route checks. All 35 ledger regressions, 14 pinned
 hashes, managed PlatformIO 6.2.0, promptset and whitespace passed.
 The wrapper owns the new native receipt, commit and synchronization.
 
+## Power interruption checks
+
+Verified the subject and 15 paths in `commit_20261214-053021.json` against
+`4c33055cb878b2fb2c07b1b42ca846e7d4887fbe` over `1804d73`.
+The wrapper passed 57/57 native tests on the preceding edits
+(`local-checks/20261214-053612-native-13116/receipt.json`). The run log
+records commit at 05:37:28 and equality with origin/main at 05:37:31
+Prague time. No deferred changes. The read-only peers stayed at the
+recorded revisions. Rechecked the programming flows on SBOS740A p.18,
+SNOSD82D p.19 and SNIS236 p.21.
+
+[`interruptedPower`](../../test/test_programming.cpp) runs 724 host cases.
+The full seven-word job has 33 cut points on TMP116/N and 32 on the other
+models, including admission and the terminal result before consumption.
+Each runs with EUN clear and set. A 9 ms simulated program gives two
+cuts per word before idle, after the write and after a BUSY read.
+At both cuts the fake can retain the old word, store the requested word
+or return a distinct value for an unknown cell. These scenarios make
+no prediction about actual brownout behavior.
+
+The owner cancels active work before another poll, consumes the result
+and invalidates live evidence. Literal prefixes exclude retries and extra
+writes. Invalidation removes segment reset permission even after final
+idle. A timed segment check alone cannot advance state 1. After a
+separate witnessed power cycle, verification reads every issued location.
+Even on a match, the interrupted bit remains in `issued & failed` and
+costs one cycle. The ACK keeps it out of the callback failure mask.
+
+A fresh read-only review found no blocking fault and identified a weak
+timestamp assertion. The test now compares both retained timestamps
+against the fixture clock sampled at each unlock and program transfer.
+It also checks each BUSY and idle response. The focused run passed again.
+
+Edited tree over `4c33055`, same Release MinGW UBSan trap profile.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_programming_test tmp11x_eeprom_fixture_test tmp11x_general_call_test tmp11x_power_on_image_test tmp11x_register_transport_test tmp11x_scratch_test tmp11x_job_lifecycle_test tmp11x_diagnostics_test *> build/p60/interruption-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|eeprom_fixture|general_call|power_on_image|register_transport|scratch|job_lifecycle|diagnostics)_cpp$|^(register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/interruption-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** 10/10 focused tests including the ledger and its regressions,
+14 pinned PDFs, managed PlatformIO 6.2.0, promptset and whitespace.
+The wrapper owns the new native receipt, commit and synchronization.
+
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Exercise interrupted
-power at every boundary, MCU restart and missing history. Complete the
+Continue phase b on `eeprom-programming`. Exercise MCU restart with
+recovered unit-specific history, lost timing and missing history. Complete the
 public operations, guidance and independent review of the full session
 including reload before closure. Stage 61 owns image,
 comparison, commissioning and scratch CLI routes and durable runner budgets.

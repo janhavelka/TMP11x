@@ -959,6 +959,112 @@ void incompleteReload(Model model) {
   }
 }
 
+void interruptedPower(Model model) {
+  using Outcome = FakeTmp11xDevice::InterruptedWord;
+  const bool four = model == Model::TMP116 || model == Model::TMP116N;
+  Frames frames = four ? Frames{{15}, {5}, {6}, {7}, {8}} : Frames{{15}, {5}, {6}, {8}};
+  frames.insert(frames.end(), {{4}, {1, 6, 0x20}, {1}, {4}, {4, 0x80, 0}});
+  const auto unlock = frames.size();
+  frames.push_back({4});
+  const auto ready = frames.size();
+  // A 9 ms scenario gives one BUSY observation and one idle observation per write.
+  const Frames writes{{1, 6, 0x20}, {2, 0x12, 0}, {3, 0xFE, 0}, {5, 0x12, 0x34},
+                      {6, 0, 0}, {7, 0xFF, 0xFE}, {8, 0xAB, 0xCD}};
+  for (const auto& write : writes) frames.insert(frames.end(), {write, {4}, {4}});
+
+  for (std::size_t cut = 0; cut <= frames.size(); ++cut) {
+    const auto progress = cut > ready ? cut - ready : 0;
+    Frames reads{{15}, {4}};
+    unsigned issued = 0;
+    unsigned completed = 0;
+    for (std::size_t i = 0; i * 3 < progress; ++i) {
+      const auto pointer = writes[i][0];
+      reads.push_back({pointer});
+      issued |= 1u << pointer;
+      if ((i + 1) * 3 <= progress) completed = issued;
+    }
+    const auto interrupted = issued & ~completed;
+    const bool terminal = cut == frames.size();
+    for (const bool eun : {false, true}) {
+      for (const auto outcome : {Outcome::OLD, Outcome::NEW, Outcome::UNKNOWN}) {
+        if (!interrupted && outcome != Outcome::OLD) continue;
+        Fixture f(model);
+        f.chip.programMs = 9;
+        // Make the previous cell distinguishable even for CONFIG and zero data.
+        for (const auto& write : writes) f.chip.generalCallImage->at(write[0]) ^= 4;
+        f.chip.powerOn();
+        f.start(f.full(), 0x1EE);
+        std::optional<std::uint32_t> lastWrite;
+        for (std::size_t i = 0; i < cut; ++i) {
+          f.step();
+          CHECK(f.bus.trace.size() == i + 1);
+          if (i + 1 >= unlock && frames[i].size() == 3) lastWrite = f.tick;
+          if (i >= ready && frames[i].size() == 1) {
+            const bool busy = (i - ready) % 3 == 1;
+            CHECK(f.bus.trace.back().rx.at(0) == (busy ? 0xC0 : 0x80));
+          }
+        }
+        f.chip.interruptPower(outcome, eun, 0x0554);
+        CHECK(f.chip.unknownCells == (outcome == Outcome::UNKNOWN ? interrupted : 0));
+        CHECK(f.device.resultPending() == terminal);
+        // The owner reports interference before permitting another poll.
+        if (!terminal) CHECK(f.device.cancel().is(Err::CANCELLED));
+        const auto result = f.finish(terminal ? Err::OK : Err::CANCELLED);
+        CHECK(f.device.invalidateDeviceState().ok());
+        f.trace(Frames(frames.begin(), frames.begin() + cut));
+        const auto& plan = *result.program;
+        CHECK(plan.issued == issued && plan.completed == completed && plan.failed == interrupted);
+        CHECK(!plan.ambiguous && plan.awaitingReload == terminal);
+        CHECK(plan.lastPossibleWriteMs == lastWrite);
+        for (const auto& write : writes) CHECK(f.chip.cycles[write[0]] == ((issued >> write[0]) & 1u));
+
+        f.bus.trace.clear();
+        f.automatic = true;
+        ProgramVerification out;
+        if (cut < unlock) {
+          CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::UNKNOWN, out).is(Err::RESULT_NOT_AVAILABLE));
+        } else {
+          CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
+          CHECK(f.device.recover().is(Err::EEPROM_UNSAFE));
+          CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
+          if (!terminal) {
+            CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_GENERAL_CALL, out)
+                      .is(Err::EEPROM_UNSAFE));
+          }
+        }
+        CHECK(f.bus.trace.empty());
+        Device* aliases[]{&f.device};
+        CHECK(verifyGeneralCallIdle(aliases, 1).ok());
+        f.trace({{4}});
+        CHECK(f.bus.trace.front().rx.at(0) == (eun ? 0x80 : 0));
+        CHECK(f.device.getSettingsSnapshot().eepromUnsafe == (eun || cut >= unlock));
+        if (cut < unlock) continue;
+        if (!terminal) CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
+        const auto& saved = OperationTestAccess::session(f.device);
+        CHECK(f.bus.trace.size() == 1 && saved && saved->awaitingReload == terminal);
+
+        // Neither the supply disturbance nor a clear BUSY bit proves a reload.
+        f.chip.powerOn();
+        f.bus.trace.clear();
+        const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+        f.trace(reads);
+        const auto mismatch = outcome == Outcome::NEW ? 0 : interrupted;
+        CHECK(status.is(mismatch ? Err::CONFIG_MISMATCH : Err::OK));
+        CHECK(out.reloadedLocked && out.checked == issued && out.mismatched == mismatch);
+        CHECK(out.session.issued == issued && out.session.completed == completed);
+        CHECK(out.session.failed == interrupted && !out.session.ambiguous);
+        CHECK(out.session.lastPossibleWriteMs == lastWrite);
+        if (interrupted) {
+          const auto p = reads.back()[0];
+          const auto expected = outcome == Outcome::UNKNOWN ? 0x0554
+                                                            : plan.words[p] ^ (outcome == Outcome::OLD ? 4 : 0);
+          CHECK(out.words[p] == expected);
+        }
+      }
+    }
+  }
+}
+
 void tokenBoundary(Model model) {
   using detail::WritePurpose;
   Fixture f(model);
@@ -1008,6 +1114,7 @@ int main() {
     reloadWords(model);
     ambiguousReload(model);
     incompleteReload(model);
+    interruptedPower(model);
     tokenBoundary(model);
     aliasConflict(model);
   }
