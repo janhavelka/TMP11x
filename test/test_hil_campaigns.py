@@ -98,6 +98,9 @@ class CampaignTests(unittest.TestCase):
                         reply.terminal["initialized"] = "1"
                         return reply
                     reply = await original(command, *args, **kwargs)
+                    if fault == "extra_job_read" and command == "job" and args[0] == "result" \
+                            and reply.rows[0].get("read_kind") == "ONE_SHOT":
+                        self.assertEqual((await original("identity")).terminal["status"], "OK")
                     if fault == "partial" and commands[-1] == "offset unmanaged":
                         reply.terminal["status"] = "CONFIG_MISMATCH"
                     if fault == "no_trace" and command == "caps":
@@ -400,26 +403,40 @@ class CampaignTests(unittest.TestCase):
                     result, commands = asyncio.run(self.campaign(None, soak="oneshot"))
                 window.assert_awaited_once()
                 self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"))
+                self.assertIn("before target START" if physical == "OK" else "transport fault",
+                              result["primary_error"])
                 self.assertTrue(result["continuity_lost"])
                 self.assertEqual([c for c in commands if c.split()[0] in MUTATIONS], ["mode shutdown"])
 
     def test_failed_shot_cannot_account_for_unissued_writes(self):
-        # A late guard read ended the first shot without a write. Only a
-        # matching counter allows the trial to restore its original mode.
-        async def late_guard(session, count, *args, identity):
+        # Stop real jobs after the guard or shutdown and report expiry at
+        # that boundary. A second shutdown can fit the two-write ceiling.
+        async def interrupted(session, count, *args, identity):
+            job = await session.run_job("oneshot", 1000, cancel_after_steps=steps)
+            self.assertEqual(job.operation["callbacks"], str(steps))
             if extra_write:
-                other = await session._request("cycle", "4")
-                self.assertEqual(other.terminal["status"], "OK")
-            return SimpleNamespace(samples=[dict(status="OPERATION_TIMEOUT", op_status="OPERATION_TIMEOUT",
-                                                 last_physical_status="OK", write_possible="0")])
+                other = await session.run_job("oneshot", 1000, cancel_after_steps=3)
+                self.assertEqual(other.operation["write_possible"], "1")
+            return SimpleNamespace(samples=[dict(job.operation, status="OPERATION_TIMEOUT",
+                                                 op_status="OPERATION_TIMEOUT")])
 
-        for extra_write in (False, True):
-            with self.subTest(extra_write=extra_write), patch("hil_tmp11x_campaigns.watch_window", late_guard):
-                result, commands = asyncio.run(self.campaign(None, soak="oneshot", window=5))
-                self.assertEqual(result["primary"], "FAIL")
-                self.assertEqual(result["continuity_lost"], extra_write)
-                self.assertEqual(result["restoration"], "BLOCKED" if extra_write else "PASS")
-                self.assertEqual("mode continuous" in commands, not extra_write)
+        for steps in (1, 3):
+            for extra_write in (False, True):
+                with self.subTest(steps=steps, extra_write=extra_write), \
+                        patch("hil_tmp11x_campaigns.watch_window", interrupted):
+                    result, commands = asyncio.run(self.campaign(None, soak="oneshot", window=5))
+                    self.assertEqual(result["primary"], "FAIL")
+                    window = result["soak"]["windows"][0]
+                    self.assertEqual(window["data_writes"], (steps == 3) + extra_write)
+                    self.assertEqual(result["continuity_lost"], extra_write)
+                    self.assertEqual(result["restoration"], "BLOCKED" if extra_write else "PASS")
+                    self.assertEqual("mode continuous" in commands, not extra_write)
+
+    def test_job_stops_on_transfer_outside_callback_count(self):
+        result, commands = asyncio.run(self.campaign("jobs", fault="extra_job_read"))
+        self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"))
+        self.assertTrue(result["continuity_lost"])
+        self.assertNotIn("mode continuous", commands)
 
     def test_failed_recover_is_restored_by_recovery(self):
         result, commands = asyncio.run(self.campaign("recover", fault="invalidate_check"))

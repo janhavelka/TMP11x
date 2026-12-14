@@ -100,7 +100,68 @@ The [five stage 56 commands](prompt_56.md#phase-b-delivery) passed with
 `git diff --check b60dd6f HEAD` and working-tree whitespace checks passed.
 `scripts/pio.cmd --version` reported managed PlatformIO 6.2.0.
 
-Pending for `audit-56-58` are fresh phase c review and phase d acceptance
-on the reviewed revision, including wrapper Release, UBSan, managed archive
-and affected MCU links per [stage 58](prompt_58.md#clean-source-acceptance).
-COMMON batches CI. No hardware run. Stage 59 awaits audit closure.
+## Phase c independent review, 2026-12-14
+
+PARTIAL. Reread prompts 56–58, their reports and the full original range
+`b60dd6f..9f66d24`, then reviewed `9f66d24..a037ad599cbde11a31fc181d694888a8c443d389`.
+All nine requested phase b paths matched. The wrapper misencoded the dash
+in the commit subject's stage range. No deferred edits remained. Receipt
+`20261214-015358-native-71164` covers the edited parent `9f66d24` with
+whitespace, configure, build and 51/51 native tests passing. The log records
+the commit at 01:55:19 and upstream equality at 01:55:23 Prague time.
+
+Two fresh read-only reviewers worked in parallel. The lead checked both
+reviews against the implementations, tests and diffs. The pinned pages
+and figures above support the same decisions. In particular, 7 ms is
+typical, the ARA pin release leaves LOW latched in the figures, and the
+TMP119 ID table on SNIS236 p.39 takes precedence over the GUI example.
+The sibling revisions and local change boundaries were unchanged.
+
+- **Profile** checked read-only adoption, failed and late comparisons,
+  guard renewal, crossed limits, trigger attribution and reset model
+  gates. Confirmed no early profile commit, no issuance-based freshness
+  claim and the guarded `EDAD` to `05AE` reset word. Clarified in
+  [ENGINEERING](../prompts/ENGINEERING.md) that managed shots establish
+  shutdown. Trigger-only attribution requires a prior clear boundary
+  and exclusive ownership, including exclusion of a pending shot at restart.
+- **Owner** checked passive snapshots, wrap and READY pacing, first and
+  later refusals, reset, post-START faults, deadlines, route invalidation
+  and forbidden frames. The model-specific trace tests exercise the
+  permitted reads and injected violations. The reviewer found a remaining
+  attribution gap after a failed shot with `write_possible=1`.
+
+The lead stopped a fixture job after `R04 R01 W01` and substituted a
+timeout at that boundary. A second job's shutdown write still fit the
+two-write ceiling, allowing restoration. A separate injected identity
+read after a standalone job also passed unnoticed. Both failed the new
+assertions before repair (`build/p62/c-red.log`).
+
+[Campaigns](../../tools/hil_tmp11x_campaigns.py) now compare callbacks
+with reads plus data writes on the exclusive direct route for each job
+and one-shot window. Refusals and transport faults still take priority.
+[Fixture tests](../../test/test_hil_campaigns.py) verify that either extra
+transfer blocks restoration, while matching counts after a guard or
+shutdown allow it. See [testing](../testing.md) for the counter rule.
+
+### Phase c checks
+
+Reused the phase b UBSan fixture with unchanged C++ sources. Logs are
+under `build/p62/c-*.log`. The first five cases passed after repair,
+then all 39 campaigns, 45 runner tests and the six-model fixture passed.
+
+```powershell
+python -B test/test_hil_campaigns.py build/p58/trap/tmp11x_cli_fixture.exe CampaignTests.test_failed_shot_cannot_account_for_unissued_writes CampaignTests.test_job_stops_on_transfer_outside_callback_count CampaignTests.test_oneshot_soak_stops_after_lost_write_access CampaignTests.test_jobs_fresh_reads_and_stopped_watch CampaignTests.test_finite_watch_and_oneshot_soaks
+python -B test/test_hil_campaigns.py build/p58/trap/tmp11x_cli_fixture.exe
+python -B test/test_hil_runner.py
+python -B test/test_hil_fixture.py build/p58/trap/tmp11x_cli_fixture.exe
+python -B -c "from tools.check_package import ROOT,inventory,check_packaged_links; files=inventory(ROOT);check_packaged_links(files);print('Links PASS',len(files))"
+```
+
+The five stage 56 commands repeated the phase b results. Package links
+passed for 45 files. `git diff --check b60dd6f HEAD` and
+`git diff --check HEAD` passed. Managed PlatformIO reported 6.2.0.
+Phase d still needs clean wrapper Release and prompt-specific acceptance
+on the reviewed commit, including UBSan, standalone and peer consumers,
+managed archive and 18 firmware links per [stage 58](prompt_58.md#clean-source-acceptance).
+COMMON batches CI. No hardware run or fixture authorization. Stage 59
+awaits audit closure.

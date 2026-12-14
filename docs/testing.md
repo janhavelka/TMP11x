@@ -141,6 +141,13 @@ restoration even when the job reports `OPERATION_TIMEOUT`. Check
 `write_refused_detail` and `last_physical_status` before accepting the
 counter increase.
 
+On the exclusive direct route, each cooperative job and each one-shot
+watch window must also account for every transfer. Compare the total
+callbacks for admitted jobs with the increase in reads plus data writes.
+A combined read counts once. Token exhaustion before admission adds no
+callbacks. A mismatch blocks restoration even when the write count alone
+fits the expected range.
+
 ### Interpreting bench observations
 
 | Question and evidence rows | Finite observation recipe and remaining uncertainty |

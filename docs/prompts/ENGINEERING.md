@@ -122,7 +122,7 @@ DATA_READY is cleared on CONFIG or TEMP read; configuration diagnostics can
 consume freshness indication. A one-shot completion and a latest-value read
 are different public contracts. Never claim a new continuous sample solely
 because two temperatures differ or because a wall-clock period elapsed.
-Before an owned one-shot, establish shutdown and a known old-readiness baseline;
+Before a managed one-shot, establish shutdown and a known old-readiness baseline;
 tie fresh evidence to the new trigger. A cached result keeps its acquisition
 provenance but is not a newly acquired sample on every read. A timestamp taken
 after TEMP transfer is an observation time, not the exact conversion instant.
@@ -144,7 +144,11 @@ invalidation/rebind. A physical trigger success after the deadline retains
 provenance, not timely success. An ambiguous trigger/SD write invalidates trust;
 it cannot establish clean ownership or verified shutdown. Cancellation/timeout
 is bus-silent and never restores or retriggers.
-The next explicitly requested one-shot establishes its own shutdown boundary.
+The next managed one-shot establishes its own shutdown boundary.
+`triggerOneShot()` records issuance only. To attribute a later CONFIG READY
+to that trigger, start from a cleared baseline with no outstanding shot
+and retain exclusive ownership through the observation. See the
+[trigger contract](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract).
 
 All managed profile changes, including limit-only and routing/polarity-only
 changes while continuous, use guarded shutdown, apply/readback, a cleared

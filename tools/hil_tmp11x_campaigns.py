@@ -522,6 +522,13 @@ def _check_job_continuity(op, context):
         raise ContinuityLost(f"{context} ended with a transport fault")
 
 
+def _check_transfer_count(context, callbacks, reads, writes):
+    # On the exclusive direct route, after excluding refusals and faults,
+    # every callback accounts for exactly one combined read or data write.
+    if callbacks != reads + writes:
+        raise ContinuityLost(f"{context}: {callbacks} callbacks but {reads} reads and {writes} writes")
+
+
 async def _job(trial, kind, timeout_ms, *profile, cancel=False, writes=None):
     """Run one cooperative job under owner polling and attribute its writes; return a summary.
 
@@ -567,17 +574,17 @@ async def _job(trial, kind, timeout_ms, *profile, cancel=False, writes=None):
         raise TrialFailure("operation record does not match the admitted job")
     _check_operation_evidence(op, JOB_KINDS[kind][1])
     _check_job_continuity(op, f"job {kind}")
-    end = await trial.request("xfer")
-    successful(end)
+    await trial.direct_counters(after_write=True)
     now = trial.session._last_counts
     delta = now["data_writes"] - before
+    reads = now["reads"] - counters["reads"]
+    callbacks = int(op["callbacks"])
+    _check_transfer_count(f"job {kind}", callbacks, reads, delta)
     expected = 0 if cancel else (writes if writes is not None else JOB_WRITES.get(kind))
     if expected is None or delta != expected or (delta > 0) != (op["write_possible"] == "1"):
         raise ContinuityLost(f"job {kind}: {delta} counted writes, expected {expected}")
-    trial.expected_writes = now["data_writes"]
-    return {"status": op["op_status"], "callbacks": int(op["callbacks"]), "writes": delta,
-            "reads": now["reads"] - counters["reads"], "valid": op["valid"], "fresh": op.get("fresh"),
-            "counts": op.get("counts")}
+    return {"status": op["op_status"], "callbacks": callbacks, "writes": delta, "reads": reads,
+            "valid": op["valid"], "fresh": op.get("fresh"), "counts": op.get("counts")}
 
 
 async def jobs_campaign(trial):
@@ -806,6 +813,9 @@ async def run_watch_soak(session, count, interval_ms, result, *, window_samples=
         if not minimum <= writes <= maximum:
             raise ContinuityLost(f"window wrote {writes} words, expected {minimum} to {maximum}")
         if shots:
+            # Token exhaustion can end the watch before admitting a final job.
+            callbacks = sum(int(s["callbacks"]) for s in reply.samples if "token" in s)
+            _check_transfer_count("one-shot watch", callbacks, reads, writes)
             trial.expected_writes = now["data_writes"]
         for sample in reply.samples:
             if sample["status"] in TRANSPORT_ERRORS or sample["status"] == "IDENTITY_MISMATCH":
