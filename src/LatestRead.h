@@ -23,8 +23,11 @@ struct LatestRead {
 
   LatestReadResult read(Sample& out, OperationBudget* budget = nullptr,
                         ReadKind kind = ReadKind::LATEST) const;
+  Status readRetained(Sample& out) const;
 
  private:
+  LatestReadResult finish(Sample& out, const TransferResult& transfer, std::uint16_t raw,
+                          OperationBudget* budget, ReadKind kind) const;
   TMP11x& _device;
 };
 

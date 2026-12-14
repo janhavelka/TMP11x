@@ -6,6 +6,7 @@
 #include <cstdio>
 #include <cstdlib>
 #include <initializer_list>
+#include <vector>
 
 namespace {
 
@@ -129,6 +130,7 @@ void immutableBinding(Model model) {
                             std::uint32_t, void*) { return Status::Error(Err::I2C_TIMEOUT, "unexpected read"); };
       },
       [](Config& c, Fixture& alt) { c.i2cUser = &alt.bus; },
+      [](Config& c, Fixture&) { c.i2cReceive = FakeTmp11xBus::receive; },
       [](Config& c, Fixture&) { ++c.i2cTimeoutMs; },
       [](Config& c, Fixture&) { ++c.operationTimeoutMs; },
       [](Config& c, Fixture&) { c.nowMs = [](void* user) { return Clock::now(user); }; },
@@ -158,6 +160,248 @@ void immutableBinding(Model model) {
     CHECK(f.bus.trace.empty() && other.bus.trace.empty() && f.clock.calls == calls && other.clock.calls == 0);
   }
   CHECK(f.device.configure(f.config).ok());
+}
+
+void retainedRefusal(Fixture& f, Err expected = Err::MEASUREMENT_NOT_READY) {
+  const auto transfers = f.bus.trace.size();
+  const auto calls = f.clock.calls;
+  const auto health = f.device.healthSnapshot();
+  Sample sentinel;
+  sentinel.raw = 0xBEEF;
+  auto out = sentinel;
+  CHECK(f.device.readRetainedTemperature(out).is(expected));
+  sameSample(out, sentinel);
+  CHECK(f.bus.trace.size() == transfers && f.clock.calls == calls);
+  CHECK(f.device.healthSnapshot().totalSuccess == health.totalSuccess);
+  CHECK(f.device.healthSnapshot().totalFailures == health.totalFailures);
+}
+
+void retainedTemperature(Model model) {
+  Fixture f{model};
+  Sample sample;
+  retainedRefusal(f, Err::NOT_BOUND);
+  CHECK(!f.config.i2cReceive);
+  f.begin();
+  CHECK(f.device.readLatest(sample).ok());
+  retainedRefusal(f, Err::UNSUPPORTED);
+
+  f.config.i2cReceive = FakeTmp11xBus::receive;
+  f.config.i2cTimeoutMs = 37;
+  f.bus.allowRetainedTemperature = true;
+  f.begin();
+  retainedRefusal(f);
+  f.chip.words[0] = 0x0C80;
+  CHECK(f.device.readLatest(sample).ok() && sample.celsius == 25.0);
+  CHECK(f.bus.trace.size() == 1 && f.bus.trace[0].combinedRead);
+  CHECK(f.bus.trace[0].tx == std::vector<std::uint8_t>{0x00});
+  const auto generation = sample.profileGeneration;
+  const auto successes = f.device.healthSnapshot().totalSuccess;
+  for (unsigned i = 0; i < 2; ++i) {
+    f.chip.words[0] = 0xFF80 + i;
+    f.chip.words[1] |= 0xE000;
+    const auto now = f.clock.tick;
+    CHECK(f.device.readRetainedTemperature(sample).ok());
+    CHECK(f.bus.trace.size() == 2 + i);
+    const auto& frame = f.bus.trace.back();
+    CHECK(frame.address == 0x49 && !frame.combinedRead && frame.txLen == 0 && frame.tx.empty());
+    CHECK(frame.timeoutMs == 37 && frame.rxLen == 2 && frame.rx.size() == 2);
+    CHECK(frame.rx[0] == 0xFF && frame.rx[1] == 0x80 + i);
+    CHECK(f.chip.words[1] == 0xC200 && !f.device.getSettingsSnapshot().readyPending);
+    CHECK(sample.raw == 0xFF80 + i && sample.counts == -128 + static_cast<int>(i));
+    CHECK(sample.celsius == -1.0 + i / 128.0 && sample.timestampValid && sample.observedAtMs == now);
+    CHECK(sample.acquisitionKind == ReadKind::LATEST && !sample.freshConversion);
+    CHECK(sample.profileGeneration == generation && sample.configTrust == ConfigTrust::VERIFIED);
+    CHECK(sample.offset.state == (f.hasOffset ? OffsetState::UNKNOWN : OffsetState::UNAVAILABLE));
+    CHECK(f.device.healthSnapshot().totalSuccess == successes + i + 1);
+    checkCached(f, sample);
+  }
+  // An ordinary read still sends its own pointer. A fresh acquisition can also prime retention.
+  CHECK(f.device.readLatest(sample).ok() && f.bus.trace.back().combinedRead);
+  f.chip.words[1] |= 0x2000;
+  CHECK(f.device.tryReadFresh(sample).ok() && sample.freshConversion);
+  CHECK(f.device.readRetainedTemperature(sample).ok() && !sample.freshConversion);
+  CHECK(f.device.getAlertStatus().pendingHigh && f.device.getAlertStatus().pendingLow);
+  f.chip.words[1] ^= 0x0004;
+  ConfigurationObservation observation;
+  CHECK(f.device.readConfiguration(observation).ok() && f.device.configTrust() == ConfigTrust::DIRTY);
+  retainedRefusal(f);
+  CHECK(f.device.readLatest(sample).ok());
+  CHECK(f.device.readRetainedTemperature(sample).ok());
+  CHECK(sample.configTrust == ConfigTrust::DIRTY && !sample.freshConversion);
+}
+
+void retainedFailures(Model model) {
+  Fixture f{model};
+  f.config.i2cReceive = FakeTmp11xBus::receive;
+  f.bus.allowRetainedTemperature = true;
+  f.begin();
+  for (const bool consume : {false, true}) {
+    for (const std::size_t count : {0u, 1u, 2u}) {
+      Sample prior;
+      f.chip.words[0] = 0x0100;
+      CHECK(f.device.readLatest(prior).ok());
+      const auto failures = f.device.healthSnapshot().totalFailures;
+      const auto before = f.bus.trace.size();
+      f.chip.words[0] = 0xF123;
+      f.chip.words[1] |= 0xA000;
+      const auto error = count == 2 ? Err::I2C_TIMEOUT : Err::I2C_SHORT_TRANSFER;
+      f.bus.script.push_back({Status::Error(error, "receive fault", 42), count, consume});
+      Sample out;
+      out.raw = 0xBEEF;
+      const auto status = f.device.readRetainedTemperature(out);
+      CHECK(status.is(error) && status.detail == 42 && out.raw == 0xBEEF);
+      CHECK(f.bus.trace.size() == before + 1 && f.bus.trace.back().tx.empty());
+      CHECK(f.bus.trace.back().rx.size() == count && f.device.healthSnapshot().totalFailures == failures + 1);
+      CHECK(f.chip.words[1] == (consume ? 0x8200 : 0xA200));
+      checkCached(f, prior);
+      retainedRefusal(f);
+      // The next READY cannot be attributed across the possible destructive read.
+      f.chip.words[1] |= 0x2000;
+      ConfigurationObservation config;
+      CHECK(f.device.readConfiguration(config).ok() && config.dataReady);
+      CHECK(!f.device.getSettingsSnapshot().readyPending && f.device.getAlertStatus().pendingHigh);
+    }
+  }
+
+  // A malformed adapter reports OK but supplies only the MSB.
+  f.config.i2cReceive = [](std::uint8_t, std::uint8_t* rx, std::size_t, std::size_t& received,
+                           std::uint32_t, void*) {
+    rx[0] = 0xFF;
+    received = 1;
+    return Status::Ok();
+  };
+  f.begin();
+  Sample prior, out;
+  CHECK(f.device.readLatest(prior).ok());
+  CHECK(f.device.readRetainedTemperature(out).is(Err::I2C_SHORT_TRANSFER));
+  CHECK(f.device.healthSnapshot().totalFailures == 1);
+  checkCached(f, prior);
+  retainedRefusal(f);
+}
+
+void retainedInvalidation(Model model) {
+  Fixture f{model};
+  f.config.i2cReceive = FakeTmp11xBus::receive;
+  f.bus.allowRetainedTemperature = true;
+  f.begin();
+  Sample sample;
+  const auto prime = [&] { CHECK(f.device.readLatest(sample).ok()); };
+  prime();
+  f.device.invalidateRetainedPointer();  // Route switched away and back.
+  retainedRefusal(f);
+  CHECK(f.device.configTrust() == ConfigTrust::VERIFIED);
+  for (const std::uint8_t pointer : {0x00, 0x01, 0x04, 0x07, 0x0F}) {
+    prime();
+    RegisterObservation word;
+    CHECK(f.device.readRegister(pointer, word).ok());
+    retainedRefusal(f);
+  }
+  prime();
+  RegisterSnapshot dump;
+  CHECK(f.device.readRegisterSnapshot(dump).ok());
+  retainedRefusal(f);
+  prime();
+  f.bus.script.resize(2);  // ID and TEMP succeed before a short CONFIG.
+  f.bus.script.push_back({Status::Ok(), 1});
+  CHECK(f.device.readRegisterSnapshot(dump).is(Err::I2C_SHORT_TRANSFER) && dump.wordCount == 2);
+  retainedRefusal(f);
+  prime();
+  EepromSnapshot shadows;
+  CHECK(f.device.readEepromSnapshot(shadows).ok());
+  retainedRefusal(f);
+  prime();
+  f.bus.script.push_back({Status::Error(Err::I2C_NACK_ADDR, "probe failed")});
+  CHECK(f.device.probe().is(Err::I2C_NACK_ADDR));
+  retainedRefusal(f);
+  prime();
+  f.bus.script.push_back({Status::Ok(), 1});
+  CHECK(f.device.readLatest(sample).is(Err::I2C_SHORT_TRANSFER));
+  retainedRefusal(f);
+  prime();
+  Limits limits;
+  CHECK(f.device.readLimits(limits).ok());
+  retainedRefusal(f);
+  prime();
+  CHECK(f.device.setMode(Mode::SHUTDOWN).ok());
+  retainedRefusal(f);
+  prime();
+  TriggerResult trigger;
+  CHECK(f.device.triggerOneShot(trigger).ok() && trigger.acknowledged);
+  retainedRefusal(f);
+  prime();
+  CHECK(f.device.readRetainedTemperature(sample).ok());
+  if (f.hasOffset) {
+    // The fixture preserves MOD=11 across this reset. Prior trigger ownership is gone.
+    CHECK((f.chip.words[1] & 0x0C00) == 0x0C00);
+    CHECK(f.device.reset().is(Err::CONFIG_MISMATCH));
+    retainedRefusal(f, Err::NOT_INITIALIZED);
+    CHECK(f.device.recover().ok());
+    retainedRefusal(f);
+    prime();
+    CHECK(f.device.reset().ok());
+    retainedRefusal(f, Err::NOT_INITIALIZED);
+    CHECK(f.device.recover().ok());
+  } else {
+    CHECK(f.device.reset().is(Err::UNSUPPORTED));
+    CHECK(f.device.readRetainedTemperature(sample).ok());  // No transfer on refusal.
+  }
+  prime();
+  Device alias;
+  CHECK(alias.bind(f.config).ok());
+  RegisterObservation word;
+  CHECK(alias.readRegister(0x04, word).ok() && f.chip.selectedPointer == 0x04);
+  CHECK(f.device.invalidateDeviceState().ok());  // Owner reports foreign access through an alias.
+  retainedRefusal(f, Err::NOT_INITIALIZED);
+  f.begin();
+  prime();
+  f.chip.loadProgrammedStartup(f.chip.words);
+  CHECK(f.device.invalidateDeviceState().ok());  // Power cycle, hardware pointer now zero.
+  retainedRefusal(f, Err::NOT_INITIALIZED);
+  CHECK(f.device.recover().ok());
+  retainedRefusal(f);
+  prime();
+  CHECK(f.device.bind(f.config).ok());
+  retainedRefusal(f, Err::NOT_INITIALIZED);
+  CHECK(f.device.begin().ok());
+  retainedRefusal(f);
+  prime();
+  CHECK(f.device.end().ok());
+  retainedRefusal(f, Err::NOT_INITIALIZED);
+  CHECK(f.device.unbind().ok());
+  retainedRefusal(f, Err::NOT_BOUND);
+}
+
+void retainedJobBoundary(Model model) {
+  Fixture f{model};
+  f.config.i2cReceive = FakeTmp11xBus::receive;
+  f.bus.allowRetainedTemperature = true;
+  f.begin();
+  auto changed = f.config;
+  changed.i2cReceive = nullptr;
+  OperationToken token;
+  CHECK(f.device.startConfigure(changed, 0, 100, token).is(Err::INVALID_CONFIG));
+  CHECK(f.bus.trace.empty());
+  for (const bool expired : {false, true}) {
+    CHECK(f.device.startRead(ReadKind::LATEST, 0, expired ? 5 : 50, token).inProgress());
+    retainedRefusal(f, Err::BUSY);
+    const auto expected = expired ? Err::OPERATION_TIMEOUT : Err::OK;
+    CHECK(f.device.poll(0, 1).is(expected));
+    retainedRefusal(f, Err::BUSY);
+    OperationResult result;
+    CHECK(f.device.takeResult(token, result).ok() && result.status.is(expected));
+    CHECK(result.lastRead && result.lastRead->pointer == 0 && result.sample.has_value() == !expired);
+    Sample sample;
+    if (expired) retainedRefusal(f);
+    else CHECK(f.device.readRetainedTemperature(sample).ok());
+  }
+  CHECK(f.device.startRead(ReadKind::LATEST, 0, 50, token).inProgress());
+  CHECK(f.device.poll(0, 1).ok());
+  const auto count = f.bus.trace.size();
+  f.device.invalidateRetainedPointer();  // Route changed while the terminal result was pending.
+  OperationResult result;
+  CHECK(f.device.takeResult(token, result).ok() && result.sample);
+  CHECK(f.bus.trace.size() == count);
+  retainedRefusal(f);
 }
 
 void fullProfileRecovery(Model model) {
@@ -367,6 +611,10 @@ int main() {
   for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N,
                            Model::TMP119}) {
     immutableBinding(model);
+    retainedTemperature(model);
+    retainedFailures(model);
+    retainedInvalidation(model);
+    retainedJobBoundary(model);
     fullProfileRecovery(model);
     cacheAgeAndLifetime(model);
     historicalFreshSample(model);

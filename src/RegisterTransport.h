@@ -22,13 +22,16 @@ struct RegisterTransport {
 
   static RegisterTransport tracked(TMP11x& device) noexcept {
     RegisterTransport transport{device._config, &device._health};
+    transport.tempSelected = &device._live.tempSelected;
     if (device._job.state == OperationState::ACTIVE) transport.jobOwner = &device;
     return transport;
   }
 
   Status authorizeJobTransfer(std::uint32_t& remainingMs) const;
+  TransferResult receiveTemperature(std::uint16_t& out) const;
   const Config& binding;
   HealthSnapshot* health;
+  bool* tempSelected = nullptr;  // Tracked callbacks revoke the previous selection.
   TMP11x* jobOwner = nullptr;  // Active owner poll, if this is one of its tracked steps.
 };
 

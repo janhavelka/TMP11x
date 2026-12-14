@@ -53,6 +53,8 @@ Status TMP11x::readDiagnosticWord(std::uint8_t pointer, RegisterObservation& out
   }
 
   std::uint16_t raw{};
+  // Neutral reads also select a pointer. Even a diagnostic TEMP cannot prime retention.
+  invalidateRetainedPointer();
   auto transfer = detail::readWord(_config, pointer, raw, _config.i2cTimeoutMs);
   if (timestamp && transfer.status.ok() && _config.nowMs) {
     transfer.completedMs = _config.nowMs(_config.timeUser);

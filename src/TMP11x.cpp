@@ -3,6 +3,7 @@
 #include "Acquisition.h"
 #include "Apply.h"
 #include "DeviceEvidence.h"
+#include "LatestRead.h"
 #include "Reset.h"
 #include "TMP11x/CommandTable.h"
 #include "TMP11x/Temperature.h"
@@ -88,6 +89,7 @@ Status TMP11x::validateSameBinding(const Config& candidate) const noexcept {
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
   if (candidate.model != _config.model || candidate.i2cAddress != _config.i2cAddress ||
       candidate.i2cWrite != _config.i2cWrite || candidate.i2cWriteRead != _config.i2cWriteRead ||
+      candidate.i2cReceive != _config.i2cReceive ||
       candidate.i2cUser != _config.i2cUser || candidate.i2cTimeoutMs != _config.i2cTimeoutMs ||
       candidate.operationTimeoutMs != _config.operationTimeoutMs || candidate.nowMs != _config.nowMs ||
       candidate.timeUser != _config.timeUser || candidate.clockResolutionMs != _config.clockResolutionMs ||
@@ -328,6 +330,18 @@ Status TMP11x::unbind() noexcept {
 Status TMP11x::readLatest(Sample& out) {
   if (jobOccupied()) return jobBusy;
   return detail::Acquisition{*this, ReadKind::LATEST}.run(out);
+}
+
+void TMP11x::publishSample(const Sample& sample) noexcept {
+  _lastSample = sample;
+  _live.tempSelected = true;
+}
+
+Status TMP11x::readRetainedTemperature(Sample& out) {
+  if (jobOccupied()) return jobBusy;
+  const auto admission = requireInitialized();
+  if (!admission.ok()) return admission;
+  return detail::LatestRead{*this}.readRetained(out);
 }
 
 Status TMP11x::tryReadFresh(Sample& out) {

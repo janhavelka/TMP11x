@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Added `readRetainedTemperature()` for repeated TEMP reads under exclusive
+pointer ownership. The optional `Config::i2cReceive` callback defaults to
+null. Call `invalidateRetainedPointer()` when switching routes.
+
 Write adapters can report `I2C_NOT_STARTED` when no sensor transaction
 began. A refused first write preserves the previous settings and trust.
 Job results retain the refusal separately from the last physical status.

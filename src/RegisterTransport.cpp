@@ -45,9 +45,11 @@ void incrementSaturating(Counter& counter) noexcept {
   if (counter < std::numeric_limits<Counter>::max()) ++counter;
 }
 
-// Called exactly once on return from either bus callback. Admission failures
+// Called exactly once on return from each bus callback. Admission failures
 // and logical operation results never pass through this boundary.
 TransferResult callbackResult(RegisterTransport transport, Status rawStatus, bool write) {
+  // Only successful sample publication can establish or renew TEMP ownership.
+  if (transport.tempSelected) *transport.tempSelected = false;
   const bool refused = write && rawStatus.is(Err::I2C_NOT_STARTED);
   const auto status = refused ? rawStatus : normalizeCallbackStatus(rawStatus);
   if (transport.health == nullptr) return {status, !refused};
@@ -131,6 +133,25 @@ Status RegisterTransport::authorizeJobTransfer(std::uint32_t& remainingMs) const
   if (!job.transferAvailable) return OperationBudget::workLimit;
   job.transferAvailable = false;
   return Status::Ok();
+}
+
+TransferResult RegisterTransport::receiveTemperature(std::uint16_t& out) const {
+  if (!binding.i2cReceive) {
+    return {Status::Error(Err::UNSUPPORTED, "No receive-only callback"), false};
+  }
+  if (!tempSelected || !*tempSelected) {
+    return {Status::Error(Err::MEASUREMENT_NOT_READY, "Select TEMP with an acquisition first"), false};
+  }
+  std::uint8_t bytes[2]{};
+  std::size_t received = 0;
+  auto status = binding.i2cReceive(binding.i2cAddress, bytes, sizeof(bytes), received,
+                                   binding.i2cTimeoutMs, binding.i2cUser);
+  if (status.ok() && received != sizeof(bytes)) {
+    status = Status::Error(Err::I2C_SHORT_TRANSFER, "Expected two TEMP bytes");
+  }
+  const auto result = callbackResult(*this, status, false);
+  if (result.status.ok()) out = decodeWord(bytes);
+  return result;
 }
 
 TransferResult readFrame(RegisterTransport transport, const std::uint8_t* tx, std::size_t txLen,

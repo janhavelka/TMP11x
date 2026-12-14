@@ -182,6 +182,17 @@ void forbiddenFixtureTransfers(Model model, const TransferTrace& guard, const Wi
   expectForbidden([&] { bus.write(0x00, &reset, 1, 50, &bus); });
   expectForbidden([&] { bus.write(0x00, limitWord, 3, 50, &bus); });  // Valid shape, forbidden address.
   expectForbidden([&] { bus.writeRead(0x0C, nullptr, 0, rx, 1, 50, &bus); });  // Pointerless ARA.
+  std::size_t received = 0;
+  const std::uint8_t temp = 0;
+  CHECK(bus.writeRead(0x4B, &temp, 1, rx, 2, 50, &bus).ok());
+  expectForbidden([&] { bus.receive(0x4B, rx, 2, received, 50, &bus); });
+  bus.allowRetainedTemperature = true;
+  expectForbidden([&] { bus.receive(0x00, rx, 2, received, 50, &bus); });
+  expectForbidden([&] { bus.receive(0x0C, rx, 1, received, 50, &bus); });
+  expectForbidden([&] { bus.receive(0x4B, rx, 1, received, 50, &bus); });
+  expectForbidden([&] { bus.writeRead(0x4B, nullptr, 0, rx, 2, 50, &bus); });
+  CHECK(bus.writeRead(0x4B, &reset, 1, rx, 2, 50, &bus).ok());  // EEPROM2 selected.
+  expectForbidden([&] { bus.receive(0x4B, rx, 2, received, 50, &bus); });
   expectForbidden([&] { bus.writeRead(0x0C, &reset, 1, rx, 2, 50, &bus); });
   expectForbidden([&] { bus.writeRead(0x4B, limitWord, 3, rx, 2, 50, &bus); });  // Permitted pointer, bad shape.
   expectForbidden([&] { bus.writeRead(0x4B, unlock, 3, rx, 2, 50, &bus); });
@@ -212,6 +223,7 @@ void publicRoutesPreserveEeprom() {
     FakeTmp11xDevice chip{model};
     FakeTmp11xBus bus;
     auto config = configFor(bus, model, 0x4B);
+    config.i2cReceive = FakeTmp11xBus::receive;  // Ordinary routes must never use it.
     config.settings.limits = {-1280, 4736};
     CHECK(bus.attach(config.i2cAddress, chip));
     std::uint32_t tick = 0;
@@ -297,6 +309,37 @@ void publicRoutesPreserveEeprom() {
     const auto guard = bus.trace.at(0);
     checkTrace(shot);
     forbiddenFixtureTransfers(model, guard, shot);
+  }
+}
+
+// Public writes also read a guard. Exercise the write boundary in isolation
+// so that losing pointer knowledge on the guard cannot hide a missing write check.
+void writeRevokesSelection() {
+  for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
+                           Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    FakeTmp11xDevice chip{model};
+    FakeTmp11xBus bus;
+    chip.words[15] = model == Model::TMP116 || model == Model::TMP116N ? 0x1116 : 0x0117;
+    CHECK(bus.attach(0x48, chip));
+    bus.allowRetainedTemperature = true;
+    auto config = configFor(bus, model);
+    std::uint32_t tick = 0;
+    config.nowMs = [](void* user) { return (*static_cast<std::uint32_t*>(user))++; };
+    config.timeUser = &tick;
+    config.i2cReceive = FakeTmp11xBus::receive;
+    ::TMP11x::TMP11x device;
+    CHECK(device.begin(config).ok());
+    Sample sample;
+    for (const auto outcome : {Status::Ok(), Status::Error(Err::I2C_TIMEOUT, "ambiguous"),
+                               Status::Error(Err::I2C_NOT_STARTED, "route lost")}) {
+      CHECK(device.readLatest(sample).ok());
+      bus.script.push_back({outcome});
+      const auto result = writeWord(RegisterTransport::tracked(device), 2, 0x6000, limit, 50);
+      CHECK(result.status.is(outcome.code));
+      const auto count = bus.trace.size();
+      CHECK(device.readRetainedTemperature(sample).is(Err::MEASUREMENT_NOT_READY));
+      CHECK(bus.trace.size() == count);
+    }
   }
 }
 
@@ -729,6 +772,7 @@ int main() {
   invalidWritePurposes();
   addressedResetAdmission();
   publicRoutesPreserveEeprom();
+  writeRevokesSelection();
   bindingAndBudget();
   invalidFrames();
   framesAndSharedAdapter();

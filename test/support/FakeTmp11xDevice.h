@@ -19,6 +19,7 @@ struct FakeTmp11xDevice {
   using RegisterWords = std::array<std::uint16_t, 16>;
   Model model;
   RegisterWords words{};
+  std::optional<std::uint8_t> selectedPointer;  // Shared by all fixture aliases.
 
   // Install a scenario's register image with an empty conversion accumulator.
   void loadResetImage(const RegisterWords& image);
@@ -95,11 +96,15 @@ class FakeTmp11xBus {
   static Status writeRead(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                           std::uint8_t* rx, std::size_t rxLen, std::uint32_t timeoutMs,
                           void* user);
+  static Status receive(std::uint8_t address, std::uint8_t* rx, std::size_t rxLen,
+                        std::size_t& received, std::uint32_t timeoutMs, void* user);
+  bool allowRetainedTemperature = false;
 
   std::deque<TransferOutcome> script;  // One outcome per invocation, then normal completion.
   std::vector<TransferTrace> trace;    // One owned entry per callback, including failures.
 
  private:
+  TransferOutcome nextOutcome();
   Status transfer(bool combinedRead, std::uint8_t address, const std::uint8_t* tx,
                   std::size_t txLen, std::uint8_t* rx, std::size_t rxLen,
                   std::uint32_t timeoutMs);

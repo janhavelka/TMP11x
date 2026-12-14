@@ -242,6 +242,31 @@ const auto applied = sensor.configure(candidate);
 if (!applied.ok()) return applied;
 ```
 
+## Repeat a TEMP read without sending the pointer
+
+For a direct route under continuous ownership, set `cfg.i2cReceive` before
+binding. This optional callback receives two bytes MSB first, reports the
+received count even on error and uses the same context and timeout as the
+combined read. After initialization, select TEMP with a normal acquisition.
+
+```cpp
+TMP11x::Sample sample;
+auto status = sensor.readLatest(sample);
+if (status.ok()) status = sensor.readRetainedTemperature(sample);
+```
+
+The second call reads the device again. It acknowledges DATA_READY and
+returns a latest sample with `freshConversion == false`. It never retries.
+A missing hook returns `UNSUPPORTED`. After a diagnostic, another register
+access, a write or a failed receive, select TEMP again with `readLatest`.
+If the pointer is unknown, the retained call returns `MEASUREMENT_NOT_READY`
+without bus traffic.
+
+On a routed bus call `invalidateRetainedPointer()` on every affected instance
+when the route changes, even if you switch back. For possible power loss or
+foreign access, use `invalidateDeviceState()` and re-establish initialization.
+The example adapters still leave the receive hook unset.
+
 ## Inspect the last sample
 
 `getLastSample(sample)` copies the last successful acquisition without any
@@ -532,10 +557,9 @@ same campaigns. [Hardware evidence](https://github.com/janhavelka/TMP11x/blob/ma
 TMP116/N, TMP117M/N and TMP119 have native fixture tests only. The ALERT pin
 level, ESP32-P4 hardware, adapter callback wall time and post-fault
 quiescence, and the firmware-timed DATA_READY trace on hardware are not
-physically qualified. EEPROM programming, general-purpose EEPROM word
-writes, general-call reset, SMBus alert response and
-pointer-retained reads are specified but not implemented. The library
-refuses them before any I²C transfer.
+physically qualified. Retained TEMP reads have host tests only. EEPROM
+programming, general-purpose EEPROM word writes, general-call reset and
+SMBus alert response remain unavailable.
 
 ## Development guides
 

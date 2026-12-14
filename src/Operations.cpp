@@ -138,7 +138,7 @@ Status TMP11x::finishJob(Status status) noexcept {
   if (!status.ok() && _job.step == detail::AcquisitionSteps::dispatchJob) {
     detail::AcquisitionSteps::discardClaimedReady(*this, _job.acquisition, *result.readKind);
   }
-  if (status.ok() && result.kind == OperationKind::READ && result.sample) _lastSample = result.sample;
+  if (status.ok() && result.kind == OperationKind::READ && result.sample) publishSample(*result.sample);
   else result.sample.reset();
   if (_job.step == detail::ApplySteps::dispatchJob) {
     detail::ApplySteps::forJob(*this).finish(status);

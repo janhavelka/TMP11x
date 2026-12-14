@@ -19,6 +19,7 @@ last commit that contains it.
 | [57 — verify-only adoption](prompt_57.md#clean-source-acceptance) | COMPLETE | Release and UBSan trap each passed 51/51 tests at `9e02d03`. Both covered the [replay fix](prompt_57.md#phase-c-independent-review) on all six models. | Stage 58 consumes the API. Stage 61 owns CLI integration and stage 64 owns physical qualification. |
 | [58 — owner-loop integration](prompt_58.md#clean-source-acceptance) | COMPLETE | Release and UBSan trap each passed 51/51 at `d33d676`. The shared-bus peer, 45-file archive and 18 firmware links passed locally. | [Stage 62](prompt_62.md) verified owner scheduling, readiness and refusal evidence. |
 | [62 — audit of stages 56–58](prompt_62.md#clean-source-acceptance) | COMPLETE | The runner now blocks restoration after lost transfer attribution. Release and UBSan trap each passed 51/51 at `86770a6`. The peer, managed package and 18 firmware links passed. | Stage 59 consumes the audited contracts. Stage 64 owns physical qualification. |
+| [59 — bus commands](prompt_59.md) | PARTIAL | The retained TEMP core and gated register fake passed six-model host traces. | General call, alert response, adapters, review and acceptance remain open. |
 | [Review of prompts 69 and 70](audit-prompts-69-70.md) | COMPLETE | Two independent audits of the new trace and timing prompts; every finding accepted | Stages 69 and 70 answer the open questions |
 
 See [PROGRESS.md](../prompts/PROGRESS.md) for scheduled audit stages and

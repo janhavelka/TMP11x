@@ -145,6 +145,13 @@ using I2cWriteReadFn = Status (*)(std::uint8_t address, const std::uint8_t* tx, 
                                   std::uint8_t* rx, std::size_t rxLen, std::uint32_t timeoutMs,
                                   void* user);
 
+/// Receive without sending a pointer. Borrow @p rx only for this synchronous call.
+/// Report the actual byte count in @p received even on failure. OK requires
+/// exactly @p rxLen bytes, with NACK and STOP after the last byte. The budget
+/// includes lock acquisition. Return a terminal read status as for I2cWriteReadFn.
+using I2cReceiveFn = Status (*)(std::uint8_t address, std::uint8_t* rx, std::size_t rxLen,
+                                std::size_t& received, std::uint32_t timeoutMs, void* user);
+
 /// Report monotonic elapsed milliseconds floored to the clock tick and truncated to 32 bits.
 using NowMsFn = std::uint32_t (*)(void* user);
 /// Synchronously report the physical GPIO level in @p high on success with terminal status.
@@ -158,7 +165,7 @@ struct Config {
   std::uint8_t i2cAddress = 0;              ///< Explicit seven-bit address required.
   I2cWriteFn i2cWrite = nullptr;            ///< Required write callback.
   I2cWriteReadFn i2cWriteRead = nullptr;    ///< Required combined write/read callback.
-  void* i2cUser = nullptr;                  ///< Borrowed context shared by both bus callbacks.
+  void* i2cUser = nullptr;                  ///< Borrowed context shared by the bus callbacks.
   std::uint32_t i2cTimeoutMs = 50;          ///< Per-callback cap in ms, in [1, INT32_MAX].
   /// Whole-call budget in ms for synchronous apply, adoption, trigger-only and reset operations, in [1, INT32_MAX].
   std::uint32_t operationTimeoutMs = 1000;
@@ -169,6 +176,7 @@ struct Config {
   void* gpioUser = nullptr;                 ///< Borrowed GPIO context.
   std::uint8_t offlineThreshold = 5;        ///< Positive consecutive tracked failure threshold.
   SensorSettings settings{};                ///< Stable desired settings and limit counts.
+  I2cReceiveFn i2cReceive = nullptr;        ///< Optional receive-only callback for retained TEMP reads.
 };
 
 }  // namespace TMP11x

@@ -39,7 +39,7 @@ below before running them.
 | `temperature_cpp` | Check independent signed TEMP and threshold vectors, half-count ties, invalid inputs and round trips for all 65,536 register words. |
 | `configuration_cpp` | Check 512 steady profiles per BOM selection against literal field encodings, invalid selectors, raw flags and read effects, a nonfactory reset word, MOD compatibility with and without trigger ownership, and both signed limit words. |
 | `latest_cpp` | Exercise public admission and the one-read engine with the register fake. Check all six model selections, both desired modes, optional timing, caller and cache preservation, and physical read effects at the deadline. |
-| `sync_api_cpp` | Run the callback consumer on all six models. Change each binding field separately, replay all settings after an ambiguous write, release offset ownership, and inspect cached samples across clock wrap, reconfiguration, reset and teardown. |
+| `sync_api_cpp` | Run the callback consumer on all six models. Change each binding field separately, replay all settings after an ambiguous write, release offset ownership, and inspect cached samples across clock wrap, reconfiguration, reset and teardown. Check retained TEMP byte order, timeout grant, read effects, partial receives, diagnostics, alias and route invalidation, and job publication at expiry. |
 | `job_lifecycle_cpp` | Check configuration and measurement admission, immutable binding, both occupied states, retained tokens, exactly-once take and allocation counts. Check passive slot and settings evidence on all six models, including a wake at zero and a deadline before wake. Exercise abandoned READY, dispatch limits and public LATEST at wrap with a complete, one-byte or undispatched read. Simulate loss of power during an owned one-shot, invalidate locally and recover through each public replay path. |
 | `configuration_jobs_cpp` | Drive the public configuration jobs through startup and EEPROM waits, guarded writes, comparator transitions and full-profile readback. Compare six-model traces with synchronous replay. Check ignored writes during transitions between crossed alert limits and ordered therm limits. At each callback in both limit orders, inject transport faults, a malformed callback status or completion at expiry. Check cancellation, retained observations, possible writes and explicit recovery. Refuse first and later writes before START and compare health, callbacks, attempts, trust and reset waits. |
 | `measurement_jobs_cpp` | Drive all three public read kinds. Check dirty LATEST at expiry, continuous baseline loss and profile changes, two sensors sharing a bus, both owned-trigger MOD readbacks, refused and ambiguous OS, guard pacing and partial averaging blocks. Compare the first continuous check after mode entry with adoption, verification that consumed READY and subsequent polls. Check single-use READY across blocking timeout, job cancellation and recovery after outside access. At each callback in three literal read traces, check errors, cancellation and a successful return at the clipped deadline. |
@@ -214,6 +214,13 @@ scenario expecting a NACK. Data at pointer `0x07` requires an attached
 offset-capable device. The transport suite deliberately submits forbidden
 frames to test this distinction. It also checks the exact error code, message
 and detail on invalid write-purpose encodings and malformed callback statuses.
+
+`FakeTmp11xBus::allowRetainedTemperature` defaults off. Enabling it permits
+only the receive callback for two bytes at a target with TEMP selected.
+The trace has no TX bytes. The device holds its pointer across fixture
+aliases. Both the combined-read and write callbacks keep their original
+frame checks. Pointer retention in this fixture assumes continuity across
+STOP. Stage 64 owns that measurement on hardware.
 
 The lifecycle suite uses fixed-storage callbacks to count ordinary C++
 allocations, bus transfers and clock reads through successful begin, configure,

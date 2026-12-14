@@ -137,6 +137,7 @@ recover explicitly under restored power and exclusive ownership.
 | Register snapshot, EEPROM snapshot | Optional | ID first. At most 10 reads for a full dump, 6 or 5 for lock plus four or three shadows including ID. Stop at first failure. |
 | Managed readConfiguration, readLimits, readTemperatureOffset, verifyConfiguration | Optional | Respect initialization and model gates. At most 1, 2, 1 and 3–4 tracked reads respectively. |
 | `readLatest`, `tryReadFresh` | Optional | One tracked TEMP for latest. Untimed continuous try uses at most three tracked callbacks and never waits. |
+| `readRetainedTemperature` | Optional | One tracked receive without a pointer. Requires a free slot, initialization, receive hook and exclusive TEMP selection. |
 | Both begin overloads, adopt, configure/setters, recover, reset and resetUnverified | Required | `operationTimeoutMs` bounds the entire synchronous operation. Check a replacement binding's clock before installation. |
 | `triggerOneShot` | Required | One EEPROM_UL read and at most one CONFIG write within `operationTimeoutMs`. BUSY at the sensor ends the call with `MEASUREMENT_NOT_READY`. |
 | `readFreshBlocking`, `readOneShotBlocking`, all starts and active poll, including a LATEST job | Required | Explicit whole-operation timeout, including time between owner turns. |
@@ -427,6 +428,14 @@ suppresses downstream sensor traffic. The turn still spent its callback.
 Count mux transactions separately in board instrumentation and bus budgets.
 Keep the same physical sensor under exclusive ownership across dependent
 reads, writes and waits. Release the bus to other sensors between callbacks.
+
+Before using a retained TEMP read, ensure no route switch or foreign
+selection has occurred since the last successful acquisition. On a mux
+change, call `invalidateRetainedPointer()` on every affected instance
+outside the transport callback. This is bus-silent even during a job or
+while its result is pending. Restoring a cached route cannot restore a
+pointer. Possible foreign sensor access or power loss requires full
+device invalidation after releasing the slot.
 
 The adapter enforces the supplied timeout across lock, mux and controller
 work, checks complete lengths and returns one terminal status. If its SDK

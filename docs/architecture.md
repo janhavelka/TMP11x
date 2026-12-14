@@ -83,6 +83,12 @@ and possible loss of readiness. Only a timely success replaces the caller's
 sample and the instance cache, including the acquisition kind and freshness
 of a guarded result. [Latest-read engine](../src/LatestRead.cpp).
 
+Tracked callbacks discard the previous TEMP selection. Diagnostics discard
+it independently of health. Only `publishSample` establishes a selection,
+after the last deadline check for jobs. The optional receive path shares
+`LatestRead::finish` and `DeviceEvidence::observeTemperature` with ordinary
+acquisition. Reset and teardown clear the selection with the live state.
+
 `detail::Acquisition` drives latest reads, guarded continuous readiness and
 the explicit one-shot sequence. Each step can issue one physical callback.
 If a diagnostic CONFIG read observes BUSY between steps, the acquisition
@@ -255,7 +261,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | --- | --- | --- |
 | F01 | `Config::model` selects the exact ordered part. `IdentityInfo` reports observed compatibility. Packaging and accuracy grade require BOM evidence. | Bind/capabilities local, identity sync. `bind`, `model`, `caps`, `identity`. |
 | F02 | `i2cAddress` comes from ADD0 tied to GND/V+/SDA/SCL for `0x48/49/4A/4B`. Board owner resolves collisions and selects a known compatible route. | Binding local, discovery explicitly application-scoped. `addr`, `bind`, `discover`. |
-| F03 | Transport emits one explicit pointer per word even though the pointer is retained. Controller ACKs the MSB, NACKs the LSB, then STOP. Data writes are pointer/MSB/LSB. | Every transfer uses the same framing. `xfer` reports adapter attempts, including neutral traffic. |
+| F03 | Ordinary reads send one pointer. Only `readRetainedTemperature` can omit it at the bound address. The controller ACKs the MSB, NACKs the LSB, then sends STOP. Data writes are pointer/MSB/LSB. | Jobs keep explicit pointers. Stage 61 owns the retained CLI route and counters. |
 | F04 | Board controls 1–400 kHz bus. Sensor does not drive SCL. The 20–40 ms held-line/no-clock timeout is independent of callback and job budgets. STOP/interface reset details differ for TMP116. | Job deadline clips each adapter call. `bus` and `xfer` report board state. |
 | F05 | Begin/recover establishes missing FIRST_ACK proof under stable power, waits the 3 ms policy interval, checks lock/busy, then verifies actual writes. Initial TEMP validity is separate. | INITIALIZE/RECOVER. `begin`, `recover`, `invalidate`. |
 | F06 | `setMode`/`setCycle`/`setAveraging` cover 32 CC combinations. Managed OS from desired SD uses one trigger and AVG-dependent timing. `triggerOneShot` records issuance only. Aborted partial blocks supply no result. | CONFIGURE, READ one-shot. `mode`, `cycle`, `avg`, `oneshot`. Stage 61 owns the trigger-only command. |
@@ -282,7 +288,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | X01 | Ordinary routes forbid unlock, programming and data-shadow writes. The specified exclusive commissioning session and separate locked scratch write are not implemented in v1.0.0. |
 | X02 | No v1.0.0 route sends general-call reset. The specified segment function would be its only sender. TEMP pointer `0x00` always goes to the bound unicast address. |
 | X03 | No v1.0.0 route receives at `0x0C`. The specified bounded ARA scan would be its only receiver. Outside ARA may change the pin and makes live evidence uncertain. `config` uses addressed CONFIG acknowledgement. |
-| X04 | Every v1.0.0 read sends its pointer. The specified retained TEMP read after exclusive successful pointer selection is not implemented. Arbitrary writes and multiword bursts remain excluded. A checked read or typed guarded mutation is required. |
+| X04 | A retained TEMP receive requires continuous ownership since a successful acquisition. Diagnostics and snapshots always send a pointer and invalidate the selection. Arbitrary writes and multiword bursts remain excluded. |
 | X05 | The application owns bus rate, pin pulls, mux, interrupt handling, controller recovery and retries. `bus` and `xfer` expose information. |
 | X06 | EEPROM shadows cannot authenticate a factory ID or certificate. No API/job/CLI certifies calibrated system accuracy. |
 | X07 | TMP114/N, TMP118, TMP102/112/1075/110 and speculative TMP119M are outside this map. Reject unsupported model selections and incompatible responses. No foreign UID procedure or alternate ID probing. |

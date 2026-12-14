@@ -26,6 +26,18 @@ LatestReadResult LatestRead::read(Sample& out, OperationBudget* budget, ReadKind
 
   std::uint16_t raw = 0;
   const auto transfer = readWord(transport, command::temperature, raw, remaining);
+  return finish(out, transfer, raw, budget, kind);
+}
+
+Status LatestRead::readRetained(Sample& out) const {
+  std::uint16_t raw = 0;
+  const auto transfer = RegisterTransport::tracked(_device).receiveTemperature(raw);
+  return finish(out, transfer, raw, nullptr, ReadKind::LATEST).status;
+}
+
+LatestReadResult LatestRead::finish(Sample& out, const TransferResult& transfer, std::uint16_t raw,
+                                    OperationBudget* budget, ReadKind kind) const {
+  const auto& binding = _device._config;
   DeviceEvidence{_device}.observeTemperature(transfer);
   LatestReadResult result{transfer.status, transfer, std::nullopt};
   if (transfer.status.ok()) result.raw = raw;
@@ -52,7 +64,7 @@ LatestReadResult LatestRead::read(Sample& out, OperationBudget* budget, ReadKind
     sample.offset = {state, _device._live.offset->counts, true};
   }
   // The job owner checks time once more after this step before publishing.
-  if (!transport.jobOwner) cache = sample;
+  if (!_device.operationActive()) _device.publishSample(sample);
   out = sample;
   return result;
 }

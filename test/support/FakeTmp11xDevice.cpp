@@ -121,14 +121,18 @@ Status exchange(FakeTmp11xDevice* device, TransferTrace& frame, const std::uint8
   if (device == nullptr) {
     return Status::Error(Err::I2C_NACK_ADDR, "No device at fixture address");
   }
-  return frame.combinedRead ? readWord(*device, tx[0], rx, frame, outcome) :
-                              writeWord(*device, tx, outcome);
+  device->selectedPointer = tx[0];
+  const auto status = frame.combinedRead ? readWord(*device, tx[0], rx, frame, outcome) :
+                                           writeWord(*device, tx, outcome);
+  if (!status.ok()) device->selectedPointer.reset();
+  return status;
 }
 
 }  // namespace
 
 void FakeTmp11xDevice::loadResetImage(const RegisterWords& image) {
   words = image;
+  selectedPointer = 0;
   _loading = false;
   _sum = 0;
   _count = 0;
@@ -138,6 +142,7 @@ void FakeTmp11xDevice::loadResetImage(const RegisterWords& image) {
 }
 
 void FakeTmp11xDevice::beginStartupLoad(Tmp116LoadBusy tmp116Busy) {
+  selectedPointer.reset();
   _loading = true;
   const bool busy = isTmp117Like(model) || tmp116Busy == Tmp116LoadBusy::SET;
   // The scenario seeds the other readable bits during the load.
@@ -249,6 +254,35 @@ Status FakeTmp11xBus::writeRead(std::uint8_t address, const std::uint8_t* tx, st
                                                      rx, rxLen, timeoutMs);
 }
 
+TransferOutcome FakeTmp11xBus::nextOutcome() {
+  if (script.empty()) return {};
+  const auto outcome = script.front();
+  script.pop_front();
+  return outcome;
+}
+
+Status FakeTmp11xBus::receive(std::uint8_t address, std::uint8_t* rx, std::size_t rxLen,
+                             std::size_t& received, std::uint32_t timeoutMs, void* user) {
+  auto& bus = *static_cast<FakeTmp11xBus*>(user);
+  bus.trace.push_back({false, address, 0, rxLen, timeoutMs, {}, {}, {}});
+  auto& frame = bus.trace.back();
+  received = 0;
+  if (!bus.allowRetainedTemperature || !targetAddress(address) || !rx || rxLen != 2) {
+    throw std::logic_error("Forbidden fixture transfer on receive");
+  }
+  auto* device = bus._devices[address - 0x48];
+  const auto outcome = bus.nextOutcome();
+  if (!device) {
+    frame.result = Status::Error(Err::I2C_NACK_ADDR, "No device at fixture address");
+  } else {
+    if (device->selectedPointer != 0) throw std::logic_error("Forbidden fixture transfer without TEMP selected");
+    frame.result = readWord(*device, *device->selectedPointer, rx, frame, outcome);
+    received = frame.rx.size();
+    if (!frame.result.ok()) device->selectedPointer.reset();
+  }
+  return frame.result;
+}
+
 Status FakeTmp11xBus::transfer(bool combinedRead, std::uint8_t address, const std::uint8_t* tx,
                                std::size_t txLen, std::uint8_t* rx, std::size_t rxLen,
                                std::uint32_t timeoutMs) {
@@ -257,13 +291,8 @@ Status FakeTmp11xBus::transfer(bool combinedRead, std::uint8_t address, const st
   if (tx != nullptr) {
     frame.tx.assign(tx, tx + std::min(txLen, std::size_t{3}));
   }
-  TransferOutcome outcome;
-  if (!script.empty()) {
-    outcome = script.front();
-    script.pop_front();
-  }
   auto* device = targetAddress(address) ? _devices[address - 0x48] : nullptr;
-  frame.result = exchange(device, frame, tx, rx, outcome);
+  frame.result = exchange(device, frame, tx, rx, nextOutcome());
   return frame.result;
 }
 

@@ -605,6 +605,20 @@ class TMP11x {
   /// copies. An attempted TEMP read can consume DATA_READY even if it fails.
   Status readLatest(Sample& out);
 
+  /// Receive two MSB-first bytes at the bound address without selecting a pointer.
+  /// Requires the same state as readLatest(), an i2cReceive hook (otherwise UNSUPPORTED)
+  /// and an uninterrupted TEMP selection from a successful acquisition by this instance
+  /// (otherwise MEASUREMENT_NOT_READY). Diagnostics never qualify. No fallback or retry.
+  /// Success can be repeated and has the same sample, cache and DATA_READY effects as
+  /// readLatest(). A failed receive preserves @p out and the cache but loses pointer
+  /// and readiness evidence. Report route changes with invalidateRetainedPointer().
+  Status readRetainedTemperature(Sample& out);
+
+  /// Forget only the TEMP selection, without callbacks, even while a job owns the slot.
+  /// Call on every route or mux change, including a switch away and back. If another
+  /// owner may have accessed the device or power was lost, use invalidateDeviceState().
+  void invalidateRetainedPointer() noexcept { _live.tempSelected = false; }
+
   /// Try once for a fresh continuous result under the verified profile.
   /// Check EEPROM lock/busy, consume same-generation ready evidence and read TEMP
   /// in one combined transfer. At most three callbacks, zero writes or waits.
@@ -754,6 +768,7 @@ class TMP11x {
   struct LiveState {
     bool startupReady = false;
     bool initialized = false;
+    bool tempSelected = false;
     ConfigTrust trust = ConfigTrust::UNKNOWN;
     std::uint32_t profileGeneration = 0;
     std::optional<std::uint32_t> verifiedAtMs;
@@ -784,6 +799,7 @@ class TMP11x {
 
   void clearObservations() noexcept;
   void clearLiveState() noexcept;
+  void publishSample(const Sample& sample) noexcept;
   Status requireInitialized() const noexcept;
   Status readObservedRegister(std::uint8_t pointer);
   Status readDiagnosticWord(std::uint8_t pointer, RegisterObservation& out, bool timestamp);
