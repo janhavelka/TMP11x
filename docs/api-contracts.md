@@ -226,6 +226,8 @@ zero physical outcomes.
 `writePossible` and health unchanged. `targetAttemptCount()` excludes
 this callback. A late refusal still records its detail when the logical
 result is `OPERATION_TIMEOUT`. Earlier writes and dirty evidence survive.
+Combined reads always count as attempts, including route errors before
+sensor dispatch. The board records actual controller calls separately.
 
 `isOnline()` is a bus-silent `initialized && (state == READY || state ==
 DEGRADED)`. Tracked target attempts drive health even before initialization. A
@@ -765,9 +767,12 @@ and per-model evidence](eeprom-and-reset-policy.md).
   output and cache. For the first blocking or cooperative check after
   entering continuous mode, allow the upper active estimate plus 10 ms
   from mode-write completion, rounded up with one extra clock tick.
-  If verification consumed READY or adoption established the baseline,
-  use the nominal CONV × AVG period from that observation. Pace later
-  checks by the nominal period from poll completion within the same deadline.
+  If final verification consumed READY or adoption established the baseline,
+  use the nominal CONV × AVG period from that CONFIG observation. A later
+  read-only CONFIG check that captures eligible READY supplies immediate
+  credit for one guarded TEMP read and starts the next period at that
+  CONFIG tick. Pace later checks by the nominal period from poll completion
+  within the same deadline.
   Time, a changed temperature or a GPIO transition supplies no fresh proof.
 - **Managed one-shot.** Require desired shutdown, initialization and verified
   clean settings locally. Read `0x04`, then CONFIG and compare all owned

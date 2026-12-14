@@ -122,6 +122,16 @@ async def trace_trial(executable, library):
         assert not partial["schedule_qualified"] and partial["capture_status"] == "I2C_SHORT_TRANSFER"
         assert partial["xfer_delta"]["reads"] == 2 and partial["release"]["status"] == "OK"
         assert partial["publication"][3]["possible_cleared"] == "57344"
+        damaged = [dict(row) for row in partial["publication"]]
+        for row in damaged:
+            if row.get("read_status") == "I2C_SHORT_TRANSFER":
+                row["read_status"] = "I2C_NOT_STARTED"
+        try:
+            decode_trace("I2C_NOT_STARTED", len(partial["pages"]), damaged)
+        except ProtocolError:
+            pass
+        else:
+            raise AssertionError("accepted a write refusal for a CONFIG read")
 
 
 async def polling_trial(executable, library):

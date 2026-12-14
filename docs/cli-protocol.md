@@ -90,7 +90,10 @@ A proven pre-START write refusal adds `write_refused_detail` and
 Otherwise the refusal returns `I2C_NOT_STARTED`. It counts in `callbacks`
 only, so `target_attempts` is one less. `last_physical_status` describes
 the preceding target attempt, `last_raw` is null and `write_possible`
-reflects earlier writes. Selector traffic has separate board counters.
+reflects earlier writes. A failed read would have ended the job before
+the refusal, so `possible_cleared` must be zero. Combined reads count as
+attempts even if routing failed. Selector traffic has separate board
+counters. TEMP watch reads and CONFIG traces cannot report a write refusal.
 
 A continuous-fresh operation record includes `ready_at_admission`. A successful result requires a verified generation, startup proof and a final TEMP read. When the job uses a retained READY indication, its two callbacks are the EEPROM guard and TEMP. Otherwise its callback history must include a CONFIG read that observed DATA_READY.
 

@@ -203,3 +203,92 @@ promptset and whitespace commands above. All passed with the same counts.
   PlatformIO 6.2.0. COMMON batches remote CI. No hardware runs.
 - Stage 62 audits 56–58 after acceptance. Stages 59 and 61 consume the
   owner integration contract.
+
+## Phase c independent review
+
+PARTIAL, 2026-12-14. Reviewed all 48 changed paths from
+`8f2c0a9372aeddbd57b91c6ffa1c5cb7e4d0166c` through
+`8c6579d8fb67f72949e4bc4f6b419c6409dc7577`. The latter matched the
+requested subject and all 42 paths over `64732770`. Wrapper receipt
+`20261214-005733-native-26068` passed 51/51 on the edited parent tree
+(`clean_source=false`). The wrapper recorded the commit at 00:59:09 and
+verified main equal to origin/main at 00:59:12 Prague time. No deferred edits.
+
+Rechecked the five input artifacts above, their CTest registrations, the
+stage 56 owner contract and the same pinned electrical, mode, CONFIG and
+EEPROM_UL pages. The sibling revisions and local tracking refs still
+matched the phase b record. The selected FieldCore-node transport header
+matched HEAD despite unrelated changes elsewhere. No sibling writes or
+network Git operations.
+
+Two fresh read-only reviews ran in parallel. One traced precision, waits,
+deadlines and destructive reads. The other checked refusals through the
+EEPROM guard, apply, reset, health, adapters and route selection. The lead
+verified both against the diff, tests and public contracts, then checked
+the CLI, offline runner and fake. Slot inspection stays passive through
+wrap and expiry. A refusal costs a callback, preserves earlier effects and
+cannot start a reset wait. The owner still invalidates live state before
+reset dispatch. No change to those paths was needed.
+
+### Findings and fixes
+
+- The timing review found that `verifyConfiguration()` could capture
+  READY long after apply while the next timed poll still used the older
+  baseline. Reproduced in `retainedContinuousReady` in
+  [measurement jobs](../../test/test_measurement_jobs.cpp).
+  [DeviceEvidence](../../src/DeviceEvidence.cpp) now paces from the CONFIG
+  tick that acknowledged READY during a read-only check. On all six models
+  the retained event still allows guard then TEMP once. The next check
+  waits 1001 ms from CONFIG for a 1 s period and a 1 ms clock. The scan's
+  later limit and offset reads cannot move that tick. Apply preflight
+  keeps the previous baseline, as tested by `readinessAfterPreflightFailure`.
+- The refusal review identified a documentation ambiguity. Combined reads
+  lack a pre-START status. Clarified the owner guide and public
+  `targetAttemptCount()` contract. `failedReadRouteAccounting` in
+  [shared bus](../../test/test_shared_bus.cpp) confirms one failed read
+  attempt in job and health accounting, one selector write and zero
+  sensor calls at the board.
+- A scripted partial word or reset image could change the
+  [fake](../../test/support/FakeTmp11xDevice.cpp) after a proven refusal.
+  The fake now returns after forbidden-frame checks and before device
+  access. `terminalStatusesAndReadPublication` checks both effects.
+- The [runner](../../tools/hil_tmp11x_runner.py) and
+  [trace decoder](../../tools/hil_tmp11x_trace_pages.py) accepted the
+  write-only status in TEMP watch and CONFIG trace evidence. Restricted
+  read outcomes and rejected refusal records carrying stray last-read
+  fields or possible read-clear masks. A failed read would have ended the
+  operation before the write. Covered by the watch and job unit tests
+  and `trace_trial` against the compiled fixture.
+
+### Review checks
+
+Reused the phase b Release UBSan trap profile with CMake/CTest 4.0.1,
+MinGW GCC 15.1.0 and Python 3.12.10. All 38 generated C++ flags files
+included both trap options and `-O3 -DNDEBUG`. The first four suites
+reproduced the issues above on `8c6579d` with the new tests
+(`build/p58/review-red.log`). They passed 4/4 after correction
+(`review-focused.log`). The complete rebuild on the review edits passed
+51/51 in 77.09 s (`review-all-build.log`, `review-all-tests.log`).
+
+```powershell
+cmake --build build/p58/trap --config Release --parallel 6 --target tmp11x_measurement_jobs_test tmp11x_register_transport_test tmp11x_cli_fixture
+ctest --test-dir build/p58/trap -C Release -j 3 -R '^(measurement_jobs_cpp|register_transport_cpp|hil_runner_unit|hil_runner_fixture)$' --output-on-failure --no-tests=error
+cmake --build build/p58/trap --config Release --parallel 6
+ctest --test-dir build/p58/trap -C Release -j 3 --output-on-failure --no-tests=error
+```
+
+The full run included the six-model ledger, 35 ledger regressions,
+Doxygen 1.13.2 (105 HTML pages), nine package regressions and 45
+byte-matched files with source, extracted and relocated consumers.
+Repeated the phase b standalone build, execution and paired CTest
+commands. Both executables returned fresh samples and `shared_bus_peer_cpp`
+passed 1/1. All 111 extracted peer files matched the archive identifying
+`0791429f`. The managed `scripts/pio.cmd --version` reported 6.2.0.
+`python -B scripts/check_references.py` verified 14 PDFs.
+`python -B scripts/check_promptset.py` passed 70 stages and
+`git diff --check 8f2c0a9` and `git diff --check HEAD` passed.
+
+The wrapper owns the review commit and sync. Phase d needs clean-source
+acceptance on that revision, including Release, UBSan, packaging and
+Arduino S2/S3 and native IDF S2/S3/P4 links. Firmware and physical tests
+were NOT RUN in phase c. COMMON batches remote CI for stage 58.

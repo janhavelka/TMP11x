@@ -185,6 +185,23 @@ void routeContinuity() {
   CHECK(!f.bus.routeSelected(0) && !f.bus.routeSelected(1) && f.hw.routes[1].trace.empty());
 }
 
+void failedReadRouteAccounting() {
+  Fixture f;
+  auto binding = f.bus.binding(first);
+  TMP11x::TMP11x sensor;
+  CHECK(sensor.bind(binding.tmp117Config()).ok());
+  TMP11x::OperationToken token;
+  CHECK(sensor.startInitialize(0, 1000, token).inProgress());
+  f.hw.muxError = 259;
+  CHECK(sensor.poll(0, 1).is(Err::I2C_ERROR));
+  TMP11x::OperationResult result;
+  CHECK(sensor.takeResult(token, result).ok());
+  CHECK(result.callbackCount == 1 && result.targetAttemptCount() == 1 && !result.writeRefusal);
+  CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->detail == 259);
+  CHECK(sensor.healthSnapshot().totalFailures == 1);
+  CHECK(f.bus.snapshot().muxWrites == 1 && !f.bus.snapshot().reads && f.hw.routes[0].trace.empty());
+}
+
 void refusedTargetWrite() {
   for (bool muxFailed : {false, true}) {
     Fixture f;
@@ -350,6 +367,7 @@ int main() {
   rootAndDownstream();
   singleDirectSensor();
   routeContinuity();
+  failedReadRouteAccounting();
   failedTargetWrite();
   refusedTargetWrite();
   parkUntilWake();

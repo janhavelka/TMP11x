@@ -21,12 +21,12 @@ OBSERVATIONS = ("version", "model", "addr", "caps", "health", "settings", "jobs"
 JOB_KINDS = {"init": ("INITIALIZE", "null"), "recover": ("RECOVER", "null"),
              "configure": ("CONFIGURE", "null"), "read": ("READ", "LATEST"),
              "tryfresh": ("READ", "CONTINUOUS_FRESH"), "oneshot": ("READ", "ONE_SHOT")}
-TERMINAL_STATUSES = TRANSPORT_ERRORS | {
-    "I2C_NOT_STARTED",
+READ_STATUSES = TRANSPORT_ERRORS | {
     "OK", "INVALID_PARAM", "INVALID_CONFIG", "NOT_BOUND", "NOT_INITIALIZED", "UNSUPPORTED",
     "CLOCK_REQUIRED", "BUSY", "IDENTITY_MISMATCH", "EEPROM_UNSAFE", "CONFIG_DIRTY", "CONFIG_MISMATCH",
     "MEASUREMENT_NOT_READY", "OPERATION_TIMEOUT", "WORK_LIMIT", "CANCELLED", "RESULT_NOT_AVAILABLE", "TOKEN_MISMATCH",
 }
+TERMINAL_STATUSES = READ_STATUSES | {"I2C_NOT_STARTED"}
 
 
 @dataclass(frozen=True)
@@ -111,6 +111,8 @@ def _check_temperature(word):
 
 
 def _check_ordinary_read(sample):
+    if sample["status"] not in READ_STATUSES:
+        raise ProtocolError("invalid TEMP read status")
     register = sample.get("source") == "REGISTER"
     success = sample["status"] == "OK"
     if register:
@@ -248,12 +250,13 @@ def _check_operation_evidence(op, read_kind):
     last_raw = _nullable_integer(op, "last_raw", 0, 0xffff)
     if op["op_status"] == "I2C_NOT_STARTED" or "write_refused_detail" in op or "target_attempts" in op:
         detail = integer(op, "write_refused_detail", -(1 << 31), (1 << 31) - 1)
-        # Every write-capable job has a successful guard before its first write.
+        # A failed read would have ended the job before the refused write.
+        read_fields = {"last_ptr", "last_at", "last_cleared", "last_trust", "last_generation", "last_startup_proven"}
         if (read_kind not in {"null", "ONE_SHOT"} or physical != "OK"
-                or last_raw is not None or "last_ptr" in op
+                or last_raw is not None or not read_fields.isdisjoint(op) or op["possible_cleared"] != "0"
                 or integer(op, "target_attempts", 1, U32_MAX) != callbacks - 1
                 or op["op_status"] not in {"I2C_NOT_STARTED", "OPERATION_TIMEOUT"}
-                or (op["op_status"] == "I2C_NOT_STARTED" and op["op_detail"] != str(detail))):
+                or (op["op_status"] == "I2C_NOT_STARTED" and op.get("op_detail") != str(detail))):
             raise ProtocolError("inconsistent pre-START write refusal")
     if last_raw is not None:
         if physical != "OK" or op.get("last_trust") not in trusts:
@@ -460,7 +463,7 @@ class ObservationSession:
         end = reply.terminal
         status = end["status"]
         model = self.expected.model
-        if status not in TERMINAL_STATUSES or status == "I2C_NOT_STARTED":
+        if status not in READ_STATUSES:
             raise ProtocolError("unknown observation status")
         if command == "identity":
             _check_identity(end, cached_id, model)

@@ -115,6 +115,9 @@ Status exchange(FakeTmp11xDevice* device, TransferTrace& frame, const std::uint8
                   unsigned(frame.address), tx && frame.txLen ? unsigned(tx[0]) : 0u);
     throw std::logic_error(message);
   }
+  // A refused write is traced as a callback but cannot reach the device,
+  // even when a potential partial write or reset image was scripted.
+  if (!frame.combinedRead && outcome.status.is(Err::I2C_NOT_STARTED)) return outcome.status;
   if (device == nullptr) {
     return Status::Error(Err::I2C_NACK_ADDR, "No device at fixture address");
   }

@@ -602,9 +602,17 @@ void terminalStatusesAndReadPublication() {
     if (failure.adapter == Err::I2C_SHORT_TRANSFER) CHECK(bus.trace.back().rx == std::vector<std::uint8_t>{0xA1});
   }
   const auto refusal = Status::Error(Err::I2C_NOT_STARTED, "route refused", 73);
-  bus.script.push_back({refusal});
+  TransferOutcome blocked{refusal};
+  blocked.failedWriteWord = 0x1234;
+  blocked.addressedResetWords.emplace();
+  const auto beforeRefusal = device.words;
+  bus.script.push_back(blocked);
   const auto refused = writeWord(config, 2, 0xABCD, limit, 50);
   CHECK(!refused.attempted && refused.status.is(Err::I2C_NOT_STARTED) && refused.status.detail == 73);
+  CHECK(device.words == beforeRefusal);
+  bus.script.push_back(blocked);
+  const auto reset = writeWord(config, 1, 0x0002, addressedReset, 50);
+  CHECK(!reset.attempted && reset.status.is(Err::I2C_NOT_STARTED) && device.words == beforeRefusal);
   bus.script.push_back({refusal});
   std::uint16_t preserved = 0xBEEF;
   const auto invalid = readWord(config, 0x0F, preserved, 50);

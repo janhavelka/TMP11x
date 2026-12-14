@@ -125,9 +125,12 @@ void DeviceEvidence::captureConfig(std::uint16_t raw, std::optional<std::uint32_
       }
     }
   }
-  if (source == ConfigReadSource::ACQUISITION && live.baselineMs &&
-      config.mode == ObservedMode::CONTINUOUS) {
-    live.baselineMs = tick;  // Pace subsequent continuous polls from this callback.
+  // Read-only checks that acknowledge READY also pace the next poll.
+  // Apply keeps the previous baseline through preflight and installs its
+  // own boundary only on successful final verification.
+  if (live.baselineMs && config.mode == ObservedMode::CONTINUOUS &&
+      (source == ConfigReadSource::ACQUISITION || (config.dataReady && source != ConfigReadSource::APPLY))) {
+    live.baselineMs = tick;
   }
 
   if (config.alertMode == AlertMode::THERM) {

@@ -23,14 +23,14 @@ reset boundaries and forbidden transaction cases used by the affected rows.
 
 ## Current evidence
 
-For F05, F14 and F15, [stage 58 focused tests](reports/prompt_58.md)
+For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md)
 check passive startup, EEPROM and READY evidence and the service hint on
 all six models. They also cover first and later pre-START write refusals,
 deadline precedence, trigger evidence and reset invalidation. Continuous
 checks distinguish mode entry, verification that consumed READY, adoption
-and later cycles. The host
-shared-bus consumer skips parked jobs and checks route invalidation and
-separate mux and target counts. The firmware and hosted results below predate these changes.
+and later cycles. The host shared-bus consumer skips parked jobs and checks
+route invalidation. Tests distinguish read attempts from controller calls
+when selection fails. The firmware and hosted results below predate these changes.
 
 Stage 40 ran a read-only bench session on one sensor head with an
 owner-confirmed TMP117 (TMP117AIDRVR) that answers with ID `0x0117` at

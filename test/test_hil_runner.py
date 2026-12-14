@@ -492,6 +492,11 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
 
 
 class WatchTests(unittest.IsolatedAsyncioTestCase):
+    def test_write_refusal_is_not_a_temp_read_status(self):
+        with self.assertRaises(ProtocolError):
+            _check_ordinary_read(dict(status="I2C_NOT_STARTED", source="REGISTER", fresh="null",
+                                      raw="null", at="null", possible_cleared="0"))
+
     def exchange(self, edits=(), *, records=4, eof=True, **limits):
         boot, _, xfer, read = golden("observation.golden").splitlines()[:4]
         payload = read.split(b" rows=0 ", 1)[1].split(b" *")[0]
@@ -719,6 +724,8 @@ class JobTests(unittest.IsolatedAsyncioTestCase):
             self.assertFalse(reply.ok)
             self.assertEqual(reply.operation["target_attempts"], "5")
         for old, new in [(b"target_attempts=5", b"target_attempts=6"),
+                         (b"last_raw=null", b"last_raw=null last_at=123"),
+                         (b"possible_cleared=0", b"possible_cleared=8192"),
                          (b"write_refused_detail=0 ", b""),
                          (b"write_refused_detail=0", b"write_refused_detail=-1"),
                          (b"last_physical_status=OK", b"last_physical_status=I2C_ERROR")]:

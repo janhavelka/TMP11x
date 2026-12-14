@@ -328,7 +328,9 @@ struct OperationResult {
   std::optional<AdoptionEvidence> adoption;       ///< Present for ADOPT, including partial scans and cancellation.
   /// Terminal I2C_NOT_STARTED write refusal, including its detail even when the deadline wins.
   std::optional<Status> writeRefusal{};
-  /// Target attempts exclude the single terminal refusal and any separate mux transfers.
+  /// Excludes the single terminal write refusal and any separate mux transfers.
+  /// Every combined read counts as an attempt, even on a routing failure.
+  /// Consult board counters for actual controller dispatches.
   std::uint16_t targetAttemptCount() const noexcept {
     return writeRefusal && callbackCount ? callbackCount - 1 : callbackCount;
   }

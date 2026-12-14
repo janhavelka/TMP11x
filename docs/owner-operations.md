@@ -73,7 +73,10 @@ the token, kind/read kind, terminal job status, last physical status/validity,
 callback count, possible writes and read effects, and any timely successful
 sample. `writeRefusal` retains a terminal pre-START refusal even when
 timeout wins. `targetAttemptCount()` excludes that callback. The preceding
-target attempt supplies `lastPhysicalStatus`. For ADOPT the result includes
+target attempt supplies `lastPhysicalStatus`. Combined reads have no
+pre-START status. Even a failed route counts as a read attempt for job
+and health accounting. Use the board counters to check how many target
+transactions reached the controller. For ADOPT the result includes
 the adoption evidence even after cancellation
 or expiry. When the last callback returned a complete read, the result also
 copies its pointer, raw word and completion time/validity into `lastRead`.
@@ -352,8 +355,11 @@ An ambiguous CONFIG or TEMP read discards any saved
 ready evidence. The next fresh attempt needs a new eligible observation.
 After a verified continuous entry, the first timed check uses the mode
 write's completion tick and the active upper estimate plus 10 ms.
-Apply the normal clock rounding and extra tick. If verification already
+Apply the normal clock rounding and extra tick. If final apply verification
 consumed READY, wait a nominal CONV × AVG period from that boundary.
+If a later read-only CONFIG observation captures eligible READY, the next
+guarded read can go straight to TEMP. Pace the following CONFIG poll from
+the CONFIG observation tick, even if a multiword scan finished later.
 Adoption supplies only a boundary, so use the nominal period there too.
 After a poll, pace the next check from its completion by the nominal period.
 A latest read requires no guard and has no fresh-conversion claim.

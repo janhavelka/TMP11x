@@ -10,7 +10,7 @@ async def read_trace_pages(session, boot, token, identity):
     The caller owns the capture deadline, byte budget, admission and release.
     A reconnect can repeat this entire read using the original boot and token.
     """
-    from hil_tmp11x_runner import TERMINAL_STATUSES
+    from hil_tmp11x_runner import READ_STATUSES
 
     if boot != session.session or not boot:
         raise ProtocolError("trace belongs to another boot")
@@ -25,7 +25,7 @@ async def read_trace_pages(session, boot, token, identity):
         status = end.get("capture_status")
         if page == 0 and end["status"] == status == "IN_PROGRESS" and not reply.rows:
             return None
-        if end["status"] != "OK" or status not in TERMINAL_STATUSES or integer(end, "page", 0, 16) != page:
+        if end["status"] != "OK" or status not in READ_STATUSES or integer(end, "page", 0, 16) != page:
             raise ProtocolError("invalid trace page terminal")
         total = integer(end, "records", 3, 132)
         pages = integer(end, "pages", 1, 17)
@@ -45,7 +45,7 @@ async def read_trace_pages(session, boot, token, identity):
 
 def decode_trace(status, pages, rows):
     """Validate metadata and overlapping poll evidence before cadence inference."""
-    from hil_tmp11x_runner import TERMINAL_STATUSES
+    from hil_tmp11x_runner import READ_STATUSES
 
     def value(row, key):
         return integer(row, key, 0, U32_MAX)
@@ -92,7 +92,7 @@ def decode_trace(status, pages, rows):
         index = integer(row, "poll", 0, polls - 1)
         start, end = value(row, "start_us"), value(row, "end_us")
         read_status = row.get("read_status")
-        if read_status not in TERMINAL_STATUSES or (read_status != "OK" and row.get("raw") != "null"):
+        if read_status not in READ_STATUSES or (read_status != "OK" and row.get("raw") != "null"):
             raise ProtocolError("invalid trace read outcome")
         detail = integer(row, "read_detail", -(1 << 31), (1 << 31) - 1)
         raw = integer(row, "raw", 0, 65535) if read_status == "OK" else None

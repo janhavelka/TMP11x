@@ -732,6 +732,38 @@ void firstContinuousCheck(Model model) {
   f.take(Err::CANCELLED, ReadKind::CONTINUOUS_FRESH, 1);
 }
 
+void retainedContinuousReady(Model model) {
+  Fixture f{Mode::CONTINUOUS, model};
+  f.begin();
+  // Verification consumes the device flag. Its CONFIG tick, not the end
+  // of the multiword scan, determines when another block is worth checking.
+  f.tick += 500;
+  const auto readyAt = f.tick;
+  f.chip.words[0] = 3200;
+  f.chip.words[1] |= 0x2000;
+  f.ticking = true;
+  CHECK(f.device.verifyConfiguration().ok());
+  f.ticking = false;
+  const auto verified = f.device.getSettingsSnapshot();
+  CHECK(verified.readyPending && verified.config && verified.config->observedAtMs == readyAt);
+  CHECK(verified.verifiedAtMs && *verified.verifiedAtMs > readyAt);
+  f.start(ReadKind::CONTINUOUS_FRESH);
+  f.frame(4, 0);
+  f.frame(0, 3200, Err::OK);
+  CHECK(f.take(Err::OK, ReadKind::CONTINUOUS_FRESH, 2).readyAtAdmission);
+
+  f.start(ReadKind::CONTINUOUS_FRESH);
+  f.frame(4, 0);
+  CHECK(f.device.getOperationSnapshot().nextPollAtMs == readyAt + 1001);
+  f.tick = readyAt + 1000;
+  f.waitTurn();
+  ++f.tick;
+  f.frame(1, 0x0220);
+  CHECK(!f.device.getSettingsSnapshot().readyPending);
+  CHECK(f.device.cancel().is(Err::CANCELLED));
+  f.take(Err::CANCELLED, ReadKind::CONTINUOUS_FRESH, 2);
+}
+
 void continuousEvidence(Model model) {
   Fixture f{Mode::CONTINUOUS, model};
   f.config.settings.cycle = Cycle::CODE_0;
@@ -817,6 +849,7 @@ int main() {
     dirtyLatestDeadlines(model);
     continuousEvidence(model);
     firstContinuousCheck(model);
+    retainedContinuousReady(model);
     guardAndPreflight(model);
     missedOneShot(model);
     for (const bool shutdownReadback : {false, true}) sharedBusShots(model, shutdownReadback);
