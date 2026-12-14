@@ -11,6 +11,7 @@ namespace TMP11x::detail {
 Status validateTransportBinding(const Config& binding) noexcept {
   if (!isValidModel(binding.model) || !isValidAddress(binding.i2cAddress) ||
       binding.i2cWrite == nullptr || binding.i2cWriteRead == nullptr ||
+      binding.receiveScope > ReceiveScope::RETAINED_TEMP_ONLY ||
       !isValidInterval(binding.i2cTimeoutMs)) {
     return Status::Error(Err::INVALID_CONFIG, "Invalid register transport binding");
   }
@@ -168,8 +169,8 @@ Status RegisterTransport::authorizeJobTransfer(std::uint32_t& remainingMs) const
 }
 
 TransferResult RegisterTransport::receiveTemperature(std::uint16_t& out) const {
-  if (!binding.i2cReceive) {
-    return {Status::Error(Err::UNSUPPORTED, "No receive-only callback"), false};
+  if (!binding.i2cReceive || binding.receiveScope == ReceiveScope::ALERT_RESPONSE_ONLY) {
+    return {Status::Error(Err::UNSUPPORTED, "Retained TEMP receive unavailable"), false};
   }
   if (!tempSelected || !*tempSelected) {
     return {Status::Error(Err::MEASUREMENT_NOT_READY, "Select TEMP with an acquisition first"), false};

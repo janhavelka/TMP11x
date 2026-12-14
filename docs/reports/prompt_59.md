@@ -2,8 +2,10 @@
 
 **PARTIAL, phase b, 2026-12-14.** The core, transport and register fixture
 cover retained TEMP, general-call reset and SMBus alert response (ARA)
-on all six models. Example adapters, full review and acceptance remain
-open. No physical commands, firmware links or deliberate remote CI this turn.
+on all six models. Wire, native IDF, shared-bus and P4 adapters now
+gate the three frames independently. Focused checks passed. Fresh
+review and clean-source acceptance remain open. No physical commands
+or deliberate remote CI this turn.
 
 ## Inputs
 
@@ -205,16 +207,133 @@ python -B scripts/check_promptset.py
 git diff --check HEAD
 ```
 
-## Remaining phase b and acceptance
+## Adapter checkpoint
 
-1. Extend `examples/arduino/WireTransport.h`, native `IdfTransport.h`,
-   `examples/shared_bus/SharedBus.h` and P4 hardware. Current adapters
-   use TMP117 write policy. Bind permissions to the selected model,
-   including CLI rebinding in `examples/common/CliOperations.cpp`. Test
-   every enable off/on, route changes and TMP116/N 07 denial. Keep an
-   unidentified ARA receive failure indeterminate without retiring the
-   adapter. Explicit timeout, busy bus or bus fault still retires it.
-   Update F03, F09, F12 and X02–X04 for actual adapter evidence.
+Input `cbcbb887596e6ef36acaccbeacc5ba100814acca` matches all 28 requested
+paths and the alert response subject over
+`d720fc3becd876f8f59a5f354d931adf0d2e6940`. The wrapper recorded 53/53
+native passes on that edited parent tree, committed at 03:09:41 and
+verified main equal to origin/main at 03:09:44 Prague time. No deferred
+edits. The wrapper owns native checks, commit and sync of this adapter edit.
+
+- [Register policy](../../examples/common/RegisterPolicy.h) selects
+  callbacks from the BOM model for each binding and restricts writes to
+  its address. No shared mutable model. [CLI candidates](../../examples/common/CliOperations.cpp)
+  rebuild callbacks for bind and settings. The core retains operation,
+  startup and lock guards. TMP116/N allow reading EEPROM3 at `07` but
+  refuse writes and the reserved CONFIG reset bit before selection.
+  The four offset models still accept guarded managed `07` writes.
+- [Frame permissions](../../examples/common/BusFrames.h) default off.
+  [Wire](../../examples/arduino/WireTransport.h) and
+  [IDF](../../examples/esp_idf/basic/main/IdfTransport.h) use the existing
+  clipped word budgets for the shorter frames. Each receive counts one
+  read and no pointer write. The controller sees persistent adapter buffers
+  with dedicated ARA storage. A failed or late dispatched reset or TEMP
+  retires the bus. An unclassified ARA failure leaves it available.
+  Identified timeout, busy bus or controller fault retires it.
+- The [shared bus](../../examples/shared_bus/SharedBus.h) routes the
+  optional handles through the binding's selector, with separate mux
+  accounting. It remembers which binding selected TEMP at each address
+  on the current route. Lost mux continuity, switching away and back,
+  alias access and attempted reset cannot restore that permission.
+  The core still requires successful sample publication. The owner must
+  signal foreign access and provide the complete reachable segment list.
+  [P4](../../examples/esp_idf/p4/main/main.cpp) shares the synchronous IDF
+  transfers. TMP102 keeps its separate word policy.
+
+### SDK evidence
+
+Rechecked Arduino 3.3.11 `libraries/Wire/src/Wire.cpp` lines 412–547
+and 604–609. The cancelled staging mismatch releases the lock but
+leaves `nonStop` set. A subsequent `requestFrom` can take the combined
+path and hides the SDK error. The exclusive I2C0 owner therefore uses
+the same HAL's `i2cRead` for receive-only frames. Verified those sources,
+`cores/esp32/esp32-hal-i2c.h` and `esp32-hal-i2c-ng.c` (214–338) match
+between the managed installation and the project build cache.
+
+ESP-IDF 5.5.5 `components/esp_driver_i2c/i2c_master.c` lines 430–451,
+727–729, 1007–1040, 1177–1190 and 1340–1361 use the configured address
+and final NACK. The address omission sentinel is `FFFF`, distinct from
+general call. Neither SDK supplies partial bytes on receive failure or
+identifies an empty ARA by NACK phase. Count only supplied bytes, including
+a complete result that reached the callback deadline. No controller-idle,
+physical timing, STOP retention or fixture claim follows from these checks.
+
+### Focused independent reviews
+
+Two fresh read-only reviews challenged the register policy and the frame
+paths respectively. The first found no blocking EEPROM issue. The lead
+also restricted direct write callbacks to the bound address and tested
+cross-address denial. The second identified that a single enabled receive
+class could cause the disabled operation to charge health or lose evidence
+through their shared hook. Reproduced the disabled scan in
+[`independentReceives`](../../test/test_shared_bus.cpp) before the fix.
+See `build/p59/receive-gate-failure.log`. Added `Config::receiveScope` to
+express the existing independent permissions at admission. A null hook
+still disables both. A supplied hook defaults to both for compatibility.
+The regression now passes in both directions. The operation returns
+`UNSUPPORTED` before dispatch, preserving health and TEMP selection.
+
+### Adapter checks
+
+PASS on the edited tree over `cbcbb88`. The existing Release UBSan trap
+build passed 15/15 focused checks plus header isolation. Wire, IDF and
+shared host tests cover all eight permission combinations, literal
+frames, the six register maps, indeterminate ARA and failure boundaries.
+The paired Release build passed 1/1 against the cached stage 58 peer
+at `0791429f`. Both scripted samples were fresh (25 °C and −1 °C).
+
+Three focused links passed with the default disabled permissions and
+the dirty input stamp. Arduino S3 used two addresses at 1 kHz with the
+[stage 58 local configuration](prompt_58.md#arduino-links) and managed
+PlatformIO 6.2.0. Offline refresh warned about the shared uv cache.
+The installed esptool 5.3.0 produced the image. Native IDF 5.5.5 linked
+S3 with two addresses and P4 with the routed TMP102 peer. Clean-source
+image checks remain open. No upload or physical action.
+
+The 14 pinned PDF hashes, promptset and whitespace checks passed.
+The three new files had no whitespace diagnostics. Git's no-index
+comparison to the empty file returned 1 for the added content.
+
+```powershell
+cmake --build build/p59/trap --config Release --parallel 6 --target tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_cli_operations_test tmp11x_cli_parser_test tmp11x_cli_trace_test tmp11x_cli_fixture tmp11x_general_call_test tmp11x_alert_response_test tmp11x_sync_api_test tmp11x_register_transport_test tmp11x_binding_test tmp11x_header_checks *> build/p59/adapters-build.log
+ctest --test-dir build/p59/trap -C Release -R '^(arduino_adapter|idf_adapter|shared_bus|cli_operations|cli_parser|cli_trace|general_call|alert_response|sync_api|binding|register_transport)_cpp$|^(cli_golden|doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error
+
+cmake -S examples/shared_bus -B build/p59/paired -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_WITH_TMP1X2=ON -DBUILD_TESTING=ON "-DFETCHCONTENT_SOURCE_DIR_TMP1X2=$PWD/build/p58/peer" *> build/p59/paired-configure.log
+cmake --build build/p59/paired --config Release --parallel 6 *> build/p59/paired-build.log
+ctest --test-dir build/p59/paired -C Release --output-on-failure --no-tests=error
+.\build\p59\paired\tmp11x_shared_bus_consumer.exe
+
+$env:PLATFORMIO_PLATFORMS_DIR="$PWD/build/p34-cache/platforms"
+$env:PLATFORMIO_PACKAGES_DIR="$PWD/build/p34-cache/packages"
+$env:PLATFORMIO_CACHE_DIR="$PWD/build/p34-cache/cache"
+$env:PLATFORMIO_BUILD_DIR="$PWD/build/p59/wire-s3"
+$env:PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=1000 -DTMP11X_ADDRESS=0x48 -DTMP11X_SECOND_SENSOR=1"
+.\scripts\pio.cmd run -e esp32s3dev -j 6 -c build/p58/local.ini *> build/p59/wire-s3.log
+
+$root = $PWD.Path.Replace('\','/')
+$env:CCACHE_DIR="$root/build/p58/ccache"
+$env:IDF_COMPONENT_CACHE_PATH="$root/build/p58/component-cache"
+. C:/esp/activate.ps1 5.5.5 *> build/p59/activate.log
+$py='C:/esp/v5.5.5/tools/python_env/idf5.5_py3.12_env/Scripts/python.exe'
+$defaults="$root/examples/esp_idf/p4/sdkconfig.defaults;$root/build/p58/direct.defaults;$root/build/p58/peer.defaults"
+& $py "$env:IDF_PATH/tools/idf.py" -C "$root/examples/esp_idf/p4" -B "$root/build/p59/p4" -D IDF_TARGET=esp32p4 -D TMP11X_WITH_TMP1X2=ON -D "FETCHCONTENT_SOURCE_DIR_TMP1X2=$root/build/p58/TMP1x2" -D "SDKCONFIG_DEFAULTS=$defaults" build *> build/p59/p4.log
+& $py "$env:IDF_PATH/tools/idf.py" -C "$root/examples/esp_idf/basic" -B "$root/build/p59/idf-s3" -D IDF_TARGET=esp32s3 -D TMP11X_SECOND_SENSOR=ON build *> build/p59/idf-s3.log
+
+python -B scripts/check_references.py
+python -B scripts/check_promptset.py
+git diff --check HEAD
+git diff --no-index --check -- /dev/null examples/common/BusFrames.h
+git diff --no-index --check -- /dev/null examples/common/RegisterPolicy.h
+git diff --no-index --check -- /dev/null test/support/AdapterRegisters.h
+```
+
+## Remaining review and acceptance
+
+1. Review the complete `bus-commands` change from the stage input,
+   including the new receive scope, independently in phase c. No ownership
+   or sequence change. Stage 60 must connect production commissioning
+   transitions to the session vetoes exercised here via test access.
 2. After review, require the wrapper's clean Release acceptance receipt.
    Build the full trap tree with
    `cmake --build build/p59/trap --config Release --parallel 6` and run

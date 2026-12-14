@@ -90,6 +90,7 @@ Status TMP11x::validateSameBinding(const Config& candidate) const noexcept {
   if (candidate.model != _config.model || candidate.i2cAddress != _config.i2cAddress ||
       candidate.i2cWrite != _config.i2cWrite || candidate.i2cWriteRead != _config.i2cWriteRead ||
       candidate.i2cReceive != _config.i2cReceive || candidate.i2cGeneralCall != _config.i2cGeneralCall ||
+      candidate.receiveScope != _config.receiveScope ||
       candidate.i2cUser != _config.i2cUser || candidate.i2cTimeoutMs != _config.i2cTimeoutMs ||
       candidate.operationTimeoutMs != _config.operationTimeoutMs || candidate.nowMs != _config.nowMs ||
       candidate.timeUser != _config.timeUser || candidate.clockResolutionMs != _config.clockResolutionMs ||

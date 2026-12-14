@@ -1,5 +1,6 @@
 #include "../examples/arduino/WireTransport.h"
 #include "../examples/arduino/Observation.h"
+#include "support/AdapterRegisters.h"
 
 #include <array>
 #include <cstdio>
@@ -32,8 +33,26 @@ struct WireDouble {
   bool locked = false, nonStop = false;
   unsigned begins = 0, releasesWithoutIO = 0;
   std::uint16_t wireMs = 0;
+  std::uint8_t* halBuffer{};
+  std::size_t halLength{}, halCalls{};
+  Status halResult = Status::Ok();
   std::vector<std::uint8_t> tx;
   std::vector<std::vector<std::uint8_t>> frames;
+
+  static Status receive(WireDouble& wire, std::uint8_t target, std::uint8_t* rx, std::size_t len,
+                        std::size_t& count, std::uint16_t ms) {
+    CHECK(!wire.locked && ms > 0);
+    ++wire.halCalls;
+    wire.address = target;
+    wire.wireMs = ms;
+    wire.halBuffer = rx;
+    wire.halLength = len;
+    count = wire.rxCount;
+    for (std::size_t i = 0; i < std::min(count, len); ++i)
+      rx[i] = static_cast<std::uint8_t>(wire.received.at(i));
+    wire.clock.now += wire.dispatchDelay;
+    return wire.halResult;
+  }
 
   void setTimeOut(std::uint16_t ms) { wireMs = ms; }
   void beginTransmission(std::uint8_t target) {
@@ -95,15 +114,26 @@ struct Fixture {
   Clock clock;
   WireDouble wire{clock};
   using Adapter = WireTransport<WireDouble, Clock>;
-  Adapter adapter{wire, clock, 400000};
+  Adapter adapter;
+  explicit Fixture(tmp11x_example::BusFrames enabled = {})
+      : adapter(wire, clock, 400000, enabled, WireDouble::receive) {}
+  TMP11x::Config config(TMP11x::Model model, std::uint8_t address = 0x48) {
+    TMP11x::Config c{};
+    c.model = model;
+    c.i2cAddress = address;
+    c.i2cUser = &adapter;
+    Adapter::configure(c);
+    return c;
+  }
+  const TMP11x::Config words = config(TMP11x::Model::TMP117);
   std::array<std::uint8_t, 3> tx{0x02, 0xCD, 0x80};
   std::array<std::uint8_t, 2> rx{0xA1, 0xB2};
   Status write(std::uint32_t budget = 1000) {
-    return Adapter::write(0x49, tx.data(), tx.size(), budget, &adapter);
+    return config(TMP11x::Model::TMP117, 0x49).i2cWrite(0x49, tx.data(), tx.size(), budget, &adapter);
   }
   Status read(std::uint32_t budget = 1000) {
     const std::uint8_t temp = 0;
-    return Adapter::writeRead(0x48, &temp, 1, rx.data(), 2, budget, &adapter);
+    return words.i2cWriteRead(0x48, &temp, 1, rx.data(), 2, budget, &adapter);
   }
   void checkRetired() {
     const auto begins = wire.begins;
@@ -150,13 +180,12 @@ void frameAndCounterCases() {
   CHECK(counts.pointerWrites == 1 && counts.reads == 1 && counts.dataWrites == 1);
   CHECK(!counts.saturated && counts.otherTransfers == 0 && f.wire.frames.size() == 2);
 
-  using A = Fixture::Adapter;
-  CHECK(A::write(0, f.tx.data(), 3, 1000, &f.adapter).is(Err::INVALID_PARAM));
-  CHECK(A::write(0x48, f.tx.data(), 1, 1000, &f.adapter).is(Err::INVALID_PARAM));
+  CHECK(f.words.i2cWrite(0, f.tx.data(), 3, 1000, &f.adapter).is(Err::INVALID_PARAM));
+  CHECK(f.words.i2cWrite(0x48, f.tx.data(), 1, 1000, &f.adapter).is(Err::INVALID_PARAM));
   f.tx[0] = 4;
   CHECK(f.write().is(Err::INVALID_PARAM));
   f.tx[0] = 0x0B;
-  CHECK(A::writeRead(0x48, f.tx.data(), 1, f.rx.data(), 2, 1000, &f.adapter).is(Err::INVALID_PARAM));
+  CHECK(f.words.i2cWriteRead(0x48, f.tx.data(), 1, f.rx.data(), 2, 1000, &f.adapter).is(Err::INVALID_PARAM));
   CHECK(f.wire.begins == 2);
   TransferCounts saturated;
   saturated.reads = UINT32_MAX - 1;
@@ -240,13 +269,119 @@ void elapsedBudgetAndCleanup() {
   CHECK(timely.read(138).ok());
 }
 
+void registerPolicy() {
+  using TMP11x::Model;
+  Fixture f;
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    CHECK(adapter_test::refusesProtectedFrames(f.config(model)));
+  }
+  CHECK(!f.wire.begins && f.wire.frames.empty());
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    CHECK(adapter_test::mappedWords(f.config(model)));
+  }
+  CHECK(f.adapter.snapshot().dataWrites == 4 && f.adapter.snapshot().reads == 6);
+  CHECK((f.wire.frames.back() == std::vector<std::uint8_t>{7, 0xFE, 0x80}));
+  CHECK(!f.config(Model::UNSELECTED).i2cWrite);
+}
+
+void optionalFrames() {
+  for (unsigned flags = 0; flags < 8; ++flags) {
+    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4)};
+    Fixture f(enabled);
+    const auto& c = f.words;
+    CHECK(bool(c.i2cGeneralCall) == enabled.generalCallReset);
+    CHECK(bool(c.i2cReceive) == (enabled.alertResponse || enabled.retainedTemperature));
+    CHECK(adapter_test::refusesProtectedFrames(c));
+    const std::uint8_t reset = 6, bad = 5;
+    const auto broadcast = Fixture::Adapter::generalCall;
+    CHECK(broadcast(0, &bad, 1, 1000, &f.adapter).is(Err::I2C_NOT_STARTED));
+    CHECK(broadcast(0x48, &reset, 1, 1000, &f.adapter).is(Err::I2C_NOT_STARTED));
+    CHECK(broadcast(0, &reset, 2, 1000, &f.adapter).is(Err::I2C_NOT_STARTED));
+    CHECK(broadcast(0, &reset, 1, 1, &f.adapter).is(Err::I2C_NOT_STARTED));
+    CHECK(f.wire.frames.empty() && !f.wire.begins);
+    CHECK(broadcast(0, &reset, 1, 1000, &f.adapter).ok() == enabled.generalCallReset);
+    if (enabled.generalCallReset) {
+      CHECK(!f.wire.address && f.wire.frames.size() == 1 && f.wire.frames[0] == std::vector<std::uint8_t>{6});
+      CHECK(f.wire.wireMs == wireTiming::timeoutFor(1000, 400000, false));
+    }
+
+    std::size_t count = 9;
+    const auto receive = c.i2cReceive ? c.i2cReceive : Fixture::Adapter::receive;
+    auto read = [&](std::uint8_t a, std::size_t n, std::uint32_t ms = 1000) {
+      return receive(a, f.rx.data(), n, count, ms, c.i2cUser);
+    };
+    CHECK(!read(0, 2).ok() && count == 0);
+    CHECK(!read(0x49, 2).ok() && !read(0x48, 1).ok() && !read(0x0C, 2).ok());
+    CHECK(!read(0x48, 2, 137).ok() && !read(0x0C, 1, 137).ok() && !f.wire.halCalls);
+    f.wire.rxCount = 1;
+    f.wire.received = {0x93, 0xFE};
+    CHECK(read(0x0C, 1).ok() == enabled.alertResponse && count == unsigned(enabled.alertResponse));
+    if (enabled.alertResponse) {
+      CHECK(f.wire.address == 0x0C && f.wire.halLength == 1 && f.rx[0] == 0x93 && f.rx[1] == 0xB2);
+      CHECK(f.wire.halBuffer != f.rx.data());
+    }
+    f.wire.rxCount = 2;
+    CHECK(read(0x48, 2, 138).ok() == enabled.retainedTemperature);
+    if (enabled.retainedTemperature) {
+      CHECK(count == 2 && f.wire.address == 0x48 && f.wire.halLength == 2 && f.wire.wireMs == 2);
+      CHECK(f.rx[0] == 0x93 && f.rx[1] == 0xFE && f.wire.halBuffer != f.rx.data());
+    }
+    const auto counts = f.adapter.snapshot();
+    CHECK(counts.dataWrites == unsigned(enabled.generalCallReset) && counts.pointerWrites == 0);
+    CHECK(counts.reads == unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
+    CHECK(f.wire.halCalls == counts.reads && f.wire.begins == counts.dataWrites);
+  }
+}
+
+void receiveFailures() {
+  for (auto error : {Err::I2C_ERROR, Err::I2C_TIMEOUT, Err::I2C_BUS, Err::BUSY}) {
+    Fixture f({false, true, false});
+    auto c = f.words;
+    c.i2cTimeoutMs = 1000;
+    c.nowMs = [](void*) { return 0u; };
+    f.wire.rxCount = 0;
+    f.wire.halResult = Status::Error(error, "Receive failure", 259);
+    TMP11x::AlertResponse replies[1]{};
+    const auto scan = TMP11x::scanAlertResponses(c, nullptr, 0, replies, 1);
+    CHECK(scan.stop == TMP11x::AlertScanStop::INDETERMINATE && scan.callbackCount == 1);
+    CHECK(!scan.responseCount && !scan.lastReceived && f.wire.halCalls == 1);
+    if (error == Err::I2C_ERROR) {
+      f.wire.rxCount = 2;
+      CHECK(f.read().ok() && f.wire.begins == 1);
+    } else f.checkRetired();
+  }
+  Fixture late({false, true, false});
+  late.wire.dispatchDelay = 138;
+  late.wire.rxCount = 1;
+  std::size_t count = 0;
+  CHECK(late.words.i2cReceive(0x0C, late.rx.data(), 1, count, 138, &late.adapter).is(Err::I2C_TIMEOUT));
+  CHECK(count == 1 && late.rx[0] == 0x80);
+  late.checkRetired();
+
+  Fixture partial({false, false, true});
+  partial.wire.rxCount = 1;
+  CHECK(partial.words.i2cReceive(0x48, partial.rx.data(), 2, count, 1000, &partial.adapter)
+            .is(Err::I2C_SHORT_TRANSFER));
+  CHECK(count == 1 && partial.rx[0] == 0x80 && partial.rx[1] == 0xB2);
+  partial.checkRetired();
+
+  Fixture staged({true, true, true});
+  const std::uint8_t reset = 6;
+  staged.wire.txCapacity = 0;
+  CHECK(staged.words.i2cGeneralCall(0, &reset, 1, 1000, &staged.adapter).is(Err::I2C_NOT_STARTED));
+  CHECK(staged.wire.nonStop && staged.wire.frames.empty());
+  CHECK(staged.words.i2cReceive(0x48, staged.rx.data(), 2, count, 1000, &staged.adapter).ok());
+  CHECK(count == 2 && staged.wire.halCalls == 1 && staged.wire.frames.empty());
+  staged.wire.txCapacity = 3;
+  staged.wire.code = 2;
+  CHECK(staged.words.i2cGeneralCall(0, &reset, 1, 1000, &staged.adapter).is(Err::I2C_ERROR));
+  CHECK(staged.adapter.snapshot().dataWrites == 1);
+  staged.checkRetired();
+}
+
 void diagnosticAttemptsFromBoot() {
   Fixture f;
-  TMP11x::Config config{};
-  config.model = TMP11x::Model::TMP117;
-  config.i2cWrite = Fixture::Adapter::write;
-  config.i2cWriteRead = Fixture::Adapter::writeRead;
-  config.i2cUser = &f.adapter;
+  auto config = f.words;
   config.i2cTimeoutMs = 1000;
   TMP11x::TMP11x primary, secondary;
   config.i2cAddress = 0x48;
@@ -266,6 +401,9 @@ void diagnosticAttemptsFromBoot() {
 void testArduinoWire() {
   timingEdges();
   frameAndCounterCases();
+  registerPolicy();
+  optionalFrames();
+  receiveFailures();
   shortAndErrorCases();
   elapsedBudgetAndCleanup();
   diagnosticAttemptsFromBoot();

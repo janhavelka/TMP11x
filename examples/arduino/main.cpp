@@ -1,5 +1,6 @@
 #include <Arduino.h>
 #include <Wire.h>
+#include <esp32-hal-i2c.h>
 #include <driver/gpio.h>
 #include <esp_app_desc.h>
 #include <esp_log.h>
@@ -65,7 +66,18 @@ struct Clock {
 
 Clock clockMs;
 using Transport = demo::WireTransport<TwoWire, Clock>;
-Transport bus(Wire, clockMs, TMP11X_SCL_HZ);
+// Wire 3.3.11 requestFrom hides timeouts and can inherit nonStop after
+// cancelled staging. Use its own I2C0 HAL directly for receive-only frames.
+TMP11x::Status receiveOnly(TwoWire&, std::uint8_t address, std::uint8_t* rx,
+                           std::size_t len, std::size_t& received, std::uint16_t ms) {
+  const auto error = i2cRead(0, address, rx, len, ms, &received);
+  if (error == ESP_OK) return TMP11x::Status::Ok();
+  return TMP11x::Status::Error(error == ESP_ERR_TIMEOUT ? TMP11x::Err::I2C_TIMEOUT : TMP11x::Err::I2C_ERROR,
+                               "Wire HAL receive failed", error);
+}
+
+constexpr tmp11x_example::BusFrames enabledFrames{};
+Transport bus(Wire, clockMs, TMP11X_SCL_HZ, enabledFrames, receiveOnly);
 TMP11x::TMP11x sensor;
 TMP11x::Config binding;
 std::optional<tmp11x_cli::Cli> cli;
@@ -139,8 +151,8 @@ void setup() {
     binding.model = TMP11x::Model::TMP117;
     binding.i2cAddress = TMP11X_ADDRESS;
     binding.i2cUser = &bus;
-    binding.i2cWrite = Transport::write;
-    binding.i2cWriteRead = Transport::writeRead;
+    platform.configureTransport = Transport::configure;
+    platform.configureTransport(binding);
     binding.nowMs = [](void*) -> std::uint32_t { return clockMs(); };
     binding.i2cTimeoutMs = 1000;
     if (sensor.bind(binding).ok()) {

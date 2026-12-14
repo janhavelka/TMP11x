@@ -2,6 +2,7 @@
 
 #include "../esp_idf/basic/main/IdfTransport.h"
 #include <TMP11x/Config.h>
+#include <array>
 #if TMP11X_WITH_TMP1X2
 #include <TMP1x2/Config.h>
 #endif
@@ -42,14 +43,17 @@ class SharedBus {
   static constexpr std::uint32_t clockHz = 100000;
   static constexpr std::uint32_t muxBudgetMs = 250;
 
-  SharedBus(Hardware& hardware, int muxAddress, std::uint64_t session)
-      : hardware_(hardware), muxAddress_(muxAddress), transport_(hardware, chip, clockHz, session) {}
+  SharedBus(Hardware& hardware, int muxAddress, std::uint64_t session, tmp11x_example::BusFrames enabled = {})
+      : hardware_(hardware), muxAddress_(muxAddress), transport_(hardware, chip, clockHz, session, enabled) {}
   Attempts snapshot() const { return transport_.snapshot(); }
   int muxAddress() const { return muxAddress_; }
 
   /// Notify the owner of a foreign selection or lost mux continuity before the next callback.
-  void invalidateRoute() { selectedChannel_ = unknownChannel; }
-  /// A failed or late target transfer permanently retires the transport and its route.
+  void invalidateRoute() {
+    selectedChannel_ = unknownChannel;
+    tempOwners_.fill(nullptr);
+  }
+  /// A retired transport cannot vouch for a selection.
   bool routeSelected(int channel) const {
     return !transport_.retired() && selectedChannel_ != unknownChannel && selectedChannel_ == channel;
   }
@@ -57,6 +61,9 @@ class SharedBus {
   class Binding {
    public:
     Binding(SharedBus& bus, Endpoint endpoint) : bus_(bus), endpoint_(endpoint) {}
+    ~Binding() {
+      for (auto& owner : bus_.tempOwners_) if (owner == this) owner = nullptr;
+    }
     Binding(const Binding&) = delete;
     Binding& operator=(const Binding&) = delete;
 
@@ -64,17 +71,57 @@ class SharedBus {
       return static_cast<std::uint32_t>(bus_.hardware_.nowUs() / 1000);
     }
 
-    TMP11x::Config tmp117Config() & {
+    TMP11x::Config tmp11xConfig(TMP11x::Model model) & {
       TMP11x::Config c{};
-      c.model = TMP11x::Model::TMP117;
+      c.model = model;
       setBusAndClock(c);
-      c.i2cWrite = [](auto a, auto tx, auto n, auto ms, void* ctx) {
-        return write(a, tx, n, ms, ctx, Transport::tmp117Writable);
-      };
-      c.i2cWriteRead = [](auto a, auto tx, auto n, auto rx, auto m, auto ms, void* ctx) {
-        return read(a, tx, n, rx, m, ms, ctx, Transport::tmp117Readable);
-      };
+      tmp11x_example::bindRegisters<Binding>(c);
+      tmp11x_example::bindFrames<Binding>(c, bus_.transport_.frames());
       return c;
+    }
+
+    TMP11x::Config tmp117Config() & { return tmp11xConfig(TMP11x::Model::TMP117); }
+
+    static Status generalCall(std::uint8_t address, const std::uint8_t* tx, std::size_t n,
+                              std::uint32_t ms, void* ctx) {
+      auto* self = static_cast<Binding*>(ctx);
+      if (!self) return Status::Error(Err::I2C_NOT_STARTED, "No segment binding");
+      auto& bus = self->bus_;
+      const auto status = bus.transport_.generalCallOn(address, tx, n, ms, self->selector(address));
+      if (!status.is(Err::I2C_NOT_STARTED)) bus.tempOwners_.fill(nullptr);
+      return status;
+    }
+
+    static Status receive(std::uint8_t address, std::uint8_t* rx, std::size_t len,
+                          std::size_t& received, std::uint32_t ms, void* ctx) {
+      received = 0;
+      auto* self = static_cast<Binding*>(ctx);
+      if (!self) return invalidBinding();
+      auto& bus = self->bus_;
+      if (!rx || !bus.transport_.frames().allowsReceive(address, len))
+        return Status::Error(Err::INVALID_PARAM, "Invalid shared receive frame");
+      if (address != 0x0C) {
+        if (!TMP11x::isValidAddress(address) || address != self->endpoint_.address) return invalidBinding();
+        // Never reselect a route to justify a receive. Even switching away
+        // and back loses the original pointer evidence.
+        if (bus.tempOwners_[address - 0x48] != self)
+          return Status::Error(Err::I2C_BUS, "Lost TEMP route ownership");
+      }
+      const auto status = bus.transport_.receiveOn(address, rx, len, received, ms, self->selector(address));
+      if (!status.ok()) bus.tempOwners_.fill(nullptr);
+      return status;
+    }
+
+    template<TMP11x::Model model>
+    static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t n,
+                        std::uint32_t ms, void* ctx) {
+      return writeWord(address, tx, n, ms, ctx, tmp11x_example::writable<model>);
+    }
+
+    template<TMP11x::Model model>
+    static Status writeRead(std::uint8_t address, const std::uint8_t* tx, std::size_t n, std::uint8_t* rx,
+                            std::size_t m, std::uint32_t ms, void* ctx) {
+      return read(address, tx, n, rx, m, ms, ctx, tmp11x_example::readable<model>);
     }
 
 #if TMP11X_WITH_TMP1X2
@@ -83,7 +130,9 @@ class SharedBus {
       c.model = TMP1x2::Model::TMP102;
       setBusAndClock(c);
       c.i2cWrite = [](auto a, auto tx, auto n, auto ms, void* ctx) {
-        return peerStatus(write(a, tx, n, ms, ctx, [](std::uint8_t p) { return p >= 1 && p <= 3; }));
+        return peerStatus(writeWord(a, tx, n, ms, ctx, [](const std::uint8_t* frame) {
+          return frame[0] >= 1 && frame[0] <= 3;
+        }));
       };
       c.i2cWriteRead = [](auto a, auto tx, auto n, auto rx, auto m, auto ms, void* ctx) {
         return peerStatus(read(a, tx, n, rx, m, ms, ctx, [](std::uint8_t p) { return p <= 3; }));
@@ -103,21 +152,26 @@ class SharedBus {
     }
     using Policy = bool (*)(std::uint8_t);
     static Status invalidBinding() { return Status::Error(Err::INVALID_CONFIG, "Address differs from binding"); }
-    static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t n,
-                        std::uint32_t ms, void* ctx, Policy allowed) {
+    static Status writeWord(std::uint8_t address, const std::uint8_t* tx, std::size_t n,
+                            std::uint32_t ms, void* ctx, bool (*allowed)(const std::uint8_t*)) {
       auto* self = static_cast<Binding*>(ctx);
-      if (!self || self->endpoint_.address != address) return invalidBinding();
-      return self->bus_.transport_.writeOn(address, tx, n, ms, allowed, self->selector());
+      if (!self || self->endpoint_.address != address || !TMP11x::isValidAddress(address)) return invalidBinding();
+      self->bus_.tempOwners_[address - 0x48] = nullptr;
+      return self->bus_.transport_.writeOn(address, tx, n, ms, allowed, self->selector(address));
     }
     static Status read(std::uint8_t address, const std::uint8_t* tx, std::size_t n, std::uint8_t* rx,
                        std::size_t m, std::uint32_t ms, void* ctx, Policy allowed) {
       auto* self = static_cast<Binding*>(ctx);
-      if (!self || self->endpoint_.address != address) return invalidBinding();
-      return self->bus_.transport_.readOn(address, tx, n, rx, m, ms, allowed, self->selector());
+      if (!self || self->endpoint_.address != address || !TMP11x::isValidAddress(address)) return invalidBinding();
+      auto& bus = self->bus_;
+      const auto status = bus.transport_.readOn(address, tx, n, rx, m, ms, allowed, self->selector(address));
+      // The core additionally requires successful publication of a TEMP sample.
+      bus.tempOwners_[address - 0x48] = status.ok() && tx[0] == 0 ? self : nullptr;
+      return status;
     }
-    auto selector() {
-      return [this](tmp11x_idf::timing::Deadline deadline, Attempts& counts, Handle& handle) {
-        return bus_.select(endpoint_, deadline, counts, handle);
+    auto selector(std::uint8_t address) {
+      return [this, address](tmp11x_idf::timing::Deadline deadline, Attempts& counts, Handle& handle) {
+        return bus_.select(endpoint_, address, deadline, counts, handle);
       };
     }
 #if TMP11X_WITH_TMP1X2
@@ -142,12 +196,13 @@ class SharedBus {
   Binding binding(Endpoint endpoint) { return Binding(*this, endpoint); }
 
  private:
-  Status select(Endpoint endpoint, tmp11x_idf::timing::Deadline deadline, Attempts& counts, Handle& handle) {
+  Status select(Endpoint endpoint, std::uint8_t address, tmp11x_idf::timing::Deadline deadline,
+                Attempts& counts, Handle& handle) {
     if (!validTopology(endpoint, nullptr, muxAddress_)) {
       invalidateRoute();
       return Status::Error(Err::INVALID_CONFIG, "Invalid mux topology");
     }
-    handle = hardware_.device(endpoint.address);
+    handle = hardware_.device(address);
     if (!handle) {
       invalidateRoute();
       return Status::Error(Err::INVALID_CONFIG, "Missing device handle");
@@ -175,6 +230,7 @@ class SharedBus {
   const int muxAddress_;
   Transport transport_;
   int selectedChannel_ = unknownChannel;
+  std::array<const Binding*, 4> tempOwners_{};  // One owner per address on the current route.
   std::uint8_t mask_{};  // Persistent SDK TX storage, including after an ambiguous return.
 };
 }  // namespace tmp11x_shared

@@ -53,6 +53,7 @@ can install a different binding.
 | `model`, `i2cAddress` | Select one of `Model::{TMP116,TMP116N,TMP117,TMP117M,TMP117N,TMP119}` from the BOM. Supply the unshifted seven-bit address `0x48–0x4B` of the known target. |
 | `i2cWrite`, `i2cWriteRead`, `i2cUser` | Both synchronous callbacks are required. One opaque context serves both. A stateless function may use `nullptr`. |
 | `i2cReceive` | Optional receive-only callback using `i2cUser`. Report the received byte count even on failure. The default null hook disables retained TEMP and SMBus alert response. Changing the hook in a device binding requires rebinding. |
+| `receiveScope` | An installed hook handles `ReceiveScope::BOTH` by default. Choose `ALERT_RESPONSE_ONLY` or `RETAINED_TEMP_ONLY` for one frame class. A disabled operation returns `UNSUPPORTED` before dispatch, without losing evidence. The scope belongs to the binding. |
 | `i2cGeneralCall` | Optional segment write callback using `i2cUser`. Only seven-bit address `00`, payload `06`. Defaults to null. The ordinary write callback never carries this command. |
 | `i2cTimeoutMs`, `operationTimeoutMs` | Positive bounded millisecond intervals, each at most `INT32_MAX`. The former caps one callback. The latter bounds synchronous apply, adoption, trigger-only issuance and reset, including waits. Explicit blocking-read and job budgets cover their entire call or job. |
 | `nowMs`, `timeUser`, `clockResolutionMs` | Optional `uint32_t (*)(void*)` reporting monotonic elapsed milliseconds rounded down to its tick in one epoch. Its value at callback completion timestamps observations. Supply the clock's tick in whole milliseconds (default 1, valid 1–`INT32_MAX`) when installing the hook. Changing the hook, epoch or resolution requires rebind. |
@@ -80,7 +81,8 @@ completes pointer, MSB and LSB. The adapter checks lengths and reports a short
 transfer as an error even if the controller returned success. A status-only
 core cannot infer missing bytes from a buffer's contents.
 
-Only `i2cWrite` may return `I2C_NOT_STARTED`. It guarantees the adapter
+Only write callbacks (`i2cWrite` and `i2cGeneralCall`) may return
+`I2C_NOT_STARTED`. It guarantees the adapter
 never started the target transaction, for example when route selection
 failed or used up the grant. Count separate mux traffic at board level.
 After a possible target START report the transport outcome, including
@@ -397,11 +399,11 @@ TMP119 from the TMP117 family. See the [startup and programming policy](eeprom-a
 ### Stage 59 bus operations
 
 The core implements retained TEMP, general call and SMBus alert response
-(ARA). Example adapter enables are pending. Missing callback support
-refuses before bus traffic. Adapters must gate general call, ARA,
-retained TEMP, session writes and locked scratch independently, all off
-by default. Write allowlists use the bound model, including its `07`
-meaning. General call and ARA capabilities belong to the bus transport.
+(ARA). [Example adapters](board-integration.md#optional-bus-frames) enable
+the three frames independently, all off by default. Session writes and
+locked scratch remain disabled. Write allowlists use the bound model
+and address, including the model's `07` meaning. General call and ARA
+capabilities belong to the bus transport.
 
 - **General call.** `generalCallReset(transport, participants, count)`
   uses the `Config` bus hook, context, clock and timeouts and the owner's
@@ -482,9 +484,9 @@ meaning. General call and ARA capabilities belong to the bus transport.
   Discard pending readiness when the affected route could signal DATA_READY.
   No response supplies a new conversion, GPIO level or CONFIG flags.
 
-  The pending Wire 3.3.11 and IDF 5.5.5 adapter changes must leave the bus
-  available after an undifferentiated ARA receive failure. An identified
-  timeout, busy bus or bus fault must still retire it. A later addressed
+  The Wire 3.3.11 and IDF 5.5.5 adapters leave the bus available after
+  an undifferentiated ARA receive failure. An identified timeout, busy
+  bus or bus fault still retires it. A later addressed
   transfer may expose a fault. Use
   per-device CONFIG reads for deterministic identification, retaining their
   read-clear effects. Admission is independent of one sensor's mode.
@@ -527,7 +529,7 @@ words always use individual checked transfers.
 | `readConfiguration(ConfigurationObservation&)`, `readLimits(Limits&)`, `readTemperatureOffset(int16_t&)`, `verifyConfiguration()` | Initialized, bound, free. Offset requires capability. | Tracked reads. CONFIG alone consumes flags. Read both limits, or one offset, as requested. Verify reads CONFIG and both limits, adding supported offset. Compare owned fields and record actual unmanaged calibration. Partial reads update observed validity. Verification reports drift and can confirm an already clean profile. Repair of dirty state requires full verified replay. |
 | `configure(const Config&)`, `setMode(Mode)`, `setCycle(Cycle)`, `setAveraging(Averaging)`, `setLimits(Limits)`, `setAlert(AlertMode, Polarity, PinFunction)`, `setTemperatureOffset(double celsius)` | Initialized, verified, free, stable power, clock, valid candidate and capability. Configure compares every binding field, including callback/context identities and transport policy. `setMode(SHUTDOWN)` is the explicit shutdown operation. | Tracked guarded apply, including for limit-only or pin-only changes. The offset setter validates/quantizes the Celsius request and opts into management. Use configure with disengaged offset to release it. On known drift use recover. |
 | `readLatest(Sample&)`, `readTemperature(double& celsius)` | Initialized and free, including dirty. Either desired mode. | One tracked TEMP. Both forms cache the complete sample with freshness false and an optional completion timestamp. The scalar form copies Celsius on success. |
-| `readRetainedTemperature(Sample&)` | Same as latest, plus `i2cReceive` (else `UNSUPPORTED`) and owned TEMP selection (else `MEASUREMENT_NOT_READY`). | One tracked two-byte receive at the bound address with `i2cTimeoutMs`. Same output, cache, health and DATA_READY effects as latest. An OK callback reporting an incorrect length becomes `I2C_SHORT_TRANSFER`. No fallback. |
+| `readRetainedTemperature(Sample&)` | Same as latest, plus `i2cReceive` enabled for TEMP (else `UNSUPPORTED`) and owned TEMP selection (else `MEASUREMENT_NOT_READY`). | One tracked two-byte receive at the bound address with `i2cTimeoutMs`. Same output, cache, health and DATA_READY effects as latest. An OK callback reporting an incorrect length becomes `I2C_SHORT_TRANSFER`. No fallback. |
 | `invalidateRetainedPointer()` | Any slot state. Owner-serialized. | Forget the selection only, without callbacks. Required on route changes. Use full device invalidation on possible interference. |
 | `tryReadFresh(Sample&)` | Initialized, verified clean, retained startup proof, desired continuous and free. | Untimed, at most three tracked callbacks (guard, CONFIG if needed, TEMP if eligible). One attempt. A wait condition returns immediately. |
 | `triggerOneShot(TriggerResult&)` | Free, verified shutdown, startup proof, clock, exclusive ownership. | One tracked EEPROM_UL read and at most one CONFIG write within `operationTimeoutMs`. EEPROM BUSY gives `MEASUREMENT_NOT_READY`. |

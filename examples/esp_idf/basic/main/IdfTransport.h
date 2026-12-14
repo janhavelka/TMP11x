@@ -1,6 +1,7 @@
 #pragma once
 
-#include <TMP11x/CommandTable.h>
+#include "../../../common/BusFrames.h"
+#include "../../../common/RegisterPolicy.h"
 
 #include <algorithm>
 #include <climits>
@@ -8,6 +9,7 @@
 #include <cstring>
 
 #ifdef ESP_PLATFORM
+#include <driver/i2c_master.h>
 #include <esp_idf_version.h>
 #include <freertos/FreeRTOS.h>
 static_assert(ESP_IDF_VERSION == ESP_IDF_VERSION_VAL(5, 5, 5), "Reaudit the native I2C driver");
@@ -97,55 +99,106 @@ inline TMP11x::Status sdkStatus(int error, int timeoutCode) {
                                "IDF I2C transfer failed", error);
 }
 
+#ifdef ESP_PLATFORM
+// Synchronous, queue depth zero. IDF 5.5.5 exposes no partial byte count
+// on error. Only a successful receive supplies bytes to the caller.
+struct MasterTransfers {
+  using Handle = i2c_master_dev_handle_t;
+  TMP11x::Status receive(Handle dev, std::uint8_t* rx, std::size_t len, std::size_t& received, int ms) const {
+    const auto status = sdkStatus(i2c_master_receive(dev, rx, len, ms), ESP_ERR_TIMEOUT);
+    received = status.ok() ? len : 0;
+    return status;
+  }
+  TMP11x::Status read(Handle dev, const std::uint8_t* pointer, std::uint8_t* word, int ms) const {
+    return sdkStatus(i2c_master_transmit_receive(dev, pointer, 1, word, 2, ms), ESP_ERR_TIMEOUT);
+  }
+  TMP11x::Status write(Handle dev, const std::uint8_t* frame, std::size_t len, int ms) const {
+    return sdkStatus(i2c_master_transmit(dev, frame, len, ms), ESP_ERR_TIMEOUT);
+  }
+};
+#endif
+
 // One instance per bus, with the same lifetime as its SDK handles and IRQ.
-// The SDK sees only these private fixed buffers. Any failed/late SDK call
-// retires the bus for the session, so delayed work cannot touch a new frame.
+// The SDK sees only these private fixed buffers. An ambiguous ARA reply
+// has its own byte and leaves the controller available for addressed checks.
 template<class Backend>
 class Transport {
  public:
   using Status = TMP11x::Status;
   using Err = TMP11x::Err;
 
-  Transport(Backend& backend, timing::Chip chip, std::uint32_t hz, std::uint64_t session)
-      : backend_(backend), chip_(chip), hz_(hz) { counts_.session = session; }
+  Transport(Backend& backend, timing::Chip chip, std::uint32_t hz, std::uint64_t session,
+            tmp11x_example::BusFrames enabled = {})
+      : backend_(backend), chip_(chip), hz_(hz), enabled_(enabled) { counts_.session = session; }
   Transport(const Transport&) = delete;
   Transport& operator=(const Transport&) = delete;
   Attempts snapshot() const { return counts_; }
   // A selector using this same controller can also observe a terminal fault.
   void retire() { retired_ = true; }
   bool retired() const { return retired_; }
+  tmp11x_example::BusFrames frames() const { return enabled_; }
 
-  static bool tmp117Writable(std::uint8_t reg) {
-    const auto access = TMP11x::command::accessFor(TMP11x::Model::TMP117, reg);
-    using Access = TMP11x::command::Access;
-    return access == Access::STABLE_CONFIG || access == Access::GUARDED_LIMIT ||
-           access == Access::GUARDED_OFFSET;
+  static void configure(TMP11x::Config& binding) {
+    tmp11x_example::bindRegisters<Transport>(binding);
+    auto* bus = static_cast<Transport*>(binding.i2cUser);
+    tmp11x_example::bindFrames<Transport>(binding, bus ? bus->enabled_ : tmp11x_example::BusFrames{});
   }
-  static bool tmp117Readable(std::uint8_t reg) {
-    return TMP11x::command::accessFor(TMP11x::Model::TMP117, reg) != TMP11x::command::Access::INVALID;
+
+  static Status generalCall(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
+                            std::uint32_t ms, void* user) {
+    auto* bus = static_cast<Transport*>(user);
+    if (!bus) return Status::Error(Err::I2C_NOT_STARTED, "No IDF controller");
+    return bus->generalCallOn(address, tx, len, ms, bus->direct(address));
   }
+
+  static Status receive(std::uint8_t address, std::uint8_t* rx, std::size_t len,
+                        std::size_t& received, std::uint32_t ms, void* user) {
+    received = 0;
+    auto* bus = static_cast<Transport*>(user);
+    if (!bus) return invalid();
+    return bus->receiveOn(address, rx, len, received, ms, bus->direct(address));
+  }
+
+  template<class Select>
+  Status generalCallOn(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
+                       std::uint32_t ms, Select select) {
+    if (!enabled_.generalCallReset || address != 0 || !tx || len != 1 || tx[0] != 6)
+      return Status::Error(Err::I2C_NOT_STARTED, "Refused IDF general call");
+    return transfer(tx, nullptr, len, nullptr, ms, backend_.nowUs(), select);
+  }
+
+  template<class Select>
+  Status receiveOn(std::uint8_t address, std::uint8_t* rx, std::size_t len,
+                   std::size_t& received, std::uint32_t ms, Select select) {
+    received = 0;
+    if (!rx || !enabled_.allowsReceive(address, len)) return invalid();
+    return transfer(nullptr, rx, len, &received, ms, backend_.nowUs(), select);
+  }
+
+  template<TMP11x::Model model>
   static Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                       std::uint32_t budgetMs, void* user) {
     if (!user) return invalid();
     auto& bus = *static_cast<Transport*>(user);
-    return bus.writeOn(address, tx, txLen, budgetMs, tmp117Writable, bus.direct(address));
+    return bus.writeOn(address, tx, txLen, budgetMs, tmp11x_example::writable<model>, bus.direct(address));
   }
 
+  template<TMP11x::Model model>
   static Status writeRead(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                           std::uint8_t* rx, std::size_t rxLen, std::uint32_t budgetMs, void* user) {
     if (!user) return invalid();
     auto& bus = *static_cast<Transport*>(user);
-    return bus.readOn(address, tx, txLen, rx, rxLen, budgetMs, tmp117Readable, bus.direct(address));
+    return bus.readOn(address, tx, txLen, rx, rxLen, budgetMs, tmp11x_example::readable<model>, bus.direct(address));
   }
 
   // Both supported consumers use 0x48..0x4B and word frames. Each supplies its
   // own register policy and a selector bound to its physical endpoint.
   template<class Select>
   Status writeOn(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
-                 std::uint32_t ms, bool (*allowed)(std::uint8_t), Select select) {
+                 std::uint32_t ms, bool (*allowed)(const std::uint8_t*), Select select) {
     const auto start = backend_.nowUs();
-    if (!tx || len != 3 || !TMP11x::isValidAddress(address) || !allowed(tx[0])) return invalid();
-    return transfer(tx, nullptr, ms, start, select);
+    if (!tx || len != 3 || !TMP11x::isValidAddress(address) || !allowed(tx)) return invalid();
+    return transfer(tx, nullptr, len, nullptr, ms, start, select);
   }
   template<class Select>
   Status readOn(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
@@ -154,7 +207,7 @@ class Transport {
     const auto start = backend_.nowUs();
     if (!tx || len != 1 || !rx || rxLen != 2 || !TMP11x::isValidAddress(address) || !allowed(tx[0]))
       return invalid();
-    return transfer(tx, rx, ms, start, select);
+    return transfer(tx, rx, rxLen, nullptr, ms, start, select);
   }
 
  private:
@@ -164,13 +217,13 @@ class Transport {
       return backend_.select(address, ms, counts, handle);
     };
   }
-  static Status invalid() { return Status::Error(Err::INVALID_PARAM, "Invalid IDF word frame"); }
+  static Status invalid() { return Status::Error(Err::INVALID_PARAM, "Invalid IDF frame"); }
   static Status exhausted(std::int32_t detail = 0) {
     return Status::Error(Err::I2C_TIMEOUT, "Insufficient IDF callback budget", detail);
   }
   template<class Select>
-  Status transfer(const std::uint8_t* tx, std::uint8_t* rx, std::uint32_t budgetMs,
-                  std::uint64_t start, Select select) {
+  Status transfer(const std::uint8_t* tx, std::uint8_t* rx, std::size_t len, std::size_t* received,
+                  std::uint32_t budgetMs, std::uint64_t start, Select select) {
     const timing::Deadline deadline{start, std::uint64_t(budgetMs) * 1000};
     // Selector traffic is separate. Only a data write can report the
     // pre-START guarantee, and only before entering the target SDK call.
@@ -189,31 +242,40 @@ class Transport {
     const auto ms = timing::timeoutFor(afterRouteUs / 1000, chip_, hz_, rx != nullptr);
     if (!ms) return refused(exhausted());
 
+    const bool alert = received && len == 1;
     Status status;
-    if (rx) {
+    if (received) {
+      auto* storage = alert ? &alertByte_ : rx_;
+      counts_.increment(counts_.reads);
+      status = backend_.receive(handle, storage, len, *received, ms);
+      std::memcpy(rx, storage, std::min(*received, len));
+      if (status.ok() && *received != len)
+        status = Status::Error(Err::I2C_SHORT_TRANSFER, "Incomplete IDF receive");
+    } else if (rx) {
       tx_[0] = tx[0];
       counts_.increment(counts_.pointerWrites);
       counts_.increment(counts_.reads);
       status = backend_.read(handle, tx_, rx_, ms);
     } else {
-      std::memcpy(tx_, tx, sizeof(tx_));
+      std::memcpy(tx_, tx, len);
       counts_.increment(counts_.dataWrites);
-      status = backend_.write(handle, tx_, ms);
+      status = backend_.write(handle, tx_, len, ms);
     }
     if (!deadline.remainingUs(backend_.nowUs())) {
       status = Status::Error(Err::I2C_TIMEOUT, "IDF callback deadline reached", status.detail);
     }
-    retired_ = !status.ok();
-    if (status.ok() && rx) std::memcpy(rx, rx_, sizeof(rx_));
+    retired_ = tmp11x_example::retireAfterTransfer(alert, status);
+    if (status.ok() && rx && !received) std::memcpy(rx, rx_, sizeof(rx_));
     return status;
   }
 
   Backend& backend_;
   timing::Chip chip_;
   std::uint32_t hz_;
+  const tmp11x_example::BusFrames enabled_;
   Attempts counts_{};
   bool retired_{};
-  std::uint8_t tx_[3]{}, rx_[2]{};
+  std::uint8_t tx_[3]{}, rx_[2]{}, alertByte_{};
 };
 
 }  // namespace tmp11x_idf

@@ -1,0 +1,63 @@
+#pragma once
+
+#include <TMP11x/CommandTable.h>
+
+namespace tmp11x_example {
+
+// Keep the policy in the binding's function pointers. Two bindings on the
+// same controller can have different maps, even at the same muxed address.
+template<class Adapter, TMP11x::Model model, std::uint8_t bound>
+TMP11x::Status writeAt(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
+                       std::uint32_t ms, void* user) {
+  if (address != bound)
+    return TMP11x::Status::Error(TMP11x::Err::INVALID_PARAM, "Address differs from write binding");
+  return Adapter::template write<model>(address, tx, len, ms, user);
+}
+
+template<class Adapter, TMP11x::Model model>
+void setRegisters(TMP11x::Config& binding) {
+  switch (binding.i2cAddress) {
+    case 0x48: binding.i2cWrite = writeAt<Adapter, model, 0x48>; break;
+    case 0x49: binding.i2cWrite = writeAt<Adapter, model, 0x49>; break;
+    case 0x4A: binding.i2cWrite = writeAt<Adapter, model, 0x4A>; break;
+    case 0x4B: binding.i2cWrite = writeAt<Adapter, model, 0x4B>; break;
+    default: binding.i2cWrite = nullptr;
+  }
+  binding.i2cWriteRead = Adapter::template writeRead<model>;
+}
+
+template<class Adapter>
+void bindRegisters(TMP11x::Config& binding) {
+  using TMP11x::Model;
+  switch (binding.model) {
+    case Model::TMP116: return setRegisters<Adapter, Model::TMP116>(binding);
+    case Model::TMP116N: return setRegisters<Adapter, Model::TMP116N>(binding);
+    case Model::TMP117: return setRegisters<Adapter, Model::TMP117>(binding);
+    case Model::TMP117M: return setRegisters<Adapter, Model::TMP117M>(binding);
+    case Model::TMP117N: return setRegisters<Adapter, Model::TMP117N>(binding);
+    case Model::TMP119: return setRegisters<Adapter, Model::TMP119>(binding);
+    default:
+      binding.i2cWrite = nullptr;
+      binding.i2cWriteRead = nullptr;
+  }
+}
+
+// Called only for a complete word frame. The device API separately enforces
+// startup, lock, profile and operation-specific guards.
+template<TMP11x::Model model>
+bool writable(const std::uint8_t* tx) {
+  using namespace TMP11x::command;
+  const auto access = accessFor(model, tx[0]);
+  if (access == Access::STABLE_CONFIG) {
+    TMP11x::Capabilities caps{};
+    return TMP11x::getCapabilities(model, caps).ok() && !(tx[2] & configReserved(caps.hasAddressedReset));
+  }
+  return access == Access::GUARDED_LIMIT || access == Access::GUARDED_OFFSET;
+}
+
+template<TMP11x::Model model>
+bool readable(std::uint8_t pointer) {
+  return TMP11x::command::accessFor(model, pointer) != TMP11x::command::Access::INVALID;
+}
+
+}  // namespace tmp11x_example

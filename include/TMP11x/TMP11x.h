@@ -378,7 +378,7 @@ struct AlertScanResult {
 };
 
 /// Receive one byte per callback at seven-bit 0x0C under exclusive segment ownership.
-/// Supply a Config with i2cReceive, bus context, clock and timeouts. List bound, free
+/// Supply a Config with i2cReceive enabled for ARA, bus context, clock and timeouts. List bound, free
 /// instances on this route, including aliases. An empty list leaves every address unknown.
 /// The caller lends @p responses for @p capacity entries. Capacity also caps callbacks,
 /// so allow room for the empty receive. No retries, per-device health charge or CONFIG reads.
@@ -685,7 +685,7 @@ class TMP11x {
   Status readLatest(Sample& out);
 
   /// Receive two MSB-first bytes at the bound address without selecting a pointer.
-  /// Requires the same state as readLatest(), an i2cReceive hook (otherwise UNSUPPORTED)
+  /// Requires the same state as readLatest(), i2cReceive enabled for TEMP (otherwise UNSUPPORTED)
   /// and an uninterrupted TEMP selection from a successful acquisition by this instance
   /// (otherwise MEASUREMENT_NOT_READY). Diagnostics never qualify. No fallback or retry.
   /// Success can be repeated and has the same sample, cache and DATA_READY effects as

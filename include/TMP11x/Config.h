@@ -152,6 +152,13 @@ using I2cWriteReadFn = Status (*)(std::uint8_t address, const std::uint8_t* tx, 
 using I2cReceiveFn = Status (*)(std::uint8_t address, std::uint8_t* rx, std::size_t rxLen,
                                 std::size_t& received, std::uint32_t timeoutMs, void* user);
 
+/// Restrict an installed receive callback before dispatch. A null hook always disables both frames.
+enum class ReceiveScope : std::uint8_t {
+  BOTH,                ///< The installed callback handles either frame.
+  ALERT_RESPONSE_ONLY, ///< One byte at 0x0C. No pointer-retained reads.
+  RETAINED_TEMP_ONLY,  ///< Two bytes at the bound sensor address. No alert scan.
+};
+
 /// Report monotonic elapsed milliseconds floored to the clock tick and truncated to 32 bits.
 using NowMsFn = std::uint32_t (*)(void* user);
 /// Synchronously report the physical GPIO level in @p high on success with terminal status.
@@ -178,6 +185,7 @@ struct Config {
   SensorSettings settings{};                ///< Stable desired settings and limit counts.
   I2cReceiveFn i2cReceive = nullptr;        ///< Optional retained TEMP (two bytes) or alert response (one at 0x0C).
   I2cWriteFn i2cGeneralCall = nullptr;      ///< Optional segment reset only. Address 0x00, one byte 0x06.
+  ReceiveScope receiveScope = ReceiveScope::BOTH;  ///< Supported frames when i2cReceive is present.
 };
 
 }  // namespace TMP11x

@@ -51,17 +51,18 @@ static_assert(TMP11X_SECOND_SENSOR == 0 || TMP11X_SECOND_SENSOR == 1, "Invalid s
 // ADD0 strap: GND 0x48, V+ 0x49, SDA 0x4A, SCL 0x4B. The optional second sensor is 0x49.
 static_assert(TMP11X_ADDRESS >= 0x48 && TMP11X_ADDRESS <= 0x4B, "Primary address must be 0x48-0x4B");
 static_assert(!TMP11X_SECOND_SENSOR || TMP11X_ADDRESS == 0x48, "The second sensor requires primary address 0x48");
-constexpr std::uint8_t addresses[] = {TMP11X_ADDRESS
+constexpr tmp11x_example::BusFrames enabledFrames{};
+constexpr std::uint8_t addresses[] = {TMP11X_ADDRESS,
 #if TMP11X_SECOND_SENSOR
-    , 0x49
+    0x49,
 #endif
+    0x00, 0x0C
 };
 constexpr std::size_t deviceCount = sizeof(addresses) / sizeof(addresses[0]);
 // Bind and discovery bit i selects 0x48 + i.
 constexpr std::uint8_t addressMask = (1U << (TMP11X_ADDRESS - 0x48)) | (TMP11X_SECOND_SENSOR ? 2U : 0U);
 
-struct Bus {
-  using Handle = i2c_master_dev_handle_t;
+struct Bus : demo::MasterTransfers {
   i2c_master_bus_handle_t bus{};
   Handle devices[deviceCount]{};
   static std::uint64_t nowUs() { return static_cast<std::uint64_t>(esp_timer_get_time()); }
@@ -82,13 +83,15 @@ struct Bus {
     esp_err_t result = i2c_new_master_bus(&config, &bus);
     if (result != ESP_OK) return result;
     for (std::size_t i = 0; i < deviceCount; ++i) {
+      if ((addresses[i] == 0 && !enabledFrames.generalCallReset) ||
+          (addresses[i] == 0x0C && !enabledFrames.alertResponse)) continue;
       i2c_device_config_t dev{};
       dev.dev_addr_length = I2C_ADDR_BIT_LEN_7;
       dev.device_address = addresses[i];
       dev.scl_speed_hz = sclHz;
       result = i2c_master_bus_add_device(bus, &dev, &devices[i]);
       if (result != ESP_OK) {
-        while (i > 0) i2c_master_bus_rm_device(devices[--i]);
+        for (auto handle : devices) if (handle) i2c_master_bus_rm_device(handle);
         i2c_del_master_bus(bus);
         return result;
       }
@@ -105,12 +108,6 @@ struct Bus {
       }
     }
     return Status::Error(TMP11x::Err::INVALID_CONFIG, "Unconfigured IDF address");
-  }
-  Status read(Handle dev, const std::uint8_t* pointer, std::uint8_t* word, int ms) const {
-    return demo::sdkStatus(i2c_master_transmit_receive(dev, pointer, 1, word, 2, ms), ESP_ERR_TIMEOUT);
-  }
-  Status write(Handle dev, const std::uint8_t* frame, int ms) const {
-    return demo::sdkStatus(i2c_master_transmit(dev, frame, 3, ms), ESP_ERR_TIMEOUT);
   }
 };
 
@@ -155,7 +152,7 @@ using Transport = demo::Transport<Bus>;
 extern "C" void app_main() {
   std::uint64_t session{};
   do { esp_fill_random(&session, sizeof(session)); } while (!session);
-  static Transport bus(backend, chip, sclHz, session);
+  static Transport bus(backend, chip, sclHz, session, enabledFrames);
   UsbPort port;
   if (!port.open()) { std::fprintf(stderr, "CLI USB console unavailable\n"); return; }
   demo::Console<UsbPort> usb(port);
@@ -189,9 +186,9 @@ extern "C" void app_main() {
     binding.model = TMP11x::Model::TMP117;
     binding.i2cAddress = addresses[0];
     binding.i2cTimeoutMs = 1000;
-    binding.i2cWrite = Transport::write;
-    binding.i2cWriteRead = Transport::writeRead;
     binding.i2cUser = &bus;
+    platform.configureTransport = Transport::configure;
+    platform.configureTransport(binding);
     binding.nowMs = [](void*) { return static_cast<std::uint32_t>(Bus::nowUs() / 1000); };
     if (sensor.bind(binding).ok()) {
       platform.discoveryBinding = &binding;

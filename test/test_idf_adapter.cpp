@@ -1,6 +1,7 @@
 #include "../examples/esp_idf/basic/main/Console.h"
 #include "../examples/esp_idf/basic/main/IdfTransport.h"
 #include "../examples/esp_idf/basic/main/Observation.h"
+#include "support/AdapterRegisters.h"
 
 #include <array>
 #include <cstdio>
@@ -58,6 +59,7 @@ struct Backend {
   int lastTimeout{};
   const std::uint8_t* sdkTx{};
   std::uint8_t* sdkRx{};
+  std::size_t receivedBytes = 0;
   std::vector<Frame> trace;
 
   std::uint64_t nowUs() {
@@ -67,7 +69,8 @@ struct Backend {
   }
   Status select(std::uint8_t addr, std::uint32_t, demo::Attempts& counts, Handle& dev) {
     ++selectCalls;
-    if (addr != 0x48 && addr != 0x49) return Status::Error(Err::INVALID_CONFIG, "unknown route");
+    if (addr != 0x48 && addr != 0x49 && addr != 0 && addr != 0x0C)
+      return Status::Error(Err::INVALID_CONFIG, "unknown route");
     if (mux) counts.increment(counts.muxWrites);
     clock += routeUs;
     dev = addr;
@@ -91,9 +94,24 @@ struct Backend {
     }
     return result(ms);
   }
-  Status write(Handle dev, const std::uint8_t* tx, int ms) {
+  Status receive(Handle dev, std::uint8_t* rx, std::size_t n, std::size_t& received, int ms) {
+    CHECK((dev == 0x0C && n == 1) || ((dev == 0x48 || dev == 0x49) && n == 2));
+    sdkRx = rx;
+    trace.push_back({dev, 0xFF, 0, 0, true});
+    received = receivedBytes;
+    if (received) rx[0] = 0x91;
+    if (received == 2) rx[1] = 0x80;
+    return result(ms);
+  }
+  Status write(Handle dev, const std::uint8_t* tx, std::size_t len, int ms) {
     sdkTx = tx;
-    trace.push_back({dev, tx[0], tx[1], tx[2], false});
+    if (dev == 0) {
+      CHECK(len == 1 && tx[0] == 6);
+      trace.push_back({dev, tx[0], 0, 0, false});
+    } else {
+      CHECK(len == 3);
+      trace.push_back({dev, tx[0], tx[1], tx[2], false});
+    }
     return result(ms);
   }
 };
@@ -101,24 +119,107 @@ struct Backend {
 struct Fixture {
   Backend sdk;
   using Bus = demo::Transport<Backend>;
-  Bus bus{sdk, timing::Chip::s3, 400000, 73};
-  TMP11x::Config config(std::uint8_t address) {
+  Bus bus;
+  explicit Fixture(tmp11x_example::BusFrames enabled = {}) : bus(sdk, timing::Chip::s3, 400000, 73, enabled) {}
+  TMP11x::Config config(std::uint8_t address, TMP11x::Model model = TMP11x::Model::TMP117) {
     TMP11x::Config c{};
-    c.model = TMP11x::Model::TMP117;
+    c.model = model;
     c.i2cAddress = address;
     c.i2cTimeoutMs = 1000;
     c.i2cUser = &bus;
-    c.i2cWrite = Bus::write;
-    c.i2cWriteRead = Bus::writeRead;
+    Bus::configure(c);
     return c;
   }
+  const TMP11x::Config words = config(0x48);
 };
+
+void registerPolicy() {
+  using TMP11x::Model;
+  Fixture f;
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    const auto c = f.config(0x48, model);
+    const auto other = f.config(0x49, Model::TMP117);
+    CHECK(adapter_test::refusesProtectedFrames(c) && adapter_test::refusesProtectedFrames(other));
+  }
+  CHECK(!f.sdk.selectCalls && f.sdk.trace.empty());
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    CHECK(adapter_test::mappedWords(f.config(0x48, model)));
+  }
+  CHECK(f.bus.snapshot().dataWrites == 4 && f.bus.snapshot().reads == 6);
+  const auto& last = f.sdk.trace.back();
+  CHECK(!last.read && last.pointer == 7 && last.msb == 0xFE && last.lsb == 0x80);
+}
+
+void optionalFrames() {
+  for (unsigned flags = 0; flags < 8; ++flags) {
+    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4)};
+    Fixture f(enabled);
+    const auto& c = f.words;
+    CHECK(bool(c.i2cGeneralCall) == enabled.generalCallReset);
+    CHECK(bool(c.i2cReceive) == (enabled.alertResponse || enabled.retainedTemperature));
+    CHECK(adapter_test::refusesProtectedFrames(c));
+    const auto receive = c.i2cReceive ? c.i2cReceive : Fixture::Bus::receive;
+    const auto broadcast = Fixture::Bus::generalCall;
+    const std::uint8_t reset = 6, bad = 5;
+    std::uint8_t rx[]{0, 0};
+    std::size_t count = 9;
+    CHECK(broadcast(0, &bad, 1, 1000, &f.bus).is(Err::I2C_NOT_STARTED));
+    CHECK(broadcast(0x0C, &reset, 1, 1000, &f.bus).is(Err::I2C_NOT_STARTED));
+    CHECK(broadcast(0, &reset, 1, 129, &f.bus).is(Err::I2C_NOT_STARTED));
+    CHECK(!receive(0x49, rx, 2, count, 1000, &f.bus).ok() && count == 0);
+    CHECK(!receive(0x0C, rx, 2, count, 1000, &f.bus).ok());
+    CHECK(!receive(0x48, rx, 1, count, 1000, &f.bus).ok());
+    CHECK(!receive(0x0C, rx, 1, count, 135, &f.bus).ok());
+    CHECK(!f.sdk.selectCalls && f.sdk.trace.empty());
+    CHECK(broadcast(0, &reset, 1, 130, &f.bus).ok() == enabled.generalCallReset);
+    if (enabled.generalCallReset) CHECK(f.sdk.lastTimeout == 2 && f.sdk.sdkTx != &reset);
+    f.sdk.receivedBytes = 1;
+    CHECK(receive(0x0C, rx, 1, count, 136, &f.bus).ok() == enabled.alertResponse);
+    if (enabled.alertResponse) CHECK(count == 1 && rx[0] == 0x91 && rx[1] == 0 && f.sdk.sdkRx != rx);
+    f.sdk.receivedBytes = 2;
+    CHECK(receive(0x48, rx, 2, count, 136, &f.bus).ok() == enabled.retainedTemperature);
+    if (enabled.retainedTemperature) CHECK(count == 2 && rx[1] == 0x80 && f.sdk.lastTimeout == 2);
+    const auto counts = f.bus.snapshot();
+    CHECK(counts.dataWrites == unsigned(enabled.generalCallReset) && counts.pointerWrites == 0);
+    CHECK(counts.reads == unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
+    CHECK(f.sdk.selectCalls == counts.reads + counts.dataWrites && f.sdk.trace.size() == f.sdk.selectCalls);
+  }
+}
+
+void receiveFailures() {
+  for (unsigned scenario = 0; scenario < 4; ++scenario) {
+    Fixture f({false, true, true});
+    auto c = f.words;
+    c.nowMs = [](void*) { return 0u; };
+    f.sdk.failOn = scenario == 3 ? -1 : 1;
+    f.sdk.error = scenario == 2 ? 263 : 259;
+    f.sdk.dispatchUs = scenario == 3 ? 1000000 : 0;
+    f.sdk.receivedBytes = scenario & 1;
+    TMP11x::AlertResponse replies[1]{};
+    const auto scan = TMP11x::scanAlertResponses(c, nullptr, 0, replies, 1);
+    CHECK(scan.stop == TMP11x::AlertScanStop::INDETERMINATE && scan.callbackCount == 1);
+    CHECK(scan.responseCount == f.sdk.receivedBytes && scan.lastReceived == f.sdk.receivedBytes);
+    if (scan.responseCount) CHECK(replies[0].raw == 0x91);
+    CHECK(f.bus.retired() == (scenario >= 2));
+    const auto alertByte = f.sdk.sdkRx;
+    std::uint8_t ptr = 15, word[2]{};
+    const auto read = c.i2cWriteRead(0x48, &ptr, 1, word, 2, 1000, c.i2cUser);
+    if (scenario < 2) CHECK(read.ok() && alertByte != f.sdk.sdkRx && word[1] == 0x17);
+    else CHECK(read.is(Err::I2C_BUS) && f.sdk.trace.size() == 1);
+  }
+  Fixture f({true, false, true});
+  std::uint8_t rx[2]{};
+  std::size_t count{};
+  f.sdk.receivedBytes = 1;
+  CHECK(f.words.i2cReceive(0x48, rx, 2, count, 1000, &f.bus).is(Err::I2C_SHORT_TRANSFER));
+  CHECK(count == 1 && rx[0] == 0x91 && f.bus.retired());
+}
 
 void dispatchAndBudget() {
   Fixture f;
   std::uint8_t ptr = 0x0F;
   std::uint8_t rx[]{0xAA, 0x55};
-  const auto read = [&](std::uint32_t ms) { return f.bus.writeRead(0x48, &ptr, 1, rx, 2, ms, &f.bus); };
+  const auto read = [&](std::uint32_t ms) { return f.words.i2cWriteRead(0x48, &ptr, 1, rx, 2, ms, &f.bus); };
   CHECK(read(135).is(Err::I2C_TIMEOUT) && f.sdk.selectCalls == 0);
   f.sdk.clockStepUs = 1;
   CHECK(read(136).is(Err::I2C_TIMEOUT) && f.sdk.selectCalls == 0);
@@ -141,7 +242,7 @@ void dispatchAndBudget() {
   CHECK(read(137).ok() && f.sdk.lastTimeout == 2);
   CHECK(rx[0] == 0xD1 && rx[1] == 0x17 && f.sdk.sdkRx != rx && f.sdk.sdkTx != &ptr);
   std::uint8_t write[]{2, 0x12, 0x34};
-  CHECK(f.bus.write(0x49, write, 3, 131, &f.bus).ok());
+  CHECK(f.config(0x49).i2cWrite(0x49, write, 3, 131, &f.bus).ok());
   CHECK(f.sdk.trace.size() == 2 && !f.sdk.trace.back().read && f.sdk.trace.back().address == 0x49);
   CHECK(f.sdk.trace.back().pointer == 2 && f.sdk.trace.back().msb == 0x12 && f.sdk.trace.back().lsb == 0x34);
   CHECK(f.sdk.sdkTx != write && f.sdk.lastTimeout == 2);
@@ -149,10 +250,10 @@ void dispatchAndBudget() {
   CHECK(counts.session == 73 && counts.reads == 1 && counts.pointerWrites == 1 && counts.dataWrites == 1);
   CHECK(counts.muxWrites == 6 && !counts.saturated);
   write[0] = 4;
-  CHECK(f.bus.write(0x49, write, 3, 1000, &f.bus).is(Err::INVALID_PARAM));
-  CHECK(f.bus.write(0x00, write, 3, 1000, &f.bus).is(Err::INVALID_PARAM));
-  CHECK(f.bus.writeRead(0x48, &ptr, 1, rx, 1, 1000, &f.bus).is(Err::INVALID_PARAM));
-  CHECK(f.bus.writeRead(0x4A, &ptr, 1, rx, 2, 1000, &f.bus).is(Err::INVALID_CONFIG));
+  CHECK(f.config(0x49).i2cWrite(0x49, write, 3, 1000, &f.bus).is(Err::INVALID_PARAM));
+  CHECK(f.words.i2cWrite(0x00, write, 3, 1000, &f.bus).is(Err::INVALID_PARAM));
+  CHECK(f.words.i2cWriteRead(0x48, &ptr, 1, rx, 1, 1000, &f.bus).is(Err::INVALID_PARAM));
+  CHECK(f.words.i2cWriteRead(0x4A, &ptr, 1, rx, 2, 1000, &f.bus).is(Err::INVALID_CONFIG));
   CHECK(f.sdk.trace.size() == 2 && f.bus.snapshot().muxWrites == 6);
   demo::Attempts full{};
   full.reads = UINT32_MAX - 1;
@@ -168,7 +269,7 @@ void failureLifetime() {
     f.sdk.error = scenario == 0 ? 263 : 259;
     f.sdk.dispatchUs = scenario >= 2 ? 200000 : 1000;
     std::uint8_t ptr = 1, rx[] = {0xCA, 0xFE};
-    const auto status = f.bus.writeRead(0x48, &ptr, 1, rx, 2, 200, &f.bus);
+    const auto status = f.words.i2cWriteRead(0x48, &ptr, 1, rx, 2, 200, &f.bus);
     CHECK(status.is(scenario == 1 ? Err::I2C_ERROR : Err::I2C_TIMEOUT));
     CHECK(status.detail == (scenario == 3 ? 0 : f.sdk.error));
     CHECK(f.sdk.sdkTx != &ptr && f.sdk.sdkRx != rx);
@@ -177,18 +278,18 @@ void failureLifetime() {
     f.sdk.sdkRx[1] = 0x42;
     ptr = 0x08;
     std::uint8_t write[]{1, 0x04, 0x00};
-    CHECK(f.bus.write(0x49, write, 3, 1000, &f.bus).is(Err::I2C_NOT_STARTED));
-    CHECK(f.bus.writeRead(0x48, &ptr, 1, rx, 2, 1000, &f.bus).is(Err::I2C_BUS));
+    CHECK(f.config(0x49).i2cWrite(0x49, write, 3, 1000, &f.bus).is(Err::I2C_NOT_STARTED));
+    CHECK(f.words.i2cWriteRead(0x48, &ptr, 1, rx, 2, 1000, &f.bus).is(Err::I2C_BUS));
     CHECK(*f.sdk.sdkTx == 1 && f.sdk.sdkRx[1] == 0x42 && rx[0] == 0xCA && rx[1] == 0xFE);
     CHECK(f.sdk.selectCalls == 1 && f.sdk.trace.size() == 1 && f.bus.snapshot().dataWrites == 0);
   }
   Fixture f;
   std::uint8_t write[]{3, 0xFE, 0x80};
   f.sdk.failOn = 1;
-  CHECK(f.bus.write(0x48, write, 3, 1000, &f.bus).is(Err::I2C_ERROR));
+  CHECK(f.words.i2cWrite(0x48, write, 3, 1000, &f.bus).is(Err::I2C_ERROR));
   write[1] = 0;
   CHECK(f.sdk.sdkTx[1] == 0xFE && f.bus.snapshot().dataWrites == 1);
-  CHECK(f.bus.write(0x48, write, 3, 1000, &f.bus).is(Err::I2C_NOT_STARTED) && f.sdk.trace.size() == 1);
+  CHECK(f.words.i2cWrite(0x48, write, 3, 1000, &f.bus).is(Err::I2C_NOT_STARTED) && f.sdk.trace.size() == 1);
 }
 
 void fixedObservation() {
@@ -252,6 +353,9 @@ void consolePackets() {
 
 int main() {
   timeoutBoundaries();
+  registerPolicy();
+  optionalFrames();
+  receiveFailures();
   dispatchAndBudget();
   failureLifetime();
   fixedObservation();

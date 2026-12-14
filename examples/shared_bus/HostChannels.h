@@ -36,7 +36,13 @@ struct HostChannels {
     mask = *value;
     return Status::Ok();
   }
-  Status write(Handle addr, const std::uint8_t* frame, int ms) {
+  // This shot-only host scenario does not authorize any bus commands.
+  Status receive(Handle, std::uint8_t*, std::size_t, std::size_t& received, int) {
+    received = 0;
+    return invalid();
+  }
+  Status write(Handle addr, const std::uint8_t* frame, std::size_t length, int ms) {
+    if (length != 3) return invalid();
     if (addr != 0x48 || !mask || ms <= 0 || frame[0] < 1 || frame[0] > 3) return invalid();
     Channel& ch = channels[mask - 1];
     const auto value = static_cast<std::uint16_t>((frame[1] << 8) | frame[2]);

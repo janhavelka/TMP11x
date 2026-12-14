@@ -28,10 +28,10 @@ bool validPins() {
          GPIO_IS_VALID_OUTPUT_GPIO(board.scl);
 }
 
-class Hardware {
- public:
-  using Handle = i2c_master_dev_handle_t;
+constexpr tmp11x_example::BusFrames enabledFrames{};
 
+class Hardware : public tmp11x_idf::MasterTransfers {
+ public:
   static std::uint64_t nowUs() { return static_cast<std::uint64_t>(esp_timer_get_time()); }
 
   esp_err_t open() {
@@ -51,9 +51,13 @@ class Hardware {
     result = add(board.first.address, first_);
     if (result == ESP_OK && board.second.address && board.second.address != board.first.address)
       result = add(board.second.address, second_);
+    if (result == ESP_OK && enabledFrames.generalCallReset) result = add(0, reset_);
+    if (result == ESP_OK && enabledFrames.alertResponse) result = add(0x0C, alert_);
     if (result == ESP_OK && board.muxAddress >= 0)
       result = add(static_cast<std::uint8_t>(board.muxAddress), mux_);
     if (result != ESP_OK) {
+      if (alert_) i2c_master_bus_rm_device(alert_);
+      if (reset_) i2c_master_bus_rm_device(reset_);
       if (second_) i2c_master_bus_rm_device(second_);
       if (first_) i2c_master_bus_rm_device(first_);
       i2c_del_master_bus(bus_);
@@ -62,19 +66,14 @@ class Hardware {
   }
 
   Handle device(std::uint8_t address) const {
+    if (address == 0) return reset_;
+    if (address == 0x0C) return alert_;
     if (address == board.first.address) return first_;
     return address == board.second.address ? second_ : nullptr;
   }
 
   Status selectMask(const std::uint8_t* persistentByte, int ms) const {
     return tmp11x_idf::sdkStatus(i2c_master_transmit(mux_, persistentByte, 1, ms), ESP_ERR_TIMEOUT);
-  }
-  Status read(Handle handle, const std::uint8_t* pointer, std::uint8_t* word, int ms) const {
-    return tmp11x_idf::sdkStatus(i2c_master_transmit_receive(handle, pointer, 1, word, 2, ms),
-                                 ESP_ERR_TIMEOUT);
-  }
-  Status write(Handle handle, const std::uint8_t* frame, int ms) const {
-    return tmp11x_idf::sdkStatus(i2c_master_transmit(handle, frame, 3, ms), ESP_ERR_TIMEOUT);
   }
 
  private:
@@ -86,7 +85,7 @@ class Hardware {
     return i2c_master_bus_add_device(bus_, &dev, &handle);
   }
   i2c_master_bus_handle_t bus_{};
-  Handle first_{}, second_{}, mux_{};
+  Handle first_{}, second_{}, mux_{}, reset_{}, alert_{};
 };
 }  // namespace
 
@@ -109,7 +108,7 @@ extern "C" void app_main() {
   }
   std::uint64_t session{};
   esp_fill_random(&session, sizeof(session));
-  static tmp11x_shared::SharedBus<Hardware> bus(hardware, board.muxAddress, session);
+  static tmp11x_shared::SharedBus<Hardware> bus(hardware, board.muxAddress, session, enabledFrames);
   static tmp11x_shared::Consumer<Hardware> consumer(bus, board.first, board.second);
   if (consumer.bind() && consumer.start()) {
     while (!consumer.done()) {

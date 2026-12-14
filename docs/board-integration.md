@@ -120,11 +120,12 @@ compatible. [SBOS740A p.20, Table 2](reference/source/TMP116-Digital-Temperature
 
 ## Register transfers
 
-Each read sends the seven-bit target address with W and a register pointer,
+Each ordinary read sends the seven-bit target address with W and a register pointer,
 then a repeated START and the same address with R. The controller ACKs the
 MSB, NACKs the LSB and sends STOP. A write sends pointer, MSB and LSB after
-address+W. Supply the pointer on every transfer, including consecutive reads
-of EEPROM shadows. The device retains the register pointer across STOP.
+address+W. Supply the pointer on every ordinary transfer, including consecutive
+reads of EEPROM shadows. TI documents retention of the register pointer.
+Verify continuity across STOP on the fixture before relying on it.
 [TMP116 Fig. 27–28](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=22),
 [TMP117 Fig. 7-9–7-10](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=22),
 [TMP119 Fig. 7-10–7-11](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=25).
@@ -275,7 +276,7 @@ USB output advances only by the acknowledged byte count. Check record
 sequence and checksum across disconnects. [Protocol](cli-protocol.md) and
 [Firmware image handoff](firmware-cli-handoff.md)
 
-If a dispatched Wire transfer fails or reaches its deadline, both addresses
+If an addressed Wire transfer fails after dispatch or reaches its deadline, both addresses
 refuse later calls for that boot. Reads return `I2C_BUS` and writes return
 `I2C_NOT_STARTED`. Wire gives the SDK the
 same buffers at both addresses, and post-fault controller quiescence is
@@ -295,6 +296,39 @@ until an explicit initialization or configuration command. Compare them with
 the exact-grade accuracy conditions above. Allow
 the assembled package to settle, and assess I²C activity, self-heating and
 DRV pad strain or YBG mounting on the actual board.
+
+## Optional bus frames
+
+The [Arduino](../examples/arduino/main.cpp), [native IDF](../examples/esp_idf/basic/main/main.cpp)
+and [P4](../examples/esp_idf/p4/main/main.cpp) owners construct
+[`BusFrames`](../examples/common/BusFrames.h) with three permissions off.
+Set only the fields needed for an authorized operation before constructing
+the transport. Enabling a hook issues no traffic and grants no fixture access.
+The current CLI has no bus-command routes.
+
+| Field | Frame and ownership |
+| --- | --- |
+| `generalCallReset` | One `06` byte to `00`. Account for all responders, including root devices reachable with a mux branch selected. Supply the complete instance list to `generalCallReset`. |
+| `alertResponse` | Receive one byte from `0C`. Call `scanAlertResponses` with bounded storage and exclusive segment ownership. |
+| `retainedTemperature` | Receive two bytes from the bound address only after successful TEMP acquisition. Call `invalidateRetainedPointer` on route changes. Call `SharedBus::invalidateRoute` on lost mux continuity. Switching back cannot restore pointer evidence. |
+
+Set the BOM model, address and `i2cUser` before calling the direct
+transport's `configure(binding)`. Repeat for a changed binding. The CLI
+does this on local candidates, including settings changes. For a routed
+device use `binding.tmp11xConfig(model)`. Its callback context must outlive
+the sensor and the bus must outlive the context. Ordinary writes reject
+EEPROM shadows, including `07` on TMP116/N, before mux selection.
+
+On the first Wire controller, the receive-only path uses Arduino's
+`i2cRead` HAL directly under the same exclusive owner. This preserves SDK
+timeouts and avoids the repeated START state left by cancelled TX staging.
+IDF uses `i2c_master_receive`. Both report only bytes available from the
+backend. Neither exposes partial data on SDK failure or distinguishes an
+empty ARA by NACK phase. An ambiguous ARA ends the scan as indeterminate
+and leaves the bus available for an addressed check. Explicit timeout,
+busy bus or controller fault retires it. ARA uses dedicated storage.
+Receive attempts increment reads without pointer writes. Broadcast attempts
+increment data writes. See [admission and effects](api-contracts.md#stage-59-bus-operations).
 
 ## Native ESP-IDF observation example
 
@@ -348,7 +382,8 @@ The sensor's 20–40 ms held-line/no-clock timeout is independent of the
 1000 Hz RTOS tick and callback deadline. The backend may initiate hardware
 bus clear both before a transfer and while handling an error. Every attached
 participant must tolerate this recovery. The example retires the bus for
-the boot after a failed or late SDK transfer. Its owner retains private
+the boot after a failed or late SDK transfer except for the
+[ARA exception](#optional-bus-frames). Its owner retains private
 transfer storage for the lifetime of the controller. Before opening the bus,
 the app verifies that the `i2c.master` log tag is silent. The CLI
 reports the returned transfer status and native detail. Scheduling,
@@ -413,7 +448,7 @@ previous route. A completed selector can remain cached if the remaining
 grant is too small to start the target. The IDF adapter reports
 `I2C_NOT_STARTED` for a write blocked by routing, retirement or insufficient
 time before the sensor SDK call. Count any selector attempt in `muxWrites`
-and leave `dataWrites` unchanged. A failed physical target transfer
+and leave `dataWrites` unchanged. A failed addressed target transfer
 retires the bus and its route. If the sensor itself lost power or exclusive
 ownership, also [invalidate its evidence](owner-operations.md#slot-and-result-lifetime).
 
@@ -424,8 +459,9 @@ or volatile sensor write in hardware.
 
 Results carry per-device status, possible writes, temperature, observation
 time and fresh-conversion evidence. Separate one-shots have separate sampling
-windows. SDK bus clear can affect all reachable devices. A failed or late
-physical call retires the shared transport for that boot and keeps its private
+windows. SDK bus clear can affect all reachable devices. Except for
+[indeterminate ARA](#optional-bus-frames), a failed or late physical
+call retires the shared transport for that boot and keeps its private
 buffers alive. Hard elapsed-time and controller-idle guarantees after a fault
 remain open. If the controller detects a busy bus on the first transaction,
 ESP-IDF 5.5.5 can issue clear pulses before applying the first handle's

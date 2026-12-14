@@ -90,6 +90,11 @@ void admission(Model model) {
   invalid.i2cReceive = nullptr;
   CHECK(scanAlertResponses(invalid, f.participants, 2, f.replies, 6).status.is(Err::UNSUPPORTED));
   invalid = f.transport;
+  invalid.receiveScope = ReceiveScope::RETAINED_TEMP_ONLY;
+  CHECK(scanAlertResponses(invalid, f.participants, 2, f.replies, 6).status.is(Err::UNSUPPORTED));
+  invalid.receiveScope = static_cast<ReceiveScope>(255);
+  CHECK(scanAlertResponses(invalid, f.participants, 2, f.replies, 6).status.is(Err::INVALID_CONFIG));
+  invalid = f.transport;
   invalid.nowMs = nullptr;
   CHECK(scanAlertResponses(invalid, f.participants, 2, f.replies, 6).status.is(Err::CLOCK_REQUIRED));
   invalid = f.transport;

@@ -1,4 +1,5 @@
 #include "Harness.h"
+#include "../../examples/common/RegisterPolicy.h"
 
 namespace {
 using namespace cli_test;
@@ -63,6 +64,44 @@ void invalidAndForbidden() {
   status(noRoutes, "bind TMP117 0x49", "INVALID_CONFIG");
   status(noRoutes, "bind TMP117 0x48", "INVALID_CONFIG");
   CHECK(noRoutes.f.device.identityInfo().i2cAddress == 0x48 && noRoutes.f.bus.trace.empty());
+}
+
+// Detect a stale discovery policy on the first frame after rebinding.
+struct ModelProbe {
+  template<Model model>
+  static TMP11x::Status write(std::uint8_t a, const std::uint8_t* tx, std::size_t n,
+                              std::uint32_t ms, void* ctx) {
+    CHECK(static_cast<Fixture*>(ctx)->chip.model == model && n == 3 && tmp11x_example::writable<model>(tx));
+    return Fixture::write(a, tx, n, ms, ctx);
+  }
+  template<Model model>
+  static TMP11x::Status writeRead(std::uint8_t a, const std::uint8_t* tx, std::size_t n,
+                                  std::uint8_t* rx, std::size_t m, std::uint32_t ms, void* ctx) {
+    CHECK(static_cast<Fixture*>(ctx)->chip.model == model);
+    return Fixture::read(a, tx, n, rx, m, ms, ctx);
+  }
+};
+
+void modelRebind() {
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Harness h(model, [](Fixture& f) {
+      auto p = f.platform(37);
+      p.configureTransport = tmp11x_example::bindRegisters<ModelProbe>;
+      f.config.model = f.chip.model == Model::TMP117 ? Model::TMP116 : Model::TMP117;
+      p.configureTransport(f.config);
+      return p;
+    });
+    h.f.advanceClock = true;
+    status(h, std::string("bind ") + tmp11x_cli::modelName(model) + " 0x48");
+    status(h, "bind TMP116 0x49", "INVALID_CONFIG");
+    CHECK(h.f.bus.trace.empty() && h.f.device.identityInfo().model == model);
+    status(h, "begin");
+    const bool offset = model != Model::TMP116 && model != Model::TMP116N;
+    status(h, "offset -384", offset ? "OK" : "UNSUPPORTED");
+    status(h, "offset unmanaged", offset ? "OK" : "UNSUPPORTED");
+    CHECK(h.f.chip.words[7] == (offset ? 0xFE80 : 0x3333));
+    allowedTransfers(h, offset);
+  }
 }
 
 void lifecycleAndSettings() {
@@ -362,6 +401,7 @@ void finiteWatch() {
 
 int main() {
   invalidAndForbidden();
+  modelRebind();
   lifecycleAndSettings();
   manualAndAutomatic();
   destructiveJobFailure();

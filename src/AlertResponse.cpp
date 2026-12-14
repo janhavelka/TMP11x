@@ -26,7 +26,10 @@ Routes resolveRoutes(TMP11x* const* list, std::size_t count) noexcept {
 
 AlertScanResult scanAlertResponses(const Config& transport, TMP11x* const* participants, std::size_t count,
                                    AlertResponse* responses, std::size_t capacity) {
-  if (!transport.i2cReceive) return {Status::Error(Err::UNSUPPORTED, "No receive-only callback")};
+  if (!transport.i2cReceive || transport.receiveScope == ReceiveScope::RETAINED_TEMP_ONLY)
+    return {Status::Error(Err::UNSUPPORTED, "Alert response receive unavailable")};
+  if (transport.receiveScope > ReceiveScope::RETAINED_TEMP_ONLY)
+    return {Status::Error(Err::INVALID_CONFIG, "Invalid receive scope")};
   if (!responses || !capacity) return {Status::Error(Err::INVALID_PARAM, "Missing alert response storage")};
   if (!detail::isValidInterval(transport.i2cTimeoutMs)) {
     return {Status::Error(Err::INVALID_CONFIG, "Invalid alert response timeout")};

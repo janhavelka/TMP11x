@@ -1,5 +1,6 @@
 #include "../examples/shared_bus/Consumer.h"
 #include "support/FakeTmp11xDevice.h"
+#include "support/AdapterRegisters.h"
 
 #include <cstdio>
 #include <cstdlib>
@@ -35,6 +36,8 @@ struct Hardware {
   std::uint64_t nowUs() const { ++clockCalls; return us; }
   Handle device(std::uint8_t addr) {
     us += lookupUs;
+    if (addr == 0) return 0x100;
+    if (addr == 0x0C) return addr;
     return addr == 0x48 ? addr : 0;
   }
   Status selectMask(const std::uint8_t* value, int ms) {
@@ -50,9 +53,17 @@ struct Hardware {
     us += sensorUs;
     return FakeTmp11xBus::writeRead(static_cast<std::uint8_t>(addr), ptr, 1, rx, 2, ms, &routes[mask - 1]);
   }
-  Status write(Handle addr, const std::uint8_t* frame, int ms) {
+  Status receive(Handle addr, std::uint8_t* rx, std::size_t len, std::size_t& count, int ms) {
+    CHECK(mask == 1 || mask == 2);
+    sdkBuffer = rx;
+    us += sensorUs;
+    return FakeTmp11xBus::receive(static_cast<std::uint8_t>(addr), rx, len, count, ms, &routes[mask - 1]);
+  }
+  Status write(Handle addr, const std::uint8_t* frame, std::size_t len, int ms) {
     CHECK(mask == 1 || mask == 2);
     const unsigned i = mask - 1;
+    if (addr == 0x100) return FakeTmp11xBus::generalCall(0, frame, len, ms, &routes[i]);
+    CHECK(len == 3);
     if (frame[0] == 1 && (frame[1] & 0x0C) == 0x0C) {
       ++shotCount[i];
       readyAt[i] = us + 135000;
@@ -90,6 +101,156 @@ struct Fixture {
     CHECK(app.done());
   }
 };
+
+void registerPolicy() {
+  using TMP11x::Model;
+  Fixture f;
+  auto a = f.bus.binding(first);
+  auto b = f.bus.binding(second);
+  const auto protectedDevice = a.tmp11xConfig(Model::TMP116N);
+  f.hw.chips[0].model = Model::TMP116N;
+  const auto offsetDevice = b.tmp117Config();
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    CHECK(adapter_test::refusesProtectedFrames(a.tmp11xConfig(model)));
+  }
+  CHECK(!f.bus.snapshot().muxWrites && !f.hw.mask && !f.bus.snapshot().dataWrites);
+  CHECK(adapter_test::mappedWords(offsetDevice));
+  CHECK(adapter_test::refusesProtectedFrames(protectedDevice));
+  CHECK(f.hw.mask == 2 && f.bus.snapshot().muxWrites == 1 && f.hw.routes[0].trace.empty());
+  CHECK(f.hw.chips[1].words[7] == 0xFE80 && f.bus.snapshot().dataWrites == 1);
+  CHECK(adapter_test::mappedWords(protectedDevice));
+  CHECK(f.hw.mask == 1 && f.bus.snapshot().muxWrites == 2 && f.bus.snapshot().dataWrites == 1);
+}
+
+void optionalFrames() {
+  for (unsigned flags = 0; flags < 8; ++flags) {
+    const tmp11x_example::BusFrames enabled{bool(flags & 1), bool(flags & 2), bool(flags & 4)};
+    Hardware hw;
+    auto& route = hw.routes[1];
+    route.allowAlertResponse = enabled.alertResponse;
+    route.allowGeneralCall = enabled.generalCallReset;
+    route.allowRetainedTemperature = enabled.retainedTemperature;
+    SharedBus<Hardware> bus(hw, 0x70, 5, enabled);
+    auto binding = bus.binding(second);
+    const auto c = binding.tmp117Config();
+    CHECK(bool(c.i2cGeneralCall) == enabled.generalCallReset);
+    CHECK(bool(c.i2cReceive) == (enabled.alertResponse || enabled.retainedTemperature));
+    CHECK(adapter_test::refusesProtectedFrames(c));
+    const std::uint8_t reset = 6, temp = 0;
+    std::uint8_t rx[2]{};
+    std::size_t count = 9;
+    const auto receive = decltype(binding)::receive;
+    const auto broadcast = decltype(binding)::generalCall;
+    CHECK(broadcast(0x48, &reset, 1, 1000, &binding).is(Err::I2C_NOT_STARTED));
+    CHECK(!receive(0x0C, rx, 2, count, 1000, &binding).ok() && count == 0);
+    CHECK(!receive(0x48, rx, 2, count, 1000, &binding).ok());
+    CHECK(!bus.snapshot().muxWrites && !hw.mask);
+    CHECK(broadcast(0, &reset, 1, 1000, &binding).ok() == enabled.generalCallReset);
+    if (enabled.generalCallReset) {
+      CHECK(hw.mask == 2 && route.trace.back().address == 0);
+      CHECK(route.trace.back().tx == std::vector<std::uint8_t>{6});
+    }
+    hw.chips[1].activeAlertHigh = true;
+    CHECK(receive(0x0C, rx, 1, count, 1000, &binding).ok() == enabled.alertResponse);
+    if (enabled.alertResponse) {
+      CHECK(count == 1 && rx[0] == 0x91 && hw.mask == 2 && route.trace.back().address == 0x0C);
+      CHECK(route.trace.back().tx.empty() && route.trace.back().rx.size() == 1);
+    }
+    CHECK(bus.snapshot().muxWrites == unsigned(enabled.generalCallReset || enabled.alertResponse));
+    hw.chips[1].words[0] = 0xFEDC;
+    CHECK(c.i2cWriteRead(0x48, &temp, 1, rx, 2, 1000, &binding).ok());
+    CHECK(receive(0x48, rx, 2, count, 1000, &binding).ok() == enabled.retainedTemperature);
+    if (enabled.retainedTemperature) {
+      CHECK(count == 2 && rx[0] == 0xFE && rx[1] == 0xDC && hw.sdkBuffer != rx);
+      CHECK(route.trace.back().tx.empty() && route.trace.back().rx.size() == 2);
+    }
+    const auto attempts = bus.snapshot();
+    CHECK(attempts.muxWrites == 1 && attempts.pointerWrites == 1 && hw.routes[0].trace.empty());
+    CHECK(attempts.dataWrites == unsigned(enabled.generalCallReset));
+    CHECK(attempts.reads == 1u + unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
+  }
+}
+
+void independentReceives() {
+  for (const bool alertOnly : {false, true}) {
+    Hardware hw;
+    hw.routes[0].allowRetainedTemperature = !alertOnly;
+    hw.routes[0].allowAlertResponse = alertOnly;
+    SharedBus<Hardware> bus(hw, 0x70, 5, {false, alertOnly, !alertOnly});
+    auto a = bus.binding(first);
+    auto c = a.tmp117Config();
+    c.timeUser = &hw;
+    c.nowMs = [](void* ctx) {
+      auto& hardware = *static_cast<Hardware*>(ctx);
+      hardware.us += 1000;
+      return static_cast<std::uint32_t>(hardware.us / 1000);
+    };
+    TMP11x::TMP11x sensor;
+    TMP11x::Sample sample;
+    CHECK(sensor.begin(c).ok() && sensor.readLatest(sample).ok());
+    const auto reads = bus.snapshot().reads;
+    const auto failures = sensor.healthSnapshot().totalFailures;
+    TMP11x::TMP11x* participants[]{&sensor};
+    TMP11x::AlertResponse replies[1]{};
+    if (alertOnly) {
+      CHECK(sensor.readRetainedTemperature(sample).is(Err::UNSUPPORTED));
+      CHECK(sensor.healthSnapshot().totalFailures == failures && bus.snapshot().reads == reads);
+      hw.chips[0].activeAlertHigh = true;
+      CHECK(TMP11x::scanAlertResponses(c, participants, 1, replies, 1).responseCount == 1);
+    } else {
+      const auto scan = TMP11x::scanAlertResponses(c, participants, 1, replies, 1);
+      CHECK(scan.status.is(Err::UNSUPPORTED) && !scan.callbackCount && bus.snapshot().reads == reads);
+      CHECK(sensor.readRetainedTemperature(sample).ok());
+    }
+    CHECK(bus.snapshot().reads == reads + 1);
+  }
+}
+
+void retainedRoute() {
+  Hardware hw;
+  hw.routes[0].allowRetainedTemperature = true;
+  hw.routes[0].allowGeneralCall = true;
+  hw.routes[0].allowAlertResponse = true;
+  SharedBus<Hardware> bus(hw, 0x70, 5, {true, true, true});
+  auto a = bus.binding(first);
+  auto alias = bus.binding(first);
+  auto b = bus.binding(second);
+  const auto c = a.tmp117Config();
+  std::uint8_t rx[2]{};
+  std::size_t count{};
+  const auto selectTemp = [&](const TMP11x::Config& binding) {
+    const std::uint8_t temp = 0;
+    CHECK(binding.i2cWriteRead(0x48, &temp, 1, rx, 2, 1000, binding.i2cUser).ok());
+  };
+  const auto lost = [&] {
+    const auto before = bus.snapshot();
+    CHECK(c.i2cReceive(0x48, rx, 2, count, 1000, &a).is(Err::I2C_BUS) && count == 0);
+    CHECK(bus.snapshot().muxWrites == before.muxWrites && bus.snapshot().reads == before.reads);
+  };
+  selectTemp(c);
+  bus.invalidateRoute();
+  lost();
+  selectTemp(c);
+  selectTemp(b.tmp117Config());
+  lost();
+  hw.chips[0].activeAlertHigh = false;
+  CHECK(c.i2cReceive(0x0C, rx, 1, count, 1000, &a).ok() && bus.routeSelected(0));
+  lost();  // ARA switched back, but no fresh selection of TEMP.
+  selectTemp(c);
+  selectTemp(alias.tmp117Config());
+  lost();
+  selectTemp(c);
+  CHECK(c.i2cReceive(0x48, rx, 2, count, 1000, &a).ok() && count == 2);
+  CHECK(c.i2cReceive(0x0C, rx, 2, count, 1000, &a).is(Err::INVALID_PARAM) && !count);
+  CHECK(c.i2cReceive(0x48, rx, 2, count, 1000, &a).ok());
+  const std::uint8_t reset = 6;
+  CHECK(c.i2cGeneralCall(0, &reset, 1, 1000, &a).ok());
+  lost();
+  hw.muxError = 259;
+  const auto other = b.tmp117Config();
+  CHECK(other.i2cGeneralCall(0, &reset, 1, 1000, &b).is(Err::I2C_NOT_STARTED));
+  CHECK(bus.snapshot().dataWrites == 1 && !bus.routeSelected(0) && !bus.routeSelected(1));
+}
 
 void parkUntilWake() {
   Fixture f;
@@ -364,6 +525,10 @@ void singleDirectSensor() {
 
 int main() {
   collisions();
+  registerPolicy();
+  optionalFrames();
+  independentReceives();
+  retainedRoute();
   rootAndDownstream();
   singleDirectSensor();
   routeContinuity();

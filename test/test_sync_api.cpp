@@ -131,6 +131,7 @@ void immutableBinding(Model model) {
       },
       [](Config& c, Fixture& alt) { c.i2cUser = &alt.bus; },
       [](Config& c, Fixture&) { c.i2cReceive = FakeTmp11xBus::receive; },
+      [](Config& c, Fixture&) { c.receiveScope = ReceiveScope::ALERT_RESPONSE_ONLY; },
       [](Config& c, Fixture&) { c.i2cGeneralCall = FakeTmp11xBus::generalCall; },
       [](Config& c, Fixture&) { ++c.i2cTimeoutMs; },
       [](Config& c, Fixture&) { ++c.operationTimeoutMs; },
@@ -188,6 +189,13 @@ void retainedTemperature(Model model) {
 
   f.config.i2cReceive = FakeTmp11xBus::receive;
   f.config.i2cTimeoutMs = 37;
+  f.config.receiveScope = static_cast<ReceiveScope>(255);
+  CHECK(f.device.bind(f.config).is(Err::INVALID_CONFIG));
+  f.config.receiveScope = ReceiveScope::ALERT_RESPONSE_ONLY;
+  f.begin();
+  CHECK(f.device.readLatest(sample).ok());
+  retainedRefusal(f, Err::UNSUPPORTED);
+  f.config.receiveScope = ReceiveScope::RETAINED_TEMP_ONLY;
   f.bus.allowRetainedTemperature = true;
   f.begin();
   retainedRefusal(f);

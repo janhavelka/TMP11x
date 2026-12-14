@@ -89,6 +89,7 @@ Config Cli::currentBinding() const {
   binding.model = identity.model;
   binding.i2cAddress = identity.i2cAddress;
   binding.settings = device_.getSettingsSnapshot().desired;
+  if (platform_.configureTransport) platform_.configureTransport(binding);
   return binding;
 }
 
@@ -127,6 +128,7 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
     if (!(platform_.bindMask & (1u << (binding.i2cAddress - 0x48)))) {
       return Status::Error(Err::INVALID_CONFIG, "Address outside board routes");
     }
+    if (platform_.configureTransport) platform_.configureTransport(binding);
     return device_.bind(binding);
   }
   if (name == "end") return device_.end();

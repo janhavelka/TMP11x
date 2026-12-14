@@ -32,6 +32,8 @@ struct Platform {
   /// Optional free-running microsecond counter, modulo 2^32, and its resolution.
   std::uint32_t (*nowUs)(void*){};
   std::uint32_t resolutionUs{};
+  /// Select callbacks for a local model and address without changing the live controller.
+  void (*configureTransport)(TMP11x::Config&){};
 };
 
 /// Space-separated machine fields. Invalid text or overflow poisons the reply.

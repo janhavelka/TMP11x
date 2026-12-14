@@ -1,7 +1,7 @@
 #pragma once
 
-#include <TMP11x/CommandTable.h>
-#include <TMP11x/Config.h>
+#include "../common/BusFrames.h"
+#include "../common/RegisterPolicy.h"
 
 #include <algorithm>
 #include <cstddef>
@@ -92,34 +92,58 @@ inline std::uint16_t timeoutFor(std::uint32_t remainingMs, std::uint32_t sclHz, 
 template<class Wire, class Clock>
 class WireTransport {
  public:
-  WireTransport(Wire& wire, Clock& clock, std::uint32_t sclHz)
-      : wire_(wire), clock_(clock), sclHz_(sclHz) {}
+  using Receive = TMP11x::Status (*)(Wire&, std::uint8_t, std::uint8_t*, std::size_t,
+                                     std::size_t&, std::uint16_t);
+  WireTransport(Wire& wire, Clock& clock, std::uint32_t sclHz,
+                tmp11x_example::BusFrames enabled = {}, Receive read = nullptr)
+      : wire_(wire), clock_(clock), sclHz_(sclHz), enabled_(enabled), read_(read) {}
   WireTransport(const WireTransport&) = delete;
   WireTransport& operator=(const WireTransport&) = delete;
 
   TransferCounts snapshot() const { return counts_; }
 
+  static void configure(TMP11x::Config& binding) {
+    tmp11x_example::bindRegisters<WireTransport>(binding);
+    auto* bus = static_cast<WireTransport*>(binding.i2cUser);
+    tmp11x_example::bindFrames<WireTransport>(binding, bus ? bus->enabled_ : tmp11x_example::BusFrames{});
+    if (!bus || !bus->read_) binding.i2cReceive = nullptr;
+  }
+
+  static TMP11x::Status generalCall(std::uint8_t address, const std::uint8_t* tx, std::size_t len,
+                                    std::uint32_t ms, void* user) {
+    auto* bus = static_cast<WireTransport*>(user);
+    if (!bus || !bus->enabled_.generalCallReset || address != 0 || !tx || len != 1 || tx[0] != 6)
+      return Status::Error(Err::I2C_NOT_STARTED, "Refused Wire general call");
+    return bus->transfer(address, tx, len, nullptr, bus->clock_(), ms);
+  }
+
+  static TMP11x::Status receive(std::uint8_t address, std::uint8_t* rx, std::size_t len,
+                               std::size_t& received, std::uint32_t ms, void* user) {
+    received = 0;
+    auto* bus = static_cast<WireTransport*>(user);
+    if (!bus || !bus->read_ || !rx || !bus->enabled_.allowsReceive(address, len)) return invalidFrame();
+    return bus->receiveOnly(address, rx, len, received, ms);
+  }
+
+  template<TMP11x::Model model>
   static TMP11x::Status write(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                               std::uint32_t timeoutMs, void* user) {
     if (!user) return invalidFrame();
     auto& bus = *static_cast<WireTransport*>(user);
     const auto start = bus.clock_();
     if (!tx || txLen != 3 || !TMP11x::isValidAddress(address)) return invalidFrame();
-    const auto access = TMP11x::command::accessFor(TMP11x::Model::TMP117, tx[0]);
-    // The device API separately enforces the bound model and each write's guard.
-    using Access = TMP11x::command::Access;
-    if (access != Access::STABLE_CONFIG && access != Access::GUARDED_LIMIT &&
-        access != Access::GUARDED_OFFSET) return invalidFrame();
+    if (!tmp11x_example::writable<model>(tx)) return invalidFrame();
     return bus.transfer(address, tx, txLen, nullptr, start, timeoutMs);
   }
 
+  template<TMP11x::Model model>
   static TMP11x::Status writeRead(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
                                   std::uint8_t* rx, std::size_t rxLen, std::uint32_t timeoutMs, void* user) {
     if (!user) return invalidFrame();
     auto& bus = *static_cast<WireTransport*>(user);
     const auto start = bus.clock_();
     if (!tx || txLen != 1 || !rx || rxLen != 2 || !TMP11x::isValidAddress(address) ||
-        TMP11x::command::accessFor(TMP11x::Model::TMP117, tx[0]) == TMP11x::command::Access::INVALID) {
+        !tmp11x_example::readable<model>(tx[0])) {
       return invalidFrame();
     }
     return bus.transfer(address, tx, txLen, rx, start, timeoutMs);
@@ -131,10 +155,13 @@ class WireTransport {
   Wire& wire_;
   Clock& clock_;
   const std::uint32_t sclHz_;
+  const tmp11x_example::BusFrames enabled_;
+  const Receive read_;
+  std::uint8_t alertByte_{}, tempBytes_[2]{};
   TransferCounts counts_;
   bool retired_ = false;
 
-  static Status invalidFrame() { return Status::Error(Err::INVALID_PARAM, "Invalid TMP117 Wire frame"); }
+  static Status invalidFrame() { return Status::Error(Err::INVALID_PARAM, "Invalid TMP11x Wire frame"); }
   static Status insufficient() { return Status::Error(Err::I2C_TIMEOUT, "Insufficient Wire callback budget"); }
   static Status wireResult(std::uint8_t code) {
     if (code == 0) return Status::Ok();
@@ -157,6 +184,26 @@ class WireTransport {
   std::uint32_t remaining(std::uint32_t start, std::uint32_t budgetMs) {
     const std::uint32_t elapsed = clock_() - start;
     return elapsed < budgetMs ? budgetMs - elapsed : 0U;
+  }
+
+  Status receiveOnly(std::uint8_t address, std::uint8_t* rx, std::size_t len, std::size_t& received,
+                     std::uint32_t ms) {
+    const auto start = clock_();
+    if (retired_) return Status::Error(Err::I2C_BUS, "Wire bus retired after transfer fault");
+    // The full repeated-START read allowance covers either shorter receive.
+    const auto timeout = wireTiming::timeoutFor(remaining(start, ms), sclHz_, true);
+    if (!timeout) return insufficient();
+    const bool alert = address == 0x0C;
+    auto* storage = alert ? &alertByte_ : tempBytes_;
+    counts_.increment(counts_.reads);
+    auto status = read_(wire_, address, storage, len, received, timeout);
+    std::copy_n(storage, std::min(received, len), rx);
+    if (status.ok() && received != len)
+      status = Status::Error(Err::I2C_SHORT_TRANSFER, "Incomplete Wire receive");
+    if (!remaining(start, ms))
+      status = Status::Error(Err::I2C_TIMEOUT, "Wire receive deadline reached", status.detail);
+    retired_ = tmp11x_example::retireAfterTransfer(alert, status);
+    return status;
   }
 
   Status readWord(std::uint8_t address, std::uint8_t* word) {
