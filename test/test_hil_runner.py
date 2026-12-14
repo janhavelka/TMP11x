@@ -1,10 +1,11 @@
-"""TMP11x runner tests using literal v1 vectors and damaged wire records."""
+"""TMP11x runner tests using literal wire vectors and damaged records."""
 
 import asyncio
 import json
 import sys
 import time
 import unittest
+from dataclasses import replace
 from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
@@ -25,6 +26,15 @@ def frame(body):
     return body + b" *" + checksum(body) + b"\n"
 
 
+V2_BOOT = (b"R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null "
+           b"protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12\n")
+V2_JOIN = (b"R2 session=37 seq=2 req=94 cmd=version type=end index=0 model=TMP117 addr=72 id=null "
+           b"status=OK detail=0 rows=0 protocol=2 library=1.0.0 firmware=host-fixture build=scripted "
+           b"target=native last_req=1 *67dcee66\n")
+V2_XFER = (b"R2 session=37 seq=3 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null "
+           b"status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 mux_writes=0 saturated=0 *c731288b\n")
+
+
 class WireTests(unittest.TestCase):
     def test_request_vectors(self):
         self.assertEqual(encode_request(0, 1, "version"), b"Q1 0 1 version *2eb86a90\n")
@@ -32,6 +42,34 @@ class WireTests(unittest.TestCase):
             for line in golden(name).splitlines(keepends=True):
                 _, session, request, *command, _ = line.decode("ascii").split()
                 self.assertEqual(encode_request(int(session), int(request), *command), line)
+
+    def test_explicit_protocol_selection(self):
+        self.assertEqual(encode_request(0, 1, "version", protocol=2), b"Q2 0 1 version *fb403649\n")
+        for invalid in (0, 3, True, 2.0, "2", None):
+            with self.subTest(protocol=invalid):
+                with self.assertRaises(ProtocolError):
+                    encode_request(0, 1, "version", protocol=invalid)
+                with self.assertRaises(ProtocolError):
+                    list(iter_replies([], protocol=invalid))
+        data = V2_JOIN + V2_XFER
+        replies = list(iter_replies((bytes([b]) for b in data), protocol=2))
+        self.assertEqual([r["cmd"] for r in replies], ["version", "xfer"])
+        self.assertEqual(next(iter_replies([V2_BOOT], protocol=2))["protocol"], "2")
+        with self.assertRaises(ProtocolError):
+            list(iter_replies([V2_BOOT]))
+
+    def test_v2_requires_matching_metadata_and_prefix_on_every_record(self):
+        for line in (V2_BOOT, V2_JOIN):
+            body = line.split(b" *")[0]
+            for change in (b"protocol=1 ", b"protocol=02 ", b""):
+                with self.subTest(change=change), self.assertRaises(ProtocolError):
+                    list(iter_replies([frame(body.replace(b"protocol=2 ", change))], protocol=2))
+        v1_xfer = golden("observation.golden").splitlines(keepends=True)[2]
+        with self.assertRaises(ProtocolError):
+            list(iter_replies([V2_JOIN, v1_xfer], protocol=2))
+        with self.assertRaises(ProtocolError):
+            list(iter_replies([V2_JOIN, frame(V2_XFER.split(b" *")[0].replace(b"session=37", b"session=38"))],
+                              protocol=2))
 
     def test_request_limits_and_token_injection(self):
         self.assertEqual(len(encode_request(9, 1, "a" * 239)), 257)
@@ -217,12 +255,12 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
     header, version, xfer = golden("observation.golden").splitlines(keepends=True)[:3]
     target = ExpectedTarget("1.0.0", "host-fixture", "scripted", "native", "TMP117", 72)
 
-    def stream(self, data, *, eof=True, **kwargs):
+    def stream(self, data, *, eof=True, protocol=1, **kwargs):
         reader = asyncio.StreamReader(limit=1023)
         reader.feed_data(data)
         if eof:
             reader.feed_eof()
-        return ObservationSession(reader, RecordingWriter(), self.target, **kwargs)
+        return ObservationSession(reader, RecordingWriter(), replace(self.target, protocol=protocol), **kwargs)
 
     def campaign_stream(self, edits=(), *, records=None):
         bodies = [line.split(b" *")[0] for line in golden("campaign.golden").splitlines()]
@@ -413,6 +451,20 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(result.terminal["req"], "2")
         self.assertEqual(session.writer.sent, [encode_request(0, 94, "version"),
                                               encode_request(37, 2, "xfer")])
+
+    async def test_v2_join_and_no_fallback_after_mixed_reply(self):
+        for reply in (V2_XFER, self.xfer):
+            with self.subTest(reply=reply):
+                session = self.stream(V2_JOIN + reply, protocol=2)
+                await session.connect(bootstrap_id=94)
+                if reply == V2_XFER:
+                    self.assertEqual((await session.observe("xfer")).terminal["req"], "2")
+                else:
+                    with self.assertRaises(ProtocolError):
+                        await session.observe("xfer")
+                    with self.assertRaises(ProtocolError):
+                        await session.observe("xfer")
+                self.assertEqual(session.writer.sent, [b"Q2 0 94 version *1b4e3743\n", b"Q2 37 2 xfer *7709cd6f\n"])
 
     async def test_reject_foreign_boot_or_unqualified_bootstrap(self):
         for data, bootstrap_id in (

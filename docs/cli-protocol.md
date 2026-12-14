@@ -2,6 +2,21 @@
 
 The host fixture and the Arduino and native ESP-IDF consoles run the same C++17 command processor. On connection the owner supplies a boot identifier, image metadata and a bus-silently bound device. The processor emits a session header and waits for input. The first sensor transfer requires an explicit command. The firmware handoff identifies the linked backend profiles. [Firmware images](firmware-cli-handoff.md) [Observation fields](cli-observations.md) · [Host tests](testing.md)
 
+## Runner protocol selection
+
+The Python runner uses the admitted image's protocol for bootstrap, later
+commands and reconnects. All currently admitted images use v1. The Python
+framing functions default to v1 for existing callers and accept an explicit
+integer `protocol=2` for offline v2 testing.
+
+V2 uses `Q2` requests and `R2` replies with the same envelope order, byte
+limits and checksum algorithm described below. The prefix is part of the
+checksum. Session announcements and successful version replies must carry
+`protocol=2`. A prefix or version mismatch ends the connection without a
+retry. The v2 session-zero bootstrap for request 1 is
+`Q2 0 1 version *fb403649`. The current C++ firmware and fixture still use
+the v1 grammar below.
+
 ## Request framing
 
 Send an ASCII line of the form `Q1 SESSION REQ COMMAND [ARG ...] *CHECKSUM`. Use one space between tokens. The maximum is 256 bytes before the delimiter and 24 tokens before the checksum. Terminate with CR, LF or CRLF. Empty lines are ignored. Input outside printable ASCII, including tab, NUL or backspace, invalidates the whole line. A partial input chunk is retained. An unterminated request at stream EOF, an overlength line or an announced receive gap cannot execute a prefix or suffix. After an overrun the processor discards input through the next delimiter.

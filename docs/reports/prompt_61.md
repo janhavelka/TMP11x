@@ -71,10 +71,40 @@ temporary inventories are local to `build/p61`. No firmware was relinked.
 | `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py` | 45 and 34 passed offline. |
 | `python -B scripts/test_check_promptset.py`, `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | 40 regressions passed, 14 pinned PDF hashes matched and managed PlatformIO reported 6.2.0. |
 
+## Runner framing
+
+The eight paths and subject of the receipt validation request matched
+`f4212d9582f24119a88690c282885a9cee6ac6ec` over `7c32e88`. Wrapper
+receipt `20261214-070953-native-13684` passed 57/57 on the edits before
+commit. The run log records commit at 07:11:15 and equality with origin/main
+at 07:11:18 Prague time.
+
+The [serial runner](../../tools/hil_tmp11x_serial.py) reads the protocol
+from the admitted image into the immutable expected target. Bootstrap,
+subsequent requests and the reconnect path use that target. The
+[framing code](../../tools/hil_tmp11x_protocol.py) defaults to v1 and
+requires explicit selection for v2. Both versions use the same size,
+checksum, sequence, session and watermark rules. V2 uses Q2/R2 and
+requires protocol 2 on announcements and successful version replies.
+The [wire contract](../cli-protocol.md#runner-protocol-selection)
+includes the bootstrap vector. No firmware or inventory change.
+
+Python 3.12.10 on the edited tree over `f4212d9`. The original runner
+passed 45 unit and 34 serial tests. It rejected the new R2 announcement
+at the R1 prefix check.
+
+| Check | Result |
+| --- | --- |
+| `python -B test/test_hil_runner.py` | 48 passed. Literal v2 records cover split reads, joining mid-boot, version disagreement, foreign sessions and a mixed reply that prevents further requests. The v1 request vectors still match byte for byte. |
+| `python -B test/test_hil_serial.py` | 35 passed. A synthetic v2 replay completed observation. Both bootstrap mismatch directions sent only one version request. |
+| `python -B test/test_hil_fixture.py build/agent-loop/local-verification/host/tmp11x_cli_fixture.exe` | The existing v1 fixture passed all six model campaigns, short reads, jobs, finite watches, polling and soak. |
+| `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | 14 pinned PDF hashes matched. Managed PlatformIO 6.2.0. |
+
 ## Remaining work
 
-Next, extend runner framing with explicit protocol selection while preserving
-v1. Extend the profile checks when new image classes and firmware arrive.
+Next, implement v2 framing in the shared C++ CLI and compiled fixture.
+Keep existing v1 transcripts and verify both versions against the runner.
+Extend the profile checks when new image classes and firmware arrive.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts
 and forbidden-transfer tests. Full native, UBSan trap, package, firmware

@@ -430,7 +430,8 @@ async def run_sweep(session, plan, observation, bus, as_found, summary, run, ver
 async def run_session(args, wire, summary, run, verify_scope, *, disposition=None, held=None):
     from hil_tmp11x_runner import ExpectedTarget, ObservationSession
     summary["active_suite"] = "observe"
-    expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address)
+    expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address,
+                              protocol=summary["image"]["protocol"])
     session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=wire.limit)
     # A prior connection's captured, checksummed bootstrap must not satisfy this opening.
     await session.connect(bootstrap_id=1 + secrets.randbelow(0xffffffff))

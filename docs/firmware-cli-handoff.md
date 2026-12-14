@@ -4,6 +4,11 @@ The ESP32-S2 and ESP32-S3 basic applications share the protocol-v1 parser, comma
 
 ## Matching an image
 
+The [runner](cli-protocol.md#runner-protocol-selection) selects the wire
+version from the accepted image before sending the first request. The
+current firmware and image inventory support v1. V2 framing has only been
+tested with offline Python transcripts.
+
 Use the session header or passive session-zero `version` bootstrap. Match `protocol=1`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
 
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.

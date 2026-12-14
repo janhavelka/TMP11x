@@ -1,4 +1,4 @@
-"""Correlate protocol-v1 observations, finite watches and cooperative jobs."""
+"""Correlate TMP11x observations, finite watches and cooperative jobs."""
 
 import argparse
 import asyncio
@@ -37,6 +37,7 @@ class ExpectedTarget:
     target: str
     model: str
     address: int
+    protocol: int = 1
 
     def check_route(self, record):
         if (record["model"], record["addr"]) != (self.model, str(self.address)):
@@ -316,7 +317,7 @@ class ObservationSession:
         self.expected = expected
         self.timeout = timeout
         self.remaining = byte_limit
-        self.decoder = ReplyDecoder()
+        self.decoder = ReplyDecoder(protocol=expected.protocol)
         self.session = 0
         self.last_request = 0
         self._busy = False
@@ -381,7 +382,7 @@ class ObservationSession:
 
     async def _connect(self, bootstrap_id):
         if bootstrap_id is not None:
-            await self._send(encode_request(0, bootstrap_id, "version"))
+            await self._send(encode_request(0, bootstrap_id, "version", protocol=self.expected.protocol))
         record = await self._receive()
         announced = record["type"] == "session"
         if announced:
@@ -564,7 +565,7 @@ class ObservationSession:
 
     async def _request(self, command, *args, watch=None):
         request = self.last_request + 1
-        await self._send(encode_request(self.session, request, command, *args))
+        await self._send(encode_request(self.session, request, command, *args, protocol=self.expected.protocol))
         self.last_request = request
         rows = []
         while True:

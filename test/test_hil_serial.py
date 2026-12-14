@@ -265,7 +265,7 @@ class SerialTests(unittest.TestCase):
 
             with patch.object(port, "write", slow_write), patch.object(loop, "time", lambda: clock() + elapsed):
                 with self.assertRaises(asyncio.TimeoutError):
-                    await hil.run_session(self.args, wire, {}, self.root, lambda: None)
+                    await hil.run_session(self.args, wire, {"image": {"protocol": 1}}, self.root, lambda: None)
 
         asyncio.run(run())
         intent, accepted = (json.loads(line) for line in transcript.getvalue().splitlines())
@@ -404,7 +404,8 @@ class SerialTests(unittest.TestCase):
         self.assertEqual(hil.restoration.outstanding(archive, self.root / "other", unit, "unit"), [])
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
-                           bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1, trace_caps=None):
+                           bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1, trace_caps=None,
+                           protocol=1):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -421,6 +422,8 @@ class SerialTests(unittest.TestCase):
             caps[:] = [field for field in caps if not field.startswith(("trace=", "clock_us="))]
             caps.extend(trace_caps)
         def frame(tokens):
+            if protocol == 2:
+                tokens = ["R2", *("protocol=2" if t == "protocol=1" else t for t in tokens[1:])]
             body = " ".join(tokens).encode("ascii")
             return body + b" *" + checksum(body) + b"\n"
         args = SimpleNamespace(library="1.0.0", firmware="host-fixture", build="scripted", target="native",
@@ -431,12 +434,28 @@ class SerialTests(unittest.TestCase):
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
-        summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN", "image": {"address_mask": 1}}
+        summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN",
+                   "image": {"address_mask": 1, "protocol": protocol}}
         if trace_caps is not None:
             args.trace_sweep = "guarded"
             args.trace_plan = {"cells": [{"limits": {"max_clock_us": 10}, "interval_us": 1000}]}
             summary["image"]["route_classes"] = ["observe", "volatile-cycle", "trace"]
         return port, summary, hil.run_session(args, wire, summary, self.root, verify_scope)
+
+    def test_serial_framing_follows_the_image_before_bootstrap(self):
+        with patch.object(hil.secrets, "randbelow", return_value=54):
+            port, _, run = self.observation_replay(protocol=2)
+            self.assertTrue(asyncio.run(run))
+            self.assertTrue(port.frames.startswith(b"Q2 0 55 version *680f80d8\nQ2 37 1 bus *4fc3d4bd\n"))
+            self.assertTrue(all(line.startswith(b"Q2 ") for line in port.frames.splitlines()))
+            for selected, received in ((1, 2), (2, 1)):
+                with self.subTest(selected=selected):
+                    port, summary, run = self.observation_replay(protocol=received)
+                    summary["image"]["protocol"] = selected
+                    with self.assertRaises(hil.ProtocolError):
+                        asyncio.run(run)
+                    self.assertEqual(len(port.frames.splitlines()), 1)
+                    self.assertTrue(port.frames.startswith(f"Q{selected} 0 55 version ".encode()))
 
     def test_trace_clock_and_capability_refuse_before_write(self):
         for caps in ([], ["trace=0", "clock_us=1"], ["trace=1", "clock_us=0"], ["trace=1", "clock_us=11"]):

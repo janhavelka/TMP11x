@@ -1,4 +1,4 @@
-"""Wire framing for the TMP11x v1 runner. Campaigns validate command payloads."""
+"""Versioned TMP11x wire framing. Campaigns validate command payloads."""
 
 import re
 from collections.abc import Iterable, Iterator
@@ -21,8 +21,14 @@ def checksum(body: bytes) -> bytes:
     return f"{value:08x}".encode("ascii")
 
 
-def encode_request(session: int, request: int, command: str, *args: str) -> bytes:
+def _check_protocol(protocol: int) -> None:
+    if type(protocol) is not int or protocol not in (1, 2):
+        raise ProtocolError("unsupported wire protocol")
+
+
+def encode_request(session: int, request: int, command: str, *args: str, protocol: int = 1) -> bytes:
     """Frame one command from individual tokens. The caller owns ID allocation."""
+    _check_protocol(protocol)
     if type(session) is not int or not 0 <= session <= U64_MAX:
         raise ProtocolError("session outside uint64 range")
     if type(request) is not int or not 1 <= request <= U32_MAX:
@@ -31,7 +37,7 @@ def encode_request(session: int, request: int, command: str, *args: str) -> byte
         raise ProtocolError("only version can bootstrap a session")
     if 4 + len(args) > 24:
         raise ProtocolError("request exceeds 24 tokens")
-    tokens = ("Q1", str(session), str(request), command, *args)
+    tokens = (f"Q{protocol}", str(session), str(request), command, *args)
     if any(not isinstance(token, str) or not re.fullmatch(r"[!-~]{1,256}", token)
            for token in tokens):
         raise ProtocolError("request requires individual printable ASCII tokens")
@@ -51,13 +57,13 @@ def integer(fields: dict[str, str], key: str, minimum: int, maximum: int) -> int
     return value
 
 
-def _decode(line: bytes) -> dict[str, str]:
+def _decode(line: bytes, protocol: int) -> dict[str, str]:
     # The stream reader has already removed LF and checked the record length.
     body, separator, digest = line.rpartition(b" *")
     if not separator or digest != checksum(body):
         raise ProtocolError("invalid reply checksum")
-    if not body.startswith(b"R1 ") or not re.fullmatch(rb"[ -~]+", body):
-        raise ProtocolError("invalid R1 prefix or nonprintable byte")
+    if not body.startswith(f"R{protocol} ".encode("ascii")) or not re.fullmatch(rb"[ -~]+", body):
+        raise ProtocolError(f"invalid R{protocol} prefix or nonprintable byte")
     fields = {}
     for token in body[3:].decode("ascii").split(" "):
         key, sep, value = token.partition("=")
@@ -66,11 +72,11 @@ def _decode(line: bytes) -> dict[str, str]:
         fields[key] = value
     if tuple(fields)[:len(ENVELOPE)] != ENVELOPE:
         raise ProtocolError("incomplete or out-of-order reply envelope")
-    _check_envelope(fields)
+    _check_envelope(fields, protocol)
     return fields
 
 
-def _check_envelope(fields: dict[str, str]) -> None:
+def _check_envelope(fields: dict[str, str], protocol: int) -> None:
     integer(fields, "session", 1, U64_MAX)
     seq = integer(fields, "seq", 1, U64_MAX)
     req = integer(fields, "req", 0, U32_MAX)
@@ -112,7 +118,7 @@ def _check_envelope(fields: dict[str, str]) -> None:
                 raise ProtocolError("missing or malformed status")
     if kind == "session" or (kind == "end" and fields["cmd"] == "version"
                              and fields["status"] == "OK"):
-        if fields.get("protocol") != "1" or fields.get("library") in {None, "null"}:
+        if fields.get("protocol") != str(protocol) or fields.get("library") in {None, "null"}:
             raise ProtocolError("missing library or incompatible protocol version")
         for key, limit in (("firmware", 96), ("build", 96), ("target", 64)):
             if key not in fields or len(fields[key]) > limit:
@@ -121,16 +127,18 @@ def _check_envelope(fields: dict[str, str]) -> None:
 
 
 class ReplyDecoder:
-    """Validate consecutive LF-terminated records from a single boot."""
+    """Validate consecutive LF-terminated records for one boot and selected protocol."""
 
-    def __init__(self):
+    def __init__(self, *, protocol: int = 1):
+        _check_protocol(protocol)
+        self._protocol = protocol
         self.session = None
         self.previous_seq = 0
 
     def decode_line(self, line: bytes) -> dict[str, str]:
         if len(line) > 1024 or not line.endswith(b"\n"):
             raise ProtocolError("oversized or unterminated reply")
-        fields = _decode(line[:-1])
+        fields = _decode(line[:-1], self._protocol)
         seq = int(fields["seq"])
         if self.session is not None:
             if self.session != fields["session"]:
@@ -142,14 +150,14 @@ class ReplyDecoder:
         return fields
 
 
-def iter_replies(chunks: Iterable[bytes]) -> Iterator[dict[str, str]]:
+def iter_replies(chunks: Iterable[bytes], *, protocol: int = 1) -> Iterator[dict[str, str]]:
     """Yield complete records from one boot, retaining at most one partial line.
 
     End the input iterable at true EOF. The caller captures raw bytes, bounds
     transport time and total traffic, and matches records to sent requests.
     """
     line = bytearray()
-    decoder = ReplyDecoder()
+    decoder = ReplyDecoder(protocol=protocol)
     for chunk in chunks:
         for byte in chunk:
             if byte != 10:
