@@ -1,11 +1,11 @@
 # Stage 59 — Bus commands and retained TEMP
 
-**PARTIAL, phase c, 2026-12-14.** The core, transport and register fixture
-cover retained TEMP, general-call reset and SMBus alert response (ARA)
-on all six models. Wire, native IDF, shared-bus and P4 adapters now
-gate the three frames independently. [Independent review](#independent-review)
-and focused retests passed after fixes. Clean-source acceptance remains
-open. No physical commands or deliberate remote CI this turn.
+**COMPLETE, 2026-12-14.** All six models support retained TEMP,
+general-call reset and SMBus alert response (ARA). Wire, native IDF,
+shared-bus and P4 adapters gate each frame independently and default
+to off. After [independent review](#independent-review) and fixes,
+[clean-source acceptance](#clean-source-acceptance) passed 53 tests
+in each host build and 18 firmware links at `d65e883`.
 
 ## Inputs
 
@@ -288,8 +288,9 @@ the dirty input stamp. Arduino S3 used two addresses at 1 kHz with the
 [stage 58 local configuration](prompt_58.md#arduino-links) and managed
 PlatformIO 6.2.0. Offline refresh warned about the shared uv cache.
 The installed esptool 5.3.0 produced the image. Native IDF 5.5.5 linked
-S3 with two addresses and P4 with the routed TMP102 peer. Clean-source
-image checks remain open. No upload or physical action.
+S3 with two addresses and P4 with the routed TMP102 peer. The later
+[firmware checks](#firmware-evidence) used clean source. No upload or
+physical action.
 
 The 14 pinned PDF hashes, promptset and whitespace checks passed.
 The three new files had no whitespace diagnostics. Git's no-index
@@ -399,16 +400,81 @@ ledger validation, 35 regressions, 14 pinned hashes, 70-stage promptset
 and whitespace checks passed. The wrapper owns native checks, commit and
 sync for this review.
 
-## Remaining acceptance
+## Clean-source acceptance
 
-1. Verify the review commit and the wrapper's clean Release acceptance receipt.
-   Build the full trap tree with
-   `cmake --build build/p59/trap --config Release --parallel 6` and run
-   `ctest --test-dir build/p59/trap -C Release -j 3 --output-on-failure --no-tests=error`.
-   Require all registered tests, [11 IDF links](prompt_58.md#esp-idf-links)
-   and [seven managed Arduino links](prompt_58.md#arduino-links) with
-   current image checks on the reviewed revision.
-2. Stage 60 connects production commissioning transitions to the session
-   vetoes exercised here via test access. Stage 61 owns CLI and runner
-   commands. COMMON batches deliberate CI. Physical verification stays
-   with stage 64 under action-specific grants.
+The review commit `d65e88327057b97f46f3d6d056c196c99a3eaab8` matched
+the requested subject and all 16 paths over `ba9fd00`. Receipt
+`20261214-035113-native-36364` passed 53/53 on the edited parent tree.
+The wrapper committed at 03:52:51 and verified main equal to origin/main
+at 03:52:54 Prague time. No deferred changes. The closure request covers
+documentation only. Its commit and sync are pending wrapper verification.
+
+### Host evidence
+
+Receipt `20261214-035257-acceptance-63200` matched the full review SHA
+and clean source fingerprint. Whitespace, configure, build and Release
+CTest passed using the [first three host commands](prompt_58.md#host-and-shared-consumers).
+The full trap build used the same MinGW GCC 15.1.0 and CMake 4.0.1.
+All 40 generated C++ flag files contained `-O3 -DNDEBUG`,
+`-fsanitize=undefined` and `-fsanitize-undefined-trap-on-error`.
+
+```powershell
+cmake --build build/p59/trap --config Release --parallel 6 *> build/p59/d-build.log
+ctest --test-dir build/p59/trap -C Release -j 3 --output-on-failure --no-tests=error *> build/p59/d-tests.log
+python -B scripts/check_references.py
+git diff --check f2f9665 HEAD
+```
+
+Both inventories matched by name and passed 53/53 (Release 77.35 s,
+trap 96.39 s). The six-model traces cover reset admission, invalidation
+and requalification, ARA bytes and stop reasons, retained TEMP and
+ordinary-route exclusions. The adapter tests exercised enables off and
+on, including the TMP116/N write refusal at `07`. All three review
+regressions passed. The suites also covered the ledger and its 35
+regressions, public Doxygen, packaging, CLI and offline runner. All
+14 pinned reference hashes and the cumulative whitespace check passed.
+
+Repeated the [paired build, test and executable](#review-checks).
+The build passed (`build/p59/d-paired.log`), the peer test passed 1/1
+and the consumer reported fresh 25 °C and −1 °C results.
+Both local peer trees matched all 111
+files in `build/p58/peer.tar` at `0791429f8fce1170e2082f1b011456fc461318b8`.
+
+### Firmware evidence
+
+Used the full review SHA for every build and image check. Preserved
+eight earlier IDF records in `build/p59/prior-idf-records` before reuse.
+
+- [ESP-IDF commands](prompt_58.md#esp-idf-links) passed 11/11 with
+  5.5.5 at `b774170ff46c393eeb5e495ea37936038d3f4f4f`. Before activation,
+  set `CCACHE_DIR` and `IDF_COMPONENT_CACHE_PATH` to the absolute paths
+  of `build/p58/ccache` and `build/p58/component-cache`. S2 and S3 linked
+  minimal, basic and address profiles. S3 also linked two-address and
+  bench. P4 linked default, direct and paired with the stage 58 defaults
+  and pinned local peer. Logs are `build/p59/d-esp32s*.log` and
+  `build/p59/d-p4-*.log`.
+- [Arduino commands](prompt_58.md#arduino-links) passed 7/7 using
+  `scripts/pio.cmd`, managed PlatformIO 6.2.0, Arduino 3.3.11,
+  `build/p58/local.ini` and `build/p34-cache`. Used six jobs and
+  `build/p59/$t-$variant` for every profile. S2 and S3 linked default,
+  boundary and bench. S3 also linked address. The dependency refresh
+  could not open the uv cache. Installed esptool 5.3.0 produced the
+  images. Logs are `build/p59/d-arduino-*.log`.
+
+`tools/check_firmware_image.py` passed for all 18 images. All 13 CLI
+receipts matched the source SHA and local ELF and binary hashes.
+`tools/check_fixture_flash.py` passed offline for the IDF and Arduino
+S3 address and bench sets. Rechecked sizes and SHA-256 for all 30
+listed files. The firmware kept all three permissions off.
+
+### Integration
+
+Stage 60 consumes `bus-commands` and connects production session states
+to the reset vetoes exercised through test access in [segment tests](../../test/test_general_call.cpp).
+Stage 61 owns CLI and runner commands. COMMON batches deliberate CI.
+This acceptance skipped deliberate remote CI, uploads and physical commands.
+Stage 64 requires action-specific fixture grants. The adapter timing
+and controller quiescence questions from stages 34 and 35 remain open.
+
+On the closure documents, `python -B scripts/check_promptset.py` and
+`git diff --check HEAD` passed.
