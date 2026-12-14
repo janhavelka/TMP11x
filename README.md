@@ -652,7 +652,9 @@ physically qualified. Retained TEMP reads, segment reset, SMBus alert
 response and locked scratch writes have host tests only. Example adapters
 gate these four operations independently. A fifth permission, `sessionWrite`,
 is reserved for the private commissioning job. Leave it off. Public EEPROM
-programming and verification after reload remain unavailable.
+programming remains disabled. The [session recovery API](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#commissioning-job-evidence)
+can restore a pending record, check idle and verify a witnessed reload.
+These operations never unlock the device or resume writes.
 
 ## Development guides
 

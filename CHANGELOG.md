@@ -13,8 +13,10 @@ selected startup settings before initialization. All six models report
 the stored CONFIG mask, hardware programming capability and the pointers
 that may contain factory traceability data. The internal commissioning
 job now verifies shutdown, unlocks and polls selected writes through idle.
-A private verifier checks each issued word after a witnessed reload and
-preserves the original write uncertainty. `Config::i2cSessionWrite`
+Added `restoreProgrammingSession()`, `verifyProgrammingIdle()` and
+`verifyProgrammingReload()` to recover pending sessions and check each
+issued word after a witnessed reload. Matching readback preserves the
+original write uncertainty and cycle charge. `Config::i2cSessionWrite`
 defaults to null. Public programming remains disabled.
 
 Added `scanAlertResponses()` for bounded, opt-in SMBus alert response

@@ -229,7 +229,7 @@ until the owner has taken the external corrective action above.
 
 The [image capture and comparison API](api-contracts.md#power-on-image)
 and [locked scratch](api-contracts.md#locked-scratch) are available after
-v1.0.0. The [internal job and verifier](../src/Programming.cpp) cover
+v1.0.0. The [internal job and public verifier](../src/Programming.cpp) cover
 programming and individual readback after a witnessed reload.
 The ledger enforces `locked-scratch`, `session-unlock`
 and `session-program` separately. Public session entry remains
@@ -330,7 +330,7 @@ write time is lost, wait the full interval from resuming observation. With
 unknown ownership or unknown requested words, preserve the uncertainty.
 
 Report a possible session on the fresh binding before allowing ordinary
-traffic or segment reset. The [private restoration path](api-contracts.md#commissioning-job-evidence)
+traffic or segment reset. [`restoreProgrammingSession`](api-contracts.md#commissioning-job-evidence)
 keeps the veto across rebinding when the record is missing. Even a complete
 record starts again in state 1. Reserve each possible write before dispatch
 so a restart during the callback cannot lose the cycle charge. If the
@@ -338,7 +338,7 @@ outcome is lost, treat the location as ambiguous and require a power cycle.
 
 The job reserves the session before dispatching unlock. A proven
 pre-START refusal of unlock releases that reservation. Any other unlock
-outcome blocks ordinary writes until verified reload. The private idle check
+outcome blocks ordinary writes until verified reload. `verifyProgrammingIdle`
 requires the owner in the alias list and waits the full interval from
 entry, so even a new clock epoch cannot shorten it. An alias reporting a
 different raw ID for this address blocks idle qualification and broadcast.

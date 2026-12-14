@@ -336,6 +336,31 @@ struct ProgramPlan {
   bool powerCycleRequired{};              ///< BUSY deadline or ambiguous location write forbids broadcast finish.
 };
 
+/// Owner evidence recovered after a controller restart. Device ID alone cannot establish continuity.
+enum class ProgramHistory : std::uint8_t {
+  UNKNOWN,             ///< Keep the bound target blocked until complete history is available.
+  SAME_UNIT_COMPLETE,  ///< Original requests and all possible dispatches are accounted for on this unit.
+};
+
+/// Owner witnessed this physical unit reload and excluded all intervening writes.
+enum class ProgramReload : std::uint8_t {
+  UNKNOWN,                 ///< No verification permitted. A broadcast ACK alone is insufficient.
+  SAME_UNIT_POWER_CYCLE,   ///< Independent power cycle, required after ambiguous programming or BUSY expiry.
+  SAME_UNIT_GENERAL_CALL,  ///< Witnessed general-call reload from an eligible idle session.
+};
+
+/// Reload evidence. Masks use one bit per register pointer, as in ProgramPlan.
+struct ProgramVerification {
+  ProgramPlan session{};                   ///< Retained dispatch history, including charges even on a match.
+  IdentityInfo identity{};                 ///< New device ID observation when available.
+  std::optional<EepromLockObservation> lock;  ///< Latest complete EEPROM_UL read during verification.
+  std::optional<std::uint8_t> failedPointer;  ///< Pending or failed read once verification starts.
+  std::array<std::uint16_t, 9> words{};     ///< Raw readback by pointer. Use only entries in checked.
+  std::uint16_t checked{};                 ///< Issued locations compared against their targets.
+  std::uint16_t mismatched{};              ///< Checked locations differing under the stored masks.
+  bool reloadedLocked{};                   ///< Lock and complete readback proven, even on mismatch.
+};
+
 /// An active request and its unconsumed terminal result both own the device.
 enum class OperationState : std::uint8_t {
   FREE,               ///< The slot can admit a new request.
@@ -744,6 +769,28 @@ class TMP11x {
   /// clear it. RESULT_NOT_AVAILABLE means no current image can justify skipping a word.
   Status comparePowerOnDefaults(const SensorSettings& settings, std::uint8_t fields,
                                 std::uint8_t& matchingFields) const noexcept;
+
+  /// Report possible programming on a fresh binding after controller restart, before bus use.
+  /// Reconstruct @p history from durable values with static-lifetime status text. Never persist
+  /// object bytes. UNKNOWN with an empty plan or invalid history returns EEPROM_UNSAFE and
+  /// blocks the target until a complete record is supplied. Clears live proof and any prior
+  /// idle permission. Cannot replace a known session or resume writes. No callbacks.
+  Status restoreProgrammingSession(ProgramHistory evidence, const ProgramPlan& history) noexcept;
+
+  /// After result consumption or restoration, hold exclusive ownership and list all bound,
+  /// free aliases of this unit including this instance. Use the first alias's clock and
+  /// operation budget to wait at least 7 ms from entry and read EEPROM_UL once.
+  /// BUSY returns MEASUREMENT_NOT_READY. OK establishes idle for this session, preserving
+  /// any power-cycle requirement. Never sends a reset or releases the write lockout.
+  Status verifyProgrammingIdle(TMP11x* const* aliases, std::size_t count);
+
+  /// Verify a pending session on the same bound unit after result consumption or restoration.
+  /// Hold exclusive ownership from the witnessed reload through readback. One operationTimeoutMs
+  /// covers ID, startup, locked idle polling and one read per issued word. CONFIG can consume flags.
+  /// Replaces @p out even on rejection. Complete readback releases the lockout and leaves the
+  /// device uninitialized, including CONFIG_MISMATCH. Incomplete verification retains the session.
+  /// Never initiates reload, writes settings or refunds a possible cycle.
+  Status verifyProgrammingReload(ProgramReload reload, ProgramVerification& out);
 
   /// Read the stored TEMP word once in either desired mode, including with dirty settings.
   /// Requires binding and managed initialization. A complete TEMP read acknowledges

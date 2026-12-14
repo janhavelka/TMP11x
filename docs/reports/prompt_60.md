@@ -1,8 +1,8 @@
 # Stage 60 — EEPROM programming and power-on defaults
 
 **PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
-comparison, the host EEPROM fixture, guarded scratch writes and private
-programming through individual reload verification are checked on all
+comparison, the host EEPROM fixture, guarded scratch writes, private
+programming and public session recovery are checked on all
 six models, including simulated MCU restart. Public programming remains disabled.
 No physical commands or deliberate CI dispatch.
 
@@ -565,10 +565,58 @@ git diff --check HEAD
 promptset and whitespace. The wrapper owns the new native receipt,
 commit and synchronization.
 
+## Public session recovery
+
+Verified the 11 paths and subject of `commit_20261214-054400.json`
+against `32db4405d938607acc7df7567b74d44241e1bc46` over `3d3875f`.
+The wrapper passed 57/57 native tests on the edits before commit
+(`local-checks/20261214-055054-native-42868/receipt.json`). The run log
+records commit at 05:52:20 and equality with origin/main at 05:52:23
+Prague time. No deferred changes. The two read-only peers matched the
+recorded revisions. Rechecked the wait, BUSY, reset and readback flow
+on SBOS740A p.18, SNOSD82D p.19 and SNIS236 p.21.
+
+The [public API](../../include/TMP11x/TMP11x.h) now exposes
+`restoreProgrammingSession`, `verifyProgrammingIdle` and
+`verifyProgrammingReload` through the [existing session implementation](../../src/Programming.cpp).
+Owner evidence, the alias list and the verification result remain explicit.
+These operations cannot unlock or resume programming. The [six-model
+tests](../../test/test_programming.cpp) use the public operations for
+all recovery paths. `restartedOwner` checks that active jobs and retained
+results prevent all three calls without traffic and clear stale output.
+
+An independent reviewer found that a skipped data word could disagree
+with its saved original. Reproduced in `build/p60/finish-red-tests.log`.
+`DeviceEvidence::readOriginal` rejects any drift from a qualified image
+before the job decides skips. Restoration now checks both directions of
+that comparison for every selected data word when any skip is present.
+`restoredSkips` alters each target in turn and checks refusal. The valid
+record permits a power-cycle scan of ID, lock and only the issued word
+at 06. No-image programming can still charge matching words.
+
+Edited tree over `32db440`, same Release MinGW UBSan trap profile and
+tool versions as the image checks.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_header_checks tmp11x_programming_test tmp11x_eeprom_fixture_test tmp11x_general_call_test tmp11x_power_on_image_test tmp11x_register_transport_test tmp11x_scratch_test tmp11x_job_lifecycle_test tmp11x_diagnostics_test tmp11x_binding_test tmp11x_alert_response_test tmp11x_reset_test tmp11x_apply_test tmp11x_adoption_test *> build/p60/finish-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|eeprom_fixture|general_call|power_on_image|register_transport|scratch|job_lifecycle|diagnostics|binding|alert_response|reset|apply|adoption)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/finish-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B tools/check_register_ledger.py
+python -B tools/test_check_register_ledger.py *> build/p60/finish-ledger.log
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** Header isolation, 16/16 focused tests including public Doxygen,
+35 ledger regressions, 14 pinned hashes, managed PlatformIO 6.2.0,
+promptset and whitespace. The wrapper owns the new native receipt,
+commit and synchronization.
+
 ## Remaining work
 
 Continue phase b on `eeprom-programming`. Complete public commissioning
-and finish operations, guidance and independent review of the full session
+entry, guidance and independent review of the full session
 including reload before closure. Stage 61 owns image,
 comparison, commissioning and scratch CLI routes and durable runner budgets.
 

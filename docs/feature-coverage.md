@@ -28,7 +28,9 @@ checks private programming through reload verification on all six models.
 The [power interruption tests](reports/prompt_60.md#power-interruption-checks)
 cover every transfer boundary of the full seven-word job.
 [MCU restart tests](reports/prompt_60.md#mcu-restart-checks) cover fresh
-idle proof and missing history. Public session entry and physical programming
+idle proof and missing history. The [public recovery tests](reports/prompt_60.md#public-session-recovery)
+check occupied slots and reject inconsistent shadow skips before readback.
+Public session entry and physical programming
 remain open.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)

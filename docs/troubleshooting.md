@@ -81,6 +81,11 @@ Public programming remains disabled. In the private commissioning job,
 a BUSY timeout or an ambiguous location write requires an application
 power cycle even if a later timed `04` read proves idle. Preserve all
 `issued` bits for endurance accounting. Never retry a possible write.
+After a controller restart, report missing history with
+`restoreProgrammingSession(ProgramHistory::UNKNOWN, {})` on a fresh binding.
+Expect `EEPROM_UNSAFE` until you supply a complete record for that unit.
+After a witnessed reload, check `verifyProgrammingReload` for both
+incomplete readback and differing words.
 A broadcast ACK, result consumption and invalidation cannot prove reload. See the [commissioning states](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults) before any reload.
 
 ## A job owns the instance

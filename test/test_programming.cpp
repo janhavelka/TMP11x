@@ -18,10 +18,7 @@ namespace {
 
 using namespace ::TMP11x;
 using namespace ::TMP11x::test;
-using detail::ProgramHistory;
 using detail::ProgramRequest;
-using detail::ProgramReload;
-using detail::ProgramVerification;
 using detail::OperationTestAccess;
 using detail::ProgramSteps;
 using Device = ::TMP11x::TMP11x;
@@ -158,7 +155,7 @@ struct Fixture {
 
   Status idle() {
     Device* list[]{&device};
-    return ProgramSteps::verifyIdle(device, list, 1);
+    return device.verifyProgrammingIdle(list, 1);
   }
 
   ProgramRequest full() const {
@@ -599,13 +596,13 @@ void interruptedUnlock(Model model) {
     Device alias;
     CHECK(alias.bind(f.config).ok());
     Device* aliases[]{&alias, &f.device};
-    CHECK(ProgramSteps::verifyIdle(f.device, aliases, 1).is(Err::INVALID_PARAM));
+    CHECK(f.device.verifyProgrammingIdle(aliases, 1).is(Err::INVALID_PARAM));
     CHECK(verifyGeneralCallIdle(aliases, 2).ok());
     CHECK(generalCallReset(f.config, aliases, 2).status.is(Err::EEPROM_UNSAFE));
     f.bus.script.emplace_back().receivedBytes = 1;
     CHECK(f.idle().is(Err::I2C_SHORT_TRANSFER) && f.reset().status.is(Err::EEPROM_UNSAFE));
     const auto start = f.tick;
-    CHECK(ProgramSteps::verifyIdle(f.device, aliases, 2).ok());
+    CHECK(f.device.verifyProgrammingIdle(aliases, 2).ok());
     CHECK(f.tick - start >= 8 && f.bus.trace.back().tx == std::vector<std::uint8_t>{4});
     CHECK(generalCallReset(f.config, aliases, 2).aggregateAck());
     const auto& saved = *OperationTestAccess::session(f.device);
@@ -771,7 +768,7 @@ void aliasConflict(Model model) {
   CHECK(alias.probe().ok());
   f.automatic = true;
   const auto before = f.bus.trace.size();
-  CHECK(ProgramSteps::verifyIdle(f.device, aliases, 2).is(Err::IDENTITY_MISMATCH));
+  CHECK(f.device.verifyProgrammingIdle(aliases, 2).is(Err::IDENTITY_MISMATCH));
   CHECK(!OperationTestAccess::session(f.device)->awaitingReload && f.bus.trace.size() == before);
   CHECK(generalCallReset(f.config, aliases, 2).status.is(Err::EEPROM_UNSAFE));
 
@@ -798,14 +795,14 @@ void reloadBinding(Model model) {
   CHECK(f.device.bind(changed).ok());
   f.bus.trace.clear();
   ProgramVerification out;
-  CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out).is(Err::INVALID_CONFIG));
+  CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out).is(Err::INVALID_CONFIG));
   RegisterObservation lock;
   CHECK(f.device.readRegister(4, lock).is(Err::EEPROM_UNSAFE));
   CHECK(f.bus.trace.empty() && OperationTestAccess::session(f.device)->issued == 4);
   CHECK(f.device.bind(f.config).ok());
   f.chip.powerOn();
   f.automatic = true;
-  CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
+  CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
   f.trace({{15}, {4}, {2}});
   CHECK(f.device.bind(changed).ok() && f.device.readRegister(4, lock).ok() && lock.raw == 0x8000);
   other.words[4] = 0;
@@ -829,7 +826,7 @@ void reloadBusy(Model model) {
     CHECK(f.device.bind(f.config).ok());
     f.tick = 0;
     ProgramVerification out;
-    const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+    const auto status = f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out);
     CHECK(out.lock && out.lock->observedAtMs == 10 && out.lock->busy() == stuck);
     if (stuck) {
       f.trace({{15}, {4}, {4}});
@@ -859,9 +856,9 @@ void reloadWords(Model model) {
     f.automatic = true;
     f.tick = UINT32_MAX - 3;
     ProgramVerification out;
-    CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
+    CHECK(f.device.verifyProgrammingReload(ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
     CHECK(!out.reloadedLocked && out.session.issued == 0x1EE && f.bus.trace.empty());
-    const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_GENERAL_CALL, out);
+    const auto status = f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_GENERAL_CALL, out);
     CHECK(status.is(mismatch ? Err::CONFIG_MISMATCH : Err::OK));
     f.trace({{15}, {4}, {1}, {2}, {3}, {5}, {6}, {7}, {8}});
     CHECK(out.reloadedLocked && !out.failedPointer && out.checked == 0x1EE);
@@ -871,7 +868,7 @@ void reloadWords(Model model) {
     CHECK(f.device.getAlertStatus().readClearMask == 0xE000 && !(f.chip.words[1] & 0xE000));
     CHECK(!OperationTestAccess::session(f.device) && !f.device.getSettingsSnapshot().eepromUnsafe);
     CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::UNKNOWN);
-    CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_GENERAL_CALL, out)
+    CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_GENERAL_CALL, out)
               .is(Err::RESULT_NOT_AVAILABLE));
   }
 }
@@ -895,9 +892,9 @@ void ambiguousReload(Model model) {
     f.automatic = true;
     f.bus.trace.clear();
     ProgramVerification out;
-    CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
+    CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
     CHECK(f.bus.trace.empty());
-    const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+    const auto status = f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out);
     f.trace({{15}, {4}, {8}});
     CHECK(status.is(applied ? Err::OK : Err::CONFIG_MISMATCH));
     CHECK(out.session.issued == 0x100 && out.session.ambiguous == 0x100 && out.session.failed == 0x100);
@@ -925,7 +922,7 @@ void incompleteReload(Model model) {
         f.bus.script.back().receivedBytes = 1;
       }
       ProgramVerification out;
-      const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+      const auto status = f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out);
       CHECK(status.is(late ? Err::OPERATION_TIMEOUT : Err::I2C_SHORT_TRANSFER));
       f.trace(Frames(reads.begin(), reads.begin() + n));
       CHECK(!out.reloadedLocked && out.failedPointer == reads[n - 1][0]);
@@ -935,7 +932,7 @@ void incompleteReload(Model model) {
       if (n == 3 && late) CHECK(f.device.getAlertStatus().pendingHigh && f.device.getAlertStatus().pendingLow);
       f.expireAt = 0;
       f.bus.trace.clear();
-      CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
+      CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
       f.trace(reads);
     }
   }
@@ -951,7 +948,7 @@ void incompleteReload(Model model) {
     else if (pointer == 4) f.chip.words[4] = 0x8000;
     else f.chip.words[1] |= 0x1000;
     ProgramVerification out;
-    const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+    const auto status = f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out);
     CHECK(status.is(pointer == 15 ? Err::IDENTITY_MISMATCH :
                     pointer == 4 ? Err::EEPROM_UNSAFE : Err::MEASUREMENT_NOT_READY));
     CHECK(out.failedPointer == pointer && !out.checked && !out.reloadedLocked);
@@ -1023,13 +1020,13 @@ void interruptedPower(Model model) {
         f.automatic = true;
         ProgramVerification out;
         if (cut < unlock) {
-          CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::UNKNOWN, out).is(Err::RESULT_NOT_AVAILABLE));
+          CHECK(f.device.verifyProgrammingReload(ProgramReload::UNKNOWN, out).is(Err::RESULT_NOT_AVAILABLE));
         } else {
           CHECK(f.reset().status.is(Err::EEPROM_UNSAFE));
           CHECK(f.device.recover().is(Err::EEPROM_UNSAFE));
-          CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
+          CHECK(f.device.verifyProgrammingReload(ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
           if (!terminal) {
-            CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_GENERAL_CALL, out)
+            CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_GENERAL_CALL, out)
                       .is(Err::EEPROM_UNSAFE));
           }
         }
@@ -1047,7 +1044,7 @@ void interruptedPower(Model model) {
         // Neither the supply disturbance nor a clear BUSY bit proves a reload.
         f.chip.powerOn();
         f.bus.trace.clear();
-        const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+        const auto status = f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out);
         f.trace(reads);
         const auto mismatch = outcome == Outcome::NEW ? 0 : interrupted;
         CHECK(status.is(mismatch ? Err::CONFIG_MISMATCH : Err::OK));
@@ -1081,10 +1078,23 @@ void restartedOwner(Model model) {
     if (timedOut) f.chip.programMs = 11;
     if (timedOut || outcome == Err::CANCELLED) f.start(highOnly(), 4, 16);
     else f.start(f.full(), 0x1EE);
-    CHECK(ProgramSteps::restore(f.device, ProgramHistory::UNKNOWN, {}).is(Err::BUSY));
+    const auto checkOccupied = [&] {
+      const auto frames = f.bus.trace.size();
+      Device* aliases[]{&f.device};
+      ProgramVerification blocked;
+      blocked.reloadedLocked = true;
+      blocked.checked = 4;
+      CHECK(f.device.restoreProgrammingSession(ProgramHistory::UNKNOWN, {}).is(Err::BUSY));
+      CHECK(f.device.verifyProgrammingIdle(aliases, 1).is(Err::BUSY));
+      CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, blocked).is(Err::BUSY));
+      CHECK(!blocked.reloadedLocked && !blocked.checked && f.bus.trace.size() == frames);
+    };
+    checkOccupied();
     if (outcome == Err::CANCELLED) {
       CHECK(f.step().inProgress() && f.step(7).inProgress());
       CHECK(f.device.cancel().is(Err::CANCELLED));
+      CHECK(f.device.resultPending());
+      checkOccupied();
     }
     auto history = *f.finish(outcome, 32).program;
     CHECK(history.lastPossibleWriteMs && *history.lastPossibleWriteMs >= 10000);
@@ -1098,18 +1108,18 @@ void restartedOwner(Model model) {
     Device fresh;
     Device* list[]{&fresh};
     CHECK(fresh.bind(f.config).ok() && fresh.invalidateDeviceState().ok());
-    CHECK(ProgramSteps::restore(fresh, ProgramHistory::SAME_UNIT_COMPLETE, history).ok());
+    CHECK(fresh.restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, history).ok());
     const auto& saved = OperationTestAccess::session(fresh);
     CHECK(saved && !saved->awaitingReload && saved->issued == history.issued);
     CHECK(!fresh.identityInfo().rawValid && !fresh.getSettingsSnapshot().startupReady);
     CHECK(fresh.getSettingsSnapshot().eepromUnsafe && fresh.recover().is(Err::EEPROM_UNSAFE));
     CHECK(generalCallReset(f.config, list, 1).status.is(Err::EEPROM_UNSAFE));
     ProgramVerification out;
-    CHECK(ProgramSteps::verifyReload(fresh, ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
+    CHECK(fresh.verifyProgrammingReload(ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
     CHECK(f.bus.trace.empty());
     if (history.failed) {
       const auto first = f.tick;
-      CHECK(ProgramSteps::verifyIdle(fresh, list, 1).is(Err::MEASUREMENT_NOT_READY));
+      CHECK(fresh.verifyProgrammingIdle(list, 1).is(Err::MEASUREMENT_NOT_READY));
       CHECK(f.tick - first == 10);
       CHECK(!saved->awaitingReload && generalCallReset(f.config, list, 1).status.is(Err::EEPROM_UNSAFE));
       f.trace({{4}});
@@ -1117,14 +1127,14 @@ void restartedOwner(Model model) {
       f.chip.advanceMs(20);
     }
     const auto start = f.tick;
-    CHECK(ProgramSteps::verifyIdle(fresh, list, 1).ok() && saved->awaitingReload);
+    CHECK(fresh.verifyProgrammingIdle(list, 1).ok() && saved->awaitingReload);
     CHECK(f.tick - start == 10);  // Start, eight ticks to dispatch and the transfer stamp.
     f.trace({{4}});
     f.bus.trace.clear();
     const auto reset = generalCallReset(f.config, list, 1);
     if (ambiguous || timedOut) {
       CHECK(reset.status.is(Err::EEPROM_UNSAFE) && !reset.attempted());
-      CHECK(ProgramSteps::verifyReload(fresh, ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
+      CHECK(fresh.verifyProgrammingReload(ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
       CHECK(f.bus.trace.empty());
       f.chip.powerOn();
     } else {
@@ -1132,12 +1142,12 @@ void restartedOwner(Model model) {
       CHECK(f.bus.trace[0].tx == std::vector<std::uint8_t>{6});
       f.bus.trace.clear();
     }
-    CHECK(ProgramSteps::verifyReload(fresh, ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
+    CHECK(fresh.verifyProgrammingReload(ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
     CHECK(!out.reloadedLocked && fresh.getSettingsSnapshot().eepromUnsafe && f.bus.trace.empty());
     // The scenario now supplies a separate witness of reload on this unit.
     const auto witness = ambiguous || timedOut ? ProgramReload::SAME_UNIT_POWER_CYCLE
                                                : ProgramReload::SAME_UNIT_GENERAL_CALL;
-    CHECK(ProgramSteps::verifyReload(fresh, witness, out).ok() && out.reloadedLocked);
+    CHECK(fresh.verifyProgrammingReload(witness, out).ok() && out.reloadedLocked);
     if (timedOut || outcome == Err::CANCELLED) f.trace({{15}, {4}, {2}});
     else f.trace({{15}, {4}, {1}, {2}, {3}, {5}, {6}, {7}, {8}});
     CHECK(out.checked == history.issued && out.session.issued == history.issued && f.chip.cycles == cycles);
@@ -1178,7 +1188,7 @@ void restartDuringWrite(Model model) {
   f.automatic = true;
   f.tick = 0;
   CHECK(f.device.bind(f.config).ok() && f.device.invalidateDeviceState().ok());
-  CHECK(ProgramSteps::restore(f.device, ProgramHistory::SAME_UNIT_COMPLETE, history).ok());
+  CHECK(f.device.restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, history).ok());
   CHECK(f.reset().status.is(Err::EEPROM_UNSAFE) && f.bus.trace.empty());
   f.chip.advanceMs(7);
   CHECK(f.idle().ok() && f.reset().status.is(Err::EEPROM_UNSAFE));
@@ -1186,10 +1196,37 @@ void restartDuringWrite(Model model) {
   f.chip.powerOn();
   f.bus.trace.clear();
   ProgramVerification out;
-  CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
+  CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
   f.trace({{15}, {4}, {2}});
   CHECK(out.reloadedLocked && out.checked == 4 && !out.mismatched && f.chip.cycles[2] == 1);
   CHECK(out.session.issued == 4 && out.session.ambiguous == 4 && !out.session.completed);
+}
+
+void restoredSkips(Model model) {
+  Fixture f(model);
+  f.image();
+  auto request = f.full();
+  request.data[1] = 1;
+  f.start(request, 0x40);
+  const auto history = *f.finish(Err::OK, 32).program;
+  CHECK(history.issued == 0x40 && history.skipped == 0x1AE);
+  CHECK(f.device.unbind().ok());
+  f.bus.trace.clear();
+  f.automatic = true;
+  Device fresh;
+  CHECK(fresh.bind(f.config).ok());
+  for (std::size_t i = 0; i < history.original.wordCount; ++i) {
+    auto bad = history;
+    bad.words[history.original.words[i].pointer] ^= 1;
+    CHECK(fresh.restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, bad).is(Err::EEPROM_UNSAFE));
+  }
+  CHECK(fresh.restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, history).ok());
+  CHECK(f.bus.trace.empty());
+  f.chip.powerOn();
+  ProgramVerification out;
+  CHECK(fresh.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
+  CHECK(out.checked == 0x40 && out.session.skipped == 0x1AE);
+  f.trace({{15}, {4}, {6}});
 }
 
 void missingHistory(Model model) {
@@ -1201,12 +1238,12 @@ void missingHistory(Model model) {
   f.bus.trace.clear();
   Device fresh;
   Device* list[]{&fresh};
-  CHECK(ProgramSteps::restore(fresh, ProgramHistory::UNKNOWN, {}).is(Err::NOT_BOUND));
+  CHECK(fresh.restoreProgrammingSession(ProgramHistory::UNKNOWN, {}).is(Err::NOT_BOUND));
   CHECK(fresh.bind(f.config).ok() && fresh.invalidateDeviceState().ok());
-  CHECK(ProgramSteps::restore(fresh, ProgramHistory::UNKNOWN, history).is(Err::EEPROM_UNSAFE));
+  CHECK(fresh.restoreProgrammingSession(ProgramHistory::UNKNOWN, history).is(Err::EEPROM_UNSAFE));
   CHECK(fresh.unbind().ok() && fresh.bind(f.config).ok() && fresh.invalidateDeviceState().ok());
   const auto restore = [&](const ProgramPlan& record) {
-    return ProgramSteps::restore(fresh, ProgramHistory::SAME_UNIT_COMPLETE, record);
+    return fresh.restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, record);
   };
   CHECK(restore({}).is(Err::EEPROM_UNSAFE));
   for (unsigned fault = 0; fault < 11; ++fault) {
@@ -1227,18 +1264,18 @@ void missingHistory(Model model) {
     CHECK(restore(bad).is(Err::EEPROM_UNSAFE));
   }
   ProgramVerification out;
-  CHECK(ProgramSteps::verifyReload(fresh, ProgramReload::SAME_UNIT_POWER_CYCLE, out).is(Err::EEPROM_UNSAFE));
-  CHECK(ProgramSteps::verifyIdle(fresh, list, 1).is(Err::EEPROM_UNSAFE));
+  CHECK(fresh.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out).is(Err::EEPROM_UNSAFE));
+  CHECK(fresh.verifyProgrammingIdle(list, 1).is(Err::EEPROM_UNSAFE));
   CHECK(ProgramSteps::admit(fresh, highOnly(), 100, f.token).is(Err::EEPROM_UNSAFE));
   CHECK(fresh.recover().is(Err::EEPROM_UNSAFE) && f.bus.trace.empty());
   CHECK(verifyGeneralCallIdle(list, 1).ok());
   CHECK(generalCallReset(f.config, list, 1).status.is(Err::EEPROM_UNSAFE));
   CHECK(restore(history).ok());
-  CHECK(ProgramSteps::restore(fresh, ProgramHistory::UNKNOWN, {}).is(Err::EEPROM_UNSAFE));
+  CHECK(fresh.restoreProgrammingSession(ProgramHistory::UNKNOWN, {}).is(Err::EEPROM_UNSAFE));
   CHECK(generalCallReset(f.config, list, 1).status.is(Err::EEPROM_UNSAFE));
   f.trace({{4}});
   f.bus.trace.clear();
-  CHECK(ProgramSteps::verifyReload(fresh, ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
+  CHECK(fresh.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
   CHECK(out.checked == 0x1EE && !out.mismatched);
   f.trace({{15}, {4}, {1}, {2}, {3}, {5}, {6}, {7}, {8}});
 }
@@ -1295,6 +1332,7 @@ int main() {
     interruptedPower(model);
     restartedOwner(model);
     restartDuringWrite(model);
+    restoredSkips(model);
     missingHistory(model);
     tokenBoundary(model);
     aliasConflict(model);

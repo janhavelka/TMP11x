@@ -262,7 +262,8 @@ Several operations return evidence even on failure.
 - An admitted diagnostic snapshot returns a labelled partial snapshot on
   transfer failure or mismatch, including an incompatible ID when received.
   Precondition rejection preserves its output.
-- `readPowerOnImage(reload, out)`, `adopt(candidate, evidence)` and `triggerOneShot(out)` replace their
+- `readPowerOnImage(reload, out)`, `verifyProgrammingReload(reload, out)`,
+  `adopt(candidate, evidence)` and `triggerOneShot(out)` replace their
   evidence on every call, even on local refusal.
 
 Private observations, physical health, potential write effects and
@@ -608,8 +609,12 @@ and the cycle charge intact.
 
 After an MCU restart, the owner binds a fresh instance, invalidates live
 evidence and reports possible programming before any other bus activity.
-Private `ProgramSteps::restore` needs explicit same-unit evidence and the
-complete requested words and dispatch history. It issues no callbacks.
+`restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, history)`
+requires the complete `ProgramPlan` for that unit and issues no callbacks.
+If any word was skipped, the selected data words must agree with the
+skip decisions implied by their original shadows. Without a qualified
+image even a matching word can have been programmed.
+Use `ProgramHistory::UNKNOWN` and an empty plan to report missing history.
 Unknown ownership, missing words or an inconsistent record leave a veto
 on the bound target. The owner can supply the complete record later.
 An existing session cannot be replaced. Keep the durable record with
@@ -622,13 +627,22 @@ from entry. An interrupted write with a lost callback outcome counts as
 issued, failed and ambiguous and requires a power cycle. No restored
 record can resume writes.
 
-The private verifier accepts an owner-witnessed power cycle or, for an
-eligible idle session, a witnessed general-call reload. Hold the same unit
+`verifyProgrammingIdle(aliases, count)` requires every bound alias of this
+unit, including the session owner. Keep exclusive ownership. A timely
+idle read advances the session to state 2. A separate `generalCallReset`
+still requires the full segment list and no power-cycle veto.
+
+`verifyProgrammingReload(reload, out)` accepts
+`ProgramReload::SAME_UNIT_POWER_CYCLE` or, for an eligible idle session,
+`ProgramReload::SAME_UNIT_GENERAL_CALL`. Witness the reload on this unit
 and exclude intervening writes. The verifier establishes identity and
 startup again, checks for locked idle and reads only issued words. A full
 scan reports every mismatch and releases the session lockout. It leaves
 the profile uninitialized and preserves unresolved dirty fields. An
-incomplete scan retains the lockout. While the session exists, diagnostics
+incomplete scan retains the lockout. In `ProgramVerification`, use
+`checked` to select valid readback words. Inspect `mismatched` even on
+partial failure. A complete scan sets `reloadedLocked` and returns
+`CONFIG_MISMATCH` if any checked value differed. While the session exists, diagnostics
 on this instance require idle and the original model and address.
 
 ### Implemented operation gates
@@ -647,6 +661,9 @@ words always use individual checked transfers.
 | `adopt(candidate[, evidence[, reload]])` | Bound, free, uninitialized, UNKNOWN trust, valid settings, stable power, clock and no sticky EEPROM unlock. | Tracked identity, startup, guard and read-only comparison. Only a complete timely match installs the candidate. |
 | `readPowerOnImage(reload, snapshot)` | Bound, free, uninitialized, UNKNOWN trust, clock, no sticky unlock and same-target reload evidence. | Up to nine tracked reads. Leaves initialization and desired settings unchanged. |
 | `comparePowerOnDefaults(settings, fields, matchingFields)` | Free binding with a qualified image and uninterrupted ownership. | No callbacks. Returns the subset of matching requested fields. |
+| `restoreProgrammingSession(evidence, history)` | Fresh, free binding after controller restart or a pending gap on that target. | No callbacks. Invalidates live proof. Missing or contradictory history keeps writes blocked. |
+| `verifyProgrammingIdle(aliases, count)` | Known pending session and all aliases bound and free. | First alias waits at least 7 ms and reads EEPROM_UL once under its operation budget. |
+| `verifyProgrammingReload(reload, out)` | Free, original binding with pending session, clock and same-unit reload evidence. | Tracked ID, startup, lock polling and individual issued words under one operation budget. No writes. |
 | `invalidateDeviceState()` | Bound and free. | Zero callbacks. Clear startup origin/proof, initialized, live trust, current ready baseline, outstanding shot provenance and live alert level. Retain binding, target, health and historical samples/events under their original provenance. |
 | `readIdentity(IdentityInfo&)`, `probe()` | Bound, free, known authorized target. | One neutral ID read at `0x0F`. Probe returns compatibility status. No initialization/guard or clock required. |
 | `readRegister(uint8_t pointer, RegisterObservation&)`, `readEepromWord(uint8_t index, uint16_t&)` | Bound, free, mapped pointer or valid one-based shadow index. | One neutral word read. A lone observation can have unknown identity/startup/profile/freshness. Label pointer `0x07` by selected model. EEPROM words accept every bit pattern. Unsupported requests reject locally. |

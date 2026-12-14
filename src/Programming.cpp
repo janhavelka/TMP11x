@@ -73,7 +73,14 @@ bool validHistory(const Config& binding, const ProgramPlan& history) noexcept {
   const auto count = (history.selected & caps.traceabilityMask) ? caps.eepromWordCount : 0;
   if (original.wordCount != count) return false;
   for (std::uint8_t i = 0; i < original.wordCount; ++i) {
-    if (original.words[i].pointer != model.eepromPointers[i]) return false;
+    const auto pointer = model.eepromPointers[i];
+    if (original.words[i].pointer != pointer) return false;
+    // Any skip implies a qualified image. Every original shadow had to
+    // agree with that image before the job compared all selected words.
+    if (history.skipped && (history.selected & bit(pointer))) {
+      const bool matched = original.words[i].raw == history.words[pointer];
+      if (matched != bool(history.skipped & bit(pointer))) return false;
+    }
   }
   const auto locations = caps.traceabilityMask | bit(command::config) | bit(command::highLimit) |
                          bit(command::lowLimit) | bit(command::offset);
@@ -489,3 +496,19 @@ Status ProgramSteps::dispatch(TMP11x& device, std::uint32_t remainingMs) {
 }
 
 }  // namespace TMP11x::detail
+
+namespace TMP11x {
+
+Status TMP11x::restoreProgrammingSession(ProgramHistory evidence, const ProgramPlan& history) noexcept {
+  return detail::ProgramSteps::restore(*this, evidence, history);
+}
+
+Status TMP11x::verifyProgrammingIdle(TMP11x* const* aliases, std::size_t count) {
+  return detail::ProgramSteps::verifyIdle(*this, aliases, count);
+}
+
+Status TMP11x::verifyProgrammingReload(ProgramReload reload, ProgramVerification& out) {
+  return detail::ProgramSteps::verifyReload(*this, reload, out);
+}
+
+}  // namespace TMP11x
