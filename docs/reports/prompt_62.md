@@ -1,5 +1,9 @@
 # Stage 62 — Audit of the full-feature contract, adoption and owner loop
 
+**COMPLETE.** [Clean-source acceptance](#clean-source-acceptance) passed
+at `86770a6`. The runner now blocks restoration after a refusal, a masked
+transport fault or an unexplained transfer in a job or one-shot window.
+
 ## Phase b, 2026-12-14
 
 PARTIAL. Reviewed the change from `b60dd6f8437ec3cd84fcce6e20c7312d81709b37`
@@ -160,8 +164,72 @@ python -B -c "from tools.check_package import ROOT,inventory,check_packaged_link
 The five stage 56 commands repeated the phase b results. Package links
 passed for 45 files. `git diff --check b60dd6f HEAD` and
 `git diff --check HEAD` passed. Managed PlatformIO reported 6.2.0.
-Phase d still needs clean wrapper Release and prompt-specific acceptance
-on the reviewed commit, including UBSan, standalone and peer consumers,
-managed archive and 18 firmware links per [stage 58](prompt_58.md#clean-source-acceptance).
-COMMON batches CI. No hardware run or fixture authorization. Stage 59
-awaits audit closure.
+Phase c handed the reviewed changes to phase d for clean-source acceptance.
+
+## Clean-source acceptance
+
+On 2026-12-14 the wrapper committed the five reviewed files over
+`a037ad5` as `86770a69c024602f9a8189f73a9a6cb21eae8bff`. The subject and
+paths matched the request. Receipt `20261214-020645-native-32164` passed
+51/51 on the edited parent. The log recorded the commit at 02:08:06
+and main equal to origin/main at 02:08:09 Prague time. No deferred edits.
+
+Receipt `20261214-020813-acceptance-35384` reported a clean checkout at
+that commit with matching fingerprints. Repeated the [stage 58 host
+commands](prompt_58.md#host-and-shared-consumers) and the phase b commands
+above with the same tool versions. Local logs are under `build/p62/d-*.log`.
+
+| Check | Result |
+|---|---|
+| Wrapper whitespace, configure, build and Release CTest | PASS 51/51 in 77.41 s. |
+| Release UBSan trap | PASS 51/51 in 77.64 s. The test names matched Release, including `register_transport_cpp`, adoption, trigger, reset, owner-loop, CLI, offline campaigns, packages and Doxygen. All 38 C++ flag files had both sanitizer flags and `-O3 -DNDEBUG`. |
+| [Five stage 56 commands](prompt_56.md#phase-b-delivery) with `python -B` | PASS 70 stages, 40 promptset tests, six BOM models, 35 ledger tests and 14 pinned PDF hashes. |
+| [Standalone builds](prompt_58.md#focused-checks-on-the-edited-tree) | PASS direct and routed fresh results, paired TMP117 at 25 °C and TMP102 at −1 °C, peer 1/1. Both local peer trees matched all 111 files of archive `0791429f8fce1170e2082f1b011456fc461318b8`. |
+
+Managed PlatformIO 6.2.0 used the [offline SPDX procedure](prompt_58.md#managed-archive)
+for packing only. Verified the same v3.28.0 SHA-256 and Git blob.
+
+```powershell
+.\scripts\pio.cmd pkg pack . --output build/p62/TMP11x.tar.gz
+python -B tools/check_package.py --archive build/p62/TMP11x.tar.gz --generator "MinGW Makefiles"
+```
+
+PASS. Archive SHA-256 `a560ec637e2e94bb9feb568b91525bada718727deb52e927b1eceb393d0204bf`.
+All 45 files matched byte for byte. Source, extracted and relocated
+consumers ran 1.0.0.
+
+### Firmware acceptance
+
+Repeated the [IDF commands](prompt_58.md#esp-idf-links) and
+[Arduino profile loop](prompt_58.md#arduino-links) with `$sha = git rev-parse HEAD`
+on the reviewed source. All 18 links and image checks passed.
+
+- ESP-IDF 5.5.5 at `b774170f` linked S2 minimal, basic and address,
+  S3 minimal, basic, two-address, address and bench, and P4 default,
+  direct and paired. The first S2 and P4 attempts stalled in ccache
+  compiling `esp_app_desc.c`. Stopped those workers and reran with
+  `CCACHE_DIR=$PWD/build/p58/ccache` and
+  `IDF_COMPONENT_CACHE_PATH=$PWD/build/p58/component-cache`.
+  The S3 address flash-set check rejected a receipt containing both
+  `d33d676` and `86770a6`. Archived the generated IDF records in
+  `build/p62/prior-idf-records` and reran both S2 and S3 with fresh receipts.
+- Arduino 3.3.11 on platform 55.3.311 linked S2 and S3 default, boundary
+  and bench, plus S3 address. Used the same local toolchain mapping
+  and cache, with separate `build/p62/$t-$variant` outputs. The offline
+  dependency refresh warned about shared uv cache access. Installed
+  esptool 5.3.0 produced the images.
+
+All 13 CLI receipts matched the review SHA and linked ELF and BIN hashes.
+All four S3 address and bench flash sets passed offline revalidation.
+No device was accessed or flashed. These builds leave the accepted
+fixture inventory and physical evidence gates unchanged.
+
+### Handoff
+
+`audit-56-58` is complete in this report. [Stage 59](../prompts/59_bus-level-commands.md)
+can consume the audited contract and owner interface. Stage 64 retains
+the silicon evidence gates. COMMON batches deliberate CI for stage 62.
+No source fixes were needed during acceptance. The closure records passed
+`python -B scripts/check_promptset.py`, `git diff --check b60dd6f HEAD`
+and `git diff --check HEAD`. The wrapper owns the documentation commit
+and upstream synchronization.
