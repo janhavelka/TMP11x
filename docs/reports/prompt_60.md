@@ -2,8 +2,8 @@
 
 **PARTIAL, phase b, 2026-12-14.** Read-only image capture, selected-field
 comparison, the host EEPROM fixture, guarded scratch writes and private
-programming through idle are checked on all six models.
-Public programming remains disabled pending reload verification.
+programming through individual reload verification are checked on all
+six models. Public programming remains disabled.
 No physical commands or deliberate CI dispatch.
 
 ## Inputs
@@ -400,12 +400,73 @@ and 40 regressions, all 14 pinned hashes and whitespace passed.
 Managed PlatformIO reported 6.2.0. The wrapper owns the new native
 receipt, commit and sync.
 
+## Private reload verification
+
+Verified `commit_20261214-051202.json` against the subject and 43 paths
+of `1804d7329550ad38e9eb2270324d7eb5f689bc80` over `268aa52`.
+The wrapper passed 57/57 native tests before committing the edits
+(`local-checks/20261214-052844-native-24760/receipt.json`). The run log
+records the commit at 05:30:16 and synchronization at 05:30:19 Prague
+time. No deferred changes. Both read-only peers stayed at the recorded
+clean revisions. Rechecked the programming flows, stored fields and lock
+bits in SBOS740A pp.17-18,24,26,29, SNOSD82D pp.18-19,25,27,30 and
+SNIS236 pp.20-21,32,34,37.
+
+[ProgramSteps::verifyReload](../../src/Programming.cpp) requires a free
+slot, retained session and owner-witnessed reload on the original unit
+with no intervening writes. Only eligible idle sessions accept a
+general-call witness. The verifier issues no reset. Each attempt starts
+a new ID and startup interval, checks the original raw ID and polls
+locked BUSY at rounded intervals. The verifier reads each issued location
+once in pointer order. Data-only requests leave CONFIG flags alone.
+The comparison masks CONFIG with `07FC` and uses every bit elsewhere.
+
+A complete scan releases the session lockout even if the resulting image
+differs. The result separates the mismatch mask from dispatch history,
+ambiguity and endurance charges. The profile remains uninitialized and
+unresolved dirty fields survive. An incomplete scan retains the lockout.
+The owner must preserve the returned history. MCU restart with missing
+or restored history remains open.
+
+A fresh independent review found that an idle session at address 49 could
+observe foreign EUN at 48 after rebinding. Verification at 49 then cleared
+the foreign latch. Reproduced the diagnostic and incorrect recovery in
+`build/p60/reload-alias-red-tests.log` and `reload-foreign-red-tests.log`.
+[Diagnostics](../../src/Diagnostics.cpp) now require the original model and
+address while a session is idle. The six-model `reloadBinding` regression
+checks refusal before traffic and sticky foreign EUN after completion.
+
+### Reload checks
+
+Edited tree over `1804d73`, same Release MinGW UBSan trap profile as the
+image checks. [Six-model traces](../../test/test_programming.cpp) cover
+startup across wrap, changed revision, EUN, BUSY, incomplete scans, late
+CONFIG effects, all seven issued locations and simultaneous mismatches.
+A lost ACK on data word 08 retains one charge with either matching or
+different readback. The timed fixture initially allowed a third BUSY
+read at tick 12 under a 13 ms budget (`build/p60/reload-timed-tests.log`).
+The stuck case now expires at tick 12 before dispatch. The settling case
+still checks the final data callback under the 13 ms deadline.
+
+```powershell
+cmake --build build/p60/trap --config Release --parallel 6 --target tmp11x_header_checks tmp11x_programming_test tmp11x_power_on_image_test tmp11x_scratch_test tmp11x_eeprom_fixture_test tmp11x_eeprom_test tmp11x_register_transport_test tmp11x_diagnostics_test tmp11x_binding_test tmp11x_job_lifecycle_test tmp11x_adoption_test tmp11x_apply_test tmp11x_trust_test tmp11x_acquisition_test tmp11x_reset_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_general_call_test tmp11x_alert_response_test *> build/p60/reload-build.log
+ctest --test-dir build/p60/trap -C Release -j 3 -R '^(programming|power_on_image|scratch|eeprom_fixture|eeprom|register_transport|diagnostics|binding|job_lifecycle|adoption|apply|trust|acquisition|reset|unverified_reset|reset_outcomes|general_call|alert_response)_cpp$|^(doxygen_public|register_ledger|register_ledger_regressions)$' --output-on-failure --no-tests=error *> build/p60/reload-tests.log
+python -B scripts/check_references.py
+.\scripts\pio.cmd --version
+python -B tools/check_register_ledger.py
+python -B tools/test_check_register_ledger.py *> build/p60/reload-ledger.log
+python -B scripts/check_promptset.py
+git diff --check HEAD
+```
+
+**PASS.** Header isolation and 21/21 focused tests including public Doxygen,
+ledger and ordinary-route checks. All 35 ledger regressions, 14 pinned
+hashes, managed PlatformIO 6.2.0, promptset and whitespace passed.
+The wrapper owns the new native receipt, commit and synchronization.
+
 ## Remaining work
 
-Continue phase b on `eeprom-programming`. Implement state 3 with
-owner-witnessed reload, new independent startup, locked idle proof and
-individual masked readback of every issued location. Retain the charge
-and ambiguity regardless of the resulting image. Exercise interrupted
+Continue phase b on `eeprom-programming`. Exercise interrupted
 power at every boundary, MCU restart and missing history. Complete the
 public operations, guidance and independent review of the full session
 including reload before closure. Stage 61 owns image,

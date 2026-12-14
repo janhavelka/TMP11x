@@ -19,6 +19,8 @@ namespace {
 using namespace ::TMP11x;
 using namespace ::TMP11x::test;
 using detail::ProgramRequest;
+using detail::ProgramReload;
+using detail::ProgramVerification;
 using detail::OperationTestAccess;
 using detail::ProgramSteps;
 using Device = ::TMP11x::TMP11x;
@@ -783,6 +785,180 @@ void aliasConflict(Model model) {
   CHECK(finished.bus.trace.size() == 10);
 }
 
+void reloadBinding(Model model) {
+  Fixture f(model);
+  f.start(highOnly(), 4);
+  CHECK(f.finish(Err::OK).program->awaitingReload);
+  FakeTmp11xDevice other(model);
+  other.words[4] = 0x8000;
+  CHECK(f.bus.attach(0x48, other));
+  auto changed = f.config;
+  changed.i2cAddress = 0x48;
+  CHECK(f.device.bind(changed).ok());
+  f.bus.trace.clear();
+  ProgramVerification out;
+  CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out).is(Err::INVALID_CONFIG));
+  RegisterObservation lock;
+  CHECK(f.device.readRegister(4, lock).is(Err::EEPROM_UNSAFE));
+  CHECK(f.bus.trace.empty() && OperationTestAccess::session(f.device)->issued == 4);
+  CHECK(f.device.bind(f.config).ok());
+  f.chip.powerOn();
+  f.automatic = true;
+  CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
+  f.trace({{15}, {4}, {2}});
+  CHECK(f.device.bind(changed).ok() && f.device.readRegister(4, lock).ok() && lock.raw == 0x8000);
+  other.words[4] = 0;
+  CHECK(f.device.recover().is(Err::EEPROM_UNSAFE));
+}
+
+void reloadBusy(Model model) {
+  for (const bool stuck : {false, true}) {
+    Fixture f(model);
+    f.start(highOnly(), 4);
+    CHECK(f.finish(Err::OK).program->awaitingReload);
+    f.chip.reloadMs = stuck ? 100 : 9;
+    f.chip.powerOn();
+    f.bus.trace.clear();
+    f.config.operationTimeoutMs = stuck ? 12 : 13;
+    f.config.nowMs = [](void* user) {
+      auto& f = *static_cast<Fixture*>(user);
+      f.chip.advanceMs(1);
+      return f.tick++;
+    };
+    CHECK(f.device.bind(f.config).ok());
+    f.tick = 0;
+    ProgramVerification out;
+    const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+    CHECK(out.lock && out.lock->observedAtMs == 10 && out.lock->busy() == stuck);
+    if (stuck) {
+      f.trace({{15}, {4}, {4}});
+      CHECK(status.is(Err::OPERATION_TIMEOUT) && out.failedPointer == 4 && !out.reloadedLocked);
+      CHECK(OperationTestAccess::session(f.device)->awaitingReload && f.device.getSettingsSnapshot().eepromUnsafe);
+    } else {
+      f.trace({{15}, {4}, {4}, {2}});
+      CHECK(status.ok() && out.reloadedLocked);
+    }
+  }
+}
+
+void reloadWords(Model model) {
+  for (const bool mismatch : {false, true}) {
+    Fixture f(model);
+    f.start(f.full(), 0x1EE);
+    CHECK(f.finish(Err::OK, 32).program->completed == 0x1EE);
+    CHECK(f.reset().aggregateAck());
+    f.chip.words[1] |= 0xE803;  // Flags, MOD1 and nonpersistent low bits.
+    if (mismatch) {
+      f.chip.words[1] ^= 0x0004;
+      f.chip.words[2] ^= 0x8000;
+      f.chip.words[7] ^= 1;
+      f.chip.words[8] ^= 0x8000;
+    }
+    f.bus.trace.clear();
+    f.automatic = true;
+    f.tick = UINT32_MAX - 3;
+    ProgramVerification out;
+    CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
+    CHECK(!out.reloadedLocked && out.session.issued == 0x1EE && f.bus.trace.empty());
+    const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_GENERAL_CALL, out);
+    CHECK(status.is(mismatch ? Err::CONFIG_MISMATCH : Err::OK));
+    f.trace({{15}, {4}, {1}, {2}, {3}, {5}, {6}, {7}, {8}});
+    CHECK(out.reloadedLocked && !out.failedPointer && out.checked == 0x1EE);
+    CHECK(out.mismatched == (mismatch ? 0x186 : 0));
+    CHECK(out.lock && out.lock->observedAtMs == 3 && !out.lock->busy() && !out.lock->unlocked());
+    CHECK(out.words[1] == (mismatch ? 0xEE27 : 0xEE23) && out.words[7] == (mismatch ? 0xFFFF : 0xFFFE));
+    CHECK(f.device.getAlertStatus().readClearMask == 0xE000 && !(f.chip.words[1] & 0xE000));
+    CHECK(!OperationTestAccess::session(f.device) && !f.device.getSettingsSnapshot().eepromUnsafe);
+    CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::UNKNOWN);
+    CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_GENERAL_CALL, out)
+              .is(Err::RESULT_NOT_AVAILABLE));
+  }
+}
+
+void ambiguousReload(Model model) {
+  for (const bool applied : {false, true}) {
+    Fixture f(model);
+    ProgramRequest request;
+    request.consent = TraceabilityLoss::ACKNOWLEDGE;
+    request.data[f.four ? 3 : 2] = 0x1234;
+    f.bus.script.resize(f.four ? 12 : 11);
+    auto& fault = f.bus.script.back();
+    fault.status = Status::Error(Err::I2C_TIMEOUT, "lost ACK at the final data word");
+    if (applied) fault.failedWriteWord = 0x1234;
+    f.start(request, 0x100);
+    const auto result = f.finish(Err::I2C_TIMEOUT);
+    CHECK(result.program->ambiguous == 0x100 && result.program->powerCycleRequired);
+    f.chip.advanceMs(7);
+    f.chip.powerOn();
+    CHECK(f.device.unbind().ok() && f.device.bind(f.config).ok());
+    f.automatic = true;
+    f.bus.trace.clear();
+    ProgramVerification out;
+    CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
+    CHECK(f.bus.trace.empty());
+    const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+    f.trace({{15}, {4}, {8}});
+    CHECK(status.is(applied ? Err::OK : Err::CONFIG_MISMATCH));
+    CHECK(out.session.issued == 0x100 && out.session.ambiguous == 0x100 && out.session.failed == 0x100);
+    CHECK(out.session.lastPossibleWriteMs == result.program->lastPossibleWriteMs);
+    CHECK(out.reloadedLocked && out.checked == 0x100 && out.mismatched == (applied ? 0 : 0x100));
+    CHECK(out.words[8] == (applied ? 0x1234 : 0xABCD));
+    CHECK(f.chip.cycles[8] == (applied ? 1u : 0u));
+  }
+}
+
+void incompleteReload(Model model) {
+  const Frames reads{{15}, {4}, {1}, {2}, {3}, {5}, {6}, {7}, {8}};
+  for (const bool late : {false, true}) {
+    for (std::size_t n = 1; n <= reads.size(); ++n) {
+      Fixture f(model);
+      f.start(f.full(), 0x1EE);
+      CHECK(f.finish(Err::OK, 32).program->awaitingReload);
+      f.chip.powerOn();
+      f.chip.words[1] |= 0xE000;
+      f.bus.trace.clear();
+      f.automatic = true;
+      if (late) f.expireAt = n;
+      else {
+        f.bus.script.resize(n);
+        f.bus.script.back().receivedBytes = 1;
+      }
+      ProgramVerification out;
+      const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+      CHECK(status.is(late ? Err::OPERATION_TIMEOUT : Err::I2C_SHORT_TRANSFER));
+      f.trace(Frames(reads.begin(), reads.begin() + n));
+      CHECK(!out.reloadedLocked && out.failedPointer == reads[n - 1][0]);
+      CHECK(!(out.checked & (1u << *out.failedPointer)) && out.session.issued == 0x1EE);
+      CHECK(OperationTestAccess::session(f.device)->awaitingReload && f.device.getSettingsSnapshot().eepromUnsafe);
+      CHECK(f.device.recover().is(Err::EEPROM_UNSAFE) && f.bus.trace.size() == n);
+      if (n == 3 && late) CHECK(f.device.getAlertStatus().pendingHigh && f.device.getAlertStatus().pendingLow);
+      f.expireAt = 0;
+      f.bus.trace.clear();
+      CHECK(ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out).ok());
+      f.trace(reads);
+    }
+  }
+
+  for (const auto pointer : {15, 4, 1}) {
+    Fixture f(model);
+    f.start(f.full(), 0x1EE);
+    CHECK(f.finish(Err::OK, 32).program->awaitingReload);
+    f.chip.powerOn();
+    f.bus.trace.clear();
+    f.automatic = true;
+    if (pointer == 15) f.chip.words[15] = f.four ? 0x2117 : 0x3117;
+    else if (pointer == 4) f.chip.words[4] = 0x8000;
+    else f.chip.words[1] |= 0x1000;
+    ProgramVerification out;
+    const auto status = ProgramSteps::verifyReload(f.device, ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+    CHECK(status.is(pointer == 15 ? Err::IDENTITY_MISMATCH :
+                    pointer == 4 ? Err::EEPROM_UNSAFE : Err::MEASUREMENT_NOT_READY));
+    CHECK(out.failedPointer == pointer && !out.checked && !out.reloadedLocked);
+    CHECK(OperationTestAccess::session(f.device)->issued == 0x1EE);
+    CHECK(f.bus.trace.size() == (pointer == 15 ? 1u : pointer == 4 ? 2u : 3u));
+  }
+}
+
 void tokenBoundary(Model model) {
   using detail::WritePurpose;
   Fixture f(model);
@@ -827,6 +1003,11 @@ int main() {
     busyAndLoss(model);
     sessionDeadlines(model);
     latePublication(model);
+    reloadBusy(model);
+    reloadBinding(model);
+    reloadWords(model);
+    ambiguousReload(model);
+    incompleteReload(model);
     tokenBoundary(model);
     aliasConflict(model);
   }

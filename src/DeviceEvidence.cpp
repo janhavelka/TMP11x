@@ -108,12 +108,18 @@ void DeviceEvidence::observeBusy(std::optional<std::uint32_t> tick) noexcept {
   live.readyPending = false;
 }
 
+bool DeviceEvidence::sessionTargetBound() const noexcept {
+  if (!device._session) return false;
+  const auto& target = device._session->original.identity;
+  return device._config.model == target.model && device._config.i2cAddress == target.i2cAddress;
+}
+
 // The owner supplies the physical route. Contradictory alias evidence still vetoes
 // a timed check or a broadcast, even when both IDs belong to a compatible family.
 Status DeviceEvidence::checkSessionTarget(TMP11x* const* list, std::size_t count) const noexcept {
   if (!device._session) return Status::Ok();
   const auto& target = device._session->original.identity;
-  if (device._config.i2cAddress != target.i2cAddress || device._config.model != target.model) {
+  if (!sessionTargetBound()) {
     return Status::Error(Err::INVALID_CONFIG, "Restore the programming target");
   }
   for (std::size_t i = 0; i < count; ++i) {

@@ -47,8 +47,9 @@ bool EepromLockObservation::busy() const noexcept {
 Status TMP11x::readDiagnosticWord(std::uint8_t pointer, RegisterObservation& out, bool timestamp) {
   if (jobOccupied()) return jobBusy;
   if (!isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
-  if (_session && !_session->awaitingReload) {
-    return Status::Error(Err::EEPROM_UNSAFE, "Use timed idle verification during programming");
+  // An unrelated target's foreign EUN must never share the session's unlock latch.
+  if (_session && (!_session->awaitingReload || !detail::DeviceEvidence{*this}.sessionTargetBound())) {
+    return Status::Error(Err::EEPROM_UNSAFE, "Restore the idle programming target before diagnostics");
   }
   const auto access = command::accessFor(_config.model, pointer);
   if (access == command::Access::INVALID) return Status::Error(Err::INVALID_PARAM, "Unmapped register pointer");

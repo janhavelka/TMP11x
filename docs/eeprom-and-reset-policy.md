@@ -229,12 +229,12 @@ until the owner has taken the external corrective action above.
 
 The [image capture and comparison API](api-contracts.md#power-on-image)
 and [locked scratch](api-contracts.md#locked-scratch) are available after
-v1.0.0. The [internal job](../src/Programming.cpp) now reaches idle
-awaiting reload. The ledger enforces `locked-scratch`, `session-unlock`
-and `session-program` separately. Public session admission and verification
-after reload remain unavailable. Leave the session adapter permission
-off. Use the selected model's
-register map for each grade. Every model supports programming with
+v1.0.0. The [internal job and verifier](../src/Programming.cpp) cover
+programming and individual readback after a witnessed reload.
+The ledger enforces `locked-scratch`, `session-unlock`
+and `session-program` separately. Public session entry remains
+unavailable. Leave the session adapter permission off. Use the selected
+model's register map for each grade. Every model supports programming with
 stored CONFIG mask `0x07FC`. In a pointer-indexed traceability mask
 (`1 << pointer`), protect `0x01E0` on TMP116/N and `0x0160` on TMP117/M/N
 and TMP119. These masks cover all mapped general-purpose words. TI does

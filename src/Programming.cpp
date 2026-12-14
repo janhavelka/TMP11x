@@ -176,6 +176,89 @@ Status ProgramSteps::verifyIdle(TMP11x& device, TMP11x* const* aliases, std::siz
   return status;
 }
 
+Status ProgramSteps::verifyReload(TMP11x& device, ProgramReload reload, ProgramVerification& out) {
+  out = {};
+  if (device.jobOccupied()) return TMP11x::jobBusy;
+  if (!device.isBound()) return Status::Error(Err::NOT_BOUND, "No sensor binding");
+  if (!device._session) return Status::Error(Err::RESULT_NOT_AVAILABLE, "No pending session");
+  const auto& session = *device._session;
+  out.session = session;
+  const auto& binding = device._config;
+  const auto& target = session.original.identity;
+  DeviceEvidence evidence{device};
+  if (!evidence.sessionTargetBound()) {
+    return Status::Error(Err::INVALID_CONFIG, "Restore the programming target");
+  }
+  if (reload == ProgramReload::SAME_UNIT_GENERAL_CALL) {
+    if (!session.awaitingReload || session.powerCycleRequired) {
+      return Status::Error(Err::EEPROM_UNSAFE, "Session requires a witnessed power cycle");
+    }
+  } else if (reload != ProgramReload::SAME_UNIT_POWER_CYCLE) {
+    return Status::Error(Err::INVALID_PARAM, "Witnessed reload of the same unit required");
+  }
+
+  evidence.invalidateForReset();
+  const auto timing = OperationBudget::validateTiming(binding);
+  if (!timing.ok()) return timing;
+  OperationBudget budget;
+  budget.start(binding, binding.operationTimeoutMs);
+  out.failedPointer = command::deviceId;
+  const auto id = evidence.identifyAfterReset(budget);
+  if (id.transfer.status.ok()) out.identity = device._identity;
+  if (!id.status.ok()) return id.status;
+  if (id.revisionChanged || out.identity.raw != target.raw) {
+    return Status::Error(Err::IDENTITY_MISMATCH, "Programming target changed", out.identity.raw);
+  }
+
+  out.failedPointer = command::eepromUnlock;
+  const auto transport = RegisterTransport::tracked(device);
+  do {
+    const auto grant = budget.awaitDispatch(binding, out.lock ? 1000 : startupWaitUs);
+    if (!grant.ok()) return grant;
+    device._live.startupReady = true;
+    std::uint16_t raw = 0;
+    const auto guard = readWord(transport, command::eepromUnlock, raw, budget.remainingMs);
+    if (guard.status.ok()) {
+      out.lock = EepromLockObservation{raw, guard.completedMs};
+      // Keep the sticky session lockout until every issued location has been read.
+      evidence.observeGuard(raw, guard.completedMs);
+    }
+    const auto status = budget.finishTransfer(guard);
+    if (!status.ok()) return status;
+    if (out.lock->unlocked()) return Status::Error(Err::EEPROM_UNSAFE, "Still unlocked after reload");
+  } while (out.lock->busy());
+
+  const auto configMask = findModelDescriptor(binding.model)->capabilities.storedConfigMask;
+  for (std::uint8_t pointer = 1; pointer < session.words.size(); ++pointer) {
+    if (!(session.issued & bit(pointer))) continue;
+    out.failedPointer = pointer;
+    const auto grant = budget.awaitDispatch(binding);
+    if (!grant.ok()) return grant;
+    auto& word = out.words[pointer];
+    const auto read = readWord(transport, pointer, word, budget.remainingMs);
+    const auto completed = budget.finishTransfer(read);
+    if (command::accessFor(binding.model, pointer) != command::Access::PROTECTED_WORD) {
+      const auto observed = evidence.observeRegister(pointer, word, read, nullptr,
+                                                     ConfigReadSource::PROGRAM, completed.ok());
+      if (completed.ok() && !observed.ok()) return observed;
+    }
+    if (!completed.ok()) return completed;
+    if (pointer == command::config && (word & command::configBusy)) {
+      return Status::Error(Err::MEASUREMENT_NOT_READY, "CONFIG shows reload busy");
+    }
+    const auto mask = pointer == command::config ? configMask : command::wholeWord;
+    out.checked |= bit(pointer);
+    if ((word ^ session.words[pointer]) & mask) out.mismatched |= bit(pointer);
+  }
+
+  out.failedPointer.reset();
+  out.reloadedLocked = true;
+  device._session.reset();
+  device._eepromUnsafe = false;
+  if (out.mismatched) return Status::Error(Err::CONFIG_MISMATCH, "Reloaded words differ", out.mismatched);
+  return Status::Ok();
+}
+
 Status ProgramSteps::dispatch(TMP11x& device, std::uint32_t remainingMs) {
   auto& job = device._job;
   auto& phase = job.program.phase;

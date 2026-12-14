@@ -598,6 +598,15 @@ unlock when it was the last possible write. `awaitingReload` records
 idle, even if `powerCycleRequired` independently forbids general call.
 No mask proves the stored result before individual readback after reload.
 
+The private verifier accepts an owner-witnessed power cycle or, for an
+eligible idle session, a witnessed general-call reload. Hold the same unit
+and exclude intervening writes. The verifier establishes identity and
+startup again, checks for locked idle and reads only issued words. A full
+scan reports every mismatch and releases the session lockout. It leaves
+the profile uninitialized and preserves unresolved dirty fields. An
+incomplete scan retains the lockout. While the session exists, diagnostics
+on this instance require idle and the original model and address.
+
 ### Implemented operation gates
 
 The following are member signatures in abbreviated C++ notation. Actions

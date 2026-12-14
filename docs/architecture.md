@@ -175,8 +175,11 @@ complete unlocked idle read and consumes its selection once.
 The instance retains the session separately from the slot. The result
 copies dispatch evidence on every exit. `DeviceEvidence` checks the
 segment veto and the original identity against known alias IDs.
-The private job stops at idle awaiting reload. Public session entry
-and post-reload verification remain open.
+The job stops at idle awaiting reload. The private verifier uses a
+new tracked budget and reads ID, lock and each issued location after
+an owner-witnessed reload. Only the complete scan releases the session.
+It returns the original dispatch history alongside the resulting words.
+Public session entry remains open.
 
 The public `configure` checks the binding and
 passes the candidate settings to that same apply engine. Cache inspection
@@ -316,7 +319,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 
 | ID | Boundary across typed calls, jobs and shared CLI |
 | --- | --- |
-| X01 | Ordinary routes forbid unlock, programming and data-shadow writes. The separate `writeEepromScratch` requires all original words, traceability acknowledgement and an immediate guard. The private programming job reaches idle awaiting reload. Stage 61 owns the CLI. |
+| X01 | Ordinary routes forbid unlock, programming and data-shadow writes. The separate `writeEepromScratch` requires all original words, traceability acknowledgement and an immediate guard. The private verifier checks issued words after witnessed reload. Stage 61 owns the CLI. |
 | X02 | Only `generalCallReset` uses the optional segment write hook. `verifyGeneralCallIdle` checks a target and its aliases after observed EUN or BUSY. TEMP pointer `0x00` always goes to the bound unicast address. |
 | X03 | Only `scanAlertResponses` receives at `0x0C`. Caller storage bounds work and preserves raw responses, including uncertain bytes. Only an identified address NACK with zero bytes finishes normally. `config` uses addressed CONFIG acknowledgement. |
 | X04 | A retained TEMP receive requires continuous ownership since a successful acquisition. Diagnostics and snapshots always send a pointer and invalidate the selection. Arbitrary writes and multiword bursts remain excluded. |
