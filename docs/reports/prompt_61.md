@@ -2324,15 +2324,238 @@ and CTest commands. The wrapper owns the new native run and commit.
 | `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Passed ten earlier clean S3 flash sets, both direct segment examples and all 52 accepted v1 rows including four with trace. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
 
+## Serial PROGRAM reload
+
+Stage 61 b continues on main from
+`87793f89b85ed14d9bc13d3abfbe7dd948026536`. The previous commit
+matched the 17 requested paths over `82db387`. Wrapper receipt
+`20261215-125138-native-58656` passed 75/75 native tests on the edits
+before commit. The run log records the commit at 12:55:33 and equality
+with origin/main at 12:55:37 Prague time on 2026-12-15. Reused the
+[entry audit](#input-evidence) and stage 60 commissioning contract.
+The clean read-only TMP1x2 checkout remained at `0d5b1ab`. Kept its
+inconclusive interruption outcome. Recovery here also requires the
+unit ledger and independent controller checkpoint.
+
+### Direct verification and accounting
+
+The [serial path](../../tools/hil_tmp11x_program_serial.py) advances
+`hil-runner-v2` against the existing `cli-full-features`
+[direct verification](../cli-protocol.md#direct-program-verification).
+Rechecked programming, BUSY, CONFIG persistence and read effects in
+SBOS740A pp. 6, 17–18, 26, 29, SNOSD82D pp. 7, 18–19, 27, 30 and
+SNIS236 pp. 8, 20–21, 34, 37. The minimum programming wait is driver
+policy. A typical time cannot prove completion. No changes to silicon
+policy, firmware, grammar or inventory.
+
+- Use the retrieved token on the original port. A fresh PENDING boot
+  must have zero transfers and uses the saved result request as token.
+  Never reissue a poll or start a new job on that boot.
+- Check the single timed idle read. Only then call the separate
+  [witness](../testing.md#serial-program-reload) under both file locks.
+  Recheck authority and counters. The [owner](../../tools/hil_tmp11x_owner.py)
+  saves the witness with the next generation intent before reload.
+  No simulator event or power control enters the serial stream.
+- Compare the returned plan with the saved targets, original ID, masks,
+  unlock outcome and write timestamp. Count the ID, guard and every
+  issued read. Allow additional BUSY checks within the dispatch and
+  timing limits. Counts alone cannot identify the physical transfers.
+  The raw transcript retains an incomplete prefix. A partial, lost or
+  contradictory response leaves the release intent outstanding.
+- Complete locked readback advances the controller even on mismatch.
+  Only a match or a full skip permits the new nine-word capture. Record
+  ID and all model-specific data words for each issued location.
+  Compare the entire stored image, including unselected fields. A lost
+  write ACK stays ambiguous even on matching readback. The first
+  verified session leaves both holds in place for restoration.
+
+### Serial reload review
+
+Two independent read-only reviewers checked protected history, restart
+authority, timestamps and destructive reads. Reproduced the gaps with
+the working diff. The new three-test subset reported eight failed
+assertions before the fixes. The expanded eight-test subset passed
+afterward. See `build/p61/reload/review-red.log` and `review.log`.
+
+- A pending open replaced a conflicting capture selection. Check the
+  selection before grant validation and port open on both paths.
+- Removing the archive digest could suppress witness validation during
+  reconstruction. Require a SHA-256 on every protected visit and check
+  the witness based on protected ownership.
+- Time the fresh S3 guard from its own clock origin. On the original
+  boot bound the shutdown CONFIG timestamp between the last original
+  guard and the last possible write. Allow same-tick reads and wrap.
+- Preserve pending flags and first-event attribution within a boot.
+  Check newly reported flags against the single CONFIG observation
+  after a restart or at the full image boundary.
+
+### Serial reload checks
+
+Tested the edits over `87793f8` with Python 3.12.10, CMake 4.0.1 and
+MinGW GCC 15.1.0. `.\scripts\pio.cmd --version` confirmed managed Core
+6.2.0. Logs are in `build/p61/reload` and `build/p61/paired`. The latter
+contains the expanded CMake and CTest commands. The wrapper owns the
+standard native run and commit.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B test/test_hil_program_serial.py build/p61/host/tmp11x_cli_direct_program_fixture.exe` | Passed 49 tests. Replayed compiled Q2/R2 traffic for pointer 7 on six models and CONFIG on TMP117. Checked extra BUSY reads, missing or altered witnesses, stale history, lost authority during power and fragmented reload, wrap, partial readback and mismatch. A failed job with no issued locations still required verification after unlock. |
+| `python -B build/p61/paired/focused.py configure build headers`, then `python -B build/p61/paired/focused.py ctest` | Passed 30 Release targets and isolated headers in `build/p61/host`, then 45/45 focused tests at `-j 4` in 256.74 s. Paired sweep passed in 75.56 s. No overlapping check batch. |
+| `.\build\p61\paired\trap.ps1` | Passed 8/8 focused Release tests with `-fsanitize=undefined -fsanitize-undefined-trap-on-error` in `build/p61/unit/trap` in 107.58 s. |
+| `python -B build/p61/admit/clean.py`, `python -B build/p61/paired/real_sets.py`, `python -B build/p61/polls/real_sets.py`, `python -B build/p61/reload/real_sets.py` | Both clean PROGRAM archives from `build/p61/mcu/clean1-a1f6f86.json` passed boot, reservation, dispatch and reload tests on a double. Each full test used 44 Q2 requests and reached generation 4 CLEAN with both charges held. Ordinary serial admission refused both. |
+| Firmware image, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 tests respectively. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned PDF hashes and six model maps. Passed 35 ledger and nine package regression tests. |
+| `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Passed ten earlier clean S3 flash sets, both direct segment examples and all 52 accepted v1 rows including four with trace. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
+
+### Deferred reload checkpoint
+
+The wrapper deferred the 16 paths in `commit_20261215-125703.json`
+over `87793f8`. Receipt `20261215-132104-native-48688` passed whitespace,
+configure and build. Native CTest failed 1 of 75 tests. In `04.log`,
+`hil_runner_program_serial` caught a timeout before the reservation
+existed in `test_lost_program_replies`. The log does not identify which
+earlier request expired. No commit followed. Rechecked the previous
+commit, upstream receipt, manifest order, prerequisites, source pages
+and entire deferred diff. The managed Core and host versions above
+are unchanged.
+
+The four lost-reply tests had shortened every request to 0.5 seconds,
+including boot and durable publication. In `build/p61/reload`,
+`python -B build/p61/reload/slow_setup.py` delayed the initial challenge
+read by 0.6 seconds. It reproduced the empty visit list and three other
+failures in `slow-red.log`. Keep the five-second host budget and move
+only the test loop clock past the deadline on the missing response.
+The normal asynchronous cancellation path still runs. Check the last
+frame or remaining responses and retain the original debit assertions.
+The delayed tests passed 4/4 in `slow-green.log`.
+
+Two fresh independent read-only reviews covered protected ownership
+and destructive reads. Reproduced all findings on the working diff.
+The four regression tests in `retry-red.log` reported ten failures.
+The expanded subset passed 9/9 in `retry-green.log`.
+
+- Reject release, reload or restored-boot fields before the release
+  step, including an entry with premature trace words. Compare the
+  two release records by canonical bytes. An integer cannot substitute
+  for a boolean on either side.
+- Check the minimum interval from the original guard and any reported
+  shutdown CONFIG read to the last possible write. Each earlier
+  location needs the [driver wait](../../src/Programming.cpp) plus
+  the [clock phase allowance](../../src/OperationBudget.cpp). For two
+  words a last write at 151 after CONFIG at 150 fails. Tick 158 passes.
+- Check first-event attribution before reservation. A matching error
+  across all later replies cannot repair a false initial timestamp.
+
+Additional negative tests in `alert-red.log` exposed unsupported scan
+fields, a changed profile generation and a retained LOW with no
+supporting CONFIG observation. Use the job's flag union to bound
+possible new alerts on the original boot. Recheck the same scan
+schema before reservation and after verification. An initial assumption
+of zero alert loss failed all seven compiled replay cases in
+`alert-green.log`. The [S3](../../examples/esp32/S3ProgramConsole.h)
+and [replacement fixture controller](../../test/cli/Fixture.h)
+invalidate live state after binding. Require possible loss from the
+first scan onward. The scripted replies now mirror that boot. The
+six-test subset including all compiled cases passed in `alert-fixed.log`.
+
+### Reload retry checks
+
+Repeated the [serial reload checks](#serial-reload-checks) on the
+revised edits over `87793f8`. The expanded Release commands and trap
+logs are in `build/p61/paired`. The serial log is
+`build/p61/reload/serial-retry.log`. Other repeat logs are in
+`build/p61/reload/retry`. The wrapper owns the new native receipt,
+commit and upstream verification.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B test/test_hil_program_serial.py build/p61/host/tmp11x_cli_direct_program_fixture.exe`, `python -B build/p61/reload/slow_setup.py` | Passed 53 tests and all four delayed cases on the revised runner. |
+| `python -B build/p61/paired/focused.py configure build headers`, then `python -B build/p61/paired/focused.py ctest` | Passed 30 Release targets and isolated headers in `build/p61/host`, then 45/45 focused tests in 255.94 s. The serial suite passed in 58.22 s. No overlapping checks. |
+| `.\build\p61\paired\trap.ps1` | Passed 8/8 focused Release tests under UBSan trap in `build/p61/unit/trap` in 105.49 s, including the serial suite in 60.10 s. |
+| Boot, reservation, dispatch and reload archive commands above | Both clean S3 archives passed on the double through generation 4 CLEAN, 44 Q2 requests and both charges held. Ordinary admission refused both. |
+| Earlier archive and example replays above | Ten earlier sets rejected as PROGRAM. Both direct segment examples and all 52 v1 rows including four with trace passed. |
+| Image, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 tests respectively. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned hashes and six model maps. Passed 35 ledger and nine package regression tests. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed Doxygen and links, 70 stages, 40 promptset tests and whitespace. |
+
+### Windows checkpoint contention
+
+The wrapper deferred all 16 paths in `commit_20261215-132703.json`.
+Receipt `20261215-134600-native-31392` over `87793f8` passed whitespace,
+configure and build. Native CTest passed 74/75. In `04.log`,
+`test_lost_witness_authority` failed in `owner.boot` before reaching
+the witness. Windows denied replacement of `protected/unit.json` with
+error 5 after the ledger had advanced. The log does not identify the
+process holding the file. The previous timeout fix remains in the diff.
+No commit followed either failed receipt.
+
+Rechecked the deferred diff, manifest, current upstream receipt,
+stage 60 handoff and the same pinned pages listed under
+[direct verification](#direct-verification-and-accounting). The
+read-only TMP1x2 checkout remained clean at `0d5b1ab`. Kept interruption
+inconclusive. No changes to the protocol, accepted images or firmware.
+
+An open reader reproduced error 5 on a local temporary checkpoint.
+The [JSON writer](../../tools/hil_tmp11x_restoration.py) retries only
+the atomic replacement on Windows errors 5 and 32. It reuses the same
+closed, synced file under the caller's existing locks. Four waits
+total 150 ms of requested delay. Persistent denial raises the error.
+The live issuer stops and a split publication blocks the next open.
+No transaction, serial request or I2C transfer is replayed.
+
+### Review of the deferred reload
+
+Two fresh parallel read-only reviews covered protected publication,
+restart, timing and destructive reads. Verified their findings
+on the working diff over `87793f8`. The new cases in `review-red.log`
+reported ten failed assertions and one error. In the latter case the
+invalid mixed flag was detected only after acknowledging release.
+
+- A failed job with no issued locations could claim an unlock with an
+  empty journal. The [ledger](../../tools/hil_tmp11x_budget.py) now
+  requires the ordered shutdown and unlock transfers before reopening
+  PENDING. Tested absent, truncated and untransferred unlock records
+  with matching checkpoints. Kept the valid zero-location finish.
+- A HIGH during shutdown could admit an unrelated LOW on THERM
+  readback. Check the possible sources of each flag separately. Require
+  [first-event attribution](../../src/DeviceEvidence.cpp) and a valid
+  timestamp on the same controller. Check generation zero on the last
+  job read as well as the scans.
+- A preimage ending at the 1000 ms deadline reached reservation. Apply
+  the [operation budget](../../src/PowerOnImage.cpp) to both images.
+
+### Publication checks
+
+Tested the 16 deferred paths plus the ledger and JSON writer over
+`87793f8` with Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0.
+`.\scripts\pio.cmd --version` confirmed managed Core 6.2.0. Logs are
+in `build/p61/reload/publication` and `build/p61/paired`. The latter
+contains the expanded build and CTest commands. The wrapper owns the
+new full native run, commit and upstream verification.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B test/test_hil_program_serial.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v` | All 56 passed. The four contention and interruption cases reproduced the denial before the fix and passed afterward. The combined review subset passed 11/11. |
+| `python -B build/p61/reload/publication/reader.py`, `python -B build/p61/reload/slow_setup.py` | A real Windows reader denied the PENDING checkpoint rename. The old bytes were intact. The second attempt succeeded after close with one A2, eight Q2, one release and both charges held. All four delayed setup cases passed. |
+| `python -B build/p61/paired/focused.py configure build headers`, then `python -B build/p61/paired/focused.py ctest` | Passed 30 Release targets and isolated headers in `build/p61/host`, then 45/45 in 260.52 s including the serial suite in 68.38 s. No overlapping checks. |
+| `.\build\p61\paired\trap.ps1` | Passed 8/8 focused Release tests under UBSan trap in `build/p61/unit/trap` in 113.07 s, including the serial suite in 67.85 s. |
+| Archive and example commands from [serial reload checks](#serial-reload-checks) | Both clean S3 PROGRAM archives reached generation 4 CLEAN on the double with 44 Q2 and both charges held. Ordinary admission refused both. Ten earlier sets rejected as PROGRAM. Both direct segment examples and all 52 v1 rows including four with trace passed. |
+| Image, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 tests respectively. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned hashes and six model maps. Passed 35 ledger and nine package regression tests. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed Doxygen and links, 70 stages, 40 promptset tests and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Serial programming still needs separate
 owner installation of the local records and first enrollment. Continue
-on the same admitted stream after retrieval. Require timely idle, an
-external power-cycle witness, verified reload, the full postimage
-and restoration. A new PENDING boot may verify only the saved result.
+on the original stream after verified programming. Capture a fresh
+restoration preimage, dispatch the reserved second job, verify its own
+reload and close only on full restoration. Integrate the operator
+selection, external witness source and evidence output. A new PENDING
+boot may verify only the saved result.
 Preserve both holds on interruption. Recheck grant,
 image and scope before every mutation.
 General-call reload during PROGRAM requires its own segment authority,

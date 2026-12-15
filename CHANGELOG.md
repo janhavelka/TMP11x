@@ -58,6 +58,9 @@ resuming writes after a restart.
 Added offline manual PROGRAM dispatch through result retrieval. The
 serial owner saves each possible write before polling and checks
 counter changes, repeated guard reads and the returned plan.
+Added offline verification of a retrieved or restored PROGRAM result.
+The serial owner checks a separate power-cycle witness, locked readback
+and a full power-on image. A restart cannot resume writes.
 Ordinary serial campaigns keep these images blocked.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.

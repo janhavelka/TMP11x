@@ -6,6 +6,7 @@ import os
 from datetime import datetime, timezone
 from pathlib import Path
 import tempfile
+import time
 
 
 UNIT_FIELDS = ("fixture", "port", "model", "address", "route", "peers")
@@ -37,7 +38,17 @@ def replace_json(path, data):
             file.write(encoded(data))
             file.flush()
             os.fsync(file.fileno())
-        os.replace(filename, path)
+        # A Windows reader can briefly deny replacement even after our
+        # handle closes. Keep the same synced file and the caller's locks.
+        # Never retry a write, a flush or the enclosing transaction.
+        for attempt in range(5):
+            try:
+                os.replace(filename, path)
+                break
+            except PermissionError as error:
+                if getattr(error, "winerror", None) not in (5, 32) or attempt == 4:
+                    raise
+                time.sleep(0.01 * 2**attempt)
     finally:
         Path(filename).unlink(missing_ok=True)
 

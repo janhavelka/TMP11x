@@ -277,8 +277,10 @@ reopen the same partition and verify both programming and restoration.
 Only the dedicated [S3 PROGRAM profiles](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md#program-flash-layout)
 enable programming after owner admission. An [offline serial test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#serial-program-boot)
 checks the unit's protected history, reserves programming and restoration
-cycles and takes the manual job result on a port double. Both charges
-stay open through retrieval.
+cycles and takes the manual job result on a port double. The
+[reload test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#serial-program-reload)
+requires a separate power-cycle witness after idle and checks the full
+power-on image. Both charges stay open until verified restoration.
 Ordinary serial campaigns reject those profiles. No physical programming
 has been qualified.
 

@@ -385,6 +385,18 @@ must identify the selected build, session, generation and CLEAN or
 PENDING state. A pending result needs the original request correlation.
 Reject mixed frames, changed authority, disconnects, timeouts and
 lost replies. Inspect the boot-only transcript for one A2 and no Q2.
+For reply loss the double leaves the selected response empty. It
+advances the event loop clock past the deadline on the next read.
+Keep the normal request timeout during boot and ledger publication.
+Check the exact last request before examining the retained charge.
+
+For checkpoint contention, deny the atomic replacement while the owner
+acknowledges a PENDING boot. The [JSON writer](../tools/hil_tmp11x_restoration.py)
+can retry the same synced temporary file after Windows access or sharing
+errors 5 and 32. It waits 10, 20, 40 and 80 ms between attempts. Verify
+that both locks stay held and A2 and reload each appear once. Persistent
+denial leaves a split publication that blocks the next open. Other I/O
+errors propagate immediately. No serial command is retried.
 
 For the [paired reservation](architecture.md#serial-boot-checkpoint)
 test, require six remaining controller slots, a CLEAN boot and the
@@ -392,6 +404,10 @@ five external reload assertions. Bind `power_on_image` to that exact
 array in reviewed prose. Verify each fragment against both files, the
 original grant and the complete archive. Expect [five Q2 requests](cli-protocol.md#direct-program-boot)
 on one stream. Refuse prior traffic before CONFIG can clear flags.
+The [S3 console](../examples/esp32/S3ProgramConsole.h) invalidates live
+state after binding. Require `alert_loss=1` even with zero initial
+transfers. The first CONFIG read must account for every retained event
+and its origin. All captured words belong to profile generation zero.
 Compare the complete capture with the proposed restoration before
 reserving both cycles at each selected pointer. Exiting retains the hold.
 
@@ -422,8 +438,56 @@ Inject extra guard reads, repeated wake ticks, timeout, lost serial
 replies, failed I2C acknowledgements and changed authority during a
 short write. Require the original charges on every exit. A result alone
 cannot establish stored values or authorize another job. These helpers
-have no command-line entry point. External reload evidence, restoration
-on the serial stream and physical qualification remain open.
+have no command-line entry point.
+
+### Serial PROGRAM reload
+
+Run the same [serial suite](#serial-program-boot). The
+[serial owner](../tools/hil_tmp11x_program_serial.py) finishes a
+retrieved result on the original port. The test also exercises
+`finish_pending` on a separate fresh boot. That path accepts only the
+recorded PENDING result, sends no job commands and closes the port.
+The six-model test replays compiled replies through the full scan.
+Only the private native pipes carry simulated power events.
+
+The asynchronous witness callback runs once after a successful
+`program-idle` and its counter check. The callback must return the
+exact `physical_unit`, `model`, integer `address` and wire strings
+`session`, `token` and `idle_req` supplied in its request. It must
+independently attest `witnessed_power_cycle`, `same_target`,
+`stable_power`, `exclusive` and `no_writes` as true booleans. It
+shares the per-request timeout and must leave the controller running.
+The test double supplies synthetic evidence only. A matching record
+cannot authenticate a fixture or prove a physical power transition.
+
+| Observation | Expected record |
+| --- | --- |
+| Complete skip | No idle or power request. Repeat the nine-word capture under the original witness. |
+| Possible unlock, even with no issued locations | Check fresh idle, witness and unchanged counters before release. Inspect `controller.intent` if a reply is lost. |
+| Incomplete readback | Keep the raw prefix in the transcript, the release intent and both charges. No retry. |
+| Complete locked mismatch | Record the CLEAN generation and mismatches. Stop before reconciliation. |
+| Matching readback | Check a new nine-word image, including unselected words. Compare only stored CONFIG bits for persistence. Retain the read effects separately. |
+| Failed dispatch followed by matching readback | Keep the failure, ambiguity and available trace words. No restoration or credit. |
+
+Inspect `journal.program.release.cycle`, the matching idle request,
+the original dispatch status and each issued location's `after` image.
+Require identical typed witnesses in the journal and generation log.
+Reject a PENDING record that already claims a release or reload, even
+when its checkpoint matches. Require observed shutdown and unlock
+transfers even if no location write started. On the original boot compare the last
+write time with the original guard and any reported shutdown CONFIG
+time. Each earlier issued word requires at least eight milliseconds
+under the driver's one-millisecond clock policy.
+
+Check that each successful image fits the 1000 ms operation budget.
+For each new pending HIGH or LOW, require a possible source in the
+shutdown observations or an ALERT-mode CONFIG read. THERM readback
+cannot latch either event. A first event during programming has source
+9, generation zero and mixed or unknown attribution. Check its time
+against the shutdown interval or the actual reload CONFIG read.
+
+Only a verified restoration can close the visit. Serial restoration,
+operator integration and physical qualification remain open.
 
 ### Direct owner rehearsal
 

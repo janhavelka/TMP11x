@@ -385,6 +385,13 @@ def _check_writes(visit, phase, entry):
                 locations.append(write["pointer"])
     if history is None:
         return
+    # Even a failed job with no issued locations can leave the part
+    # unlocked. Require the shutdown and unlock transfers in that case.
+    unlock = history["unlock"]
+    attempted = unlock is not None and unlock["status"] != "I2C_NOT_STARTED"
+    transferred = len(entry["writes"]) >= 2 and entry["writes"][1]["observed"]["transfer"]
+    if attempted != transferred:
+        raise ValueError("protected unlock disagrees with write history")
     complete = _check_masks(original, targets, history)
     issued = history["issued"]
     if (not previous < history["result_request"] or encoded(history["words"]) != encoded(targets)

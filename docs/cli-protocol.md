@@ -479,6 +479,16 @@ or idle correlation. A rejected token or ID on `program-reload` cannot
 initiate verification. Record the original plan, checked prefix and
 mismatches as for the host fixture. No readback refunds a write.
 
+The [serial reload test](testing.md#serial-program-reload) checks one
+additional combined read for idle and unchanged counters across the
+external witness. On a fresh PENDING boot the first `xfer` must show
+zero attempts and the cached ID remains null through idle. In either
+case reload needs the same raw ID, a locked idle guard and one read per
+issued location. Additional BUSY checks consume time and reads. A CONFIG
+read can acknowledge flags. Check `route_may_clear` against the issued
+mask and retain the alert history across the following power-on scan.
+Never use a tick saved on another controller to time a new wait.
+
 A failed journal check returns `EEPROM_UNSAFE` with `program_blocked=1`
 and blocks further bus traffic for the rest of the boot. On a failed
 poll confirmation the CLI cancels the job before the transfer. Take

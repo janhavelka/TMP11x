@@ -1,4 +1,4 @@
-"""PROGRAM boot, paired reservations and manual polls on a serial double. No physical access."""
+"""PROGRAM boot, reservations, manual polls and witnessed reload on a serial double."""
 
 import asyncio
 from copy import deepcopy
@@ -20,7 +20,7 @@ from test_hil_serial import grant
 from test_check_firmware_image import fixture_program, PROGRAM_ROUTES
 from check_fixture_flash import describe
 from hil_tmp11x_power_on import WITNESS
-from hil_tmp11x_program_serial import _admitted, _program, _reservation, verify_boot
+from hil_tmp11x_program_serial import _admitted, _finish, _program, _reservation, finish_pending, verify_boot
 from hil_tmp11x_restoration import encoded
 
 
@@ -36,6 +36,8 @@ class Port:
         self.sent = bytearray()
         self.is_open = False
         self.chunk = 256
+        self.expire_read = False
+        self.clock_patch = None
         self.after_write = self.before_read = lambda: None
 
     def open(self):
@@ -43,6 +45,13 @@ class Port:
 
     def read(self, size):
         self.before_read()
+        if self.expire_read and self.clock_patch is None:
+            # Move the loop clock past wait_for's deadline only on the
+            # missing reply. Boot and durable writes keep their full budget.
+            loop = asyncio.get_running_loop()
+            clock = loop.time
+            self.clock_patch = patch.object(loop, "time", lambda: clock() + 6)
+            self.clock_patch.start()
         n = min(size, self.chunk)
         data = bytes(self.input[:n])
         del self.input[:n]
@@ -54,9 +63,13 @@ class Port:
         self.after_write()
         if self.sent.endswith(b"\n"):
             self.input.extend(self.reply)
+            self.expire_read = self.reply == b""
         return len(part)
 
     def close(self):
+        if self.clock_patch is not None:
+            self.clock_patch.stop()
+            self.clock_patch = None
         self.is_open = False
 
 
@@ -143,7 +156,8 @@ class SerialBoot(unittest.TestCase):
         lines = (ROOT / "test/cli/program-direct.golden").read_bytes().splitlines()
         rows = [line + b"\n" for line in lines]
         self.responses = [self.port.reply, rows[1], rows[2], frame(INITIAL), b"".join(rows[4:14]), rows[14]]
-
+        # The S3 invalidates live state at bind, as does the second native boot.
+        self.alter(4, "alert_loss=0", "alert_loss=1")
         self.port.after_write = self.respond
 
     def respond(self):
@@ -207,18 +221,466 @@ class SerialBoot(unittest.TestCase):
         self.responses.append(line(44, **op) + b"".join(line(i) for i in range(45, 50)) + line(50, **(end or {})))
         counters()
 
-    def dispatch(self):
+    async def cycle(self, request):
+        self.assertTrue(self.port.is_open)
+        self.assertTrue(self.pin.with_name(self.pin.name + ".lock").exists())
+        self.assertTrue(self.path.with_name(self.path.name + ".lock").exists())
+        return dict(request, witnessed_power_cycle=True, same_target=True, stable_power=True,
+                    exclusive=True, no_writes=True)
+
+    def dispatch(self, *, finish=False, cycle=None):
         async def run():
             async with _program(self.args, self.log, witness=WITNESS) as (session, owner, job):
                 self.assertIs(session.reader.port, self.port)
                 self.assertTrue(owner.ready and self.port.is_open)
                 self.assertEqual(self.opens, 1)
+                if finish:
+                    job["finish"] = await _finish(session, owner, power_cycle=cycle)
+                    job.update(log_generation=owner.generation, log_state=owner.state)
                 return job
         try:
             return asyncio.run(run())
         finally:
             self.assertFalse(self.port.is_open)
             self.assertLessEqual(self.opens, 1)
+
+    def finish_script(self, *, extra=0, skip=False, restart=False, lost_ack=False):
+        """Continue the scripted retrieval using the direct golden's row formats."""
+        rows = (ROOT / "test/cli/program-direct.golden").read_text(encoding="ascii").splitlines()
+        if restart:
+            self.args.mode = "program-finish"
+            self.reset_port(frame(f"B2 51 {UNIT} TMP117 75 100000"), session=57, log_state="PENDING",
+                            log_generation=3, restore_status="OK", result_req=36, eeprom_unsafe=1)
+            self.port.after_write = self.respond
+            self.responses = [self.port.reply]
+        elif skip:
+            self.args.program_words = self.args.restore_words
+            self.source.write_bytes(encoded(dict(self.scope, program_words=self.args.program_words)))
+            self.job_script("RRRRR", operation=dict(cleared=0, last_raw=0, last_at=142, last_trust="UNKNOWN"),
+                            end=dict(log_state="CLEAN", skipped=260, issued=0, completed=0, awaiting_reload=0,
+                                     unlock_status="null", unlock_detail="null", last_possible_write_ms="null",
+                                     target_2=0, target_8=17476))
+        elif lost_ack:
+            self.job_script("RRRRRWRRWRWRW", status="I2C_NACK",
+                            operation=dict(last_physical_status="I2C_NACK", last_raw="null", last_ptr=None,
+                                           last_at=None, last_cleared=None, last_trust=None,
+                                           last_generation=None, last_startup_proven=None),
+                            end=dict(completed=4, failed=256, ambiguous=256, awaiting_reload=0, power_cycle_required=1))
+        else:
+            self.job_script()
+        seq = sum(reply.count(b"\n") for reply in self.responses)
+        token = 36 if restart else 1
+        reads, writes = (0, 0) if restart else (14, 0) if skip else (19 - lost_ack, 4)
+
+        def line(number, **changes):
+            nonlocal seq
+            seq += 1
+            fields = dict(item.split("=") for item in rows[number - 1].split()[1:-1])
+            fields.update(session=57 if restart else 37, seq=seq, req=len(self.responses), **changes)
+            return frame("R2 " + " ".join(f"{k}={v}" for k, v in fields.items() if v is not None))
+
+        def counters(target=279):
+            self.responses.append(line(15, id=target, pointer_writes=reads, reads=reads, data_writes=writes))
+
+        if not skip:
+            cached = "null" if restart else 279
+            if restart:
+                counters(cached)
+            idle = len(self.responses)
+            self.responses.append(line(51, id=cached, token=token))
+            reads += 1
+            counters(cached)
+            counters(cached)
+            alerts = dict(last_config_at="null", last_config_source="null", pending_high=0, pending_low=0,
+                          mixed=0, first_source="null", first_mode="null", first_generation="null",
+                          first_at="null") if restart else {}
+            failure = dict(completed=4, failed=256, ambiguous=256, power_cycle_required=1) if lost_ack else {}
+            self.responses.append(line(53, **failure) + line(54, **alerts) + line(
+                55, status="OK", reason=None, token=token, idle_req=idle, guard_raw=0, guard_at=16 if restart else 209,
+                failed_ptr="null", checked=260, readback_2=1200, readback_8=42330, reloaded_locked=1,
+                eeprom_unsafe=0, log_generation=4, log_state="CLEAN"))
+            reads += 4 + extra
+            counters()
+        capture = []
+        for i in range(5, 14):
+            change = {} if skip else {8: dict(raw=1200, counts=1200), 13: dict(raw=42330)}.get(i, {})
+            capture.append(line(i, at=220 + i, startup_proven=1, **change))
+        self.responses.append(b"".join(capture) + line(14, last_config_at=227, alert_loss=1,
+                                                       first_at=227 if restart else 110))
+        reads += 9
+        counters()
+
+    def alter(self, req, old, new):
+        lines = [line.rsplit(b" *", 1)[0].decode("ascii") for line in self.responses[req].splitlines()]
+        self.assertIn(old, " ".join(lines))
+        self.responses[req] = b"".join(frame(body.replace(old, new)) for body in lines)
+
+    def test_witnessed_reload(self):
+        self.finish_script(extra=3)
+        self.port.chunk = 49
+        job = self.dispatch(finish=True, cycle=self.cycle)
+        self.assertFalse(self.responses)
+        self.assertEqual((job["log_state"], job["log_generation"]), ("CLEAN", 4))
+        finish = job["finish"]
+        self.assertTrue(finish["verified"])
+        self.assertEqual((finish["reads"], finish["writes"]), (36, 4))
+        visit = self.held()
+        self.assertEqual(visit["program"], finish["result"])
+        self.assertEqual(visit["journal"], finish["journal"])
+        entry = visit["journal"]["program"]
+        self.assertEqual(entry["release"]["cycle"], dict(physical_unit=UNIT, model="TMP117", address=75,
+                         session="37", token="1", idle_req="38", witnessed_power_cycle=True, same_target=True,
+                         stable_power=True, exclusive=True, no_writes=True))
+        for write in entry["writes"][2:]:
+            self.assertEqual(write["after"], {"15": 279, "5": 4369, "6": 8738, "8": 42330})
+        commands = ["program-idle 1 same-target exclusive sole-alias", "xfer", "xfer",
+                    "program-reload 1 38 witnessed-power-cycle same-target stable-power exclusive no-writes",
+                    "xfer", "power-on-image " + " ".join(WITNESS), "xfer"]
+        self.assertTrue(self.port.sent.endswith(b"".join(frame(f"Q2 37 {i} {cmd}") for i, cmd in enumerate(commands, 38))))
+        self.assertNotIn(b"fixture-", self.port.sent)
+
+    def test_finish_skip(self):
+        self.finish_script(skip=True)
+        self.assertTrue(self.dispatch(finish=True)["finish"]["verified"])
+        self.assertNotIn(b"program-idle", self.port.sent)
+        self.assertNotIn(b"program-reload", self.port.sent)
+        self.assertEqual(self.port.sent.count(b"power-on-image"), 2)
+        self.assertEqual(self.held()["program"]["skipped"], 260)
+
+    def test_finish_ambiguous_write(self):
+        self.finish_script(lost_ack=True)
+        job = self.dispatch(finish=True, cycle=self.cycle)
+        self.assertFalse(job["finish"]["verified"])
+        self.assertEqual(job["log_state"], "CLEAN")
+        visit = self.held()
+        self.assertIsNone(visit["program"])
+        entry = visit["journal"]["program"]
+        self.assertEqual(entry["terminal"]["status"], "I2C_NACK")
+        self.assertEqual(entry["terminal"]["ambiguous"], 256)
+        self.assertEqual(entry["writes"][-1]["after"]["8"], 42330)
+
+    def test_reload_waits_and_wrap(self):
+        self.finish_script()
+        self.alter(41, "guard_at=209", "guard_at=201")
+        with self.assertRaises(ValueError):
+            self.dispatch(finish=True, cycle=self.cycle)
+        self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
+        self.held()
+        self.finish_script()
+        # Wrap between the terminal idle observation and the new guard.
+        for n, field in ((36, "at=126"), (36, "at=130"), (36, "at=134"), (36, "at=138"),
+                         (36, "at=142"), (36, "last_possible_write_ms=180"), (36, "last_at=190"),
+                         (41, "last_possible_write_ms=180"), (41, "last_config_at=150"), (41, "guard_at=209")):
+            name, tick = field.split("=")
+            self.alter(n, field, f"{name}={(int(tick) - 200) % 2**32}")
+        self.assertTrue(self.dispatch(finish=True, cycle=self.cycle)["finish"]["verified"])
+
+    def test_interword_wait_after_shutdown(self):
+        # Two issued words require one full programming wait after the
+        # initial guard (142) and the last shutdown CONFIG read (150).
+        for last in (149, 151, 158):
+            self.finish_script()
+            for req in (36, 41):
+                self.alter(req, "last_possible_write_ms=180", f"last_possible_write_ms={last}")
+            with self.subTest(last=last):
+                if last == 158:
+                    self.assertTrue(self.dispatch(finish=True, cycle=self.cycle)["finish"]["verified"])
+                else:
+                    with self.assertRaises(ValueError):
+                        self.dispatch(finish=True, cycle=self.cycle)
+                    self.assertEqual(self.record()["controller"]["intent"]["action"],
+                                     "result" if last == 149 else "release")
+                    self.held()
+
+    def resume(self, cycle):
+        with patch("secrets.randbelow", return_value=56):
+            return asyncio.run(finish_pending(self.args, self.log, power_cycle=cycle))
+
+    def test_finish_saved_result(self):
+        self.job_script()
+        self.dispatch()
+        self.finish_script(restart=True)
+        evidence = self.resume(self.cycle)
+        self.assertTrue(evidence["finish"]["verified"])
+        self.assertFalse(self.port.is_open)
+        self.assertFalse(self.responses)
+        self.assertIn(frame("Q2 57 2 program-idle 36 same-target exclusive sole-alias"), self.port.sent)
+        self.assertIn(b"Q2 57 5 program-reload 36 2 ", self.port.sent)
+        self.assertNotIn(b" job ", self.port.sent)
+        entry = self.held()["journal"]["program"]
+        self.assertEqual((entry["session"], entry["direct_boot"]["session"]), ("37", "57"))
+        self.assertEqual(entry["release"]["cycle"]["session"], "57")
+
+    def test_finish_requires_current_witness(self):
+        self.job_script()
+        self.dispatch()
+        pending = self.record()
+        for change in (None, True, dict(physical_unit="another"), dict(model="TMP119"), dict(address=72),
+                       dict(session="37"), dict(token="1"), dict(idle_req="1"), dict(witnessed_power_cycle=1),
+                       dict(stable_power=False), dict(same_target=False), dict(no_writes=False), dict(exclusive=False),
+                       dict(simulated=True)):
+            self.seed(pending)
+            self.finish_script(restart=True)
+
+            async def witness(request):
+                return dict(await self.cycle(request), **change) if isinstance(change, dict) else change
+
+            with self.subTest(change=change), self.assertRaises(ValueError):
+                self.resume(witness)
+            self.assertNotIn(b"program-reload", self.port.sent)
+            self.assertIsNone(self.record()["controller"]["intent"])
+            self.assertEqual(self.held(), pending["visits"][0])
+
+    def test_bad_finish_evidence(self):
+        self.job_script()
+        self.dispatch()
+        pending = self.record()
+        for req, old, new in (
+                (1, "data_writes=0", "data_writes=1"),
+                (2, "token=36", "token=1"), (2, "idle_verified=1", "idle_verified=0"),
+                (3, "reads=1", "reads=2"), (4, "data_writes=0", "data_writes=1"),
+                (5, "idle_req=2", "idle_req=1"), (5, "token=36", "token=1"),
+                (5, "target_8=42330", "target_8=42331"), (5, "issued=260", "issued=256"),
+                (5, "last_possible_write_ms=180", "last_possible_write_ms=10"),
+                (5, "alert_loss=1", "alert_loss=0"), (5, "last_config_at=null", "last_config_at=150"),
+                (5, "route_may_clear=0", "route_may_clear=57344"), (5, "revision=0", "revision=1"),
+                (5, "guard_raw=0", "guard_raw=16384"), (5, "readback_8=42330", "readback_8=0"),
+                (5, "checked=260", "checked=4"), (5, "readback_8=42330", "readback_7=42330"),
+                (5, "log_generation=4", "log_generation=3"), (5, "log_state=CLEAN", "log_state=PENDING"),
+                (6, "data_writes=0", "data_writes=1"), (6, "reads=5", "reads=4"),
+                (7, "cleared=57344", "cleared=0"), (7, "qualified=1", "qualified=0"),
+                (7, " generation=0", " generation=1"),
+                (7, "last_config_at=227", "last_config_at=226"), (7, "raw=279", "raw=4375"),
+                (7, "first_at=227", "first_at=110"), (7, "raw=58368", "raw=1024"),
+                (8, "reads=14", "reads=13"), (8, "data_writes=0", "data_writes=1")):
+            self.seed(pending)
+            self.finish_script(restart=True)
+            self.alter(req, old, new)
+            with self.subTest(req=req, new=new), self.assertRaises(ValueError):
+                self.resume(self.cycle)
+            self.assertIsNone(self.held()["program"])
+            if req < 5:
+                self.assertNotIn(b"program-reload", self.port.sent)
+            elif req <= 6:
+                self.assertNotIn(b"power-on-image", self.port.sent)
+                self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
+            else:
+                self.assertEqual(self.record()["controller"]["state"], "CLEAN")
+
+    def test_release_history_requires_witness(self):
+        from hil_tmp11x_owner import _history
+        self.finish_script()
+        self.dispatch(finish=True, cycle=self.cycle)
+        _history(self.record())
+        for field in ("archive", "cycle", "both"):
+            record = self.record()
+            visit, = record["visits"]
+            if field != "cycle":
+                del visit["flash_sha256"]
+            if field != "archive":
+                del visit["journal"]["program"]["release"]["cycle"]
+                del visit["log"]["program"][-1]["cycle"]
+            with self.subTest(field=field), self.assertRaises(ValueError):
+                _history(record)
+        record = self.record()
+        record["visits"][0]["journal"]["program"]["release"]["cycle"]["exclusive"] = 1
+        with self.assertRaises(ValueError):
+            _history(record)
+
+    def test_pending_has_no_prior_release(self):
+        self.job_script()
+        self.dispatch()
+        pending = self.record()
+        for key in ("release", "reload", "direct_boot"):
+            record = deepcopy(pending)
+            entry = record["visits"][0]["journal"]["program"]
+            entry[key] = {}
+            if key == "release":
+                entry["writes"][-1]["after"] = entry["writes"][-1]["before"]
+            self.seed(record)
+            self.finish_script(restart=True)
+            with self.subTest(key=key):
+                with self.assertRaises(ValueError):
+                    self.resume(self.cycle)
+                self.assertEqual(self.opens, 0)
+                self.assertEqual(self.record(), record)
+
+    def test_pending_selection_and_clock(self):
+        self.job_script()
+        self.dispatch()
+        pending = self.record()
+        for conflict in (True, False):
+            self.seed(pending)
+            self.finish_script(restart=True)
+            self.args.power_on_image = list(WITNESS[:-1]) if conflict else None
+            if not conflict:
+                self.alter(5, "guard_at=16", "guard_at=0")
+            with self.subTest(conflict=conflict), self.assertRaises(ValueError):
+                self.resume(self.cycle)
+            if conflict:
+                self.assertEqual(self.opens, 0)
+
+    def test_finish_flag_history(self):
+        for req, old, new in ((41, "last_config_at=150", "last_config_at=125"),
+                              (41, "first_at=110", "first_at=150"),
+                              (43, "first_at=110", "first_at=227"),
+                              (43, "pending_low=1", "pending_low=0")):
+            self.finish_script()
+            self.alter(req, old, new)
+            if "pending_low" in old:
+                self.alter(43, "raw=58368", "raw=1024")
+            with self.subTest(req=req, new=new), self.assertRaises(ValueError):
+                self.dispatch(finish=True, cycle=self.cycle)
+            self.held()
+
+    def test_preimage_flag_origin(self):
+        for old, new in (("first_at=110", "first_at=109"), ("first_source=8", "first_source=7"),
+                         ("first_mode=1", "first_mode=0"), ("first_generation=0", "first_generation=1")):
+            self.finish_script()
+            for req in (4, 41, 43):
+                self.alter(req, old, new)
+            with self.subTest(new=new):
+                with self.assertRaises(ValueError):
+                    self.dispatch(finish=True, cycle=self.cycle)
+                self.assertNotIn(b"job start", self.port.sent)
+                self.assertFalse(self.record()["visits"])
+
+    def test_shutdown_alert_evidence(self):
+        # The initial CONFIG did not report LOW. A new retained LOW on
+        # reload without a CONFIG read must come from the shutdown job.
+        for observed in (0, 0x4000):
+            self.finish_script()
+            self.alter(4, "raw=58368", "raw=41984")
+            self.alter(4, "pending_low=1", "pending_low=0")
+            self.alter(36, "observed_flags=0", f"observed_flags={observed}")
+            with self.subTest(observed=observed):
+                if observed:
+                    self.assertTrue(self.dispatch(finish=True, cycle=self.cycle)["finish"]["verified"])
+                else:
+                    with self.assertRaises(ValueError):
+                        self.dispatch(finish=True, cycle=self.cycle)
+                    self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
+                    self.held()
+
+    def test_first_alert_during_shutdown(self):
+        for change in (None, ("first_at=150", "first_at=null"), ("first_at=150", "first_at=141"),
+                       ("first_at=150", "first_at=151"), ("first_source=9", "first_source=8"),
+                       ("first_generation=0", "first_generation=19"), ("mixed=1", "mixed=0")):
+            self.finish_script()
+            self.alter(4, "raw=58368", "raw=1024")
+            self.alter(4, "pending_high=1 pending_low=1", "pending_high=0 pending_low=0")
+            self.alter(4, "mixed=1", "mixed=0")
+            self.alter(4, "first_source=8 first_mode=1 first_generation=0 first_at=110",
+                       "first_source=null first_mode=null first_generation=null first_at=null")
+            self.alter(36, "observed_flags=0", "observed_flags=32768")
+            self.alter(41, "pending_low=1", "pending_low=0")
+            for req in (41, 43):
+                self.alter(req, "first_source=8", "first_source=9")
+                self.alter(req, "first_at=110", "first_at=150")
+                if change:
+                    self.alter(req, *change)
+            with self.subTest(change=change):
+                if change is None:
+                    self.assertTrue(self.dispatch(finish=True, cycle=self.cycle)["finish"]["verified"])
+                else:
+                    with self.assertRaises(ValueError):
+                        self.dispatch(finish=True, cycle=self.cycle)
+                    self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
+                    self.held()
+
+    def test_reload_mismatch_and_changed_postimage(self):
+        for mismatch in (True, False):
+            self.finish_script()
+            if mismatch:
+                self.alter(41, "readback_2=1200", "readback_2=0")
+                self.alter(41, "mismatched=0", "mismatched=4")
+                self.alter(41, "status=OK detail=0", "status=CONFIG_MISMATCH detail=4 reason=Reloaded_words_differ")
+            else:
+                self.alter(43, "raw=4369", "raw=4370")  # Unselected data word.
+            job = self.dispatch(finish=True, cycle=self.cycle)
+            self.assertFalse(job["finish"]["verified"])
+            self.assertEqual((job["log_state"], job["log_generation"]), ("CLEAN", 4))
+            visit = self.held()
+            if mismatch:
+                self.assertIsNone(visit["program"])
+                self.assertEqual(visit["journal"]["program"]["reload"]["mismatched"], "4")
+                self.assertEqual(self.port.sent.count(b"power-on-image"), 1)
+            else:
+                self.assertFalse(visit["program"]["verified"])
+                self.assertEqual(visit["program"]["after"]["5"], 4370)
+
+    def test_partial_or_lost_reload(self):
+        self.job_script()
+        self.dispatch()
+        pending = self.record()
+        for lost in (False, True):
+            self.seed(pending)
+            self.finish_script(restart=True)
+            if lost:
+                self.responses[5] = b""
+            else:
+                self.alter(5, "status=OK detail=0", "status=I2C_NACK detail=0 reason=Read_failed")
+                self.alter(5, "failed_ptr=null checked=260", "failed_ptr=8 checked=4")
+                self.alter(5, "reloaded_locked=1 eeprom_unsafe=0", "reloaded_locked=0 eeprom_unsafe=1")
+                self.alter(5, " readback_8=42330 log_generation=4 log_state=CLEAN", "")
+            with self.assertRaises(asyncio.TimeoutError if lost else ValueError):
+                self.resume(self.cycle)
+            self.assertEqual(self.port.sent.count(b"program-reload"), 1)
+            self.assertNotIn(b"power-on-image", self.port.sent)
+            self.assertEqual(self.record()["controller"]["intent"]["cycle"]["idle_req"], "2")
+            self.held()
+            self.reset_port()
+            with self.assertRaises(ValueError):
+                self.resume(self.cycle)
+            self.assertEqual(self.opens, 0)
+
+    def test_lost_witness_authority(self):
+        self.job_script()
+        self.dispatch()
+        pending = self.record()
+        for path in (self.source, self.manifest, self.pin, self.path, None):
+            self.seed(pending)
+            self.finish_script(restart=True)
+            saved = []
+
+            async def witness(request):
+                if path is None:
+                    raise asyncio.TimeoutError()
+                saved.append(path.read_bytes())
+                path.write_bytes(saved[0] + b" ")
+                return await self.cycle(request)
+
+            with self.assertRaises(asyncio.TimeoutError if path is None else ValueError):
+                self.resume(witness)
+            if path:
+                path.write_bytes(saved[0])
+            self.assertEqual(self.port.sent.count(b"Q2 "), 3)
+            self.assertEqual(self.record()["controller"]["state"], "PENDING")
+            self.held()
+
+    def test_reload_fragment_authority(self):
+        self.job_script()
+        self.dispatch()
+        pending = self.record()
+        for path in (self.source, self.manifest, self.pin, self.path):
+            self.seed(pending)
+            self.finish_script(restart=True)
+            self.port.chunk = 22
+            saved = []
+
+            def revoke():
+                self.respond()
+                if self.port.sent.endswith(b"Q2 57 5 program-reload"):
+                    saved.append(path.read_bytes())
+                    path.write_bytes(saved[0] + b" ")
+
+            self.port.after_write = revoke
+            with self.assertRaises(ValueError):
+                self.resume(self.cycle)
+            self.assertTrue(self.port.sent.endswith(b"Q2 57 5 program-reload"))
+            path.write_bytes(saved[0])
+            self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
+            self.held()
 
     def test_manual_program(self):
         # Repeated CONFIG/guard reads, then repeated BUSY after unlock
@@ -303,15 +765,13 @@ class SerialBoot(unittest.TestCase):
                 (28, "log_state=DISPATCH", "log_state=PENDING"), (29, "data_writes=3", "data_writes=2"),
                 (36, "token=1", "token=2"), (36, "raw=4369", "raw=4368"),
                 (36, "valid=0", "valid=0 simulated=1"), (36, "at=126", "at=126 token=2"),
-                (36, "last_at=190", "last_at=30126"),
+                (36, "last_at=190", "last_at=30126"), (36, "last_generation=0", "last_generation=1"),
                 (36, "target_8=42330", "target_8=0"), (36, "cleared=57344", "cleared=0"),
                 (36, "log_generation=3", "log_generation=2"), (36, "log_state=PENDING", "log_state=CLEAN"),
                 (36, "completed=260", "completed=4"), (36, "last_at=190", "last_at=187"),
                 (37, "data_writes=4", "data_writes=5")):
             self.job_script()
-            lines = [line.rsplit(b" *", 1)[0].decode("ascii") for line in self.responses[req].splitlines()]
-            self.assertIn(old, " ".join(lines))
-            self.responses[req] = b"".join(frame(body.replace(old, new)) for body in lines)
+            self.alter(req, old, new)
             with self.subTest(req=req, new=new), self.assertRaises(ValueError):
                 self.dispatch()
             self.held()
@@ -322,12 +782,12 @@ class SerialBoot(unittest.TestCase):
     def test_lost_program_replies(self):
         for req in (8, 24, 28, 36, 37):
             self.job_script(due={10: 159} if req == 28 else {})
-            self.args.timeout = .5
             self.responses[req] = b""
-            with self.assertRaises(asyncio.TimeoutError):
-                self.dispatch()
+            with self.subTest(req=req):
+                with self.assertRaises(asyncio.TimeoutError):
+                    self.dispatch()
+                self.assertEqual(self.port.sent.count(b"Q2 "), req)
             visit = self.held()
-            self.assertEqual(self.port.sent.count(b"Q2 "), req)
             head = self.record()["controller"]
             if req == 8 or req >= 36:
                 self.assertEqual(head["intent"]["action"], "poll" if req == 8 else "result")
@@ -384,6 +844,40 @@ class SerialBoot(unittest.TestCase):
         self.assertEqual(self.dispatch()["log_state"], "PENDING")
         last = self.held()["journal"]["program"]["writes"][-1]
         self.assertFalse(last["observed"]["transfer"])
+        pending = self.record()
+        for length in (0, 1, 2):
+            damaged = deepcopy(pending)
+            writes = damaged["visits"][0]["journal"]["program"]["writes"]
+            del writes[length:]
+            if length == 2:
+                writes[-1]["observed"]["transfer"] = False
+            self.seed(damaged)
+            self.finish_script(restart=True)
+            with self.subTest(length=length):
+                with self.assertRaises(ValueError):
+                    self.resume(self.cycle)
+                self.assertEqual(self.opens, 0)
+        self.seed(pending)
+        # A possible unlock still requires a witnessed reload, even with no
+        # issued location. This fresh boot may only verify the failed job.
+        self.finish_script(restart=True)
+        self.alter(0, "result_req=36", "result_req=30")
+        for req in (2, 5):
+            self.alter(req, "token=36", "token=30")
+        self.alter(5, "issued=260", "issued=0")
+        self.alter(5, "completed=260 failed=0", "completed=0 failed=4")
+        self.alter(5, "last_possible_write_ms=180", "last_possible_write_ms=166")
+        self.alter(5, "checked=260", "checked=0")
+        self.alter(5, " readback_2=1200 readback_8=42330", "")
+        self.alter(7, "raw=1200 counts=1200", "raw=0 counts=0")
+        self.alter(7, "raw=42330", "raw=17476")
+        for req, reads in ((6, 5), (8, 14)):
+            for name in ("pointer_writes", "reads"):
+                self.alter(req, f"{name}={reads}", f"{name}={reads-2}")
+        proof = self.resume(self.cycle)
+        self.assertEqual(proof["log_state"], "CLEAN")
+        self.assertFalse(proof["finish"]["verified"])
+        self.assertIsNone(self.held()["program"])
 
     def test_inconsistent_guard_failure(self):
         for events, power, possible in (("RRRRRWRRWRR", 0, 0), ("RRRRRWRR", 0, 57344)):
@@ -415,9 +909,15 @@ class SerialBoot(unittest.TestCase):
         # fixture's first-use exchange completely outside the serial double.
         async def record(model, start):
             async with native.runner.compiled_fixture(native.EXE, model, self.args.library, protocol=2,
-                                                      direct_program=True, program_mask=128) as session:
+                                                      direct_program=True, program_mask=mask, program_pair=True) as session:
                 challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
-                await session._send(frame("A2 " + challenge[3:] + " 37 provision 1 CLEAN"))
+                await session._send(frame("A2 " + challenge[3:] + " 12 provision 1 CLEAN"))
+                await session.connect()
+                # The bench accepts a power event only on its second boot.
+                # Start it CLEAN before recording any of the serial requests.
+                session = await native.program._bench_restart(session)
+                challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
+                await session._send(frame("A2 " + challenge[3:] + " 37 open 1 CLEAN"))
                 await session.connect()
 
                 async def request(cmd):
@@ -444,10 +944,21 @@ class SerialBoot(unittest.TestCase):
                         break
                 self.assertEqual(await request("job result 1"), "OK")
                 self.assertEqual(await request("xfer"), "OK")
+                idle = len(self.responses)
+                self.assertEqual(await request("program-idle 1 same-target exclusive sole-alias"), "OK")
+                self.assertEqual(await request("xfer"), "OK")
+                await session._send(b"\x02")
+                self.assertEqual(await session.reader.read(1), b"\x02")
+                for cmd in ("xfer", f"program-reload 1 {idle} witnessed-power-cycle same-target stable-power exclusive no-writes",
+                            "xfer", "power-on-image " + " ".join(WITNESS), "xfer"):
+                    self.assertEqual(await request(cmd), "OK")
 
-        for model in sorted(budget.MODELS):
+        cases = [(m, 128) for m in sorted(budget.MODELS)] + [("TMP117", 2)]
+        for model, mask in cases:
             data = model in ("TMP116", "TMP116N")
             scope = dict(self.scope, model=model, program_words="7:65535", restore_words="7:13107", cycle_budget="7:2")
+            if mask == 2:
+                scope.update(program_words="1:1040", restore_words="1:1024", cycle_budget="1:2")
             if not data:
                 scope["campaigns"] = "observe,nonvolatile,power-cycle"
             self.source.write_bytes(encoded(scope))
@@ -460,16 +971,47 @@ class SerialBoot(unittest.TestCase):
             profile = ("0 shutdown 0 1 0 0 alert low threshold unmanaged keep keep 65535 keep "
                        "confirm-nonvolatile acknowledge-traceability-loss" if data else
                        "8 shutdown 0 1 0 0 alert low threshold -1 keep keep keep keep confirm-nonvolatile preserve")
+            if mask == 2:
+                profile = "1 shutdown 0 1 0 0 therm low threshold unmanaged keep keep keep keep confirm-nonvolatile preserve"
             async def capture():
                 await asyncio.wait_for(record(model, "job start program 30000 " + profile), 15)
-            with self.subTest(model=model):
+            with self.subTest(model=model, mask=mask):
                 asyncio.run(capture())
-                job = self.dispatch()
+                recorded = self.responses.copy()
+                job = self.dispatch(finish=True, cycle=self.cycle)
+                self.assertTrue(job["finish"]["verified"])
                 self.assertFalse(self.responses)
                 self.assertEqual(self.port.sent.splitlines(keepends=True)[1:], requests)
-                self.assertEqual(job["plan"]["completed"], 128)
-                self.assertEqual(self.record()["visits"][0]["charged"], {"7": 2})
+                self.assertEqual(job["plan"]["completed"], mask)
+                self.assertEqual(self.record()["visits"][0]["charged"], {"1" if mask == 2 else "7": 2})
                 self.assertEqual(len(job["journal"]["program"]["terminal"]["originals"]), 6 if data else 2)
+                if mask == 2:
+                    reload = job["finish"]["reload"]
+                    req = int(reload["terminal"]["req"])
+                    # A THERM readback cannot add LOW. Only HIGH appeared
+                    # in the shutdown observations and the initial scan.
+                    self.seed(self.clean)
+                    self.reset_port()
+                    self.responses = recorded.copy()
+                    self.port.after_write = self.respond
+                    self.alter(4, "raw=58368", "raw=41984")
+                    self.alter(4, "pending_low=1", "pending_low=0")
+                    self.alter(int(job["result"]["terminal"]["req"]), "observed_flags=0", "observed_flags=32768")
+                    with self.assertRaises(ValueError):
+                        self.dispatch(finish=True, cycle=self.cycle)
+                    self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
+                    for old, new in (("route_may_clear=57344", "route_may_clear=0"),
+                                     ("therm_high=0", "therm_high=null"),
+                                     ("last_config_source=9", "last_config_source=8"),
+                                     ("last_config_at=" + reload["rows"][1]["last_config_at"], "last_config_at=0")):
+                        self.seed(self.clean)
+                        self.reset_port()
+                        self.responses = recorded.copy()
+                        self.port.after_write = self.respond
+                        self.alter(req, old, new)
+                        with self.subTest(field=old), self.assertRaises(ValueError):
+                            self.dispatch(finish=True, cycle=self.cycle)
+                        self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
 
     def test_one_stream_and_no_rejoin(self):
         self.script()
@@ -509,9 +1051,8 @@ class SerialBoot(unittest.TestCase):
     def test_capture_loss_or_suffix(self):
         for index, suffix in ((4, b""), (5, b""), (5, CHALLENGE)):
             self.script()
-            self.args.timeout = .5
             self.responses[index] = self.responses[index] + suffix if suffix else b""
-            with self.assertRaises((ValueError, asyncio.TimeoutError)):
+            with self.assertRaises(ValueError if suffix else asyncio.TimeoutError):
                 self.reserve()
             self.assertEqual(len(self.responses), 5 - index)
             self.assertFalse(self.record()["visits"])
@@ -519,6 +1060,10 @@ class SerialBoot(unittest.TestCase):
     def test_strict_program_snapshots(self):
         for index, old, new in ((3, "saturated=0", "saturated=0 general_calls=1"),
                                 (5, "saturated=0", "saturated=0 alert_responses=1"),
+                                (4, " generation=0", " generation=1"),
+                                (4, "at=122", "at=1103"),
+                                (4, "qualified=1", "qualified=1 simulated=1"),
+                                (4, "alert_loss=1", "alert_loss=0"),
                                 (4, "startup_proven=0", "startup_proven=1")):
             self.script()
             self.responses[index] = b"".join(frame(line.decode().split(" *")[0].replace(old, new))
@@ -864,15 +1409,71 @@ class SerialBoot(unittest.TestCase):
 
     def test_lost_ack_and_ledger_rollback(self):
         self.port.reply = b""
-        self.args.timeout = .5
-        self.blocked()
-        self.assertTrue(self.port.sent)
+        with self.assertRaises(asyncio.TimeoutError):
+            self.boot()
+        self.assertEqual(self.port.sent, frame(f"A2 {IDENTITY} 37 open 1 CLEAN"))
         self.assertEqual(self.record()["controller"]["intent"]["action"], "open")
         self.reset_port()
         self.blocked()
         budget._publish(self.path, {UNIT: self.clean})
         self.blocked()
         self.assertEqual(self.opens, 0)
+
+    def test_pending_boot_checkpoint_contention(self):
+        self.job_script()
+        self.dispatch()
+        self.finish_script(restart=True)
+        replace = os.replace
+        attempts = []
+
+        def contend(source, target):
+            # The first publication claims A2. Deny the second one
+            # while acknowledging the restored boot, before any Q2.
+            if target == self.pin and self.port.sent and b"Q2 " not in self.port.sent:
+                self.assertTrue(self.path.with_name("ledger.lock").exists())
+                self.assertTrue(self.pin.with_name("unit.json.lock").exists())
+                attempts.append((source, Path(source).read_bytes()))
+                if len(attempts) <= 2:
+                    error = PermissionError("checkpoint in use")
+                    error.winerror = 5
+                    raise error
+            replace(source, target)
+
+        with patch("os.replace", contend):
+            proof = self.resume(self.cycle)
+        self.assertEqual(len(attempts), 3)
+        self.assertEqual(len(set(attempts)), 1)
+        self.assertEqual(self.port.sent.count(b"A2 "), 1)
+        self.assertEqual(self.port.sent.count(b"program-reload"), 1)
+        self.assertTrue(proof["finish"]["verified"])
+        self.held()
+
+    def test_checkpoint_denial_stops_boot(self):
+        replace = os.replace
+        for code, count in ((5, 5), (32, 5), (None, 1)):
+            self.seed(self.clean)
+            self.reset_port()
+            attempts = []
+
+            def deny(source, target):
+                if target == self.pin:
+                    attempts.append(source)
+                    error = PermissionError("checkpoint denied")
+                    error.winerror = code
+                    raise error
+                replace(source, target)
+
+            with self.subTest(code=code), patch("os.replace", deny), self.assertRaises(PermissionError):
+                self.boot()
+            self.assertEqual(len(attempts), count)
+            self.assertEqual(len(set(attempts)), 1)
+            self.assertFalse(Path(attempts[0]).exists())
+            self.assertFalse(self.port.sent)
+            self.assertEqual(self.pin.read_bytes(), self.checkpoint(self.clean))
+            self.assertEqual(self.record()["controller"]["intent"]["action"], "open")
+            self.reset_port()
+            self.blocked()
+            self.assertEqual(self.opens, 0)
 
     def test_failed_checkpoint_write_never_sends(self):
         publish = budget._publish_file
@@ -995,8 +1596,14 @@ class SerialBoot(unittest.TestCase):
                 idle = evidence["program_finish"]["idle"]
                 with self.assertRaises(ValueError):
                     owner.prepare(visit["id"], "program", journal, "poll", 9)
+                with self.assertRaises(ValueError):
+                    owner.prepare(visit["id"], "program", journal, "release", entry["release"]["request"],
+                                  idle=idle, witnessed=True)
+                witness = dict(physical_unit=UNIT, model="TMP117", address=75, session="37", token=str(result),
+                               idle_req=idle["req"], witnessed_power_cycle=True, same_target=True,
+                               stable_power=True, exclusive=True, no_writes=True)
                 owner.prepare(visit["id"], "program", journal, "release", entry["release"]["request"],
-                              idle=idle, witnessed=True)
+                              idle=idle, witnessed=witness)
                 owner.acknowledge(entry["reload"], journal)
                 filled = dict(program=dict(journal["program"], writes=entry["writes"]))
                 budget.check_reservation(*args, visit["before"], journal=journal, update=filled, owner=owner)

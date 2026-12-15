@@ -280,6 +280,9 @@ on each reservation, journal or restoration change. A live issuer keeps
 the last unit digest in memory as well. Normally the ledger is replaced
 first. At verified closure the checkpoint goes first so a split update
 leaves both debits in the ledger. Both locks cover both replacements.
+If a Windows reader denies replacement, the [writer](testing.md#serial-program-boot)
+can retry that rename with the same synced file under the same locks.
+This never repeats a transaction or sends another request.
 Failure between replacements leaves a mismatch. A stale
 lock, an unresolved intent or a mismatch stops the next boot. Keep
 both files for reconciliation. Never regenerate the checkpoint to
@@ -289,7 +292,9 @@ external owner responsibility. Separate paths alone cannot supply it.
 Each protected visit records its session and flash manifest digest.
 Before accepting a pending boot, reconstruct both debits and check the
 issued locations against that phase's grant, original words and ordered
-write intents. Never append a write after retrieval. A fresh boot may
+write intents. Even with zero issued locations, a possible unlock
+requires recorded shutdown and unlock transfers. Never append a write
+after retrieval. A fresh boot may
 finish the pending result with a witnessed release and supply missing
 post-reload trace words. It cannot start a restoration job. A visit
 interrupted before restoration stays open for owner reconciliation.
@@ -303,7 +308,22 @@ the intent. A write reported while a read is still due ends the run.
 Only a correlated result and unchanged counters allow acknowledgement
 of the next generation. A possible unlock leaves PENDING. Even CLEAN
 after a fully skipped job leaves both debits in the open visit.
-Release and reconciliation have separate tests at the ledger boundary.
+
+The [serial reload test](testing.md#serial-program-reload) separates
+controller release from accounting. After timely idle, the owner holds
+both file locks during a bounded external witness callback. The callback
+receives the unit, model, address, live session, finish token and idle
+request. It receives no serial handle. Keep the port and sensor under
+exclusive control. A missing witness leaves PENDING. Save a matching
+witness with the release intent before sending the reload request.
+Recheck it when acknowledging the reply and rebuilding protected history.
+
+Only a complete locked scan of every issued word can advance the
+controller to CLEAN. A mismatch stops there. On a match, capture the
+full image and attach the ID and all data words to each issued location.
+A failed job keeps its original outcome even if every word now matches.
+Only a successful job and a verified image can satisfy that phase of the
+reservation. A full skip uses the original power witness and a new scan.
 
 ## Which code decides each register action
 
