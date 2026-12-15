@@ -52,6 +52,9 @@ single-app layout and import checks the complete flash manifest.
 Added offline serial boot checks for previously enrolled units. The
 owner verifies a separate checkpoint of the unit ledger, records its
 open intent and rejects changed archives or unexpected boot replies.
+Added offline paired reservations on the same stream. The protected
+ledger keeps both charges until verified restoration and rejects
+resuming writes after a restart.
 Ordinary serial campaigns keep these images blocked.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.

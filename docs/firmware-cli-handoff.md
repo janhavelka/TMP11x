@@ -225,6 +225,10 @@ It requires the independently selected digest of the complete
 `flash-set.json` in addition to the application identity. Keep the
 original grant, reviewed interpretation when used, inventory and
 archive available for rereading throughout the exchange.
+The [paired reservation test](reports/prompt_61.md#protected-paired-reservations)
+continues on that stream only for a CLEAN unit. Keep the enrolled
+ledger and independent checkpoint available for every update. A test
+reservation survives disconnect. No physical dispatch is enabled.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker

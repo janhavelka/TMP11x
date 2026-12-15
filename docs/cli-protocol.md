@@ -407,7 +407,16 @@ and requires positive 32-bit token and request fields in a pending
 history before opening the port. It rejects queued bytes after B2
 or R2, a changed grant or archive, and a session carrying unexpected
 fields. A missing or invalid acknowledgement leaves the open claim
-outstanding. The verifier sends no Q2 and closes after this exchange.
+outstanding. The boot-only check closes here without sending Q2.
+
+The separate [reservation test](testing.md#serial-program-boot) keeps
+the exclusive stream after a CLEAN announcement. It sends `caps`,
+`job auto 0`, `xfer`, the witnessed `power-on-image` and `xfer`.
+Require the direct counter fields and zero attempts before the capture.
+The first ID row must report `startup_proven=0`. Verify the startup
+interval and nine combined reads, with no writes to sensor data.
+The owner saves the raw words with both charges before any job start.
+There is no serial dispatch command in the runner yet.
 
 ### Direct PROGRAM verification
 

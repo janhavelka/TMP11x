@@ -208,11 +208,29 @@ def _check_images(model, restore, visit):
             raise ValueError("changed preimage before restoration")
 
 
-def reserve(path, grant, before, *, journaled=False):
+@contextmanager
+def _transaction(path, grant, owner):
+    """Keep the live owner's unit and its independent checkpoint under both locks."""
+    scope = grant["scope"]
+    if owner is None:
+        with _locked(path):
+            units = _load(path)
+            if "protected" in _unit(units, scope):
+                raise ValueError("protected reservation requires its live owner")
+            yield units, lambda closing=False: _publish(path, units)
+        return
+    with owner._locked():
+        if (owner.checkpoint is None or owner.path != path or not owner.ready
+                or encoded(grant) != owner.grant_bytes):
+            raise ValueError("wrong or unconfirmed protected owner")
+        units, record = owner._load()
+        yield units, lambda closing=False: owner._save(units, record["controller"], closing=closing)
+
+
+def reserve(path, grant, before, *, journaled=False, owner=None):
     """Publish both possible debits before unlocking. Never reopen an unfinished visit."""
     scope = grant["scope"]
-    with _locked(path):
-        units = _load(path)
+    with _transaction(path, grant, owner) as (units, save):
         _, restore, limits = check_plan(scope)
         cost = _budget(units, scope, limits)
         visit = dict(id=uuid4().hex, grant=grant, cost=cost, charged=cost["reserve"].copy(),
@@ -224,8 +242,12 @@ def reserve(path, grant, before, *, journaled=False):
             if not journaled:
                 raise ValueError("direct controller requires a programming journal")
             visit["log"] = {}
+        if owner is not None:
+            if not owner.can_reserve():
+                raise ValueError("paired dispatch unavailable on this boot")
+            visit.update(session=str(owner.session), flash_sha256=owner.flash_sha256)
         _unit(units, scope)["visits"].append(visit)
-        _publish(path, units)
+        save()
         return visit["id"]
 
 
@@ -252,19 +274,21 @@ def _pending(units, grant, visit_id, journal):
         if program["verified"] is not True or not _verified(model, visit["before"], targets, program):
             raise ValueError("restoration requires a verified program")
         _check_journal(visit, "program", targets, program)
-        for ptr in charges:
-            charges[ptr] -= bool(program["skipped"] & (1 << int(ptr)))
+        if "protected" not in _unit(units, grant["scope"]):
+            for ptr in charges:
+                charges[ptr] -= bool(program["skipped"] & (1 << int(ptr)))
     if encoded(visit["charged"]) != encoded(charges):
         raise ValueError("programming reservation charges changed")
     return visit
 
 
 def check_reservation(path, grant, visit_id, before, *, program=None, before_restore=None,
-                      journal=None, update=None, controller=None):
+                      journal=None, update=None, controller=None, owner=None):
     """Compare live evidence under lock before optionally publishing the next checkpoint."""
-    with _locked(path):
-        units = _load(path)
+    with _transaction(path, grant, owner) as (units, save):
         visit = _pending(units, grant, visit_id, journal)
+        if owner is not None:
+            controller = owner.snapshot
         if "log" in visit or controller is not None:
             if controller is None or encoded(_unit(units, grant["scope"])["controller"]) != controller:
                 raise ValueError("controller authority changed")
@@ -274,29 +298,28 @@ def check_reservation(path, grant, visit_id, before, *, program=None, before_res
         if update is not None:
             if journal is None:
                 raise ValueError("reservation lacks a programming journal")
+            if owner is not None:
+                owner.check_update(visit, update, units[owner.unit]["controller"]["intent"])
             visit["journal"] = update
-            _publish(path, units)
+            save()
 
 
-def begin_restore(path, grant, visit_id, before, *, journal=None):
+def begin_restore(path, grant, visit_id, before, *, journal=None, owner=None):
     """Consume the reserved restoration once, under the same checked grant and a new capture."""
-    with _locked(path):
-        units = _load(path)
+    with _transaction(path, grant, owner) as (units, save):
         visit = _pending(units, grant, visit_id, journal)
+        if owner is not None and (owner.finish_only or visit["session"] != str(owner.session)):
+            raise ValueError("cannot resume restoration across boots")
         result = visit["program"]
         if not result or before is None or visit["before_restore"] is not None:
             raise ValueError("restoration unavailable or already started")
         visit["before_restore"] = before
         _, restore, _ = check_plan(grant["scope"])
         _check_images(grant["scope"]["model"], restore, visit)
-        _publish(path, units)
+        save()
 
 
-def _verified(model, before, targets, result):
-    """Check stored values independently of callback success or failure."""
-    after = result["after"]
-    original = _capture(model, before)
-    observed = _capture(model, after)
+def _check_masks(original, targets, result):
     selected = sum(1 << int(p) for p in targets)
     issued, skipped = result["issued"], result["skipped"]
     failed, ambiguous = result["failed"], result["ambiguous"]
@@ -304,13 +327,68 @@ def _verified(model, before, targets, result):
             or skipped & (issued | failed) or ambiguous & ~(issued & failed)
             or any(skipped & (1 << int(p)) and original[p] != w for p, w in targets.items())):
         raise ValueError("inconsistent programming masks")
-    return (after["15"] == before["15"] and observed == {**original, **targets}
-            and (issued | skipped) == selected)
+    return (issued | skipped) == selected
+
+
+def _verified(model, before, targets, result):
+    """Check stored values independently of callback success or failure."""
+    after = result["after"]
+    original = _capture(model, before)
+    observed = _capture(model, after)
+    return (_check_masks(original, targets, result) and after["15"] == before["15"]
+            and observed == {**original, **targets})
 
 
 def trace_words(model, image):
     """ID and all model-specific data words from one qualified session boundary."""
     return {str(p): image[str(p)] for p in (15, *shadow_pointers(model))}
+
+
+def _check_writes(visit, phase, entry):
+    """Check each intent before publication and again when rebuilding history."""
+    scope = visit["grant"]["scope"]
+    targets = check_plan(scope)[0 if phase == "program" else 1]
+    before = visit["before" if phase == "program" else "before_restore"]
+    model = scope["model"]
+    history = entry["terminal"]
+    original = _capture(model, before)
+    pending = [int(p) for p in targets if targets[p] != original[p]]
+    order = [("shutdown", 1), ("unlock", 4), *(("location", p) for p in pending)] if pending else []
+    locations = []
+    previous = entry["admission_request"]
+    for index, write in enumerate(entry["writes"]):
+        request = write["request"]
+        if (type(request) is not int or not previous < request <= U32_MAX
+                or index >= len(order) or type(write["pointer"]) is not int
+                or (write["kind"], write["pointer"]) != order[index]):
+            raise ValueError("invalid programming write order")
+        previous = request
+        observed = write["observed"]
+        if observed is None:
+            if history is not None or index != len(entry["writes"]) - 1:
+                raise ValueError("outstanding programming intent")
+        elif type(observed["transfer"]) is not bool or not observed["transfer"] and index < len(entry["writes"]) - 1:
+            raise ValueError("invalid programming observation")
+        if write["kind"] == "location":
+            ptr = str(write["pointer"])
+            if (encoded(write["target"]) != encoded(targets[ptr])
+                    or "release" not in entry and write["after"] is not None
+                    or encoded(write["before"]) != encoded(trace_words(model, before))):
+                raise ValueError("unreserved programming intent")
+            if observed and observed["transfer"]:
+                locations.append(write["pointer"])
+    if history is None:
+        return
+    complete = _check_masks(original, targets, history)
+    issued = history["issued"]
+    if (not previous < history["result_request"] or encoded(history["words"]) != encoded(targets)
+            or history["selected"] != sum(1 << int(p) for p in targets)
+            or type(history["completed"]) is not int or history["completed"] & ~issued
+            or history["status"] == "OK" and (not complete or history["completed"] != issued)
+            or issued and (not history["unlock"] or history["unlock"]["status"] != "OK")):
+        raise ValueError("controller retrieval outside protected plan")
+    if locations != [int(p) for p in targets if issued & (1 << int(p))]:
+        raise ValueError("missing or extra protected location writes")
 
 
 def _check_journal(visit, phase, targets, result):
@@ -369,7 +447,8 @@ def _check_journal(visit, phase, targets, result):
             raise ValueError("inconsistent programming write evidence")
 
 
-def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, failed, after, journal=None):
+def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, failed, after, journal=None,
+              owner=None):
     """Record a terminal ProgramPlan and witnessed reload. No write can be resumed here.
 
     With no trustworthy terminal result or readback, leave the original hold intact.
@@ -377,8 +456,7 @@ def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, faile
     """
     scope = grant["scope"]
     program, restore, _ = check_plan(scope)
-    with _locked(path):
-        units = _load(path)
+    with _transaction(path, grant, owner) as (units, save):
         visit = _pending(units, grant, visit_id, journal)
         if phase != ("program" if visit["program"] is None else "restore"):
             raise ValueError("unexpected programming result")
@@ -401,9 +479,16 @@ def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, faile
         # A matching reload can establish the image even after a lost ACK. Only a
         # proven skip can remove a debit. The dispatch failure remains in the record.
         if result["verified"]:
-            for ptr in targets:
-                if skipped & (1 << int(ptr)):
-                    visit["charged"][ptr] -= 1
             visit["closed"] = phase == "restore"
-        _publish(path, units)
+            if owner is None:
+                for ptr in targets:
+                    if skipped & (1 << int(ptr)):
+                        visit["charged"][ptr] -= 1
+            elif visit["closed"]:
+                # Keep both holds through restoration, including proven skips.
+                for ptr in targets:
+                    visit["charged"][ptr] = sum(bool(visit[p]["issued"] & (1 << int(ptr)))
+                                                for p in ("program", "restore"))
+                _completed_charges(visit, scope)
+        save(closing=visit["closed"])
         return result

@@ -343,6 +343,7 @@ class SerialWire:
         self.limit = limit
         self.input = bytearray()
         self.output = b""
+        self.before_write = None
         self.bytes = 0
         self.requests = 0
         self.lines = 0
@@ -379,11 +380,11 @@ class SerialWire:
         self.output = data
         self.record("tx_intent", data)
 
-    async def drain_until(self, deadline, *, before_write=None):
+    async def drain_until(self, deadline):
         loop = asyncio.get_running_loop()
         while self.output:
-            if before_write is not None:
-                before_write()
+            if self.before_write is not None:
+                self.before_write()
             if loop.time() >= deadline:
                 raise asyncio.TimeoutError("serial write deadline expired")
             count = self.port.write(self.output)

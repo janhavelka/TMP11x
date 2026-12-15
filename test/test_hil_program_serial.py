@@ -1,4 +1,4 @@
-"""PROGRAM boot over a serial double. No port enumeration, uploads or sensor requests."""
+"""PROGRAM boot and paired reservations over a serial double. No physical access."""
 
 import asyncio
 from copy import deepcopy
@@ -19,12 +19,15 @@ from test_hil_program import SCOPE
 from test_hil_serial import grant
 from test_check_firmware_image import fixture_program, PROGRAM_ROUTES
 from check_fixture_flash import describe
-from hil_tmp11x_program_serial import verify_boot
+from hil_tmp11x_power_on import WITNESS
+from hil_tmp11x_program_serial import _admitted, _reservation, verify_boot
 from hil_tmp11x_restoration import encoded
 
 
 IDENTITY = f"31 {UNIT} TMP117 75 100000"
 CHALLENGE = frame("B2 " + IDENTITY)
+INITIAL = ("R2 session=37 seq=4 req=3 cmd=xfer type=end index=0 model=TMP117 addr=75 id=null status=OK "
+           "detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0")
 
 
 class Port:
@@ -84,7 +87,7 @@ class SerialBoot(unittest.TestCase):
                                     poll_ready=False, ledger=self.path, checkpoint=self.pin, library="1.0.0",
                                     firmware=self.row["source"], build=self.row["elf_sha256"], target="esp32s3",
                                     image=image, flash_sha256=hil.digest(self.manifest))
-        self.clean = dict(model="TMP117", prior=dict.fromkeys(budget.LOCATIONS, 0), visits=[],
+        self.clean = dict(protected=True, model="TMP117", prior=dict.fromkeys(budget.LOCATIONS, 0), visits=[],
                           controller=dict(unit=UNIT, model="TMP117", generation=1, state="CLEAN", intent=None,
                                           session=12, boots=[[11, 12]], authority="b" * 64))
         self.seed(self.clean)
@@ -132,6 +135,332 @@ class SerialBoot(unittest.TestCase):
     def blocked(self):
         with self.assertRaises((ValueError, OSError, asyncio.TimeoutError)):
             self.boot()
+
+    def script(self):
+        self.seed(self.clean)
+        self.reset_port()
+        self.args.mode = "program-reserve"
+        lines = (ROOT / "test/cli/program-direct.golden").read_bytes().splitlines()
+        rows = [line + b"\n" for line in lines]
+        self.responses = [self.port.reply, rows[1], rows[2], frame(INITIAL), b"".join(rows[4:14]), rows[14]]
+
+        def respond():
+            if self.port.sent.endswith(b"\n"):
+                self.port.reply = self.responses.pop(0)
+        self.port.after_write = respond
+
+    def reserve(self, action=None, witness=WITNESS):
+        async def run():
+            async with _reservation(self.args, self.log, witness=witness) as (owner, visit, capture):
+                self.assertTrue(self.port.is_open)
+                self.assertEqual(self.opens, 1)
+                self.assertTrue(capture.ok)
+                if action:
+                    action(owner, visit)
+                return owner
+        try:
+            return asyncio.run(run())
+        finally:
+            self.assertFalse(self.port.is_open)
+            self.assertLessEqual(self.opens, 1)
+
+    def held(self):
+        record = self.record()
+        self.assertEqual(self.checkpoint(record), self.pin.read_bytes())
+        visit, = record["visits"]
+        self.assertFalse(visit["closed"])
+        self.assertEqual(visit["charged"], {"2": 2, "8": 2})
+        return visit
+
+    def test_one_stream_and_no_rejoin(self):
+        self.script()
+        self.port.chunk = 19
+        owner = self.reserve()
+        visit = self.held()
+        self.assertEqual(visit["session"], "37")
+        self.assertEqual(visit["flash_sha256"], self.args.flash_sha256)
+        self.assertEqual(visit["before"], dict(zip("12345678", (58368, 0, 0, 0, 4369, 8738, 13107, 17476)),
+                                               **{"15": 279}))
+        requests = ["caps", "job auto 0", "xfer", "power-on-image " + " ".join(WITNESS), "xfer"]
+        self.assertEqual(self.port.sent, frame(f"A2 {IDENTITY} 37 open 1 CLEAN") +
+                         b"".join(frame(f"Q2 37 {i} {cmd}") for i, cmd in enumerate(requests, 1)))
+        with self.assertRaises(ValueError):
+            owner.check_live()
+        self.reset_port()
+        self.args.mode = "program-boot"
+        with patch("secrets.randbelow", return_value=56):
+            self.blocked()
+        self.assertEqual(self.opens, 0)
+
+    def test_no_capture_without_fresh_witness(self):
+        self.script()
+        with self.assertRaises(ValueError):
+            self.reserve(witness=WITNESS[:-1])
+        self.assertEqual(self.opens, 0)
+        for bad in (INITIAL.replace("reads=0", "reads=1", 1).replace("pointer_writes=0", "pointer_writes=1"),
+                    INITIAL.replace("retained_reads=0", "retained_reads=1"),
+                    INITIAL.replace("session=37", "session=38"), INITIAL.replace("id=null", "id=279")):
+            self.script()
+            self.responses[3] = frame(bad)
+            with self.assertRaises(ValueError):
+                self.reserve()
+            self.assertNotIn(b"power-on-image", self.port.sent)
+            self.assertFalse(self.record()["visits"])
+
+    def test_capture_loss_or_suffix(self):
+        for index, suffix in ((4, b""), (5, b""), (5, CHALLENGE)):
+            self.script()
+            self.args.timeout = .5
+            self.responses[index] = self.responses[index] + suffix if suffix else b""
+            with self.assertRaises((ValueError, asyncio.TimeoutError)):
+                self.reserve()
+            self.assertEqual(len(self.responses), 5 - index)
+            self.assertFalse(self.record()["visits"])
+
+    def test_strict_program_snapshots(self):
+        for index, old, new in ((3, "saturated=0", "saturated=0 general_calls=1"),
+                                (5, "saturated=0", "saturated=0 alert_responses=1"),
+                                (4, "startup_proven=0", "startup_proven=1")):
+            self.script()
+            self.responses[index] = b"".join(frame(line.decode().split(" *")[0].replace(old, new))
+                                            for line in self.responses[index].splitlines())
+            with self.subTest(index=index), self.assertRaises(ValueError):
+                self.reserve()
+            if index == 3:
+                self.assertNotIn(b"power-on-image", self.port.sent)
+
+    def test_prose_binds_witness(self):
+        self.source.write_bytes(b"Test-only isolated port and selected programming scope.")
+        review = dict(scope=self.scope, note="one isolated test unit", grant_sha256=hil.digest(self.source),
+                      physical_unit=UNIT, bus_hz=100000, trial_cycle=None, poll_ready=False,
+                      **{k: self.scope[k] for k in budget.PROGRAM_FIELDS})
+        self.args.grant_interpretation = self.root / "review"
+        for selection in ({}, dict(power_on_image=list(WITNESS[:-1]))):
+            self.script()
+            self.args.grant_interpretation.write_bytes(encoded({**review, **selection}))
+            with self.assertRaises(ValueError):
+                self.reserve()
+            self.assertEqual(self.opens, 0)
+        self.script()
+        self.args.grant_interpretation.write_bytes(encoded(dict(review, power_on_image=list(WITNESS))))
+        self.reserve()
+        self.held()
+
+    def test_partial_q2_loses_authority(self):
+        for path in (self.source, self.manifest, self.pin):
+            self.script()
+            self.port.chunk = 15
+            respond = self.port.after_write
+            saved = path.read_bytes()
+
+            def revoke():
+                respond()
+                if b"Q2 37 4" in self.port.sent:
+                    path.write_bytes(saved + b" ")
+
+            self.port.after_write = revoke
+            with self.assertRaises(ValueError):
+                self.reserve()
+            self.assertTrue(self.port.sent.endswith(b"Q2 37 4 power-o"))
+            self.assertFalse(self.record()["visits"])
+            path.write_bytes(saved)
+
+    def test_reservation_split(self):
+        self.script()
+        publish = budget._publish_file
+
+        def fail(path, data):
+            if path == self.pin and self.record()["visits"]:
+                raise OSError("checkpoint unavailable during reservation")
+            publish(path, data)
+
+        with patch.object(budget, "_publish_file", fail), self.assertRaises(OSError):
+            self.reserve()
+        self.assertEqual(self.record()["visits"][0]["charged"], {"2": 2, "8": 2})
+        self.assertNotEqual(self.checkpoint(self.record()), self.pin.read_bytes())
+        self.reset_port()
+        with self.assertRaises(ValueError):
+            self.reserve()
+        self.assertEqual(self.opens, 0)
+
+    def test_protected_updates_and_interrupted_dispatch(self):
+        def run(owner, visit):
+            grant = owner.grant
+            before = self.held()["before"]
+            original = self.record()
+            entry = dict(session="37", token=1, admission_request=6, timeout_ms=1000, writes=[], terminal=None)
+            journal = dict(program=entry)
+
+            def update(**kw):
+                budget.check_reservation(self.path, grant, visit, before, journal={}, **kw)
+
+            with self.assertRaises(ValueError):
+                native.Owner(self.path, grant)
+            with self.assertRaises(ValueError):
+                update(controller=owner.snapshot, update=journal)
+            for path in (self.pin, self.path):
+                with budget._locked(path), self.assertRaises(FileExistsError):
+                    update(owner=owner, update=journal)
+            for change in (dict(session="12"), dict(token=True), dict(writes=[{}]), dict(terminal={})):
+                with self.assertRaises(ValueError):
+                    update(owner=owner, update=dict(program=dict(entry, **change)))
+            update(owner=owner, update=journal)
+            current = self.record()
+            self.assertEqual(self.held()["journal"], journal)
+            # Even a matching older pair is stale to the live issuer.
+            self.seed(original)
+            with self.assertRaises(ValueError):
+                owner.check_live()
+            self.seed(current)
+            owner.prepare(visit, "program", journal, "poll", 7)
+            owner.check_live()
+            self.assertEqual(self.record()["controller"]["intent"]["request"], 7)
+            if lose_ack:
+                # The command may have arrived. No retry or second ACK.
+                with self.assertRaises(ValueError):
+                    owner.acknowledge(dict(cmd="job", token="2"), journal)
+                self.assertFalse(owner.ready)
+
+        for lose_ack in (False, True):
+            self.script()
+            self.reserve(run)
+            self.held()
+            self.reset_port()
+            with self.assertRaises(ValueError):
+                self.reserve()
+            self.assertEqual(self.opens, 0)
+
+    def test_recheck_before_update(self):
+        def change(owner, visit):
+            path.write_bytes(saved + b" ")
+            entry = dict(session="37", token=1, admission_request=6, writes=[], terminal=None)
+            budget.check_reservation(self.path, owner.grant, visit, self.held()["before"], owner=owner,
+                                     journal={}, update=dict(program=entry))
+
+        for path in (self.manifest, self.source):
+            self.script()
+            saved = path.read_bytes()
+            with self.assertRaises(ValueError):
+                self.reserve(change)
+            self.assertEqual(self.held()["journal"], {})
+            path.write_bytes(saved)
+
+    def test_loss_at_location_intent(self):
+        fixture = native.DirectOwner()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        job = fixture.execute()
+        template = fixture.record()["visits"][0]["journal"]["program"]
+
+        def replay(owner, visit):
+            before = self.held()["before"]
+            journal = {}
+            writes = []
+
+            def save(rows):
+                update = dict(program=dict(template, terminal=None, writes=rows))
+                budget.check_reservation(self.path, owner.grant, visit, before, journal=journal,
+                                         update=update, owner=owner)
+                journal.update(update)
+
+            save([])
+            first = job["steps"][0]["reply"]
+            owner.prepare(visit, "program", journal, "poll", int(first["req"]))
+            owner.acknowledge(first, journal)
+            for write in template["writes"]:
+                intent = dict(write, observed=None)
+                if write["kind"] == "location":
+                    for change in (dict(pointer=7), dict(target=999), dict(after={}), dict(before={})):
+                        with self.assertRaises(ValueError):
+                            save([*writes, dict(intent, **change)])
+                    with self.assertRaises(ValueError):
+                        save([*writes, write])
+                save([*writes, intent])
+                if write["kind"] == "location":
+                    return
+                writes.append(write)
+                save(writes.copy())
+
+        self.script()
+        self.reserve(replay)
+        last = self.held()["journal"]["program"]["writes"][-1]
+        self.assertEqual(last["kind"], "location")
+        self.assertIsNone(last["observed"])
+        self.reset_port()
+        with self.assertRaises(ValueError):
+            self.reserve()
+        self.assertEqual(self.opens, 0)
+
+    def test_skips_held_until_paired_commit(self):
+        # Replay checked results from two all-skipped native jobs into the
+        # accounting layer. No dispatch or restart on the serial double.
+        fixture = native.DirectOwner()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        self.args.program_words = self.args.restore_words
+        self.source.write_bytes(encoded(dict(self.scope, program_words=self.args.program_words)))
+        fixture.prepare(program_words=self.args.program_words)
+        fixture.args.restore_after_reload = fixture.args.restart_before_reload = True
+        jobs = asyncio.run(native.program.run_fixture(fixture.args, fixture.grant))
+        self.assertTrue(jobs["closed"])
+        template, = fixture.record()["visits"]
+        publish = budget._publish_file
+
+        def replay(owner, visit):
+            args = self.path, owner.grant, visit
+            before = self.held()["before"]
+            self.assertEqual(before, template["before"])
+            journal = {}
+            program = fresh = None
+
+            def save(entry):
+                update = {**journal, phase: entry}
+                budget.check_reservation(*args, before, owner=owner, journal=journal, update=update,
+                                         program=program, before_restore=fresh)
+                journal.update(update)
+
+            def write(path, data):
+                self.assertTrue(self.pin.with_name(self.pin.name + ".lock").exists())
+                self.assertTrue(self.path.with_name(self.path.name + ".lock").exists())
+                if path == failure:
+                    raise OSError("interrupted closure")
+                publish(path, data)
+
+            for phase, job in (("program", jobs), ("restore", jobs["restoration"])):
+                entry = template["journal"][phase]
+                save(dict(entry, terminal=None))
+                for action, reply in (("poll", job["steps"][0]["reply"]), ("result", job["result"]["terminal"])):
+                    owner.prepare(visit, phase, journal, action, int(reply["req"]))
+                    if action == "result":
+                        save(entry)
+                    owner.acknowledge(reply, journal)
+                    self.held()
+                proof = {key: template[phase][key] for key in ("issued", "skipped", "failed", "ambiguous", "after")}
+                if phase == "program":
+                    with self.assertRaises(ValueError):
+                        save(dict(entry, writes=[dict(kind="location", pointer=2)]))
+                    program = budget.reconcile(*args, phase, owner=owner, journal=journal, **proof)
+                    fresh = template["before_restore"]
+                    self.held()
+                    with self.assertRaises(ValueError):
+                        budget.begin_restore(*args, dict(fresh, **{"8": 1}), owner=owner, journal=journal)
+                    budget.begin_restore(*args, fresh, owner=owner, journal=journal)
+                else:
+                    with patch.object(budget, "_publish_file", write):
+                        budget.reconcile(*args, phase, owner=owner, journal=journal, **proof)
+
+        for failure in (self.pin, self.path, None):
+            self.script()
+            if failure:
+                with self.assertRaises(OSError):
+                    self.reserve(replay)
+            else:
+                self.reserve(replay)
+            record = self.record()
+            visit, = record["visits"]
+            self.assertEqual(visit["closed"], failure is None)
+            self.assertEqual(visit["charged"], {"2": 2, "8": 2} if failure else {"2": 0, "8": 0})
+            self.assertEqual(self.pin.read_bytes() == self.checkpoint(record), failure != self.path)
 
     def test_fragmented_exclusive_exchange(self):
         def claim():
@@ -286,9 +615,32 @@ class SerialBoot(unittest.TestCase):
         with patch("secrets.randbelow", return_value=18):
             fixture.execute()
         record = fixture.record()
+        record["protected"] = True
         visit, = record["visits"]
+        visit.update(session="19", flash_sha256=self.args.flash_sha256)
         visit["grant"] = hil.check_grant(self.source.read_bytes(), self.args)
         first, result = visit["log"]["program"]
+        for case in ("mask", "target", "missing", "trace", "archive"):
+            corrupt = deepcopy(record)
+            saved, = corrupt["visits"]
+            entry = saved["journal"]["program"]
+            terminal = entry["terminal"]
+            if case == "mask":
+                terminal["issued"] |= 1 << 7
+            elif case == "target":
+                terminal["words"]["8"] += 1
+            elif case == "missing":
+                entry["writes"].pop()
+            elif case == "trace":
+                entry["writes"][-1]["before"]["8"] += 1
+            else:
+                saved["flash_sha256"] = "b" * 64
+            saved["log"]["program"][1]["terminal_sha256"] = sha256(encoded(terminal)).hexdigest()
+            self.seed(corrupt)
+            self.reset_port()
+            with self.subTest(case=case):
+                self.blocked()
+                self.assertEqual(self.opens, 0)
         for key, value in (("token", "4\nEXTRA"), ("token", True), ("token", 2**32),
                            ("session", "019"), ("session", "20"), ("request", 2**32)):
             corrupt = deepcopy(record)
@@ -315,6 +667,46 @@ class SerialBoot(unittest.TestCase):
             self.assertEqual(self.port.sent, frame(f"A2 {IDENTITY} 37 open 3 PENDING {first['session']} "
                                                    f"{first['token']} {first['request']} {result['request']}"))
             self.assertEqual(self.record()["visits"], [visit])
+
+    def test_finish_only_after_restart(self):
+        fixture = native.DirectOwner()
+        self.addCleanup(fixture.doCleanups)
+        fixture.setUp()
+        fixture.args.restart_before_reload = fixture.args.restore_after_reload = True
+        with patch("secrets.randbelow", side_effect=[18, 36]):
+            evidence = asyncio.run(native.program.run_fixture(fixture.args, fixture.grant))
+        record = fixture.record()
+        template, = record["visits"]
+        entry = template["journal"]["program"]
+        result = entry["terminal"]["result_request"]
+        fixture.prepare()
+        with patch("secrets.randbelow", return_value=18):
+            fixture.execute()
+        pending = fixture.record()
+        visit, = pending["visits"]
+        visit.update(session="19", flash_sha256=self.args.flash_sha256,
+                     grant=hil.check_grant(self.source.read_bytes(), self.args))
+        self.seed(dict(pending, protected=True))
+        self.reset_port(log_state="PENDING", log_generation=3, restore_status="OK", result_req=result, eeprom_unsafe=1)
+
+        async def finish():
+            async with _admitted(self.args, self.log) as (_, owner, _):
+                args = self.path, owner.grant, visit["id"]
+                journal = visit["journal"]
+                idle = evidence["program_finish"]["idle"]
+                with self.assertRaises(ValueError):
+                    owner.prepare(visit["id"], "program", journal, "poll", 9)
+                owner.prepare(visit["id"], "program", journal, "release", entry["release"]["request"],
+                              idle=idle, witnessed=True)
+                owner.acknowledge(entry["reload"], journal)
+                filled = dict(program=dict(journal["program"], writes=entry["writes"]))
+                budget.check_reservation(*args, visit["before"], journal=journal, update=filled, owner=owner)
+                proof = {k: template["program"][k] for k in ("issued", "skipped", "failed", "ambiguous", "after")}
+                budget.reconcile(*args, "program", journal=filled, owner=owner, **proof)
+                with self.assertRaises(ValueError):
+                    budget.begin_restore(*args, template["before_restore"], journal=filled, owner=owner)
+        asyncio.run(finish())
+        self.assertTrue(self.held()["program"]["verified"])
 
 
 if __name__ == "__main__":

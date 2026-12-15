@@ -191,8 +191,9 @@ Flash cannot detect rollback of the complete log together with the owner's
 generation. The [native runner](#external-program-owner) exercises this
 exchange over pipes. Both [board entry points](../examples/esp32/S3ProgramFirmware.h)
 run it over exclusive USB Serial/JTAG. The host side has
-[offline serial coverage](testing.md#serial-program-boot) through the
-session announcement. Physical programming remains unqualified.
+[offline serial coverage](testing.md#serial-program-boot) through a
+witnessed capture and paired reservation. Physical programming remains
+unqualified.
 
 The [S3 startup code](../examples/esp32/S3ProgramConsole.h) first drives
 a [bounded exchange](../examples/esp32/S3ProgramExchange.h) with no I2C
@@ -268,20 +269,32 @@ in a separate directory. It contains `physical_unit` and `sha256`, the
 lowercase SHA-256 of the entire unit record under `units[physical_unit]`.
 Use the [ledger encoding](../tools/hil_tmp11x_restoration.py) for both
 the record and the checkpoint. Other units can advance independently.
-The verifier never creates a first checkpoint from a presented ledger.
+The verifier requires `protected: true` in the independently enrolled
+unit record. Unprotected owners and budget writers refuse that record.
+The verifier never marks a unit or creates a first checkpoint from a
+presented ledger. Keep simulated ledgers separate.
 
 The owner locks the ledger then the checkpoint. It checks both before
-claiming a boot, before each A2 write and before consuming the reply.
-It replaces the ledger first and the checkpoint second while holding
-both locks. Failure between replacements leaves a mismatch. A stale
+claiming a boot, before each A2 or Q2 fragment, on acknowledgement and
+on each reservation, journal or restoration change. A live issuer keeps
+the last unit digest in memory as well. Normally the ledger is replaced
+first. At verified closure the checkpoint goes first so a split update
+leaves both debits in the ledger. Both locks cover both replacements.
+Failure between replacements leaves a mismatch. A stale
 lock, an unresolved intent or a mismatch stops the next boot. Keep
 both files for reconciliation. Never regenerate the checkpoint to
 clear a hold. Protection against replacing both copies together is an
 external owner responsibility. Separate paths alone cannot supply it.
 
-Only the boot exchange uses this checkpoint so far. Physical reservation,
-dispatch and restoration must update it with each ledger change before
-any corresponding request. The simulated runner uses its own ledger.
+Each protected visit records its session and flash manifest digest.
+Before accepting a pending boot, reconstruct both debits and check the
+issued locations against that phase's grant, original words and ordered
+write intents. Never append a write after retrieval. A fresh boot may
+finish the pending result with a witnessed release and supply missing
+post-reload trace words. It cannot start a restoration job. A visit
+interrupted before restoration stays open for owner reconciliation.
+The serial double reaches reservation. Further transitions are tested
+with compiled fixture evidence at the ledger boundary.
 
 ## Which code decides each register action
 

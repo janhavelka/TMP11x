@@ -77,7 +77,8 @@ Missing readback leaves the visit open.
 The [S3 PROGRAM builds](reports/prompt_61.md#s3-program-firmware)
 link the owner exchange and session writer. Both clean receipts passed
 [offline serial admission](reports/prompt_61.md#serial-program-boot)
-on a port double. Serial programming and physical qualification remain open.
+and [paired reservation](reports/prompt_61.md#protected-paired-reservations)
+on a port double. Serial dispatch and physical qualification remain open.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)
 check passive startup, EEPROM and READY evidence and the service hint on

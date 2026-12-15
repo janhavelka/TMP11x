@@ -8,7 +8,7 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field, replace
 
-from hil_tmp11x_protocol import MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
+from hil_tmp11x_protocol import ENVELOPE, MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
 from hil_tmp11x_polling import run_polling
 from hil_tmp11x_power_on import check_comparison, check_power_on, validate_power_on
 from hil_tmp11x_soak import run_ready_soak
@@ -543,7 +543,7 @@ class ObservationSession:
         expect(result.latest, status="OK", valid=1, cleared=0, **{key: expected[key] for key in keys})
         return result
 
-    async def run_power_on_image(self, *witness, compare=None, verify_scope=None) -> PowerOnReply:
+    async def run_power_on_image(self, *witness, compare=None, verify_scope=None, fresh=False) -> PowerOnReply:
         """Capture before initialization. Only compare this request's qualified image."""
         if not self.session:
             raise ProtocolError("connect before sending a request")
@@ -551,19 +551,30 @@ class ObservationSession:
             raise ValueError("power-on-image requires protocol 2")
         compare = tuple(compare) if compare is not None else None
         selection = validate_power_on(self.expected.model, witness, compare)
-        return await self._bounded(self._power_on_image, witness, compare, selection, verify_scope)
+        return await self._bounded(self._power_on_image, witness, compare, selection, verify_scope, fresh)
 
-    async def _power_on_image(self, witness, compare, selection, verify_scope):
+    async def _power_on_image(self, witness, compare, selection, verify_scope, fresh):
         prior = self._last_reported_id
         initial = (await self._request("xfer")).terminal
         expect(initial, id=prior)
         before = self._direct_observation_counts(initial)
+        if fresh:
+            # Refuse contradictory traffic before CONFIG can consume flags.
+            fields = {*ENVELOPE, "status", "detail", "rows", "pointer_writes", "data_writes",
+                      "reads", "retained_reads", "mux_writes", "saturated"}
+            if set(initial) != fields or prior != "null" or any(before.values()) or self._retained_reads:
+                raise ProtocolError("expected untouched direct counters")
         if verify_scope:
             verify_scope()
         capture = await self._request("power-on-image", *witness)
         after = (await self._request("xfer")).terminal
         expect(after, id=capture.terminal["id"])
         counts = self._direct_observation_counts(after)
+        if fresh:
+            if set(after) != fields:
+                raise ProtocolError("unexpected direct counters")
+            if capture.rows:
+                expect(capture.rows[0], startup_proven=0)
         check_power_on(capture, prior, self.expected.model, counts["reads"] - before["reads"])
         result = PowerOnReply(initial, capture, after)
         if selection and result.ok:

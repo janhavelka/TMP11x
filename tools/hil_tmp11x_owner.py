@@ -66,6 +66,10 @@ def _check_history(record):
     generation, state = 1, "CLEAN"
     for visit in record["visits"]:
         log = visit["log"]
+        if "protected" in record:
+            if (visit["session"] not in sessions or set(visit["journal"]) - {"program", "restore"}
+                    or any(entry["session"] != visit["session"] for entry in visit["journal"].values())):
+                raise ValueError("foreign protected visit")
         for phase in ("program", "restore"):
             if phase not in log:
                 entry = visit["journal"].get(phase)
@@ -96,6 +100,8 @@ def _check_history(record):
                         raise ValueError("invalid first poll")
                 elif index == 1:
                     terminal = entry["terminal"]
+                    if "protected" in record:
+                        budget._check_writes(visit, phase, entry)
                     state = "PENDING" if _pending(terminal) else "CLEAN"
                     if (type(terminal["result_request"]) is not int
                             or step["request"] != terminal["result_request"] or step["request"] <= steps[0]["request"]
@@ -127,11 +133,17 @@ def _history(record):
 class Owner:
     """One exclusive direct boot. Select its fresh session before opening the controller."""
 
-    def __init__(self, path, grant, *, provision=False, checkpoint=None):
+    def __init__(self, path, grant, *, provision=False, checkpoint=None, verify=None):
         self.path, self.grant = path, grant
-        self.checkpoint = checkpoint
+        self.grant_bytes = encoded(grant)
+        self.checkpoint, self.verify = checkpoint, verify
+        self.pin = None
         if checkpoint is not None and (provision or checkpoint.resolve().parent == path.resolve().parent):
             raise ValueError("use an independently protected checkpoint for an enrolled unit")
+        if checkpoint is not None:
+            if not callable(verify):
+                raise ValueError("missing protected authority check")
+            self.flash_sha256 = verify()
         scope = grant["scope"]
         budget.check_plan(scope)
         if scope["address"] != 75 or scope["route"] != "direct" or scope["peers"] != "none":
@@ -157,7 +169,8 @@ class Owner:
                 if record["visits"] and not record["visits"][-1]["closed"]:
                     visit = record["visits"][-1]
                     budget._pending(units, grant, visit["id"], visit["journal"])
-                    if checkpoint is not None and record["controller"]["state"] != "PENDING":
+                    if checkpoint is not None and (record["controller"]["state"] != "PENDING"
+                                                   or visit.get("flash_sha256") != self.flash_sha256):
                         raise ValueError("unfinished visit needs owner reconciliation")
                 elif checkpoint is not None:
                     budget._budget(units, scope, budget.check_plan(scope)[2])
@@ -168,7 +181,11 @@ class Owner:
             self.provision = provision
             self.generation = 1 if provision else head["generation"]
             self.state = "CLEAN" if provision else head["state"]
+            self.finish_only = checkpoint is not None and self.state == "PENDING"
             self.snapshot = encoded(head)
+
+    def can_reserve(self):
+        return not self.finish_only and self.generation + 6 <= SLOTS
 
     @contextmanager
     def _locked(self):
@@ -181,11 +198,20 @@ class Owner:
 
     def _check_checkpoint(self, record):
         path = self.checkpoint
-        if path is not None and (path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1
-                                 or path.read_bytes() != encoded(self._checkpoint(record))):
+        if path is None:
+            if "protected" in record:
+                raise ValueError("protected unit needs its independent checkpoint")
+            return
+        current = encoded(self._checkpoint(record))
+        if (record.get("protected") is not True or path.is_symlink() or not path.is_file()
+                or path.stat().st_nlink != 1 or path.read_bytes() != current
+                or self.pin is not None and self.pin != current):
             raise ValueError("missing or stale protected unit checkpoint")
+        self.pin = current
 
     def _load(self):
+        if encoded(self.grant) != self.grant_bytes:
+            raise ValueError("owner grant changed")
         units = budget._load(self.path)
         record = budget._unit(units, self.grant["scope"])
         self._check_checkpoint(record)
@@ -193,13 +219,37 @@ class Owner:
             raise ValueError("controller authority changed")
         return units, record
 
-    def _save(self, units, head):
-        budget._publish(self.path, units)
-        if self.checkpoint is not None:
-            # A crash between replacements leaves a mismatch. Never repair it
-            # from either file or send the frame after a partial publication.
-            budget._publish_file(self.checkpoint, self._checkpoint(units[self.unit]))
+    def _save(self, units, head, *, closing=False):
+        if self.checkpoint is None:
+            budget._publish(self.path, units)
+        else:
+            # Place new holds in the ledger first. Publish a reduction last.
+            # A split replacement blocks both this issuer and the next boot.
+            try:
+                record = units[self.unit]
+                if closing:
+                    _history(record)
+                pin = self._checkpoint(record)
+                if self.verify() != self.flash_sha256:
+                    raise ValueError("protected flash archive changed")
+                if closing:
+                    budget._publish_file(self.checkpoint, pin)
+                budget._publish(self.path, units)
+                if not closing:
+                    budget._publish_file(self.checkpoint, pin)
+                self.pin = encoded(pin)
+            except BaseException:
+                self.ready = False
+                raise
         self.snapshot = encoded(head)
+
+    def check_live(self):
+        """Check the same committed record before each fragment after boot."""
+        with self._locked():
+            if not self.ready:
+                raise ValueError("no live controller")
+            self._load()
+            self.verify()
 
     def check_boot_claim(self):
         """Check the live issuer's durable intent before transmitting any A2 bytes."""
@@ -207,6 +257,7 @@ class Owner:
             if not self.authorized or self.boot_seen:
                 raise ValueError("no live boot claim")
             self._load()
+            self.verify()
 
     def _ack(self, reply, generation, state, **fields):
         expect(reply, session=self.session, model=self.model, addr=75, log_generation=generation,
@@ -285,11 +336,69 @@ class Owner:
             raise ValueError("wrong controller visit phase")
         return visit
 
+    def check_update(self, visit, update, intent):
+        """A protected journal advances one phase on the original boot only."""
+        phase = "program" if visit["program"] is None else "restore"
+        previous = visit["journal"]
+        if (phase == "restore" and visit["before_restore"] is None
+                or not isinstance(update, dict) or phase not in update
+                or encoded(update) != encoded({**previous, phase: update[phase]})):
+            raise ValueError("wrong protected journal phase or boot")
+        entry = update[phase]
+        if (not isinstance(entry, dict) or entry.get("session") != visit["session"]
+                or not isinstance(entry.get("writes"), list) or "terminal" not in entry
+                or any(type(entry.get(k)) is not int or not 1 <= entry[k] <= U32_MAX
+                       for k in ("admission_request", "token"))):
+            raise ValueError("invalid protected journal admission")
+        old = previous.get(phase)
+        if old and old["terminal"] is not None:
+            # Only a verified release may add post-reload trace words. This
+            # is also the only journal edit allowed after a PENDING boot.
+            if (self.state != "CLEAN" or intent or "release" not in old
+                    or old["release"]["session"] != str(self.session)
+                    or old["reload"]["status"] != "OK" or len(old["writes"]) != len(entry["writes"])):
+                raise ValueError("unverified protected reload")
+            writes = []
+            for saved, new in zip(old["writes"], entry["writes"]):
+                if saved["kind"] == "location" and saved["after"] is None and saved["observed"]["transfer"]:
+                    saved = dict(saved, after=new["after"])
+                writes.append(saved)
+            if encoded(dict(old, writes=writes)) != encoded(entry):
+                raise ValueError("protected result changed")
+            return
+        if self.finish_only or visit["session"] != str(self.session):
+            raise ValueError("cannot resume protected dispatch")
+        if old is None:
+            if (intent or entry["writes"] or entry["terminal"] is not None or self.state != "CLEAN"
+                    or set(entry) - {"session", "token", "admission_request", "timeout_ms", "writes", "terminal"}):
+                raise ValueError("expected admission before dispatch")
+            return
+        if (self.state != "DISPATCH"
+                or encoded(dict(old, writes=entry["writes"], terminal=entry["terminal"])) != encoded(entry)
+                or not 0 <= len(entry["writes"]) - len(old["writes"]) <= 1):
+            raise ValueError("protected journal history changed")
+        budget._check_writes(visit, phase, entry)
+        if intent or entry["terminal"] is not None:
+            if (not intent or intent["action"] != "result" or not entry["terminal"]
+                    or entry["terminal"]["result_request"] != intent["request"]
+                    or encoded(old["writes"]) != encoded(entry["writes"])):
+                raise ValueError("result requires matching retrieval intent")
+            return
+        if len(entry["writes"]) > len(old["writes"]) and entry["writes"][-1]["observed"] is not None:
+            raise ValueError("missing prior write intent")
+        for saved, new in zip(old["writes"], entry["writes"]):
+            if saved["observed"] is None:
+                saved = dict(saved, observed=new["observed"])
+            if encoded(saved) != encoded(new):
+                raise ValueError("protected write history changed")
+
     def prepare(self, visit_id, phase, journal, action, request, *, idle=None, witnessed=False):
         """Publish before sending the first poll, result request or witnessed reload."""
         with self._locked():
             units, record = self._load()
             visit = self._visit(units, visit_id, phase, journal)
+            if self.finish_only and action != "release":
+                raise ValueError("restored boot permits only witnessed release")
             head = record["controller"]
             entry = journal[phase]
             token = entry["token"]

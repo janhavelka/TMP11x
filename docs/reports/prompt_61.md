@@ -2143,15 +2143,109 @@ Local commands and logs are under `build/p61/admit`. Used Python
 | `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Ten earlier clean S3 flash sets, both segment examples and all 52 accepted v1 rows including four with trace passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. The wrapper owns the new full native run and commit. |
 
+## Protected paired reservations
+
+Stage 61 b continues from `b875c77367f43bead0a13898964e7d2232597412`.
+Verified the 22 requested paths over `a1f6f86` and the wrapper's
+`20261215-103427-native-67380` receipt for 75/75 tests on the edits
+before commit. The run log records the commit at 10:38:01 and main
+equal to origin/main at 10:38:05 Prague on 2026-12-15. Reused the
+[entry audit](#input-evidence) and the [serial boot](#serial-program-boot)
+source evidence. The read-only TMP1x2 checkout remained clean at
+`0d5b1ab`. Kept its interrupted-session refusal. TMP11x also checks
+a live unit digest and both durable records.
+
+### Scope and evidence
+
+This advances `hil-runner-v2` using the existing `cli-full-features`
+boot, capture and job evidence. No wire schema, firmware, register
+interpretation or inventory changed. The [serial helper](../../tools/hil_tmp11x_program_serial.py)
+keeps one exclusive port from B2 through the [five requests](../cli-protocol.md#direct-program-boot).
+The original grant, reviewed selections, inventory, image and full
+archive must still match on each fragment and protected publication.
+The external witness covers a fresh reload, the same target, stable
+power, exclusive ownership and no intervening writes. The helper
+does not control power or establish those conditions.
+
+The [budget](../../tools/hil_tmp11x_budget.py) and [owner](../../tools/hil_tmp11x_owner.py)
+now share both locks for reservation, journal changes, restoration
+admission and reconciliation. The protected unit marker belongs to
+external enrollment. An older unmarked record cannot substitute for
+this checkpoint. Keep the original history and both files. Never
+infer a replacement from the device. Both charges survive an open
+visit, including verified first-job skips. Publish the ledger first
+for a hold and last for a verified closure. Split publication blocks
+further use. A live issuer rejects even a matching older pair.
+Protection across process loss still depends on independent owner
+storage. There is no authentication claim.
+
+The [serial tests](../../test/test_hil_program_serial.py) replay
+the compiled golden capture with a port double. They exercise further
+journal transitions with compiled fixture results separately. An
+uncertain location attempt keeps the paired debit. A pending restart
+can verify release and record the missing trace words but cannot
+start another job. The fixture's simulator controls never enter the
+serial transcript.
+
+### Paired reservation review
+
+Two fresh read-only reviews covered ledger integrity and destructive
+observations independently. Checked their findings against the diff
+and sources and added regressions. See `build/p61/paired/review-red.log`.
+
+- Pending history could disagree with the granted targets, masks,
+  preimage or issued locations. Recheck the ordered intent and
+  observation history against the selected phase. Reject unexpected
+  writes even before publishing an intent.
+- The journal could grow after retrieval, yet a new boot could not
+  add required post-release trace words. Freeze the terminal and
+  issued list. Allow only missing postimages after a matching successful
+  release. The first fix checked the fresh session on the original
+  journal entry. The restart test exposed that error. Check the visit
+  session on the entry and the fresh session on release.
+- The witness was separate from the selection checked in reviewed
+  prose. Bind the exact `power_on_image` array before opening.
+- Generic counter parsing ignored extra segment fields. Reject them
+  on either direct snapshot. Require zero attempts before the read
+  that can clear CONFIG flags. A fresh binding has no startup proof
+  on its ID row. Check this and the existing startup interval against
+  [bind](../../src/TMP11x.cpp) and [capture](../../src/PowerOnImage.cpp).
+
+### Paired reservation checks
+
+Logs and local command drivers are under `build/p61/paired`. Used
+Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0. Managed PlatformIO
+6.2.0 was available through `scripts/pio.cmd`.
+
+The first focused run passed 44/45 tests. The paired sweep hit two
+dispatch deadlines and a 20-second CLI child timeout. See
+`ctest-overlap.log`. Although CTest isolated that suite, separate
+archive and Python checks ran alongside it. Keep those commands
+outside the paired sweep. No deadline or assertion was changed.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B test/test_hil_program_serial.py build/p61/host/tmp11x_cli_direct_program_fixture.exe` | Passed 23 tests including two-file interruption, competing locks, rollback, fragmented requests, failed acknowledgements, stale or mixed frames and verified skip accounting. |
+| `python -B build/p61/admit/clean.py`, `python -B build/p61/paired/real_sets.py` | Reused both clean PROGRAM flash sets from `build/p61/mcu/clean1-a1f6f86.json`. Both passed boot and separate reservation on a double. Each reservation sent exactly five Q2 requests. Ordinary serial admission refused both. |
+| `python -B build/p61/paired/focused.py configure build headers` | All 30 Release targets and isolated headers passed in `build/p61/host`. The first line of each log records the expanded command. |
+| `python -B build/p61/paired/focused.py ctest` | With no other check batch running, all 45 focused Release tests passed at `-j 4` in 214.65 s. The paired sweep passed in 78.03 s. |
+| `.\build\p61\paired\trap.ps1` | Passed 8/8 focused Release tests with `-fsanitize=undefined -fsanitize-undefined-trap-on-error` in `build/p61/unit/trap` in 58.11 s. |
+| `python -B tools/test_check_firmware_image.py`, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 tests. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 PDF hashes and six model maps. Passed 35 register ledger and nine package regression tests. |
+| `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Ten earlier S3 flash sets, both segment examples and all 52 accepted v1 rows including four with trace passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. The wrapper owns the new full native run and commit. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Serial programming still needs separate
-owner installation of the local records and first enrollment. Extend the
-protected checkpoint to paired reservations, dispatch, reconciliation
-and restoration. Preserve the same admitted stream, recheck grant and
-image before every mutation and require verified reload and restoration.
+owner installation of the local records and first enrollment. Continue on the
+same admitted stream after reservation. Implement manual dispatch and
+result checks without assuming the native fixture's fixed clock or
+transfer order. Require an external power witness, verified reload
+and restoration. Preserve both holds on interruption. Recheck grant,
+image and scope before every mutation.
 General-call reload during PROGRAM requires its own segment authority,
 idle checks and the power-cycle veto.
 Independent review, full native, UBSan trap, package, all firmware links

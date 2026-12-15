@@ -66,7 +66,7 @@ below before running them.
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Check direct refusal while still unlocked. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
 | `hil_runner_owner` | [Rehearse direct dispatch](#direct-owner-rehearsal) on all six models. Check first enrollment, lost replies, stale history, reboot correlation, release and held charges. |
 | `hil_runner_boot` | [Replace the controller](../test/test_hil_boot.py) on the same powered fake, reopen the S3 partition and verify programming and restoration on all six models. Interrupt boot, power evidence and readback. |
-| `hil_runner_program_serial` | [Verify serial boot](#serial-program-boot) on a port double. Check the complete archive, grant, protected unit checkpoint, short writes, pending history and lost acknowledgements. |
+| `hil_runner_program_serial` | [Verify boot and reservation](#serial-program-boot) on a port double. Check the archive, grant, unit checkpoint, interrupted writes, pending history and paired closure. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
@@ -384,9 +384,23 @@ partial A2 write. A matching R2 must be the first session record and
 must identify the selected build, session, generation and CLEAN or
 PENDING state. A pending result needs the original request correlation.
 Reject mixed frames, changed authority, disconnects, timeouts and
-lost replies. Inspect the transcript for one A2 and no Q2. This
-helper has no command-line entry point. The serial programming
-campaign and physical qualification remain open.
+lost replies. Inspect the boot-only transcript for one A2 and no Q2.
+
+For the [paired reservation](architecture.md#serial-boot-checkpoint)
+test, require six remaining controller slots, a CLEAN boot and the
+five external reload assertions. Bind `power_on_image` to that exact
+array in reviewed prose. Verify each fragment against both files, the
+original grant and the complete archive. Expect [five Q2 requests](cli-protocol.md#direct-program-boot)
+on one stream. Refuse prior traffic before CONFIG can clear flags.
+Compare the complete capture with the proposed restoration before
+reserving both cycles at each selected pointer. Exiting retains the hold.
+
+Replay compiled fixture evidence separately to exercise journal updates,
+verified release and reconciliation. Interrupt both file replacements,
+try a stale pair and check that a pending restart can only finish.
+Protected visits defer all skip credits until verified closure. These
+helpers have no command-line entry point. Serial dispatch, external
+power control and physical qualification remain open.
 
 ### Direct owner rehearsal
 
@@ -588,6 +602,9 @@ visit blocks the next reservation for that unit. On a stale lock, damaged
 record or lost evidence, stop and preserve the files for owner review.
 Never replay a write from the ledger. The checksum detects accidental
 changes. The owner must protect the file against rollback and replacement.
+Protected units additionally require the [separate checkpoint](architecture.md#serial-boot-checkpoint)
+and a live confirmed owner for every update. The budget enrollment call
+alone cannot commission such a unit.
 
 ### Stage 41 volatile campaigns and finite soaks
 

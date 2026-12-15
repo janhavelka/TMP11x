@@ -276,7 +276,8 @@ if the reply is lost. It can replace the controller on a powered fake,
 reopen the same partition and verify both programming and restoration.
 Only the dedicated [S3 PROGRAM profiles](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md#program-flash-layout)
 enable programming after owner admission. An [offline serial test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#serial-program-boot)
-checks that exchange against a protected record of the unit's history.
+checks the unit's protected history and reserves both programming and
+restoration cycles after a witnessed capture on a port double.
 Ordinary serial campaigns reject those profiles. No physical programming
 has been qualified.
 
