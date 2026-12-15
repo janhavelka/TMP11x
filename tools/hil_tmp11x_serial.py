@@ -356,7 +356,7 @@ class SerialWire:
             if self.bytes > self.limit:
                 raise ProtocolError("serial transcript byte budget exhausted")
 
-    async def readline(self):
+    async def readline(self, limit=1024):
         while True:
             end = self.input.find(b"\n")
             if end >= 0:
@@ -364,9 +364,9 @@ class SerialWire:
                 del self.input[:end + 1]
                 self.lines += 1
                 return line
-            if len(self.input) >= 1024:
-                raise ProtocolError("serial reply exceeded 1024 bytes including LF")
-            data = self.port.read(min(256, 1024 - len(self.input)))
+            if len(self.input) >= limit:
+                raise ProtocolError(f"serial reply exceeded {limit} bytes including LF")
+            data = self.port.read(min(256, limit - len(self.input)))
             if data:
                 self.record("rx", data)
                 self.input.extend(data)
@@ -379,9 +379,11 @@ class SerialWire:
         self.output = data
         self.record("tx_intent", data)
 
-    async def drain_until(self, deadline):
+    async def drain_until(self, deadline, *, before_write=None):
         loop = asyncio.get_running_loop()
         while self.output:
+            if before_write is not None:
+                before_write()
             if loop.time() >= deadline:
                 raise asyncio.TimeoutError("serial write deadline expired")
             count = self.port.write(self.output)
@@ -415,7 +417,7 @@ def host_timer_resolution(summary):
             winmm.timeEndPeriod(1)
 
 
-def open_port(args):
+def open_port(args, *, exclusive=False):
     try:
         import serial
     except ImportError as error:
@@ -423,7 +425,7 @@ def open_port(args):
     if not hasattr(serial, "Serial"):
         raise Blocked("serial mode requires pyserial (serial.Serial unavailable)")
     # Windows opens serial ports exclusively. On POSIX, serialize mutations and witnessed captures at open.
-    exclusive = mutating(args) or getattr(args, "power_on_image", None) or getattr(args, "retained_temp", False)
+    exclusive = exclusive or mutating(args) or getattr(args, "power_on_image", None) or getattr(args, "retained_temp", False)
     options = {"exclusive": True} if os.name == "posix" and exclusive else {}
     port = serial.Serial(port=None, baudrate=args.baud, timeout=0, write_timeout=min(.05, args.timeout), **options)
     try:

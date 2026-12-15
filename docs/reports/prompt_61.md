@@ -2056,16 +2056,102 @@ process limits, ledger durability and in-test concurrency are unchanged.
 | `python -B build/p61/mcu/receipts.py review dirty`, `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Both documented creation commands rejected the dirty source stamp. Ten archived `c0ef83d` flash manifests matched byte for byte. All 52 accepted v1 rows including four with trace still parse. Both segment examples passed offline. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. The wrapper owns the new full native run and commit. |
 
+## Serial PROGRAM boot
+
+Phase b continues on `a1f6f869f02a9c51bccf0d8ba20b9f99ed8719e6`.
+History confirms all 32 requested paths over `7b51221`. The wrapper
+receipt `20261215-101535-native-54324` passed 74/74 on those edits
+before commit. The 2026-12-15 Prague log records the commit at 10:19:05
+and main equal to origin/main at 10:19:08. This receipt predates the
+serial verifier.
+
+### Clean PROGRAM imports
+
+Before editing, ran `.\build\p61\mcu\arduino.ps1 clean1` and
+`.\build\p61\mcu\idf.ps1 clean1` in separate shells. Both linked in
+fresh directories with the [S3 firmware toolchains](#s3-firmware-checks).
+The managed wrapper reported the uv cache access warning and used
+installed esptool 5.3.0. IDF reported SDK directory ownership. Verified
+SDK HEAD `b774170` with a command-local safe directory.
+
+`python -B build/p61/mcu/receipts.py clean1 clean` ran the
+[documented commands](../firmware-cli-handoff.md#program-flash-layout)
+for each job, created the singleton receipt and full flash manifest,
+imported into `build/p61/mcu/clean1-a1f6f86.json` and checked both sets
+again. See `clean1-receipts.log` in the same directory for commands,
+source and ELF/BIN digests. Both are protocol 2, profile `program`,
+direct address 75 at 100 kHz. Keep the two sets separate from the
+tracked inventory.
+
+| Build directory under `build/p61/mcu` | SHA-256 of `flash-set.json` |
+| --- | --- |
+| `clean1-arduino/esp32s3program` | `a65947ef88a14adc464e4fc66404863d330a0a6989b7bb90880c49da9a9ad2c4` |
+| `clean1-idf` | `0b8fc985abaabbedf33ba27a21cc90b0396f7d3433c135f601ea53db5ee200c2` |
+
+### Serial admission and review
+
+The [owner verifier](../../tools/hil_tmp11x_program_serial.py) checks
+the selected inventory row, complete flash archive, manifest digest,
+original grant and any reviewed interpretation. Both selections must
+pass the existing model, budget and consent rules. The controller must
+already be enrolled. The [checkpoint](../architecture.md#serial-boot-checkpoint)
+binds the entire unit record independently of the ledger's own checksum.
+The owner supplies and protects it. Replacing both records together
+is outside this check. There is no automatic creation or repair.
+
+The verifier claims the boot under both locks before A2, rereads
+authority before every partial write and checks the first R2 on the
+same exclusive port. It closes the port without Q2. A lost reply leaves
+the intent outstanding. An interrupted pair of file replacements
+leaves a mismatch. A PENDING reply must restore the original result
+request and unsafe state. No test issued a physical command. No
+serial programming mode or grant was added.
+
+Two independent read-only reviews found gaps. Reproduced both in
+[the serial suite](../../test/test_hil_program_serial.py) before fixing them.
+
+- A matching digest could cover a malformed pending correlation.
+  Six cases reached port open, including a token containing LF.
+  Require canonical session text from a recorded boot, positive
+  32-bit tokens and ordered, bounded request IDs before opening.
+  See `correlation-red.log`.
+- A disconnect during the last nonblocking read could clear the
+  intent. Check connection state after that read and again before
+  accepting R2. The regression now retains the intent. See
+  `disconnect-red.log`.
+
+The clean read-only TMP1x2 checkout remains at `0d5b1ab`. Its runner
+rejects an interrupted session. TMP11x also checks the independent
+owner history and archive. Reused the stage 60 and 61 EUN evidence
+in SBOS740A pp. 17–18 and 29, SNOSD82D pp. 18–19 and 30 and SNIS236
+pp. 20–21 and 37. The boot exchange performs no sensor transfers and
+changes no silicon interpretation.
+
+### Serial boot checks
+
+Local commands and logs are under `build/p61/admit`. Used Python
+3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B test/test_hil_program_serial.py build/p61/host/tmp11x_cli_direct_program_fixture.exe` | Passed 11 tests after review. The first pending test reused the fixture's session and correctly saw no A2. Separated the two test sessions and kept explicit replay refusals. |
+| `python -B build/p61/admit/clean.py` | Both clean imports passed through the verifier on a serial double. Each sent exactly one A2. Ordinary serial admission rejected both. |
+| `python -B build/p61/admit/focused.py configure build headers`, then `python -B build/p61/admit/focused.py ctest` | Repeated [S3 firmware checks](#s3-firmware-checks) with `hil_runner_program_serial` registered. Passed 30 Release targets and headers in `build/p61/host`, then 45/45 focused tests at `-j 4` in 198.23 s. Exact commands start the four corresponding logs. |
+| `.\build\p61\admit\trap.ps1` | Passed 8/8 focused Release tests with `-fsanitize=undefined -fsanitize-undefined-trap-on-error` in `build/p61/unit/trap` in 48.50 s. |
+| `python -B tools/test_check_firmware_image.py`, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 offline tests respectively. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 PDF hashes and six model maps. Passed 35 register ledger and nine package regression tests. |
+| `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Ten earlier clean S3 flash sets, both segment examples and all 52 accepted v1 rows including four with trace passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. The wrapper owns the new full native run and commit. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
-stay blocked before port open. Rebuild both PROGRAM jobs from the
-clean checkpoint and verify receipt import into a separate inventory.
-Serial programming still needs separate owner installation of local
-records, an exclusive boot exchange, image and grant checks before
-every mutation, a protected physical ledger with paired reservations,
-interrupted-session handling and verified reload and restoration.
+stay blocked before port open. Serial programming still needs separate
+owner installation of the local records and first enrollment. Extend the
+protected checkpoint to paired reservations, dispatch, reconciliation
+and restoration. Preserve the same admitted stream, recheck grant and
+image before every mutation and require verified reload and restoration.
 General-call reload during PROGRAM requires its own segment authority,
 idle checks and the power-cycle veto.
 Independent review, full native, UBSan trap, package, all firmware links

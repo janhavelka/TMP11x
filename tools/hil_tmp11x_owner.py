@@ -4,6 +4,7 @@ The owner protects this file against loss and rollback. A device ACK is useful
 only to the live issuer of a previously published intent. No restart adopts it.
 """
 
+from contextlib import contextmanager, nullcontext
 import secrets
 
 import hil_tmp11x_budget as budget
@@ -53,6 +54,15 @@ def _check_release(reply, step, entry, visit):
 
 def _check_history(record):
     """Reconstruct the committed generation from the program and restore journals."""
+    head = record["controller"]
+    boots = head["boots"]
+    if (not isinstance(boots, list) or not boots or type(head["session"]) is not int
+            or any(not isinstance(pair, list) or len(pair) != 2 for pair in boots)
+            or any(type(n) is not int or not 1 <= n <= U64_MAX for pair in boots for n in pair)
+            or boots[-1][1] != head["session"]
+            or any(len({pair[i] for pair in boots}) != len(boots) for i in (0, 1))):
+        raise ValueError("invalid controller boot history")
+    sessions = {str(session) for _, session in boots}
     generation, state = 1, "CLEAN"
     for visit in record["visits"]:
         log = visit["log"]
@@ -71,7 +81,14 @@ def _check_history(record):
             steps = log[phase]
             if state != "CLEAN" or not 1 <= len(steps) <= 3:
                 raise ValueError("invalid controller history")
+            # Pending correlations become literal A2 fields. Agreement across
+            # journals alone cannot establish their wire types or ranges.
+            if any(type(n) is not int or not 1 <= n <= U32_MAX for n in (entry["admission_request"], entry["token"])):
+                raise ValueError("invalid controller admission")
             for index, step in enumerate(steps):
+                if (step["session"] not in sessions or type(step["generation"]) is not int
+                        or any(type(n) is not int or not 1 <= n <= U32_MAX for n in (step["token"], step["request"]))):
+                    raise ValueError("invalid controller correlation")
                 generation += 1
                 if index == 0:
                     state = "DISPATCH"
@@ -80,7 +97,8 @@ def _check_history(record):
                 elif index == 1:
                     terminal = entry["terminal"]
                     state = "PENDING" if _pending(terminal) else "CLEAN"
-                    if (step["request"] != terminal["result_request"] or step["request"] <= steps[0]["request"]
+                    if (type(terminal["result_request"]) is not int
+                            or step["request"] != terminal["result_request"] or step["request"] <= steps[0]["request"]
                             or step["terminal_sha256"] != digest(encoded(terminal))):
                         raise ValueError("invalid retrieval")
                 else:
@@ -94,12 +112,6 @@ def _check_history(record):
                     raise ValueError("controller history disagrees with programming journal")
             if visit[phase] is not None and state != "CLEAN":
                 raise ValueError("unreleased programming result")
-    head = record["controller"]
-    boots = head["boots"]
-    if (not boots or any(type(n) is not int or not 1 <= n <= U64_MAX for pair in boots for n in pair)
-            or any(len(pair) != 2 for pair in boots) or boots[-1][1] != head["session"]
-            or any(len({pair[i] for pair in boots}) != len(boots) for i in (0, 1))):
-        raise ValueError("invalid controller boot history")
     if (type(head["generation"]) is not int or head["generation"] != generation or generation > SLOTS
             or head["state"] != state or state == "DISPATCH" or head["intent"] is not None):
         raise ValueError("unresolved or stale controller history")
@@ -115,8 +127,11 @@ def _history(record):
 class Owner:
     """One exclusive direct boot. Select its fresh session before opening the controller."""
 
-    def __init__(self, path, grant, *, provision=False):
+    def __init__(self, path, grant, *, provision=False, checkpoint=None):
         self.path, self.grant = path, grant
+        self.checkpoint = checkpoint
+        if checkpoint is not None and (provision or checkpoint.resolve().parent == path.resolve().parent):
+            raise ValueError("use an independently protected checkpoint for an enrolled unit")
         scope = grant["scope"]
         budget.check_plan(scope)
         if scope["address"] != 75 or scope["route"] != "direct" or scope["peers"] != "none":
@@ -124,9 +139,10 @@ class Owner:
         self.unit, self.model = scope["physical_unit"], scope["model"]
         self.session = secrets.randbelow(U64_MAX) + 1
         self.ready = self.boot_seen = self.authorized = False
-        with budget._locked(path):
+        with self._locked():
             units = budget._load(path)
             record = budget._unit(units, scope)
+            self._check_checkpoint(record)
             if provision:
                 if "provision-log" not in scope["campaigns"] or "controller" in record or record["visits"]:
                     raise ValueError("first enrollment requires separate authority and unused history")
@@ -141,6 +157,10 @@ class Owner:
                 if record["visits"] and not record["visits"][-1]["closed"]:
                     visit = record["visits"][-1]
                     budget._pending(units, grant, visit["id"], visit["journal"])
+                    if checkpoint is not None and record["controller"]["state"] != "PENDING":
+                        raise ValueError("unfinished visit needs owner reconciliation")
+                elif checkpoint is not None:
+                    budget._budget(units, scope, budget.check_plan(scope)[2])
             head = record["controller"]
             if (head["unit"] != self.unit or head["model"] != self.model
                     or any(s == self.session for _, s in head["boots"])):
@@ -150,16 +170,43 @@ class Owner:
             self.state = "CLEAN" if provision else head["state"]
             self.snapshot = encoded(head)
 
+    @contextmanager
+    def _locked(self):
+        pin = budget._locked(self.checkpoint) if self.checkpoint is not None else nullcontext()
+        with budget._locked(self.path), pin:
+            yield
+
+    def _checkpoint(self, record):
+        return {"physical_unit": self.unit, "sha256": digest(encoded(record))}
+
+    def _check_checkpoint(self, record):
+        path = self.checkpoint
+        if path is not None and (path.is_symlink() or not path.is_file() or path.stat().st_nlink != 1
+                                 or path.read_bytes() != encoded(self._checkpoint(record))):
+            raise ValueError("missing or stale protected unit checkpoint")
+
     def _load(self):
         units = budget._load(self.path)
         record = budget._unit(units, self.grant["scope"])
+        self._check_checkpoint(record)
         if encoded(record["controller"]) != self.snapshot:
             raise ValueError("controller authority changed")
         return units, record
 
     def _save(self, units, head):
         budget._publish(self.path, units)
+        if self.checkpoint is not None:
+            # A crash between replacements leaves a mismatch. Never repair it
+            # from either file or send the frame after a partial publication.
+            budget._publish_file(self.checkpoint, self._checkpoint(units[self.unit]))
         self.snapshot = encoded(head)
+
+    def check_boot_claim(self):
+        """Check the live issuer's durable intent before transmitting any A2 bytes."""
+        with self._locked():
+            if not self.authorized or self.boot_seen:
+                raise ValueError("no live boot claim")
+            self._load()
 
     def _ack(self, reply, generation, state, **fields):
         expect(reply, session=self.session, model=self.model, addr=75, log_generation=generation,
@@ -181,7 +228,7 @@ class Owner:
             raise ValueError("controller challenge differs from the direct binding")
         action = "provision" if self.provision else "open"
         body = f"A2 {identity} {self.session} {action} {self.generation} {self.state}"
-        with budget._locked(self.path):
+        with self._locked():
             units, record = self._load()
             head = record["controller"]
             if any(n == nonce for n, _ in head["boots"]):
@@ -215,7 +262,7 @@ class Owner:
                   last_req=0, id="null", physical_unit=self.unit, program_blocked=0)
         if self.state == "CLEAN" and {"restore_status", "result_req", "eeprom_unsafe"} & reply.keys():
             raise ValueError("unexpected restoration on a clean boot")
-        with budget._locked(self.path):
+        with self._locked():
             units, record = self._load()
             head = record["controller"]
             head.update(generation=self.generation, state=self.state, intent=None)
@@ -240,7 +287,7 @@ class Owner:
 
     def prepare(self, visit_id, phase, journal, action, request, *, idle=None, witnessed=False):
         """Publish before sending the first poll, result request or witnessed reload."""
-        with budget._locked(self.path):
+        with self._locked():
             units, record = self._load()
             visit = self._visit(units, visit_id, phase, journal)
             head = record["controller"]
@@ -279,7 +326,7 @@ class Owner:
 
     def acknowledge(self, reply, journal):
         """Consume only this issuer's matching ACK. Keep an uncertain append blocked."""
-        with budget._locked(self.path):
+        with self._locked():
             units, record = self._load()
             head = record["controller"]
             intent = head["intent"]

@@ -147,9 +147,11 @@ def check_program_files(path, image, row, importing):
     if _parse_inventory((directory / "image-receipt.json").read_bytes()) != [row]:
         raise ValueError("PROGRAM import differs from the archived receipt")
     expected = describe(directory, row["backend"], "program", row["source"])
-    manifest = json.loads((directory / "flash-set.json").read_bytes(), object_pairs_hook=_unique_fields)
+    raw = (directory / "flash-set.json").read_bytes()
+    manifest = json.loads(raw, object_pairs_hook=_unique_fields)
     if manifest != expected or expected["files"][path.name]["sha256"] != row["bin_sha256"]:
         raise ValueError("PROGRAM flash set differs from its manifest")
+    return sha256(raw).hexdigest()
 
 
 def main():

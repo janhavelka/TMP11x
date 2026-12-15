@@ -73,8 +73,12 @@ def _locked(path):
 
 
 def _publish(path, units):
+    _publish_file(path, {"version": 1, "units": units, "sha256": digest(encoded(units))})
+
+
+def _publish_file(path, document):
     # Reuse the runner's same-directory temporary file, flush, fsync and atomic replacement.
-    replace_json(path, {"version": 1, "units": units, "sha256": digest(encoded(units))})
+    replace_json(path, document)
     if os.name == "posix":
         fd = os.open(path.parent, os.O_RDONLY)
         try:

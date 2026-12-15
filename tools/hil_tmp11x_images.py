@@ -321,7 +321,7 @@ def check_image_routes(args, image):
             raise ValueError("selected image lacks the trigger-only class")
 
 
-def accepted_image(args, inventory=INVENTORY):
+def _verified_application(args, inventory):
     raw = inventory.read_bytes()
     rows = _parse_inventory(raw)
     row = next((row for row in rows if row["elf_sha256"] == args.build), None)
@@ -335,5 +335,10 @@ def accepted_image(args, inventory=INVENTORY):
     if hashlib.sha256(image).hexdigest() != row["bin_sha256"]:
         raise ValueError("selected application BIN SHA-256 differs from the accepted image")
     verify_bin(image, row["target"], row["source"], row["elf_sha256"], cli=True, record=row)
+    return row, image, hashlib.sha256(raw).hexdigest()
+
+
+def accepted_image(args, inventory=INVENTORY):
+    row, _, inventory_sha = _verified_application(args, inventory)
     check_image_routes(args, row)
-    return {**row, "inventory_sha256": hashlib.sha256(raw).hexdigest(), "path": str(args.image.resolve())}
+    return {**row, "inventory_sha256": inventory_sha, "path": str(args.image.resolve())}

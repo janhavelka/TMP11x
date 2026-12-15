@@ -104,6 +104,37 @@ def program_table(arduino):
     return fixture_table(entries, (b"tmp11x_unit",))
 
 
+PROGRAM_ROUTES = [*V2_ROUTES[:-1], "nonvolatile", "traceability-loss"]
+
+
+def fixture_program(image, backend, classes=PROGRAM_ROUTES, extra=b"", **kw):
+    out = image.parent
+    arduino = backend == "Arduino"
+    table = program_table(arduino)
+    partitions = out / ("partitions.bin" if arduino else "partition_table/partition-table.bin")
+    grammar = (b"start program MS MASK MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET "
+               b"DATA DATA DATA DATA confirm-nonvolatile LOSS\0program-step TOKEN confirm-nonvolatile\0"
+               b"acknowledge-traceability-loss\0program-idle\0TOKEN same-target exclusive sole-alias\0"
+               b"program-reload\0TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes\0"
+               b"B2 %llu %s %s 75 100000\0tmp11x_unit\0tmp11x_log\0tmp11x_first\0"
+               b"physical_unit\0program_blocked\0log_state\0log_generation\0")
+    tag = f"TMP11X-CLI:2:{backend}:esp32s3:program:8:100000:" + ",".join(sorted(classes))
+    redirect = b"__wrap_esp_vfs_register_fs\0/dev/secondary\0" if arduino else b""
+    cmd = fixture_v2(image, tag.encode() + b"\0", profile="program", backend=backend,
+                     segment=grammar + extra + redirect, **kw)
+    app = image.read_bytes()
+    header = app[:24] + b"fixture bootloader"
+    loader = header + hashlib.sha256(header).digest()
+    (out / ("bootloader.bin" if arduino else "bootloader/bootloader.bin")).write_bytes(loader)
+    partitions.write_bytes(table)
+    if arduino:
+        ota = fixture_ota()
+        (out / "boot_app0.bin").write_bytes(ota)
+        merged = loader.ljust(0x8000, b"\xff") + table.ljust(0x6000, b"\xff") + ota + app
+        (out / "firmware.factory.bin").write_bytes(merged)
+    return [*cmd, "--protocol", "2", *route_options(classes)]
+
+
 class FirmwareImageTests(unittest.TestCase):
     def test_historical_inventory(self):
         rows = {r["elf_sha256"]: r for r in load_inventory(INVENTORY)}
@@ -571,13 +602,7 @@ class FirmwareImageTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(table).hexdigest(), PROGRAM_TABLE_DIGEST[backend])
 
     def test_program_receipts_need_owner_grammar_and_flash_set(self):
-        routes = [*V2_ROUTES[:-1], "nonvolatile", "traceability-loss"]
-        grammar = (b"start program MS MASK MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET "
-                   b"DATA DATA DATA DATA confirm-nonvolatile LOSS\0program-step TOKEN confirm-nonvolatile\0"
-                   b"acknowledge-traceability-loss\0program-idle\0TOKEN same-target exclusive sole-alias\0"
-                   b"program-reload\0TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes\0"
-                   b"B2 %llu %s %s 75 100000\0tmp11x_unit\0tmp11x_log\0tmp11x_first\0"
-                   b"physical_unit\0program_blocked\0log_state\0log_generation\0")
+        routes = PROGRAM_ROUTES
         build = ROOT / "build"
         build.mkdir(exist_ok=True)
         for backend in ("IDF", "Arduino"):
@@ -595,22 +620,8 @@ class FirmwareImageTests(unittest.TestCase):
                     (out / "flasher_args.json").write_text(json.dumps(fixture_idf_args()))
                 partitions = out / ("partitions.bin" if arduino else "partition_table/partition-table.bin")
 
-                def create(classes=routes, extra=b"", **kw):
-                    tag = f"TMP11X-CLI:2:{backend}:esp32s3:program:8:100000:" + ",".join(sorted(classes))
-                    redirect = b"__wrap_esp_vfs_register_fs\0/dev/secondary\0" if arduino else b""
-                    cmd = fixture_v2(image, tag.encode() + b"\0", profile="program", backend=backend,
-                                     segment=grammar + extra + redirect, **kw)
-                    app = image.read_bytes()
-                    header = app[:24] + b"fixture bootloader"
-                    loader = header + hashlib.sha256(header).digest()
-                    (out / ("bootloader.bin" if arduino else "bootloader/bootloader.bin")).write_bytes(loader)
-                    partitions.write_bytes(table)
-                    if arduino:
-                        ota = fixture_ota()
-                        (out / "boot_app0.bin").write_bytes(ota)
-                        merged = loader.ljust(0x8000, b"\xff") + table.ljust(0x6000, b"\xff") + ota + app
-                        (out / "firmware.factory.bin").write_bytes(merged)
-                    return [*cmd, "--protocol", "2", *route_options(classes)]
+                def create(**kw):
+                    return fixture_program(image, backend, **kw)
 
                 for change in (dict(classes=routes[:-1]), dict(classes=routes[:-2]), dict(classes=routes + ["scratch-write"]),
                                dict(omit=b"tmp11x_first"), dict(omit=b"program-step TOKEN confirm-nonvolatile"),

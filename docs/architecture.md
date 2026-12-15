@@ -190,7 +190,9 @@ previous acknowledgement alone cannot rule out a later lost reply.
 Flash cannot detect rollback of the complete log together with the owner's
 generation. The [native runner](#external-program-owner) exercises this
 exchange over pipes. Both [board entry points](../examples/esp32/S3ProgramFirmware.h)
-run it over exclusive USB Serial/JTAG. A physical serial owner is still outstanding.
+run it over exclusive USB Serial/JTAG. The host side has
+[offline serial coverage](testing.md#serial-program-boot) through the
+session announcement. Physical programming remains unqualified.
 
 The [S3 startup code](../examples/esp32/S3ProgramConsole.h) first drives
 a [bounded exchange](../examples/esp32/S3ProgramExchange.h) with no I2C
@@ -257,6 +259,29 @@ A complete locked readback can release the controller even on a
 mismatch. The owner checks each issued word against the saved targets.
 The endurance reservation stays open until independent session and
 restoration evidence passes reconciliation.
+
+#### Serial boot checkpoint
+
+The [serial verifier](../tools/hil_tmp11x_program_serial.py) opens only
+an enrolled controller. The owner must supply a protected checkpoint
+in a separate directory. It contains `physical_unit` and `sha256`, the
+lowercase SHA-256 of the entire unit record under `units[physical_unit]`.
+Use the [ledger encoding](../tools/hil_tmp11x_restoration.py) for both
+the record and the checkpoint. Other units can advance independently.
+The verifier never creates a first checkpoint from a presented ledger.
+
+The owner locks the ledger then the checkpoint. It checks both before
+claiming a boot, before each A2 write and before consuming the reply.
+It replaces the ledger first and the checkpoint second while holding
+both locks. Failure between replacements leaves a mismatch. A stale
+lock, an unresolved intent or a mismatch stops the next boot. Keep
+both files for reconciliation. Never regenerate the checkpoint to
+clear a hold. Protection against replacing both copies together is an
+external owner responsibility. Separate paths alone cannot supply it.
+
+Only the boot exchange uses this checkpoint so far. Physical reservation,
+dispatch and restoration must update it with each ledger change before
+any corresponding request. The simulated runner uses its own ledger.
 
 ## Which code decides each register action
 

@@ -401,6 +401,14 @@ storage access. That check cannot exclude later arrivals. Use an
 exclusive stream and send only one request at a time. The checksum
 detects corruption and supplies no authentication.
 
+The [serial boot verifier](testing.md#serial-program-boot) accepts
+only `open`. It validates the original session against recorded boots
+and requires positive 32-bit token and request fields in a pending
+history before opening the port. It rejects queued bytes after B2
+or R2, a changed grant or archive, and a session carrying unexpected
+fields. A missing or invalid acknowledgement leaves the open claim
+outstanding. The verifier sends no Q2 and closes after this exchange.
+
 ### Direct PROGRAM verification
 
 The [native direct test](testing.md#direct-program-test) and S3 PROGRAM

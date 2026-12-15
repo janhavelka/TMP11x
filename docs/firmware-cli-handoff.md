@@ -220,6 +220,11 @@ Never include the native bench controls. The host-only
 Do not select the simulator flag on a board.
 The tracked inventory contains no PROGRAM image. Ordinary serial
 campaigns refuse this profile before port open even with a valid receipt.
+The [serial boot test](testing.md#serial-program-boot) uses a port double.
+It requires the independently selected digest of the complete
+`flash-set.json` in addition to the application identity. Keep the
+original grant, reviewed interpretation when used, inventory and
+archive available for rereading throughout the exchange.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker
@@ -251,6 +256,8 @@ At `973c893` all six passed again. At `c0ef83d` all ten clean S3
 receipts passed [import and flash-set verification](reports/prompt_61.md#direct-serial-segment),
 including both backends for `broadcast` and `ara`. The local test
 inventory conveys no physical authorization.
+At `a1f6f86` both [clean PROGRAM receipts](reports/prompt_61.md#serial-program-boot)
+passed import and manifest verification in a separate review inventory.
 Neither the [budget check](testing.md#programming-budget) nor the
 [host rehearsal](testing.md#programming-rehearsal) grants image permissions.
 The [accepted inventory](accepted-images.json) still contains only v1.

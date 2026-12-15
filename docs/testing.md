@@ -66,6 +66,7 @@ below before running them.
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Check direct refusal while still unlocked. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
 | `hil_runner_owner` | [Rehearse direct dispatch](#direct-owner-rehearsal) on all six models. Check first enrollment, lost replies, stale history, reboot correlation, release and held charges. |
 | `hil_runner_boot` | [Replace the controller](../test/test_hil_boot.py) on the same powered fake, reopen the S3 partition and verify programming and restoration on all six models. Interrupt boot, power evidence and readback. |
+| `hil_runner_program_serial` | [Verify serial boot](#serial-program-boot) on a port double. Check the complete archive, grant, protected unit checkpoint, short writes, pending history and lost acknowledgements. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
@@ -351,8 +352,8 @@ rate cannot start the console. After a read or write error, repeated
 turns must leave the port and sensor untouched. Run `hil_runner_boot`
 to check that a command sent alongside A2 leaves enrollment unresolved.
 
-On Windows, CTest schedules PROGRAM, restart, owner and boot one at a
-time under `program_ledger_io`. It runs the paired six-model sweep
+On Windows, CTest schedules PROGRAM, restart, owner, boot and serial
+boot one at a time under `program_ledger_io`. It runs the paired six-model sweep
 alone to prevent other fixture campaigns from competing during its
 durable writes. The concurrent runner cases within those suites and
 all transport and process deadlines still apply.
@@ -366,6 +367,26 @@ with temporary artifacts. Require the exact route classes and linked
 grammar, a fresh adjacent receipt and the matching complete manifest
 on import. Reject direct inventory creation, altered manifests and
 ordinary serial use even after a successful import.
+
+### Serial PROGRAM boot
+
+Run `hil_runner_program_serial` under CTest or pass the compiled
+`tmp11x_cli_direct_program_fixture` to
+[`test/test_hil_program_serial.py`](../test/test_hil_program_serial.py).
+This test replaces the serial driver, original grant, inventory,
+archive, ledger and [protected checkpoint](architecture.md#serial-boot-checkpoint).
+It exercises an existing enrollment. It has no upload or enrollment step.
+
+Require exactly one exclusive open with DTR and RTS low. Read B2
+before sending anything. Keep the original label, exact BOM, rate,
+address and nonzero challenge. Check the durable intent before every
+partial A2 write. A matching R2 must be the first session record and
+must identify the selected build, session, generation and CLEAN or
+PENDING state. A pending result needs the original request correlation.
+Reject mixed frames, changed authority, disconnects, timeouts and
+lost replies. Inspect the transcript for one A2 and no Q2. This
+helper has no command-line entry point. The serial programming
+campaign and physical qualification remain open.
 
 ### Direct owner rehearsal
 

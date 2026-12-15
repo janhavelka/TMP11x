@@ -275,8 +275,10 @@ records each possible advance before sending the request and blocks restart
 if the reply is lost. It can replace the controller on a powered fake,
 reopen the same partition and verify both programming and restoration.
 Only the dedicated [S3 PROGRAM profiles](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md#program-flash-layout)
-enable programming after owner admission. The serial runner rejects
-those profiles. No physical programming has been qualified.
+enable programming after owner admission. An [offline serial test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#serial-program-boot)
+checks that exchange against a protected record of the unit's history.
+Ordinary serial campaigns reject those profiles. No physical programming
+has been qualified.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to
 `startProgram(request, nowMs, timeoutMs, token)`, poll and take the result.
