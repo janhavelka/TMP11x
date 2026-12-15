@@ -135,6 +135,33 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   if (name == "watch") return startWatch(args, count);
   if (device_.getOperationSnapshot().state != OperationState::FREE) return busy;
 #if TMP11X_CLI_PROGRAM
+  if (name == "fixture-restart") {
+    auto* saved = platform_.restart;
+    if (!saved) return Status::Error(Err::UNSUPPORTED, "No controller restart hook");
+    if (saved->request || cycleRequest_ || !finishToken_ || !saved->resultRequest) {
+      return Status::Error(Err::INVALID_CONFIG, "Need retrieved session before power cycle");
+    }
+    if (number<std::uint32_t>(args[0]) != finishToken_ ||
+        number<std::uint32_t>(args[1]) != saved->resultRequest) {
+      return Status::Error(Err::TOKEN_MISMATCH, "Wrong programming result");
+    }
+    const auto current = device_.identityInfo();
+    if (!device_.isBound() || current.model != programTarget_.model ||
+        current.i2cAddress != programTarget_.i2cAddress || !current.rawValid || current.raw != programTarget_.raw) {
+      return Status::Error(Err::IDENTITY_MISMATCH, "Programming target changed");
+    }
+    const auto* binding = platform_.discoveryBinding;
+    if (!binding || current.model != binding->model || current.i2cAddress != binding->i2cAddress) {
+      return Status::Error(Err::INVALID_CONFIG, "Restart would change the binding");
+    }
+    saved->request = request_;
+    if (args[5] == "complete") saved->history = ProgramHistory::SAME_UNIT_COMPLETE;
+    else saved->plan = {};
+    reply_.terminal.number("token", finishToken_);
+    reply_.terminal.number("result_req", saved->resultRequest);
+    reply_.terminal.flag("complete", saved->history == ProgramHistory::SAME_UNIT_COMPLETE);
+    return Status::Ok();
+  }
   if (name == "program-idle" || name == "fixture-power-cycle" || name == "program-reload") {
     return finishProgram(name, number<std::uint32_t>(args[0]),
                          name == "program-reload" ? number<std::uint32_t>(args[1]) : 0);
@@ -309,9 +336,16 @@ Status Cli::job(const Word* args, std::size_t count) {
         // Only a possible unlock leaves a session for this token to finish.
         if (plan.unlockStatus && !plan.unlockStatus->is(Err::I2C_NOT_STARTED)) {
           programTarget_ = plan.original.identity;
-        } else {
-          programToken_ = {};
+          finishToken_ = programToken_.serial;
+          if (auto* saved = platform_.restart; saved && !saved->request) {
+            saved->plan = plan;
+            saved->plan.unlockStatus.reset();
+            saved->unlockCode = plan.unlockStatus->code;
+            saved->unlockDetail = plan.unlockStatus->detail;
+            saved->resultRequest = request_;
+          }
         }
+        programToken_ = {};
       }
 #endif
     }

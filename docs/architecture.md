@@ -75,9 +75,18 @@ in a new simulated ledger before admission and never reopens a visit.
 With explicit restoration, the runner requests an independent idle check
 and simulated power cycle. Only the fake supplies the power control hook.
 The [verification command](cli-protocol.md#host-program-verification)
-binds the cycle request to the original token. The runner compares each
+binds the cycle request to the finish token. The runner compares each
 issued word and the complete startup image, takes a fresh restoration
 preimage and repeats the checks under the same reservation.
+
+For a [controller restart](cli-protocol.md#host-controller-restart), the
+fixture keeps the powered chip, bus and write gates alive. It unbinds
+the old owner and constructs a new driver and CLI. Its typed handoff
+keeps the original observations, targets, masks and unlock code and
+detail. The new owner restores the plan with static status text before
+I2C. No operation issuer or idle permission crosses boots. The runner
+checks the exact journal before requesting the restart and opens a new
+decoder only on the same pipes after the correlated reply.
 
 The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
 It keys each visit by an owner-assigned physical unit and charges register

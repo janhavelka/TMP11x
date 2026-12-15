@@ -8,7 +8,7 @@ from uuid import uuid4
 
 from hil_tmp11x_observations import TMP116_MODELS, decode_id, shadow_pointers
 from hil_tmp11x_power_on import POINTERS
-from hil_tmp11x_protocol import MODELS, U32_MAX
+from hil_tmp11x_protocol import MODELS, U32_MAX, U64_MAX
 from hil_tmp11x_restoration import digest, encoded, replace_json
 
 
@@ -313,10 +313,23 @@ def _check_journal(visit, phase, targets, result):
             or any(encoded(history[k]) != encoded(result[k]) for k in ("issued", "failed", "ambiguous", "skipped"))):
         raise ValueError("programming history disagrees with reconciliation")
     if result["issued"]:
+        session, token = entry["session"], str(entry["token"])
+        if "restart_request" in entry:
+            boot = entry.get("restart")
+            token = str(entry["restart_request"])
+            session = str(int(session) % U64_MAX + 1)
+            if (phase != "program" or type(entry["restart_request"]) is not int
+                    or not history["result_request"] < entry["restart_request"] <= U32_MAX
+                    or not boot or boot["session"] != session or boot["restart_req"] != token
+                    or boot["result_req"] != str(history["result_request"]) or boot["restore_status"] != "OK"
+                    or boot["id"] != "null" or boot["eeprom_unsafe"] != "1"):
+                raise ValueError("unverified controller restart")
         reload = entry.get("reload")
         if (not reload or reload["status"] != "OK" or reload["checked"] != str(result["issued"])
-                or reload["token"] != str(entry["token"]) or reload["session"] != entry["session"]):
+                or reload["token"] != token or reload["session"] != session):
             raise ValueError("missing matching reload evidence")
+        if phase == "restore" and entry["session"] != visit["journal"]["program"]["reload"]["session"]:
+            raise ValueError("restoration changed controller session")
     locations = [w for w in entry["writes"] if w["kind"] == "location"]
     issued = [int(p) for p in targets if result["issued"] & (1 << int(p))]
     if encoded([w["pointer"] for w in locations]) != encoded(issued):

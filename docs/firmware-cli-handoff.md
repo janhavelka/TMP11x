@@ -149,7 +149,8 @@ strings are present only in dedicated v2 applications.
 
 The [PROGRAM fixture](testing.md#programming-fixture) is host-only.
 All current board profiles reject `TMP11X_CLI_PROGRAM=1`. The checker
-rejects the PROGRAM step grammar, nonvolatile confirmation string and
+rejects the PROGRAM step grammar, nonvolatile confirmation string,
+[controller restart](cli-protocol.md#host-controller-restart) and
 [host finish commands](cli-protocol.md#host-program-verification) in
 the BIN or accompanying ELF, including for dedicated scratch builds.
 

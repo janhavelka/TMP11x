@@ -87,6 +87,7 @@ void admission() {
   Harness h(Model::TMP117, setup());
   CHECK(h.run("help").find("job:program-step:TOKEN:confirm-nonvolatile") != std::string::npos);
   CHECK(h.run("help").find("program-reload:TOKEN:ID:witnessed-power-cycle") != std::string::npos);
+  CHECK(h.run("help").find("fixture-restart:TOKEN:ID:same-target:exclusive:sole-alias:HISTORY") != std::string::npos);
   CHECK(field(h.run(idle), "status", "RESULT_NOT_AVAILABLE"));
   CHECK(field(h.run("caps"), "program", "1"));
   CHECK(field(h.run(high), "status", "INVALID_CONFIG"));
@@ -251,6 +252,80 @@ void faults() {
   }
 }
 
+void restartFaults() {
+  // A compatible ID cannot carry a different model into the supervisor's fixed binding.
+  Harness rebound(Model::TMP117, setup());
+  CHECK(field(rebound.run("bind TMP117M 72"), "status", "OK"));
+  start(rebound);
+  finish(rebound, "OK");
+  const auto id = std::to_string(rebound.f.restart.resultRequest);
+  CHECK(field(rebound.run("fixture-restart 1 " + id + " same-target exclusive sole-alias complete"),
+              "status", "INVALID_CONFIG"));
+  CHECK(!rebound.f.restart.request);
+  CHECK(field(rebound.run(reload(powerCycle(rebound))), "status", "OK"));
+
+  for (auto mode : {"unknown", "damaged", "lost-ack", "deadline"}) {
+    const bool lost = std::string_view(mode) == "lost-ack";
+    const bool expired = std::string_view(mode) == "deadline";
+    Harness h(Model::TMP117, setup());
+    if (lost) {
+      h.f.bus.script.resize(8);
+      auto& fault = h.f.bus.script.back();
+      fault.status = TMP11x::Status::Error(Err::I2C_TIMEOUT, "Lost ACK", -17);
+      fault.failedWriteWord = 0x1234;
+    }
+    start(h);
+    CHECK(field(h.run("fixture-restart 1 1 same-target exclusive sole-alias complete"), "status", "BUSY"));
+    if (expired) {
+      for (int i = 0; i < 30 && !h.f.chip.cycles[2]; ++i) h.run(step);
+      h.f.tick += 1000;
+    }
+    finish(h, lost ? "I2C_TIMEOUT" : expired ? "OPERATION_TIMEOUT" : "OK");
+    const auto frames = h.f.bus.trace.size();
+    const auto result = std::to_string(h.f.restart.resultRequest);
+    const auto suffix = " " + result + " same-target exclusive sole-alias ";
+    CHECK(field(h.run("fixture-restart 2" + suffix + "complete"), "status", "TOKEN_MISMATCH"));
+    CHECK(field(h.run("fixture-restart 1 1 same-target exclusive sole-alias complete"), "status", "TOKEN_MISMATCH"));
+    CHECK(field(h.run("fixture-restart 1" + suffix + "maybe"), "status", "INVALID_PARAM"));
+    CHECK(!h.f.restart.request && !h.f.restart.plan.unlockStatus);
+    const bool unknown = std::string_view(mode) == "unknown";
+    CHECK(field(h.run("fixture-restart 1" + suffix + (unknown ? "unknown" : "complete")), "status", "OK"));
+    if (std::string_view(mode) == "damaged") h.f.restart.plan.original.lock.reset();
+    CHECK(h.f.replaceController() && !h.f.replaceController());
+    CHECK(!h.f.device.isBound() && !h.f.tick && h.f.chip.cycles[2] == 1);
+    auto& owner = *h.f.successor;
+    auto platform = h.platform;
+    platform.session = 38;
+    tmp11x_cli::Cli fresh(owner, platform);
+    Recorder banner;
+    while (fresh.pending()) CHECK(fresh.drain(&banner, Recorder::write));
+    CHECK(field(banner.data, "restore_status", lost || expired ? "OK" : "EEPROM_UNSAFE"));
+    CHECK(!owner.identityInfo().rawValid && owner.getSettingsSnapshot().eepromUnsafe);
+    CHECK(owner.recover().is(Err::EEPROM_UNSAFE));
+    TMP11x::TMP11x* aliases[]{&owner};
+    TMP11x::ProgramVerification out;
+    CHECK(owner.verifyProgrammingReload(TMP11x::ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
+    CHECK(h.f.bus.trace.size() == frames && h.f.counts.dataWrites == 0);
+    if (!lost && !expired) {
+      CHECK(owner.verifyProgrammingIdle(aliases, 1).is(Err::EEPROM_UNSAFE));
+      CHECK(h.f.bus.trace.size() == frames);
+      continue;
+    }
+    CHECK(owner.restoreProgrammingSession(TMP11x::ProgramHistory::UNKNOWN, {}).is(Err::EEPROM_UNSAFE));
+    const auto begin = h.f.tick;
+    CHECK(owner.verifyProgrammingIdle(aliases, 1).ok() && h.f.tick - begin == 10);
+    CHECK(owner.verifyProgrammingReload(TMP11x::ProgramReload::SAME_UNIT_GENERAL_CALL, out).is(Err::EEPROM_UNSAFE));
+    CHECK(out.session.powerCycleRequired && out.session.failed == 4 && out.session.ambiguous == (lost ? 4 : 0));
+    CHECK(h.f.bus.trace.size() == frames + 1);
+    h.f.chip.powerOn();
+    const auto status = owner.verifyProgrammingReload(TMP11x::ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+    CHECK(status.is(lost ? Err::CONFIG_MISMATCH : Err::OK));
+    CHECK(out.checked == 4 && out.mismatched == (lost ? 4 : 0) && out.session.issued == 4);
+    CHECK(out.session.lastPossibleWriteMs == h.f.restart.plan.lastPossibleWriteMs);
+    CHECK(h.f.counts.dataWrites == 0 && h.f.chip.cycles[2] == 1);
+  }
+}
+
 void finishFaults() {
   Harness changed(Model::TMP117, setup());
   start(changed);
@@ -332,4 +407,5 @@ int main() {
   models();
   faults();
   finishFaults();
+  restartFaults();
 }

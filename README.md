@@ -262,7 +262,9 @@ checks both reservations, manual steps and partial results on a new fake
 device. Its simulated ledger records each possible write before dispatch
 and keeps interrupted visits open. Add `--restore-after-reload` to
 verify the simulated power cycle, restore the original words and verify
-them again. MCU images and the serial runner still exclude programming.
+them again. Include `--restart-before-reload` to exercise a new controller
+on the same powered fake. MCU images and the serial runner still exclude
+programming.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to
 `startProgram(request, nowMs, timeoutMs, token)`, poll and take the result.

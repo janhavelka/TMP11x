@@ -263,12 +263,14 @@ int main(int argc, char** argv) {
     platform.build = imageElf;
     platform.target = "esp32s3";
   }
-  tmp11x_cli::Cli cli(fixture.device, platform);
-  if (!flush(cli, fixture)) return 1;
+  std::optional<tmp11x_cli::Cli> console;
+  console.emplace(fixture.device, platform);
+  if (!flush(*console, fixture)) return 1;
   std::uint8_t input[64];
   std::size_t next = 0, count = 0;
   bool eof = false;
   while (!eof) {
+    auto& cli = *console;
     if (next == count) {
       // A fixed-clock capture already has a scheduled owner turn to service.
       const auto n = receive(input, sizeof(input), eof, fixture.liveClock || !cli.traceWaitUs());
@@ -310,8 +312,19 @@ int main(int argc, char** argv) {
       service(cli, fixture);
     }
     if (!flush(cli, fixture)) return 1;
+#if TMP11X_CLI_PROGRAM
+    if (fixture.restart.request && !fixture.successor) {
+      // The fixture process is the continuity witness. Neither a new
+      // executable nor a matching device ID can attach to this handoff.
+      console.reset();
+      if (!fixture.replaceController()) return 1;
+      platform.session = session == UINT64_MAX ? 1 : session + 1;
+      console.emplace(*fixture.successor, platform);
+      if (!flush(*console, fixture)) return 1;
+    }
+#endif
     fixture.bus.trace.clear();
   }
-  cli.endInput();
-  return flush(cli, fixture) ? 0 : 1;
+  console->endInput();
+  return flush(*console, fixture) ? 0 : 1;
 }

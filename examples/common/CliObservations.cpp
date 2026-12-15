@@ -385,10 +385,10 @@ void Cli::programFields(const ProgramPlan& plan) {
 }
 
 Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::uint32_t witness) {
-  if (!programToken_.issuer || !programTarget_.rawValid) {
+  if (!finishToken_ || !programTarget_.rawValid) {
     return Status::Error(Err::RESULT_NOT_AVAILABLE, "No retrieved PROGRAM session");
   }
-  if (token != programToken_.serial) return Status::Error(Err::TOKEN_MISMATCH, "Wrong programming token");
+  if (token != finishToken_) return Status::Error(Err::TOKEN_MISMATCH, "Wrong programming token");
   const auto current = device_.identityInfo();
   if (!device_.isBound() || current.model != programTarget_.model ||
       current.i2cAddress != programTarget_.i2cAddress) {
@@ -454,7 +454,7 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
     end.number(name, out.words[p]);
   }
   if (out.reloadedLocked) {
-    programToken_ = {};
+    finishToken_ = 0;
     programTarget_ = {};
     cycleRequest_ = 0;
   }

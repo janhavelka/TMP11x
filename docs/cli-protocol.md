@@ -122,6 +122,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `scratch-write SHADOW RAW acknowledge-traceability-loss` (dedicated v2 only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
 | `job start program`, `job program-step` (dedicated v2 host fixture only) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
 | `program-idle`, `fixture-power-cycle`, `program-reload` (PROGRAM fixture only) | [Finish the retrieved session](#host-program-verification) with a timed idle check, separately confirmed simulated power cycle and witnessed readback. |
+| `fixture-restart` (fixed-clock PROGRAM fixture only) | [Replace the controller](#host-controller-restart) while the same fake stays powered. Supply the selected history and both correlations. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
 | `power-on-image witnessed-reload same-target stable-power exclusive no-writes` (v2) | Capture the reloaded words before initialization. All five assertions are required literally. |
@@ -331,7 +332,7 @@ program-reload TOKEN ID witnessed-power-cycle same-target stable-power exclusive
 2. The fixture reloads its simulated cells and invalidates live driver
    evidence without I2C. Require OK, `simulated=1` and `cycle_req` equal
    to this request's ID. This is the only supported reload source here.
-3. Use that ID and the original token for `program-reload`. Row zero
+3. Use that ID and the same finish token for `program-reload`. Row zero
    repeats the session's original ID, masks, targets, unlock status and
    last possible write time. The new idle proof sets `awaiting_reload=1`.
    Preserve the earlier job result for its original idle state, observed
@@ -347,6 +348,37 @@ Complete readback sets `reloaded_locked=1` and releases the session even on
 CONFIG_MISMATCH. A [short read at pointer 8](../test/cli/program-partial.golden)
 keeps `eeprom_unsafe=1` with only pointer 2 checked. Verification never
 changes issued charges or retries a write. No command here broadcasts.
+
+### Host controller restart
+
+The fixed-clock fixture can replace the controller once, after retrieving
+a possible unlock and before power cycling. The fixture process must stay
+alive and keep exclusive control of the same powered chip and bus.
+
+```text
+fixture-restart TOKEN ID same-target exclusive sole-alias HISTORY
+```
+
+Supply the PROGRAM token and the request ID of its successful `job result`
+retrieval. The binding must still match the supervisor's model and address.
+Select `complete` to restore the saved typed plan or `unknown` to simulate
+loss of history. An OK terminal acknowledges the request in the old
+session. Check the new boot record separately.
+
+The fixture increments its 64-bit session number, wrapping to 1. The
+new controller starts in manual mode with sequence 1, `last_req=0`,
+zero counters, a fresh clock and `id=null`. Require `restore_status=OK`,
+`eeprom_unsafe=1`, the expected `result_req` and the matching `restart_req`.
+Unknown or invalid history reports EEPROM_UNSAFE and keeps the veto.
+The host cannot replace a restored session or resume the old job.
+
+Use **`restart_req` as TOKEN** for the three [finish commands](#host-program-verification)
+in this new session. The old operation token and any earlier idle proof
+have expired. The [example exchange](../test/cli/program-restart.golden)
+rejects an early cycle and the old token. It repeats the timed idle check
+before the confirmed cycle. The old write tick remains reportable only
+in its original epoch. Alert history starts over. A reload without a CONFIG
+read has no current CONFIG source or timestamp.
 
 ### Retained TEMP
 

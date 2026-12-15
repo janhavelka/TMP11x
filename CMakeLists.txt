@@ -335,6 +335,8 @@ if(TMP11X_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_program.py" "$<TARGET_FILE:tmp11x_cli_program_fixture>" Program)
   add_test(NAME hil_runner_program_pair COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_program.py" "$<TARGET_FILE:tmp11x_cli_program_fixture>" ProgramPair)
+  add_test(NAME hil_runner_program_restart COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_program.py" "$<TARGET_FILE:tmp11x_cli_program_fixture>" ProgramRestart)
   add_test(NAME hil_runner_trial COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_trial.py" "$<TARGET_FILE:tmp11x_cli_fixture>")
   add_test(NAME hil_runner_campaigns COMMAND "${Python3_EXECUTABLE}" -B

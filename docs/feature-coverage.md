@@ -56,7 +56,9 @@ checks settings and data selections, consent, single-transfer polls and
 interrupted writes. The [runner rehearsal](testing.md#programming-rehearsal)
 checks simulated grants and paired reservations before dispatch. With
 explicit restoration it checks both reloads, all issued words and both
-complete images. Missing readback leaves the visit open.
+complete images. [Controller restart](cli-protocol.md#host-controller-restart)
+exercises a fresh owner and clock on the continuously powered fake.
+Missing readback leaves the visit open.
 Programming remains disabled in firmware.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)

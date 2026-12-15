@@ -964,6 +964,8 @@ def parser(*, budget_only=False, program_fixture=False):
         p.add_argument("--cancel-after-steps", type=int)
         p.add_argument("--restore-after-reload", action="store_true",
                        help="verify the simulated power cycle, restore the reserved preimage and verify again")
+        p.add_argument("--restart-before-reload", action="store_true",
+                       help="restart the controller on the same powered fake before the first reload")
     else:
         p.add_argument("--fixture", help="board/fixture identifier in the grant")
         p.add_argument("--port", help="explicit physical USB serial port")

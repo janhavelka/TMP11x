@@ -8,9 +8,9 @@ from hil_tmp11x_observations import (
     TRANSPORT_ERRORS, check_alert_history, expect, identity_fields, nullable_integer, shadow_pointers,
 )
 from hil_tmp11x_power_on import WITNESS, check_power_on
-from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
+from hil_tmp11x_protocol import ProtocolError, U32_MAX, U64_MAX, integer
 from hil_tmp11x_restoration import encoded, replace_json
-from hil_tmp11x_runner import TERMINAL_STATUSES, _check_operation_evidence, compiled_fixture
+from hil_tmp11x_runner import FixtureSession, TERMINAL_STATUSES, _check_operation_evidence, compiled_fixture
 from hil_tmp11x_trial import AVERAGING, COMPARATORS, PINS, POLARITIES
 
 
@@ -327,13 +327,13 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
                 steps=steps, result=asdict(taken), plan=plan)
 
 
-def _check_reload(reply, job, model, cycle, reads):
+def _check_reload(reply, job, model, cycle, reads, *, restart=None):
     """Cross-check the retained plan and the settled fake's issued-word scan."""
     end = reply.terminal
     dispatch = job["result"]["terminal"]
-    token = job["admission"]["token"]
+    token = restart["restart_req"] if restart else job["admission"]["token"]
     target = dispatch["id"]
-    expect(end, token=token, cycle_req=cycle["req"], id=target)
+    expect(end, token=token, cycle_req=cycle["req"])
     if len(reply.rows) != 2:
         raise ProtocolError("missing reload history")
     history, alerts = reply.rows
@@ -345,7 +345,7 @@ def _check_reload(reply, job, model, cycle, reads):
             {k: v for k, v in dispatch.items() if k.startswith("target_")}):
         raise ProtocolError("reload targets changed")
     check_alert_history(alerts, 2, programming=True)
-    expect(alerts, alert_loss=1, last_config_source=9)
+    expect(alerts, alert_loss=1)
 
     issued = job["plan"]["issued"]
     order = [15, 4, *(p for p in range(1, 9) if issued & (1 << p))]
@@ -355,6 +355,7 @@ def _check_reload(reply, job, model, cycle, reads):
     if not 1 <= reads <= len(order) or (complete and reads != len(order)):
         raise ProtocolError("reload read count disagrees with issued words")
     prefix = order[:reads - int(not complete)]
+    expect(end, id="null" if restart and not prefix else target)
     if 15 in prefix:
         expect(end, raw=target, compatible=1)
         identity_fields(end, model)
@@ -366,13 +367,21 @@ def _check_reload(reply, job, model, cycle, reads):
         # The fixed clock advances only during driver calls. Both the
         # timed idle check and reload have 1000 ms budgets. Their waits
         # include one extra tick each for the unknown clock phase.
-        last = integer(job["result"]["rows"][0], "last_at", 0, U32_MAX)
+        # A fresh controller starts at zero. Never subtract a saved write
+        # or observation tick belonging to the previous boot.
+        last = 0 if restart else integer(job["result"]["rows"][0], "last_at", 0, U32_MAX)
         if not 8 + 4 <= ((guard - last) & U32_MAX) < 2000:
             raise ProtocolError("reload guard outside the idle and startup interval")
     else:
         expect(end, guard_raw="null", guard_at="null")
     checked = prefix[2:]
-    config_at = integer(alerts, "last_config_at", 0, U32_MAX)
+    config_at = nullable_integer(alerts, "last_config_at", 0, U32_MAX)
+    if restart and 1 not in checked:
+        expect(alerts, last_config_source="null", last_config_at="null", pending_high=0, pending_low=0, mixed=0)
+    else:
+        expect(alerts, last_config_source=9)
+        if config_at is None:
+            raise ProtocolError("missing last_config_at")
     if 1 in checked:
         if not 0 < ((config_at - guard) & U32_MAX) < 1000:
             raise ProtocolError("reload CONFIG outside the guard interval")
@@ -380,7 +389,7 @@ def _check_reload(reply, job, model, cycle, reads):
         expect(alerts, therm_high=config >> 15 if config & 0x10 else "null")
     else:
         expect(alerts, therm_high="null")
-        if (integer(dispatch, "last_possible_write_ms", 0, U32_MAX) - config_at) & 0x80000000:
+        if not restart and (integer(dispatch, "last_possible_write_ms", 0, U32_MAX) - config_at) & 0x80000000:
             raise ProtocolError("unexpected CONFIG observation after programming")
     if {k for k in end if k.startswith("readback_")} != {f"readback_{p}" for p in checked}:
         raise ProtocolError("reload readback differs from checked prefix")
@@ -415,34 +424,59 @@ async def _capture(session, target, counts, check, evidence):
     return {row["ptr"]: int(row["raw"]) for row in reply.rows}
 
 
+async def _restart(session, entry, check):
+    """Only an explicit handoff on these same fixture pipes may start a new decoder."""
+    history = entry["terminal"]
+    token, result = str(entry["token"]), str(history["result_request"])
+    request = session.last_request + 1
+    check(dict(entry, restart_request=request))
+    accepted = (await session._request("fixture-restart", token, result, "same-target",
+                                       "exclusive", "sole-alias", "complete")).terminal
+    expect(accepted, status="OK", detail=0, token=token, result_req=result, complete=1,
+           id=history["originals"][0]["raw"], session=entry["session"], req=request)
+    fresh = FixtureSession(session.reader, session.writer, session.expected, timeout=session.timeout,
+                           byte_limit=session.remaining)
+    boot = await fresh._receive()
+    fresh.expected.check_version(boot)
+    expect(boot, type="session", session=session.session % U64_MAX + 1, last_req=0, id="null",
+           restore_status="OK", eeprom_unsafe=1, restart_req=request, result_req=result)
+    fresh.session = int(boot["session"])
+    if await _counters(fresh, "null") != (0, 0):
+        raise ProtocolError("controller restart caused traffic")
+    check(dict(entry, restart_request=request, restart=boot))
+    return fresh, boot
+
+
 async def _finish(session, job, check, evidence, entry):
     """Use one explicitly requested power cycle per unlocked, successful session."""
-    token = job["admission"]["token"]
+    restart = entry.get("restart")
+    token = restart["restart_req"] if restart else job["admission"]["token"]
     target = job["result"]["terminal"]["id"]
+    cached = "null" if restart else target
     last = job["steps"][-1]
-    reads, writes = last["reads"], last["writes"]
+    reads, writes = (0, 0) if restart else (last["reads"], last["writes"])
     if job["plan"]["issued"]:
         check()
         idle = (await session._request("program-idle", token, "same-target", "exclusive", "sole-alias")).terminal
-        expect(idle, token=token, id=target, idle_verified=int(idle["status"] == "OK"))
-        if await _counters(session, target) != (reads + 1, writes):
+        expect(idle, token=token, id=cached, idle_verified=int(idle["status"] == "OK"))
+        if await _counters(session, cached) != (reads + 1, writes):
             raise ProtocolError("unexpected idle traffic")
         evidence["idle"] = idle
         if idle["status"] != "OK":
             return None
         check()
         cycle = (await session._request("fixture-power-cycle", token, "confirm-power-cycle")).terminal
-        expect(cycle, status="OK", token=token, id=target, simulated=1, cycle_req=cycle["req"])
-        if await _counters(session, target) != (reads + 1, writes):
+        expect(cycle, status="OK", token=token, id=cached, simulated=1, cycle_req=cycle["req"])
+        if await _counters(session, cached) != (reads + 1, writes):
             raise ProtocolError("simulated power cycle caused traffic")
         evidence["cycle"] = cycle
         check()
         reply = await session._request("program-reload", token, cycle["req"], "witnessed-power-cycle", *WITNESS[1:])
-        after = await _counters(session, target)
+        after = await _counters(session, reply.terminal["id"])
         if after[1] != writes:
             raise ProtocolError("unexpected write during reload verification")
         evidence.update(reload=asdict(reply), reads=after[0], writes=writes)
-        matched = _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1)
+        matched = _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1, restart=restart)
         check(dict(entry, reload=reply.terminal))
         if not matched:
             return None
@@ -458,6 +492,7 @@ async def run_fixture(args, verify, *, short_at=None):
     scope = grant["scope"]
     targets, restore, _ = budget.check_plan(scope)
     if (args.mode != "program-fixture" or not args.confirm_nonvolatile
+            or (args.restart_before_reload and not args.restore_after_reload)
             or not 1 <= args.job_timeout_ms <= 0x7fffffff
             or (args.cancel_after_steps is not None and args.cancel_after_steps < 0)):
         raise ValueError("invalid fixture selection, confirmation or deadline")
@@ -509,9 +544,11 @@ async def run_fixture(args, verify, *, short_at=None):
         evidence = dict(source="compiled-fixture", physical="NOT RUN", physical_unit=args.physical_unit,
                         visit=visit, closed=False, preimage=asdict(capture))
         initial = int(capture.after_capture["reads"]), 0
+        expected_token = 1
         for phase, words, command in (("program", targets, selection), ("restore", restore, restoration)):
             job = await session._bounded(_dispatch, session, args, words, command, before_restore or before,
-                                         initial, check, 1 if phase == "program" else 2)
+                                         initial, check, expected_token)
+            expected_token += 1
             if phase == "program":
                 evidence.update(job)
             else:
@@ -519,12 +556,17 @@ async def run_fixture(args, verify, *, short_at=None):
             if not args.restore_after_reload:
                 break
             evidence["ok"] = False
-            if not job["ok"]:
+            restart = (phase == "program" and args.restart_before_reload and job["plan"]["issued"]
+                       and job["stopped"] is None)
+            if not job["ok"] and not restart:
                 break
             # Keep the original result even if the next reply is lost.
             replace_json(args.output / "result.json", evidence)
             finish = {}
             evidence[phase + "_finish"] = finish
+            if restart:
+                session, finish["restart"] = await session._bounded(_restart, session, journal[phase], check)
+                expected_token = 1
             after = await session._bounded(_finish, session, job, check, finish, journal[phase])
             if after is None:
                 break
@@ -532,8 +574,14 @@ async def run_fixture(args, verify, *, short_at=None):
             # Never insert shadow reads between unlock and the timed idle proof.
             post = budget.trace_words(args.model, after)
             entry = journal[phase]
-            check(dict(entry, writes=[dict(w, after=post) if w["kind"] == "location" else w
-                                      for w in entry["writes"]]))
+            writes = [dict(w, after=post) if w["kind"] == "location" and job["plan"]["issued"] & (1 << w["pointer"])
+                      else w for w in entry["writes"]]
+            if not job["ok"]:
+                # Preserve a witnessed image after interruption without
+                # reconciling, refunding a skip or starting another job.
+                check(dict(entry, writes=writes, interrupted_after=after))
+                break
+            check(dict(entry, writes=writes))
             masks = {k: job["plan"][k] for k in ("issued", "skipped", "ambiguous", "failed")}
             result = budget.reconcile(ledger, grant, visit, phase, after=after, journal=journal, **masks)
             if not result["verified"]:

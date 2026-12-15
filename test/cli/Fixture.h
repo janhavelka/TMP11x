@@ -89,6 +89,19 @@ struct Fixture {
   std::uint16_t programMask{};
   bool shutdownArmed{};
   bool armRestoration{};
+  tmp11x_cli::FixtureRestart restart{};
+  std::optional<TMP11x::TMP11x> successor;
+
+  bool replaceController() {
+    if (!restart.request || successor || liveClock || !device.unbind().ok()) return false;
+    // Keep chip, bus, pending BUSY interval and write gates. Only the controller
+    // clock and since-boot counters start over. Fault indices span both boots.
+    if (shortAt) shortAt = shortAt > counts.reads ? shortAt - counts.reads : 0;
+    counts = {};
+    tick = programTick = advanced = 0;
+    auto& fresh = successor.emplace();
+    return fresh.bind(config).ok() && fresh.invalidateDeviceState().ok();
+  }
 
   bool enableProgram(std::uint16_t locations) {
     if (!locations || (locations & ~0x01EE)) return false;
@@ -130,6 +143,7 @@ struct Fixture {
     p.user = this;
     p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
 #if TMP11X_CLI_PROGRAM
+    if (programMask && !liveClock) p.restart = &restart;
     if (programMask) p.cycleFixture = [](void* user) {
       auto& f = *static_cast<Fixture*>(user);
       if (f.chip.words[4] & 0x4000) return TMP11x::Status::Error(TMP11x::Err::EEPROM_UNSAFE, "Still busy");

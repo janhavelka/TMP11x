@@ -111,6 +111,126 @@ class ProgramFixture(unittest.TestCase):
                                      "TMP117", {"2": 1200, "8": 42330}, self.visit()["before"], events)
 
 
+class ProgramRestart(ProgramFixture):
+    def prepare(self, **kw):
+        super().prepare(**kw)
+        self.args.restart_before_reload = True
+
+    def test_controller_epochs_and_restoration(self):
+        for model in sorted(hil.MODELS):
+            self.prepare(model=model, program_words="1:2044,2:0,7:65535,8:123",
+                         restore_words="1:1024,2:0,7:13107,8:17476", cycle_budget="1:4,2:4,7:4,8:4")
+            result, visit = self.pair()
+            self.assertTrue(result["closed"])
+            original = visit["journal"]["program"]
+            restored = visit["journal"]["restore"]
+            boot = result["program_finish"]["restart"]
+            self.assertEqual(original["restart"], boot)
+            self.assertEqual(boot["id"], "null")
+            self.assertEqual(boot["result_req"], str(original["terminal"]["result_request"]))
+            self.assertEqual(int(boot["session"]), int(original["session"]) % program.U64_MAX + 1)
+            self.assertEqual(boot["session"], restored["session"])
+            self.assertEqual((original["token"], restored["token"]), (1, 1))
+            self.assertEqual(original["reload"]["token"], boot["restart_req"])
+            self.assertEqual(original["reload"]["guard_at"], "18")
+            self.assertEqual(original["reload"]["checked"], "386")
+            self.assertEqual(original["terminal"]["skipped"], 4)
+            self.assertEqual(restored["reload"]["token"], "1")
+            self.assertEqual(visit["charged"], {"1": 2, "2": 0, "7": 2, "8": 2})
+            self.assertEqual(budget.preview(self.ledger, visit["grant"]["scope"])["spent"]["8"], 2)
+
+    def test_opt_in_and_skipped_session(self):
+        self.prepare()
+        self.assertNotEqual(self.command("--restart-before-reload").returncode, 0)
+        self.assertFalse(self.output.exists())
+        result = self.command("--restart-before-reload", "--restore-after-reload")
+        self.assertEqual(result.returncode, 0, result.stderr)
+        self.assertEqual(json.loads(result.stdout)["restore_finish"]["after"]["writes"], 4)
+        self.prepare(program_words="2:0,8:17476")
+        result, visit = self.pair()
+        self.assertTrue(visit["closed"])
+        self.assertNotIn("restart", result["program_finish"])
+        self.assertNotIn("restart_request", visit["journal"]["program"])
+
+    def test_interrupted_job_only_verifies(self):
+        for timeout, cancel in ((53, None), (1000, 11)):
+            self.prepare()
+            self.args.job_timeout_ms = timeout
+            self.args.cancel_after_steps = cancel
+            result, visit = self.pair()
+            self.assertFalse(result["ok"])
+            self.assertNotIn("restoration", result)
+            entry = visit["journal"]["program"]
+            self.assertEqual(entry["terminal"]["status"], "CANCELLED" if cancel else "OPERATION_TIMEOUT")
+            self.assertEqual(entry["terminal"]["failed"], 4)
+            self.assertEqual(entry["terminal"]["power_cycle_required"], not cancel)
+            self.assertEqual(entry["reload"]["checked"], "4")
+            self.assertEqual(entry["reload"]["readback_2"], "1200")
+            self.assertEqual(result["program_finish"]["writes"], 0)
+            self.assertEqual(entry["writes"][-1]["after"], {"15": 279, "5": 4369, "6": 8738, "8": 17476})
+            self.assertEqual(entry["interrupted_after"]["2"], 1200)
+            self.visit()
+
+    def test_inconsistent_restart_evidence(self):
+        self.prepare()
+        job, visit = self.pair()
+        finish = job["program_finish"]
+        reply = runner.Reply(**deepcopy(finish["reload"]))
+        reply.rows[1].update(pending_high="1", first_source="9", first_at="130", first_mode="1",
+                             first_generation="0")
+        with self.assertRaises(runner.ProtocolError):
+            program._check_reload(reply, job, "TMP117", finish["cycle"], 4, restart=finish["restart"])
+        entry = visit["journal"]["program"]
+        entry["restart_request"] = 1
+        entry["restart"]["restart_req"] = entry["reload"]["token"] = "1"
+        visit["program"]["journal_sha256"] = budget.digest(budget.encoded(entry))
+        with self.assertRaisesRegex(ValueError, "restart"):
+            budget._completed_charges(visit, visit["grant"]["scope"])
+
+    def test_short_reads_after_restart(self):
+        for read in (20, 21, 22, 23, 24, 33):
+            with self.subTest(read=read):
+                self.prepare()
+                result, visit = self.pair(short_at=read)
+                self.assertNotIn("restoration", result)
+                self.visit()
+                entry = visit["journal"]["program"]
+                self.assertEqual(entry["restart"]["restore_status"], "OK")
+                if 21 <= read <= 24:
+                    self.assertEqual(entry["reload"]["failed_ptr"], ("15", "4", "2", "8")[read - 21])
+                    self.assertEqual(entry["reload"]["checked"], "4" if read == 24 else "0")
+                    self.assertEqual(entry["reload"]["eeprom_unsafe"], "1")
+
+    def test_untrusted_boot_never_reaches_idle(self):
+        receive = runner.FixtureSession._receive
+        send = runner.FixtureSession._send
+        for change in ("session", "id", "result_req", "restart_req", "restore_status", "eeprom_unsafe", "grant"):
+            self.prepare()
+            sent = []
+
+            async def altered(session):
+                row = await receive(session)
+                if row["type"] == "session" and "restart_req" in row:
+                    if change == "grant":
+                        self.source.write_bytes(self.source.read_bytes() + b"\n")
+                    else:
+                        row[change] = "279" if change == "id" else "0"
+                return row
+
+            async def track(session, frame):
+                sent.append(frame)
+                await send(session, frame)
+
+            with self.subTest(change=change), patch.object(runner.FixtureSession, "_receive", altered), \
+                    patch.object(runner.FixtureSession, "_send", track), self.assertRaises(ValueError):
+                self.pair()
+            self.assertTrue(any(b" fixture-restart " in f for f in sent))
+            self.assertFalse(any(b" program-idle " in f for f in sent))
+            entry = self.visit()["journal"]["program"]
+            self.assertIn("restart_request", entry)
+            self.assertNotIn("restart", entry)
+
+
 class ProgramPair(ProgramFixture):
     def test_paired_cli_and_reload_evidence(self):
         self.prepare()

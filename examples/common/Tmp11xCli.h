@@ -28,6 +28,18 @@ struct Counters {
 /// Wire format fixed before boot. Selecting a format grants no device permissions.
 enum class Protocol : std::uint8_t { V1 = 1, V2 = 2 };
 
+#if TMP11X_CLI_PROGRAM
+/// Native supervisor's single-use handoff between owners of the same powered fake.
+/// The saved plan leaves unlockStatus empty. Rebuild its static text on the new boot.
+struct FixtureRestart {
+  TMP11x::ProgramPlan plan{};
+  TMP11x::Err unlockCode{};
+  std::int32_t unlockDetail{};
+  std::uint32_t resultRequest{}, request{};
+  TMP11x::ProgramHistory history{TMP11x::ProgramHistory::UNKNOWN};
+};
+#endif
+
 /// Borrowed board metadata and passive hooks. The owner keeps these valid
 /// for the session. A discovery bit authorizes an ID read at 0x48 + bit index.
 struct Platform {
@@ -53,6 +65,9 @@ struct Platform {
 #if TMP11X_CLI_PROGRAM
   /// Native fixture only. Reload the isolated fake without a bus command.
   TMP11x::Status (*cycleFixture)(void*){};
+  /// Present only on the fixed-clock host fixture. The supervisor replaces the
+  /// owner after draining the restart reply, before processing another request.
+  FixtureRestart* restart{};
 #endif
 };
 
@@ -162,6 +177,7 @@ class Cli {
   std::uint32_t imageRequest_{};  // Correlation only. The driver owns the image and its validity.
 #if TMP11X_CLI_PROGRAM
   TMP11x::OperationToken programToken_{};
+  std::uint32_t finishToken_{};  // Wire correlation only. Never reconstruct an operation issuer.
   TMP11x::IdentityInfo programTarget_{};
   bool idleVerified_{};
   std::uint32_t cycleRequest_{};

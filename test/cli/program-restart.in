@@ -1,0 +1,45 @@
+Q2 37 1 job auto 0 *1186f5bf
+Q2 37 2 job start program 1000 4 shutdown 0 1 -1 1200 alert low threshold unmanaged keep keep 42330 keep confirm-nonvolatile preserve *cc2b77ca
+Q2 37 3 xfer *e2bd5f0e
+Q2 37 4 job start program 1000 4 shutdown 0 1 -1 1200 alert low threshold unmanaged keep keep 42330 keep confirm-nonvolatile acknowledge-traceability-loss *23d396ba
+Q2 37 5 job step *3cd7f33e
+Q2 37 6 job program-step 2 confirm-nonvolatile *9478041e
+Q2 37 7 job program-step 1 confirm-nonvolatile *39d718de
+Q2 37 8 job program-step 1 confirm-nonvolatile *60e85491
+Q2 37 9 job program-step 1 confirm-nonvolatile *02c8df18
+Q2 37 10 job program-step 1 confirm-nonvolatile *53218bf2
+Q2 37 11 job program-step 1 confirm-nonvolatile *45b948db
+Q2 37 12 job program-step 1 confirm-nonvolatile *b4f66d60
+Q2 37 13 job program-step 1 confirm-nonvolatile *f9f74c99
+Q2 37 14 job program-step 1 confirm-nonvolatile *2df732fe
+Q2 37 15 job program-step 1 confirm-nonvolatile *808fb1d7
+Q2 37 16 job program-step 1 confirm-nonvolatile *0617643c
+Q2 37 17 job program-step 1 confirm-nonvolatile *dc69d095
+Q2 37 18 job program-step 1 confirm-nonvolatile *aa6ca0ca
+Q2 37 19 job program-step 1 confirm-nonvolatile *ee7a8bb3
+Q2 37 20 job program-step 1 confirm-nonvolatile *c244f787
+Q2 37 21 job program-step 1 confirm-nonvolatile *211bcfae
+Q2 37 22 job program-step 1 confirm-nonvolatile *2a0daec5
+Q2 37 23 job program-step 1 confirm-nonvolatile *ef9003ac
+Q2 37 24 job program-step 1 confirm-nonvolatile *f3629e4b
+Q2 37 25 job program-step 1 confirm-nonvolatile *be230ca2
+Q2 37 26 job program-step 1 confirm-nonvolatile *839fc309
+Q2 37 27 job program-step 1 confirm-nonvolatile *9b2fc650
+Q2 37 28 job program-step 1 confirm-nonvolatile *a3b4239f
+Q2 37 29 job program-step 1 confirm-nonvolatile *d64579c6
+Q2 37 30 job program-step 1 confirm-nonvolatile *54f5c1d8
+Q2 37 31 job program-step 1 confirm-nonvolatile *91449a51
+Q2 37 32 job program-step 1 confirm-nonvolatile *2352d9ea
+Q2 37 33 job program-step 1 confirm-nonvolatile *960d2e53
+Q2 37 34 job program-step 1 confirm-nonvolatile *cfb201d4
+Q2 37 35 job result 1 *b784d6cf
+Q2 37 36 xfer *cea4ecda
+Q2 37 37 program-idle 1 same-target exclusive sole-alias *15baf76c
+Q2 37 38 fixture-restart 1 35 same-target exclusive sole-alias complete *c69223a2
+Q2 38 1 xfer *5e7d1703
+Q2 38 2 fixture-power-cycle 38 confirm-power-cycle *7f28dd5b
+Q2 38 3 program-idle 1 same-target exclusive sole-alias *cd31b67a
+Q2 38 4 program-idle 38 same-target exclusive sole-alias *a3cac67b
+Q2 38 5 fixture-power-cycle 38 confirm-power-cycle *0c872a44
+Q2 38 6 program-reload 38 5 witnessed-power-cycle same-target stable-power exclusive no-writes *581882e9
+Q2 38 7 xfer *584cde8d

@@ -1074,11 +1074,85 @@ share the fixture and retain the standard 120 s timeout per CTest.
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned PDFs, six register maps, 35 ledger and nine package regressions passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages, 40 regressions and whitespace passed. |
 
+## Host controller restart
+
+Continued on main from `f4a55fdea7a99f570ffc87ec8e7e009ef721fa2f`.
+The 15 paths and subject matched the previous request over `56b4320`.
+Wrapper receipt `20261215-045100-native-65504` passed 64/64 before commit.
+The run log recorded the commit at 04:53:16 and main equal to origin/main
+at 04:53:19 Prague time on 2026-12-15.
+
+Rechecked the [stage 60 contract](prompt_60.md#stage-61-integration-handoff),
+[restart and idle rules](../api-contracts.md#commissioning-job-evidence),
+SBOS740A pp. 17–18, 24, 29, SNOSD82D pp. 18–19, 25, 30 and SNIS236
+pp. 20–21, 32, 37. The controller clock change supplies no wait or
+reload evidence. Keep the programming interval and check BUSY on the
+same chip. The clean TMP1x2 checkout at `0d5b1ab` treats an unexpected
+restart as lost continuity. The runner retains that boundary.
+
+### Controller and runner
+
+The [fixed-clock fixture](../../test/cli/fixture.cpp) accepts one
+[explicit controller replacement](../cli-protocol.md#host-controller-restart)
+after result retrieval. Its supervisor keeps the bus, powered fake,
+BUSY interval and gates. It unbinds the old owner, constructs a new
+driver and starts the clock and counters at zero. The [new CLI](../../examples/common/Tmp11xCli.cpp)
+reconstructs the unlock status with static text and calls
+`restoreProgrammingSession` before any I2C. Unknown history leaves the
+target blocked. Only the restart request ID correlates the new finish
+commands. The old operation issuer, idle permission and live observations
+expire with the old boot.
+
+The [runner](../../tools/hil_tmp11x_program.py) rechecks the grant and
+durable journal, saves the intended restart and matches the reply before
+opening a fresh decoder on the same pipes. It requires the successor
+session, matching result and restart requests, successful history
+restoration, an active lockout and zero initial transfers. The native
+supervisor retains the typed plan across controller replacement. There
+is no cross-process import, serial reconnect or continuity claim from
+ID words. A checked interrupted job can undergo witnessed verification
+under both explicit options. It cannot start restoration or release a
+charge. Lost results still leave the original hold.
+
+### Restart review
+
+Two independent read-only reviewers checked the C++ owner transition and
+Python runner and accounting in parallel. I reproduced four findings.
+
+- Changing the model to TMP117M on a TMP117 fixture with the same raw
+  ID reached a reboot into the wrong binding. The CLI now rejects it
+  before replacing the owner. The [regression](../../test/cli/program.cpp)
+  finishes the original session.
+- Cancellation after THIGH left the per-write postimage empty despite a
+  verified capture. The runner now saves that capture and the issued
+  location's ID and data words while keeping both charges held.
+- A new owner without a CONFIG observation accepted pending HIGH from
+  the old boot. The runner now rejects pending or mixed flags in that case.
+- Changing the restart request and both references to 1 after result
+  request 63 passed a recomputed journal digest. The ledger now checks
+  request order. The [runner tests](../../test/test_hil_program.py)
+  include all three evidence regressions.
+
+### Restart checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10 over `f4a55fd`.
+Logs and disposable transcripts are under `build/p61/restart`.
+
+| Check | Result |
+| --- | --- |
+| [Dispatch commands](#dispatch-checks) with `hil_runner_program_pair` and `hil_runner_program_restart` added to the CTest filter | Release configuration, 22 targets and headers passed. Final run passed 33/33 in 119.39 s. See `ctest-final.log`. Includes 28 PROGRAM runner cases, the C++ owner and fault tests and [four golden exchanges](../../test/cli/test_program.py). |
+| `python -B build/p61/restart/example-final.py` | Ran the [documented example](../testing.md#programming-rehearsal) with both options, the Release fixture and the synthetic grant on stdin. The original boot made 19 reads and four writes. The next boot made 47 reads and four writes including restoration. The closed ledger charged two cycles each at 2 and 8. See `example-final/`. |
+| `python -B build/p61/restart/reads.py` and `python -B build/p61/restart/limits.py` | All 57 short reads at indices 10–66 held both charges. Timeouts 1–75 ms and cancellation steps 0–26 gave 68 deadline expiries, 26 cancellations and eight successes. The 41 interrupted cases with issued words verified the checked mask without further writes or closure. |
+| `python -B build/p61/restart/epoch.py` | Both history modes wrapped the maximum session number to 1, rejected a stale request and refused another restart. Unknown history gave EEPROM_UNSAFE at boot and RESULT_NOT_AVAILABLE on finish with zero transfers. Checked transcript prefixes, whitespace and Python 3.10 syntax. |
+| `.\build\p61\restart\arduino.ps1`, `.\build\p61\restart\idf.ps1`, `python -B build/p61/restart/check_links.py` | Repeated the [S3 settings](#program-checks) for the edited source. Managed PlatformIO 6.2.0 used installed esptool 5.3.0 after offline refresh lacked access to the shared uv cache. Arduino 3.3.11 and IDF 5.5.5 linked all six profiles. Verified 17 job selectors, six ELF/BIN declarations and grammar exclusions including restart. Dirty receipts rejected. Digests in `check-links.log`. |
+| `python -B tools/check_fixture_flash.py <dir> <backend> <profile> <sha>` | The [six clean S3 sets](#clean-firmware-evidence) at `56b4320` still passed. All 52 accepted v1 rows remain unchanged, four with trace. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | 70, 50, 16 and 16 tests passed. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned PDFs, six register maps, 35 ledger and nine package regressions passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages, 40 regressions and whitespace passed. |
+
 ## Remaining work
 
-Both `hil-runner-v2` and `cli-full-features` remain open. Add a witnessed
-same-unit [restart verification](prompt_60.md#stage-61-integration-handoff)
-using `restoreProgrammingSession`. Keep incomplete history blocked.
+Both `hil-runner-v2` and `cli-full-features` remain open.
 Serial and MCU programming remain disabled
 pending grant and image checks before each mutation and dedicated receipts.
 Segment routes, grants, transcripts and forbidden-transfer checks remain.

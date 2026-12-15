@@ -65,6 +65,7 @@ below before running them.
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
+| `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
 | `hil_runner_budget` | Run [host ledger tests](../test/test_hil_budget.py) with two competing processes, runner loss, failed storage, moved units, changed ID words, ambiguous writes, verified skips and restoration holds. Also check offline estimates against all three grant formats. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
@@ -191,6 +192,12 @@ read even though result retrieval succeeds. The explicit finish still
 checks both words. Use `--short-at 15` instead to lose the last readback.
 Only THIGH has a checked value in that case.
 
+For a controller restart, keep the same executable and options and feed
+[these requests](../test/cli/program-restart.in) instead. Request 38
+starts a [second session](../test/cli/program-restart.golden). The
+chip retains both writes. The new controller reads five words and
+makes zero data writes. `--short-at` counts across the two boots.
+
 ### Programming rehearsal
 
 Use `program-fixture` to run a manual PROGRAM job on a new fake.
@@ -281,6 +288,21 @@ the two sessions in `journal.program` and `journal.restore`. Each
 job, incomplete scan or mismatch stops the pair. Keep the open ledger
 and available results. There is no automatic replay or restart. Never
 use fixture results or a simulated ledger as physical evidence.
+
+Add **`--restart-before-reload`** alongside `--restore-after-reload`
+to replace the controller once after the first job issues a location.
+The example records 19 reads and four writes before restart, then 47
+reads and four writes on the new boot. Compare `program_finish.restart`
+with `journal.program.restart`. Both report the fresh session and link
+to the original result. A skipped job needs no restart.
+
+With these two options, a failed job with a checked terminal and issued
+words can still undergo a witnessed verification. For example, add
+`--cancel-after-steps 11`. Expect a failed run with THIGH checked,
+the available postimage in `journal.program.interrupted_after`, both
+charges held and no restoration job. A lost terminal, changed grant or
+failed boot check stops dependent work. The runner cannot import a
+ledger from a different fixture process.
 
 ### Programming budget
 

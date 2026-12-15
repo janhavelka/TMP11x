@@ -63,6 +63,7 @@ bool argument(Word term, Word word) {
   if (term == "MASK") return inRange(word, 0, 15);
   if (term == "DATA") return word == "keep" || inRange(word, 0, UINT16_MAX);
   if (term == "LOSS") return word == "preserve" || word == "acknowledge-traceability-loss";
+  if (term == "HISTORY") return word == "complete" || word == "unknown";
 #endif
   if (term == "FIELDS") return inRange(word, 1, 15);
   if (term == "OFFSET") return word == "unmanaged" || inRange(word, -32768, 32767);
@@ -104,6 +105,7 @@ constexpr Route routes[] = {
             "DATA DATA DATA DATA confirm-nonvolatile LOSS", false, Protocol::V2},
     {"job", "program-step TOKEN confirm-nonvolatile", false, Protocol::V2},
     {"program-idle", "TOKEN same-target exclusive sole-alias", false, Protocol::V2, true},
+    {"fixture-restart", "TOKEN ID same-target exclusive sole-alias HISTORY", false, Protocol::V2, true},
     {"fixture-power-cycle", "TOKEN confirm-power-cycle", false, Protocol::V2, true},
     {"program-reload", "TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes", false, Protocol::V2, true},
 #endif
@@ -242,6 +244,28 @@ bool Reply::valid() const {
 Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_(platform) {
   reply_.reset();
   metadata();
+#if TMP11X_CLI_PROGRAM
+  if (const auto* saved = platform_.restart; saved && saved->request) {
+    // The supervisor bound a fresh owner. Do not recover any live proof, job
+    // token or permission to broadcast from the preceding clock epoch.
+    automatic_ = false;
+    TMP11x::ProgramPlan history{};
+    if (saved->history == TMP11x::ProgramHistory::SAME_UNIT_COMPLETE) {
+      history = saved->plan;
+      history.unlockStatus = TMP11x::Status{saved->unlockCode, saved->unlockDetail,
+                                            TMP11x::errorName(saved->unlockCode)};
+    }
+    const auto status = device_.restoreProgrammingSession(saved->history, history);
+    if (status.ok()) {
+      finishToken_ = saved->request;
+      programTarget_ = history.original.identity;
+    }
+    reply_.terminal.add("restore_status", TMP11x::errorName(status.code));
+    reply_.terminal.number("restart_req", saved->request);
+    reply_.terminal.number("result_req", saved->resultRequest);
+    reply_.terminal.flag("eeprom_unsafe", device_.getSettingsSnapshot().eepromUnsafe);
+  }
+#endif
   responseIdentity_ = device_.identityInfo();
   prepareRecord("session", reply_.terminal);
 }
