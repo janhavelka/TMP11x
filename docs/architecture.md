@@ -179,7 +179,7 @@ the confirmed outcome and withhold the generation on uncertainty. A saved
 previous acknowledgement alone cannot rule out a later lost reply.
 Flash cannot detect rollback of the complete log together with the owner's
 generation. The [native runner](#external-program-owner) exercises this
-exchange offline. The serial boot path is still outstanding.
+exchange over pipes. The serial boot path is still outstanding.
 
 The [backend](../examples/esp32/S3ProgramStorage.cpp) scans 4096 slots
 once on open. Generation N belongs in slot N − 1. Every preceding record
@@ -212,6 +212,15 @@ after dispatch and witnessed release, it saves the next possible
 generation with the session, request, token, visit and phase. Each save
 uses the budget lock and atomic publication. Reserve six free slots before
 programming to leave space for the separate restoration job.
+
+The [boot exchange](cli-protocol.md#direct-program-boot) binds the
+controller challenge to the owner's session. The controller copies the
+local unit label before sending its challenge. The owner records the
+challenge and session pair under lock and marks an open as outstanding
+before replying. A competing or restarted owner cannot consume that
+claim. Only a matching unblocked session can clear it. A CLEAN boot
+must carry no restoration fields. A PENDING boot must restore the
+original plan through the driver before any transfer.
 
 Only the live issuer may replace an intent with a matching
 [acknowledgement](cli-protocol.md#direct-program-verification).

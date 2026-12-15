@@ -1,4 +1,8 @@
 #include "Fixture.h"
+#if TMP11X_CLI_DIRECT_PROGRAM
+#include "S3ProgramBoot.h"
+#include "esp/PartitionDouble.h"
+#endif
 
 #include <algorithm>
 #include <iterator>
@@ -124,6 +128,40 @@ int receive(std::uint8_t* bytes, unsigned capacity, bool& eof, bool waitForInput
   eof = n == 0;
   return static_cast<int>(n);
 }
+
+#if TMP11X_CLI_DIRECT_PROGRAM
+// The pipe client cannot submit a CLI frame until it has answered this boot's
+// challenge. Read exactly one bounded line without consuming subsequent input.
+bool admit(std::optional<tmp11x_cli::S3ProgramBoot>& owner, tmp11x_cli::Platform& platform,
+           bool firstUse) {
+  using Boot = tmp11x_cli::S3ProgramBoot;
+  std::random_device random;
+  const auto nonce = (std::uint64_t{random()} << 32) | random();
+  owner.emplace(nonce, cli_test::ProgramMedium::unit, platform.discoveryBinding->model,
+                firstUse ? Boot::Enrollment::VERIFIED_CLEAN_FIRST_USE : Boot::Enrollment::UNKNOWN);
+  const auto challenge = owner->challenge();
+  bool failed = false;
+  if (challenge.empty() || send(&failed, reinterpret_cast<const std::uint8_t*>(challenge.data()),
+                                challenge.size()) != challenge.size()) return false;
+  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
+  char line[257];
+  std::size_t used{};
+  while (used < sizeof(line) && std::chrono::steady_clock::now() < deadline) {
+    bool eof = false;
+    std::uint8_t byte{};
+    const auto n = receive(&byte, 1, eof, true);
+    if (eof || n < 0) return false;
+    if (!n) continue;
+    line[used++] = static_cast<char>(byte);
+    if (byte == '\n') {
+      const auto previous = platform.session;
+      platform.programStorage = owner->accept({line, used}, platform.session);
+      return platform.programStorage.read && platform.session != previous;
+    }
+  }
+  return false;
+}
+#endif
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -143,6 +181,9 @@ int main(int argc, char** argv) {
 #if TMP11X_CLI_PROGRAM
   std::uint16_t programMask = 0;
   bool pair = false;
+#if TMP11X_CLI_DIRECT_PROGRAM
+  bool firstUse = false, bench = false;
+#endif
 #elif TMP11X_CLI_SEGMENT
   std::string_view segmentAction;
 #elif TMP11X_CLI_SCRATCH
@@ -152,6 +193,12 @@ int main(int argc, char** argv) {
     const std::string_view key = argv[i];
 #if TMP11X_CLI_PROGRAM
     if (key == "--program-mask" && !programMask && i + 1 < argc && positiveDecimal(argv[i + 1], programMask)) continue;
+#if TMP11X_CLI_DIRECT_PROGRAM
+    if (i + 1 < argc && std::string_view(argv[i + 1]) == "1") {
+      if (key == "--first-use" && !firstUse) { firstUse = true; continue; }
+      if (key == "--bench" && !bench) { bench = true; continue; }
+    }
+#endif
     if (TMP11X_CLI_PROGRAM_FIXTURE && key == "--program-pair" && !pair && i + 1 < argc &&
         std::string_view(argv[i + 1]) == "1") {
       pair = true;
@@ -206,11 +253,15 @@ int main(int argc, char** argv) {
 #elif TMP11X_CLI_SCRATCH
   if (protocol != "2" || retainedTemp || closureProfile || !scratchWord) return 2;
 #endif
+#if TMP11X_CLI_DIRECT_PROGRAM
+  if (session || live || absent) return 2;
+#else
   if (!session) {
     std::random_device random;
     session = (std::uint64_t{random()} << 32) | random();
     if (!session) session = 1;
   }
+#endif
 #ifdef _WIN32
   if (_setmode(_fileno(stdin), _O_BINARY) < 0 || _setmode(_fileno(stdout), _O_BINARY) < 0) return 1;
 #endif
@@ -280,6 +331,15 @@ int main(int argc, char** argv) {
     platform.build = imageElf;
     platform.target = "esp32s3";
   }
+#if TMP11X_CLI_DIRECT_PROGRAM
+  // Blank partition at process creation only. A controller reset below keeps
+  // the same powered sensor and partition and cannot authorize enrollment.
+  resetS3Flash();
+  std::optional<tmp11x_cli::S3ProgramBoot> owner;
+  if (!admit(owner, platform, firstUse)) return 1;
+  unsigned cycles = 0;
+  bool boundary = true;
+#endif
   std::optional<tmp11x_cli::Cli> console;
   console.emplace(fixture.device, platform);
   if (!flush(*console, fixture)) return 1;
@@ -287,14 +347,38 @@ int main(int argc, char** argv) {
   std::size_t next = 0, count = 0;
   bool eof = false;
   while (!eof) {
-    auto& cli = *console;
     if (next == count) {
       // A fixed-clock capture already has a scheduled owner turn to service.
-      const auto n = receive(input, sizeof(input), eof, fixture.liveClock || !cli.traceWaitUs());
+      const auto n = receive(input, sizeof(input), eof, fixture.liveClock || !console->traceWaitUs());
       if (n < 0) return 1;
       next = 0;
       count = static_cast<std::size_t>(n);
     }
+#if TMP11X_CLI_DIRECT_PROGRAM
+    // Out-of-band events on the explicitly selected native bench only.
+    // The test driver waits for acknowledgement before sending another byte.
+    if (bench && boundary && next < count && input[next] < 3) {
+      if (count != next + 1 || !input[next]) return 1;
+      const auto event = input[next++];
+      if (event == 1) {
+        console.reset();
+        if (!fixture.replaceController() || !admit(owner, platform, false)) return 1;
+        console.emplace(*fixture.successor, platform);
+        if (!flush(*console, fixture)) return 1;
+      } else {
+        if (!fixture.successor || cycles >= 2 || (fixture.chip.words[4] & 0xC000) != 0x8000) return 1;
+        fixture.chip.powerOn();
+        if (++cycles == 1) {
+          fixture.chip.armSession(programMask);
+          fixture.shutdownArmed = true;
+        }
+        bool failed = false;
+        if (send(&failed, &event, 1) != 1) return 1;
+      }
+      continue;
+    }
+#endif
+    auto& cli = *console;
     while (timedInput && next < count && clockBytes < 4) {
       timestamp |= std::uint32_t{input[next++]} << (8 * clockBytes++);
       if (clockBytes == 4) {
@@ -317,6 +401,9 @@ int main(int argc, char** argv) {
       }
       const auto used = cli.feed(input + next, static_cast<std::size_t>(end - (input + next)));
       next += used;
+#if TMP11X_CLI_DIRECT_PROGRAM
+      if (used) boundary = input[next - 1] == '\n';
+#endif
       if (timedInput && used && input[next - 1] == '\n') {
         clockBytes = timestamp = 0;
       }

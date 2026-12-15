@@ -270,7 +270,8 @@ The [S3 storage example](https://github.com/janhavelka/TMP11x/blob/main/docs/arc
 requires explicit first enrollment and an independent generation on every boot.
 The [native owner rehearsal](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#direct-owner-rehearsal)
 records each possible advance before sending the request and blocks restart
-if the reply is lost.
+if the reply is lost. It can replace the controller on a powered fake,
+reopen the same partition and verify both programming and restoration.
 MCU images and the serial runner still exclude programming.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to

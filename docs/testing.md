@@ -65,6 +65,7 @@ below before running them.
 | `cli_direct_program_cpp` | Exercise [direct PROGRAM](../test/cli/direct_program.cpp) on six models. Check preimage and idle correlation, interruption at every poll, torn records, stale generations, external power changes, lost ACK, cancellation and partial readback. |
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Check direct refusal while still unlocked. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
 | `hil_runner_owner` | [Rehearse direct dispatch](#direct-owner-rehearsal) on all six models. Check first enrollment, lost replies, stale history, reboot correlation, release and held charges. |
+| `hil_runner_boot` | [Replace the controller](../test/test_hil_boot.py) on the same powered fake, reopen the S3 partition and verify programming and restoration on all six models. Interrupt boot, power evidence and readback. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
@@ -295,14 +296,16 @@ makes zero data writes. `--short-at` counts across the two boots.
 ### Direct PROGRAM test
 
 Use the native `tmp11x_cli_direct_program_fixture` with
-`--protocol 2 --program-mask 260 --session 37 --clock fixed` and
+`--protocol 2 --program-mask 260 --first-use 1 --clock fixed`.
+Answer the [boot challenge](cli-protocol.md#direct-program-boot)
+with session 37 and `provision 1 CLEAN` as in the
+[golden test](../test/cli/test_golden.py). Then send
 [these requests](../test/cli/program-direct.in) on stdin. The fresh
 fake is at address 75. Expect a refused start before capture, nine
 preimage reads, four data writes and one idle proof. The fake stays
 powered. [Verification](../test/cli/program-direct.golden) stops at
 EEPROM_UL after 22 total reads. The [direct commands](cli-protocol.md#direct-program-verification)
-cannot cycle power or restart the controller. Only the C++ test changes
-the fake's power state.
+cannot cycle power or restart the controller.
 
 The [C++ reboot cases](../test/cli/direct_program.cpp) copy the powered
 chip and a [storage double](../test/cli/Fixture.h) into a fresh harness.
@@ -312,7 +315,7 @@ a complete record exists. After retrieval, check fresh idle and locked
 readback on all six models. Also interrupt the storage updates, corrupt
 each byte, replay a clean generation and try the wrong label and model.
 The same `cli_direct_program_cpp` target links the [S3 owner](architecture.md#s3-program-storage)
-against a [partition double](../test/cli/s3_storage.cpp) without an
+against a [partition double](../test/cli/esp/PartitionDouble.cpp) without an
 erase function. It tests enrollment, exclusive access, each possible
 byte cut during all four transitions, lost acknowledgements, mismatched
 dispatch records and the final usable pages. The [direct harness](../test/cli/direct_program.cpp)
@@ -339,13 +342,28 @@ python -B tools/hil_tmp11x_runner.py program-fixture --executable <tmp11x_cli_di
 ```
 
 Check `simulated-ledger.json` for generation 3, PENDING, both charges
-at each location and a terminal plan. The runner stops at retrieval.
-Neither simulated restart nor restoration flags apply on this path.
+at each location and a terminal plan. By default the runner stops at
+retrieval. For the complete rehearsal add both `--restart-before-reload`
+and `--restore-after-reload`. Expect a fresh session with no transfers,
+one idle proof and power cycle for each job, generation 7 CLEAN,
+`closed=true` and two charged writes per selected location. An entirely
+skipped job requires neither restart nor power cycle.
+
+The runner selects `--bench 1` on the native process for this pair of
+flags. Only that test harness accepts isolated bytes between frames
+for controller replacement (01 hex) and power cycling the fake (02 hex).
+Wait for the next challenge or the echoed power event respectively.
+Neither event enters the command parser. The same process retains
+the sensor and partition across controller replacement. A new process
+always represents a different disposable setup.
+
 The [external owner](architecture.md#external-program-owner) test kills
 the issuer after a reply and checks that no new issuer can accept the
-old generation. It uses offline replies for the reboot and verification
-cases, including a mismatch. Only the C++ harness actually cycles the
-fake. No fixture grant, flash receipt or physical result follows.
+old generation. Run `hil_runner_boot` for the end-to-end pipe and
+partition tests. The [boot transcript](../test/cli/program-boot.golden)
+shows both exchanges with the random challenges normalized to 42 and
+43 and the test sessions fixed to 37 and 38. No fixture grant, flash
+receipt or physical result follows.
 
 ### Programming rehearsal
 

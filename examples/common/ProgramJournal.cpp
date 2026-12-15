@@ -171,10 +171,9 @@ ProgramBytes ProgramJournal::initial(std::string_view unit, TMP11x::Model model)
 ProgramJournal::Envelope ProgramJournal::inspect(ProgramBytes bytes, std::string_view unit, TMP11x::Model model,
                                                  std::uint64_t generation) {
   Envelope record{};
-  std::uint32_t result{};
   TMP11x::ProgramPlan plan{};
   if (!Codec{bytes, true}.record(unit, model, generation, record.state, record.session,
-                                 record.token, record.firstPoll, result, plan)) return {};
+                                 record.token, record.firstPoll, record.resultRequest, plan)) return {};
   return record;
 }
 

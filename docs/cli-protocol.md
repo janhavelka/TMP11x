@@ -356,6 +356,39 @@ While a retrieved or restored session still needs verification, both
 PROGRAM builds reject `discover` even after unbind. A temporary reader
 would lose the owner's programming lockout.
 
+### Direct PROGRAM boot
+
+Only the native direct PROGRAM fixture performs this exchange before
+starting the command processor. It uses private pipes to the exclusive
+owner. Existing firmware and ordinary v1/v2 sessions have no such prefix.
+The [boot gate](../examples/esp32/S3ProgramBoot.cpp) sends B2 once and
+accepts one A2 line within the fixture's five-second deadline.
+
+```text
+B2 NONCE UNIT MODEL 75 100000 *hhhhhhhh
+A2 NONCE UNIT MODEL 75 100000 SESSION provision 1 CLEAN *hhhhhhhh
+A2 NONCE UNIT MODEL 75 100000 SESSION open GENERATION CLEAN *hhhhhhhh
+A2 NONCE UNIT MODEL 75 100000 SESSION open GENERATION PENDING ORIGINAL TOKEN FIRST RESULT *hhhhhhhh
+```
+
+Send exactly one of the three replies. Use ASCII, single spaces, shortest
+unsigned decimal, the normal FNV-1a checksum over the bytes before
+` *`, eight lowercase hex digits and LF. The complete challenge fits
+in 128 bytes and the reply in 257. NONCE and SESSION are independently
+chosen nonzero 64-bit values. The controller supplies NONCE. The owner
+checks the label, exact BOM, address and rate against its grant, records
+the fresh pair and supplies SESSION and its trusted generation.
+Reusing a challenge or session from the unit ledger fails.
+
+First use requires separate authorization on both sides. Opening compares
+the supplied state and generation with the entire partition history.
+PENDING also requires the original session, token, first poll request
+and result request in that order. Never send an open reply for DISPATCH
+or an unresolved intent. A partial, invalid or unexpected first line
+ends the attempt. A Q2 bootstrap cannot substitute for A2. Require the
+matching R2 session before issuing any command. The checksum detects
+corruption and supplies no authentication.
+
 ### Direct PROGRAM verification
 
 The [native direct test](testing.md#direct-program-test) uses one target at

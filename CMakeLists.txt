@@ -323,9 +323,13 @@ if(TMP11X_BUILD_TESTS)
     endforeach()
     add_test(NAME cli_${profile}_cpp COMMAND tmp11x_cli_${profile}_test)
   endforeach()
-  target_sources(tmp11x_cli_direct_program_test PRIVATE test/cli/s3_storage.cpp examples/esp32/S3ProgramStorage.cpp)
-  target_include_directories(tmp11x_cli_direct_program_test PRIVATE examples/esp32 test/cli/esp)
-  target_compile_definitions(tmp11x_cli_direct_program_test PRIVATE CONFIG_IDF_TARGET_ESP32S3=1)
+  target_sources(tmp11x_cli_direct_program_test PRIVATE test/cli/s3_storage.cpp)
+  foreach(target tmp11x_cli_direct_program_test tmp11x_cli_direct_program_fixture)
+    target_sources(${target} PRIVATE test/cli/esp/PartitionDouble.cpp examples/esp32/S3ProgramStorage.cpp
+                                      examples/esp32/S3ProgramBoot.cpp)
+    target_include_directories(${target} PRIVATE examples/esp32 test/cli/esp)
+    target_compile_definitions(${target} PRIVATE CONFIG_IDF_TARGET_ESP32S3=1)
+  endforeach()
   add_test(NAME cli_program_golden COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/cli/test_program.py"
     "$<TARGET_FILE:tmp11x_cli_program_fixture>" "$<TARGET_FILE:tmp11x_cli_dedicated_fixture>"
@@ -363,6 +367,8 @@ if(TMP11X_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_serial_segment.py")
   add_test(NAME hil_runner_owner COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_owner.py" "$<TARGET_FILE:tmp11x_cli_direct_program_fixture>")
+  add_test(NAME hil_runner_boot COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_boot.py" "$<TARGET_FILE:tmp11x_cli_direct_program_fixture>")
   add_test(NAME hil_runner_budget COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_budget.py")
   add_test(NAME hil_runner_program COMMAND "${Python3_EXECUTABLE}" -B

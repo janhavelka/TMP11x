@@ -182,7 +182,8 @@ def check_grant(raw, args, review=None):
         segment = host_segment or bool(getattr(args, "segment_action", None))
         allowed = set(SEGMENT_ACTIONS) | {"observe"} if segment else GRANT_CLASSES
         if provisioning:
-            if (args.mode != "program-fixture" or not programming or args.restore_after_reload
+            if (args.mode != "program-fixture" or not programming
+                    or args.restore_after_reload != args.restart_before_reload
                     or fields.get("physical_unit") != "native-unit.1" or "provision-log" not in campaigns):
                 raise Blocked("log provisioning requires the direct native fixture and explicit permission")
             allowed = allowed | {"provision-log"}

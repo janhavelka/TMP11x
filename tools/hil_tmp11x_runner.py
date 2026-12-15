@@ -937,7 +937,7 @@ class _ClockedFixtureInput:
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
                            stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
                            scratch_word=None, program_mask=None, program_pair=False, segment_action=None,
-                           program_session=None):
+                           direct_program=False):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if protocol != 1:
@@ -948,14 +948,16 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
                 or reset_image or absent or short_at is not None):
             raise ValueError("segment actions need an isolated protocol 2 fixture")
         options += ["--segment-action", segment_action]
-    if program_pair:
+    if direct_program:
+        if program_mask is None or live_clock or absent:
+            raise ValueError("direct fixture requires an isolated PROGRAM dispatch")
+        options += ["--first-use", "1"]
+        if program_pair:
+            options += ["--bench", "1"]
+    elif program_pair:
         if program_mask is None:
             raise ValueError("restoration requires an armed PROGRAM fixture")
         options += ["--program-pair", "1"]
-    if program_session is not None:
-        if program_mask is None or program_pair:
-            raise ValueError("direct fixture requires an isolated PROGRAM dispatch")
-        options += ["--session", str(program_session)]
     if program_mask is not None:
         if (protocol != 2 or scratch_word is not None or retained_temp or stimulus or reset_image
                 or type(program_mask) is not int or not program_mask or program_mask & ~0x1ee):
@@ -987,7 +989,7 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
     )
     try:
         expected = ExpectedTarget(library, "host-fixture", "scripted", "native", model,
-                                  75 if program_session is not None else 72, protocol=protocol)
+                                  75 if direct_program else 72, protocol=protocol)
         if stimulus == "continuous":
             clock = _ClockedFixtureInput(process.stdin)
             session = FixtureSession(process.stdout, clock, expected)

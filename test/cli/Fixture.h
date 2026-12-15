@@ -183,10 +183,14 @@ struct Fixture {
 #if TMP11X_CLI_PROGRAM_FIXTURE
   bool armRestoration{};
   tmp11x_cli::FixtureRestart restart{};
+#endif
   std::optional<TMP11x::TMP11x> successor;
 
   bool replaceController() {
-    if (!restart.request || successor || liveClock || !device.unbind().ok()) return false;
+#if TMP11X_CLI_PROGRAM_FIXTURE
+    if (!restart.request) return false;
+#endif
+    if (successor || liveClock || !device.unbind().ok()) return false;
     // Keep chip, bus, pending BUSY interval and write gates. Only the controller
     // clock and since-boot counters start over. Fault indices span both boots.
     if (shortAt) shortAt = shortAt > counts.reads ? shortAt - counts.reads : 0;
@@ -195,8 +199,6 @@ struct Fixture {
     auto& fresh = successor.emplace();
     return fresh.bind(config).ok() && fresh.invalidateDeviceState().ok();
   }
-#endif
-
   bool enableProgram(std::uint16_t locations) {
     if (!locations || (locations & ~0x01EE)) return false;
     programMask = locations;

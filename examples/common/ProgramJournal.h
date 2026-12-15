@@ -38,7 +38,7 @@ class ProgramJournal {
   struct Envelope {
     State state{};
     std::uint64_t session{};
-    std::uint32_t token{}, firstPoll{};
+    std::uint32_t token{}, firstPoll{}, resultRequest{};
   };
 
   /// Validate a stored envelope against its owner and slot. The driver

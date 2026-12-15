@@ -64,6 +64,8 @@ verification without a power control command. The [S3 storage tests](reports/pro
 exercise explicit enrollment and torn appends on a fake partition.
 The [external owner tests](testing.md#direct-owner-rehearsal) check
 the independent generation across lost replies and process exits.
+The [boot tests](../test/test_hil_boot.py) use the S3 backend on a
+partition double to verify both reloads after controller replacement.
 Missing readback leaves the visit open.
 Programming remains disabled in firmware.
 

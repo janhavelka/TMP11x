@@ -1,4 +1,5 @@
 #include "Tmp11xCli.h"
+#include "CliFrame.h"
 
 #include <TMP11x/Version.h>
 #include <algorithm>
@@ -12,13 +13,6 @@ namespace tmp11x_cli {
 namespace {
 using Word = std::string_view;
 constexpr std::size_t chunk = 64;
-constexpr const char* models[] = {"null", "TMP116", "TMP116N", "TMP117", "TMP117M", "TMP117N", "TMP119"};
-
-std::uint32_t checksum(Word text) {
-  std::uint32_t value = 2166136261u;
-  for (unsigned char byte : text) value = (value ^ byte) * 16777619u;
-  return value;
-}
 
 bool safeValue(const char* value, std::size_t limit) {
   if (!value || !*value) return false;
@@ -30,15 +24,6 @@ bool safeValue(const char* value, std::size_t limit) {
   return false;
 }
 
-template<class T>
-bool decimal(Word word, T& result) {
-  if (word.empty() || (word.size() > 1 && word.front() == '0') ||
-      word.substr(0, 2) == "-0") return false;
-  const auto end = word.data() + word.size();
-  const auto parsed = std::from_chars(word.data(), end, result);
-  return parsed.ec == std::errc{} && parsed.ptr == end;
-}
-
 bool inRange(Word word, std::int64_t low, std::int64_t high) {
   std::int64_t value{};
   return decimal(word, value) && value >= low && value <= high;
@@ -47,7 +32,7 @@ bool inRange(Word word, std::int64_t low, std::int64_t high) {
 // Each command shape has a fixed arity. Uppercase terms are validated domains.
 bool argument(Word term, Word word) {
   if (term == "MODEL") {
-    return std::find(models + 1, std::end(models), word) != std::end(models);
+    return std::find(modelNames.begin() + 1, modelNames.end(), word) != modelNames.end();
   }
   if (term == "ADDR") return inRange(word, 72, 75) || word == "0x48" || word == "0x49" ||
                              word == "0x4A" || word == "0x4B";
@@ -193,11 +178,6 @@ void help(Reply& reply, Protocol protocol) {
 }
 
 }  // namespace
-
-const char* modelName(TMP11x::Model model) {
-  const auto index = static_cast<unsigned>(model);
-  return index < std::size(models) ? models[index] : "null";
-}
 
 void Fields::reset(char* buffer, std::size_t capacity) {
   data_ = buffer;

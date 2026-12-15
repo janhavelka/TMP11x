@@ -176,8 +176,12 @@ an external owner to supply the exact unit, model and trusted generation
 on every boot. Keep the owner ledger and power-cycle witness separate.
 The [native owner rehearsal](testing.md#direct-owner-rehearsal) uses a
 fresh boot session and saves possible advances outside the fixture.
-An MCU implementation still needs a way to receive that independent
-authority before opening storage or allowing bus traffic. The host-only
+The [S3 boot gate](../examples/esp32/S3ProgramBoot.h) now checks the
+[challenge and response](cli-protocol.md#direct-program-boot) with
+the real storage backend on a native partition double. Firmware still
+needs a bounded transport, a trusted local binding and independent
+first-use permission. Keep the console closed on timeout or rejection.
+Never include the native bench controls. The host-only
 `provision-log` permission grants no board or upload access.
 Do not select the simulator flag on a board.
 No PROGRAM receipt or serial grant is admitted.

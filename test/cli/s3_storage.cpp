@@ -1,5 +1,7 @@
+#include "esp/PartitionDouble.h"
 #include "Harness.h"
 #include "S3ProgramStorage.h"
+#include "S3ProgramBoot.h"
 
 namespace {
 using namespace tmp11x_cli;
@@ -7,59 +9,8 @@ using State = ProgramJournal::State;
 constexpr auto model = TMP11x::Model::TMP117;
 constexpr auto firstUse = S3ProgramStorage::Enrollment::VERIFIED_CLEAN_FIRST_USE;
 constexpr auto unit = cli_test::ProgramMedium::unit;
-esp_flash_t chip, foreign;
-const esp_partition_t logPartition{&chip, 0x40, 0, 0x290000, 0x100000, 4096, "tmp11x_log", false, false};
-const esp_partition_t app{&chip, 0, 0, 0x10000, 0x100000, 4096, "factory", false, false};
-esp_partition_t table[]{app, logPartition};
-std::array<std::uint8_t, 0x100000> flash;
-std::size_t writes, failWrite, prefix, failReadAfter;
-bool absent, corruptWrite;
-}  // namespace
+using namespace partition_double;
 
-esp_flash_t* esp_flash_default_chip = &chip;
-
-void resetS3Flash() {
-  flash.fill(0xff);
-  table[0] = app;
-  table[1] = logPartition;
-  writes = failWrite = prefix = 0;
-  failReadAfter = SIZE_MAX;
-  absent = corruptWrite = false;
-}
-
-esp_partition_iterator_t esp_partition_find(int type, int subtype, const char* label) {
-  CHECK(type == 255 && subtype == 255 && !label);
-  return absent ? nullptr : table;
-}
-
-esp_partition_iterator_t esp_partition_next(esp_partition_iterator_t it) {
-  return it == table ? table + 1 : nullptr;
-}
-
-const esp_partition_t* esp_partition_get(esp_partition_iterator_t it) { return it; }
-
-int esp_partition_read(const esp_partition_t* part, std::size_t offset, void* data, std::size_t size) {
-  CHECK(part == table + 1 && size == 256 && offset % 256 == 0 && offset <= flash.size() - size);
-  if (writes == failReadAfter) return -1;
-  std::copy_n(flash.data() + offset, size, static_cast<std::uint8_t*>(data));
-  return ESP_OK;
-}
-
-int esp_partition_write(const esp_partition_t* part, std::size_t offset, const void* data, std::size_t size) {
-  CHECK(part == table + 1 && offset <= flash.size() - size);
-  CHECK((size == 208 && offset % 256 == 0) || (size == 48 && offset % 256 == 208));
-  const bool fail = ++writes == failWrite;
-  const auto count = fail ? prefix : size;
-  CHECK(count <= size);
-  for (std::size_t i = 0; i < count; ++i) {
-    CHECK(flash[offset + i] == 0xff);
-    flash[offset + i] = static_cast<const std::uint8_t*>(data)[i];
-  }
-  if (corruptWrite) flash[offset] ^= 1;
-  return fail ? -1 : ESP_OK;
-}
-
-namespace {
 bool opens(std::uint64_t generation, std::string_view label = unit, TMP11x::Model selected = model) {
   S3ProgramStorage owner;
   return owner.open(label, selected, generation).read != nullptr;
@@ -195,6 +146,59 @@ void correlation(const TMP11x::ProgramPlan& plan) {
   }
 }
 
+void bootExchange(const TMP11x::ProgramPlan& plan) {
+  auto line = [](const std::string& tail) {
+    const auto body = "A2 42 native-unit.1 TMP117 75 100000 " + tail;
+    return body + " *" + cli_test::checksum(body) + "\n";
+  };
+  resetS3Flash();
+  std::uint64_t session{};
+  const auto enroll = line("37 provision 1 CLEAN");
+  CHECK(S3ProgramBoot(0, unit, model, firstUse).challenge().empty());
+  CHECK(S3ProgramBoot(42, "?", model, firstUse).challenge().empty());
+  CHECK(!S3ProgramBoot(42, unit, model).accept(enroll, session).read);
+  CHECK(!S3ProgramBoot(42, unit, model, firstUse).accept(line("37 open 1 CLEAN"), session).read);
+  CHECK(!S3ProgramBoot(43, unit, model, firstUse).accept(enroll, session).read);
+  CHECK(!S3ProgramBoot(42, "other", model, firstUse).accept(enroll, session).read);
+  CHECK(!S3ProgramBoot(42, unit, TMP11x::Model::TMP117M, firstUse).accept(enroll, session).read);
+  for (std::size_t n = 0; n < enroll.size(); ++n) {
+    S3ProgramBoot boot(42, unit, model, firstUse);
+    CHECK(!boot.accept(enroll.substr(0, n), session).read);
+    CHECK(!boot.accept(enroll, session).read && !session && !writes);
+  }
+  for (auto bad : {"0 provision 1 CLEAN", "037 provision 1 CLEAN", "37 provision 2 CLEAN",
+                   "37 provision 1 PENDING 1 1 2 3", "37 provision 1 CLEAN ", "37 provision 01 CLEAN",
+                   "18446744073709551616 provision 1 CLEAN", "37 provision 1 CLEAN extra"}) {
+    CHECK(!S3ProgramBoot(42, unit, model, firstUse).accept(line(bad), session).read && !session && !writes);
+  }
+  {
+    std::string label(unit);
+    S3ProgramBoot boot(42, label, model, firstUse);
+    label.back() = '2';
+    const auto header = std::string("B2 42 native-unit.1 TMP117 75 100000");
+    CHECK(boot.challenge() == header + " *" + cli_test::checksum(header) + "\n");
+    CHECK(boot.accept(enroll, session).unit == unit && session == 37 && writes == 2);
+    CHECK(!S3ProgramBoot(42, unit, model).accept(line("38 open 1 CLEAN"), session).read);
+  }
+  {
+    S3ProgramBoot boot(42, unit, model);
+    auto storage = boot.accept(line("37 open 1 CLEAN"), session);
+    CHECK(storage.read && session == 37 && writes == 2);
+    ProgramJournal journal;
+    TMP11x::ProgramPlan unused{};
+    std::uint32_t result{};
+    CHECK(journal.open(storage, model, session, unused, result) == State::CLEAN);
+    CHECK(journal.confirm(1, 4) && journal.retrieved(1, 35, plan));
+  }
+  for (auto bad : {"38 open 1 CLEAN", "38 open 3 CLEAN", "37 open 3 PENDING 37 1 4 35",
+                   "38 open 3 PENDING 39 1 4 35", "38 open 3 PENDING 37 2 4 35",
+                   "38 open 3 PENDING 37 1 5 35", "38 open 3 PENDING 37 1 4 36", "37 provision 1 CLEAN"}) {
+    CHECK(!S3ProgramBoot(42, unit, model, firstUse).accept(line(bad), session).read && !session && writes == 6);
+  }
+  S3ProgramBoot boot(42, unit, model);
+  CHECK(boot.accept(line("38 open 3 PENDING 37 1 4 35"), session).read && session == 38 && writes == 6);
+}
+
 void terminalCuts(const TMP11x::ProgramPlan& plan) {
   for (bool release : {false, true}) {
     for (std::size_t length = 0; length <= 256; ++length) {
@@ -252,6 +256,7 @@ void capacity(const TMP11x::ProgramPlan& plan) {
 
 void checkS3Storage(const TMP11x::ProgramPlan& plan) {
   enrollment();
+  bootExchange(plan);
   cuts();
   correlation(plan);
   terminalCuts(plan);

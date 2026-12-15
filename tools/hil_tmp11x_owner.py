@@ -8,7 +8,7 @@ import secrets
 
 import hil_tmp11x_budget as budget
 from hil_tmp11x_observations import expect
-from hil_tmp11x_protocol import U32_MAX, U64_MAX, integer
+from hil_tmp11x_protocol import U32_MAX, U64_MAX, checksum, integer
 from hil_tmp11x_restoration import digest, encoded
 
 
@@ -95,6 +95,11 @@ def _check_history(record):
             if visit[phase] is not None and state != "CLEAN":
                 raise ValueError("unreleased programming result")
     head = record["controller"]
+    boots = head["boots"]
+    if (not boots or any(type(n) is not int or not 1 <= n <= U64_MAX for pair in boots for n in pair)
+            or any(len(pair) != 2 for pair in boots) or boots[-1][1] != head["session"]
+            or any(len({pair[i] for pair in boots}) != len(boots) for i in (0, 1))):
+        raise ValueError("invalid controller boot history")
     if (type(head["generation"]) is not int or head["generation"] != generation or generation > SLOTS
             or head["state"] != state or state == "DISPATCH" or head["intent"] is not None):
         raise ValueError("unresolved or stale controller history")
@@ -118,7 +123,7 @@ class Owner:
             raise ValueError("direct controller requires a single isolated target")
         self.unit, self.model = scope["physical_unit"], scope["model"]
         self.session = secrets.randbelow(U64_MAX) + 1
-        self.ready = self.boot_seen = False
+        self.ready = self.boot_seen = self.authorized = False
         with budget._locked(path):
             units = budget._load(path)
             record = budget._unit(units, scope)
@@ -126,7 +131,7 @@ class Owner:
                 if "provision-log" not in scope["campaigns"] or "controller" in record or record["visits"]:
                     raise ValueError("first enrollment requires separate authority and unused history")
                 record["controller"] = dict(unit=self.unit, model=self.model, authority=digest(encoded(grant)),
-                                            generation=0, state="UNKNOWN", session=self.session,
+                                            generation=0, state="UNKNOWN", session=self.session, boots=[],
                                             intent=dict(action="provision", generation=1))
                 budget._publish(path, units)
             else:
@@ -138,7 +143,7 @@ class Owner:
                     budget._pending(units, grant, visit["id"], visit["journal"])
             head = record["controller"]
             if (head["unit"] != self.unit or head["model"] != self.model
-                    or (not provision and head["session"] == self.session)):
+                    or any(s == self.session for _, s in head["boots"])):
                 raise ValueError("controller unit, model or boot session conflict")
             self.provision = provision
             self.generation = 1 if provision else head["generation"]
@@ -162,24 +167,65 @@ class Owner:
         if reply.get("program_blocked", "0") != "0":
             raise ValueError("controller storage fault")
 
+    def authorize(self, line):
+        """Check the independent boot challenge and claim this ledger head before replying."""
+        if self.authorized or self.boot_seen or len(line) > 128:
+            raise ValueError("unexpected controller challenge")
+        try:
+            nonce = integer({"nonce": line.decode("ascii").split(" ")[1]}, "nonce", 1, U64_MAX)
+        except (IndexError, UnicodeError) as error:
+            raise ValueError("invalid controller challenge") from error
+        identity = f"{nonce} {self.unit} {self.model} 75 100000"
+        challenge = f"B2 {identity}".encode("ascii")
+        if line != challenge + b" *" + checksum(challenge) + b"\n":
+            raise ValueError("controller challenge differs from the direct binding")
+        action = "provision" if self.provision else "open"
+        body = f"A2 {identity} {self.session} {action} {self.generation} {self.state}"
+        with budget._locked(self.path):
+            units, record = self._load()
+            head = record["controller"]
+            if any(n == nonce for n, _ in head["boots"]):
+                raise ValueError("repeated boot challenge")
+            if not self.provision:
+                _history(record)
+            if self.state == "PENDING":
+                visit = record["visits"][-1]
+                budget._pending(units, self.grant, visit["id"], visit["journal"])
+                phase = "program" if visit["program"] is None else "restore"
+                first, result = visit["log"][phase]
+                if first["session"] == str(self.session):
+                    raise ValueError("restored session must be fresh")
+                body += f" {first['session']} {first['token']} {first['request']} {result['request']}"
+            # Claim even a read-only open until the matching session arrives.
+            # A competing issuer cannot adopt a pending boot or its ACK.
+            if not self.provision:
+                head["intent"] = dict(action="open", generation=self.generation)
+            head["boots"].append([nonce, self.session])
+            head["session"] = self.session
+            self._save(units, head)
+            self.authorized = True
+        data = body.encode("ascii")
+        return data + b" *" + checksum(data) + b"\n"
+
     def boot(self, reply):
-        if self.boot_seen:
-            raise ValueError("boot already consumed")
+        if self.boot_seen or not self.authorized:
+            raise ValueError("no live boot authority")
         self.boot_seen = True
         self._ack(reply, self.generation, self.state, cmd="null", type="session", req=0, protocol=2,
                   last_req=0, id="null", physical_unit=self.unit, program_blocked=0)
+        if self.state == "CLEAN" and {"restore_status", "result_req", "eeprom_unsafe"} & reply.keys():
+            raise ValueError("unexpected restoration on a clean boot")
         with budget._locked(self.path):
             units, record = self._load()
-            if not self.provision:
-                _history(record)
+            head = record["controller"]
+            head.update(generation=self.generation, state=self.state, intent=None)
+            _history(record)
             if self.state == "PENDING":
                 visit = record["visits"][-1]
                 phase = "program" if visit["program"] is None else "restore"
                 terminal = visit["journal"][phase]["terminal"]
                 expect(reply, restore_status="OK", result_req=terminal["result_request"], eeprom_unsafe=1)
                 self.restored = reply.copy()
-            head = record["controller"]
-            head.update(generation=self.generation, state=self.state, session=self.session, intent=None)
             self._save(units, head)
             self.ready = True
 

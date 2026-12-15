@@ -1668,12 +1668,88 @@ The first direct run expected the simulator's `scratch_write=0` field.
 The direct profile omits that capability. The runner now accepts absence
 only on this profile and rejects an enabled scratch route on both.
 
+## Direct PROGRAM boot
+
+Phase b continues from `2211c9681f4fda75ad8a029146de2173b3ae4cd9`.
+Checked the preceding 27 paths and subject over `cbea199`. The wrapper
+passed 73 native tests on those edits before commit. Its log confirmed
+upstream equality on 2026-12-15 at 07:56:28 Prague time.
+
+Reused the [entry evidence](#input-evidence) for both open outputs,
+`cli-full-features` and `hil-runner-v2`. Rechecked the clean TMP1x2
+runner at `0d5b1ab0858db48cb7ce5210097498e2b95461ca`. Its firmware
+identity check cannot establish a unit's programming history. Rechecked
+the pinned unlock sequences and EUN tables in SBOS740A pp. 17–18 and
+29, SNOSD82D pp. 18–19 and 30, and SNIS236 pp. 20–21 and 37. The
+driver's timing, unlock, idle and verification rules are unchanged.
+
+The [direct fixture](../../test/cli/fixture.cpp) now requires an
+[owner exchange](../cli-protocol.md#direct-program-boot) before the
+console starts. The [boot gate](../../examples/esp32/S3ProgramBoot.cpp)
+checks the independent label and model, nonce, session, action and
+generation. The [S3 storage backend](../../examples/esp32/S3ProgramStorage.cpp)
+uses the same [partition double](../../test/cli/esp/PartitionDouble.cpp)
+as the fault tests. Opening PENDING compares the original session,
+token, first poll and result request with the stored envelope. The
+driver must restore the plan before any transfer. The direct process
+never substitutes the fixture's initial in-memory record.
+
+The [owner](../../tools/hil_tmp11x_owner.py) records the challenge,
+session and outstanding claim under the unit lock before replying.
+A lost boot reply leaves the claim unresolved. The [runner](../../tools/hil_tmp11x_program.py)
+still requires the exact simulated grant and both endurance reservations.
+With both bench flags, controller replacement retains the powered fake
+and partition but retires the CLI, clock and binding. The fresh session
+starts with zero transfers. The native harness alone drives power
+events after idle proof. No new CLI command can do so.
+
+| Direct rehearsal | Evidence |
+| --- | --- |
+| First dispatch only | Generation 3 PENDING after retrieval. The default leaves the visit open. |
+| Controller replacement and both jobs | On all six models the first verified reload released generation 4. Restoration used a new preimage and ended at generation 7 CLEAN with both charges retained for each issued location. |
+| No unlock | Both fully skipped jobs ended at generation 5 CLEAN without a power cycle. |
+| Cancellation after unlock | Checked zero issued words and a single issued THIGH. Fresh idle and locked verification released the controller. No restoration job or refund followed the cancellation. |
+| Truncated or stale authority, grant change, missing power witness, interrupted readback or lost release reply | Rejected before dependent actions. A possible advance retains a hold. Missing power evidence preserves PENDING. |
+
+Two independent read-only reviews examined the C++ gate and Python
+owner. Confirmed and corrected a mutable label reference, contradictory
+CLEAN acknowledgements, unhandled EOF at the power witness and challenge
+reuse across nonconsecutive boots. Tests also cover a competing issuer
+during open and every truncated enrollment frame. The [golden boot
+exchange](../../test/cli/program-boot.golden) records both sessions.
+
+### Boot checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0, Python 3.12.10, managed PlatformIO
+6.2.0, Arduino 3.3.11 and IDF 5.5.5. Local commands and logs are under
+`build/p61/boot`. These checks supply no bench grant or physical evidence.
+
+The first isolated IDF probe retained PROGRAM grammar in both BIN and
+ELF. Symbol inspection showed the boot gate pulled in the CLI object
+for model spelling. Moved the shared lookup into the header. The fresh
+probes in `final` link the gate, storage and journal without the command
+processor. Ignore the earlier probe images outside `final`.
+Managed PlatformIO reported the uv cache access warning again and used
+the installed esptool 5.3.0.
+
+| Check | Result |
+| --- | --- |
+| `python -B build/p61/boot/focused.py configure build headers`, then `python -B build/p61/boot/focused.py ctest` | Repeated the external owner Release selection in `build/p61/host` with `hil_runner_boot` added. Passed 30 targets, headers and 44/44 tests in 151.83 s on the final source. Exact commands start `configure.log`, `build.log`, `headers.log` and `ctest.log`. |
+| `.\build\p61\boot\trap.ps1` | Same UBSan trap flags as the storage checks, with both owner and boot tests. Repeated the build and CTest commands after separating model names. Passed 5/5 in 45.20 s. See `trap-final-build.log` and `trap-final-tests.log`. |
+| `.\build\p61\boot\arduino.ps1`, `.\build\p61\boot\idf.ps1`, `python -B build/p61/boot/check_links.py` | Repeated all 21 link selections and ten existing S3 CLI links after the model lookup change. Both BIN and ELF checks passed and all ten dirty receipts were rejected. |
+| `.\build\p61\boot\final\final-arduino.ps1`, `.\build\p61\boot\final\target-idf.ps1`, `python -B build/p61/boot/final/layout.py` | Both S3 probes linked. Checked boot and storage symbols, absence of PROGRAM commands, table MD5s, one application, complete Arduino merged bytes and IDF flash arguments. Sector extents end at 0x5B000 and 0x40000 respectively, before 0x290000. |
+| `python -B build/p61/boot/example.py`, `python -B build/p61/boot/bench.py 2`, `python -B build/p61/boot/cancel.py` | Checked the documented command, both flags with stdin scope and eight cancellation boundaries. The two full examples produced PENDING 3 and CLEAN 7. |
+| `python -B build/p61/boot/probe.py` | Twelve fresh native processes checked DISPATCH refusal and PENDING restoration from journal bytes on all six models. |
+| Runner, serial, serial segment, budget and firmware image commands in [Storage checks](#storage-checks) | Passed 70, 50, eight, 16 and 18 tests. Replayed `python -B build/p61/serial/examples.py` against ten clean flash sets and all 52 accepted v1 rows including four with trace. |
+| Reference, register, ledger and package commands in [Storage checks](#storage-checks) | Passed 14 pinned PDFs, six maps, 35 ledger tests and nine package regressions. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, local links, 70 stages, 40 promptset regressions and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Board and serial programming still need
-an external boot exchange before bus access, dedicated image and
+MCU integration of the boot exchange before bus access, dedicated image and
 command gates, a protected physical ledger, owner grants,
 interrupted-session handling and verified reload and restoration.
 General-call reload during PROGRAM requires its own segment authority,

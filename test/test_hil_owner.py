@@ -18,10 +18,16 @@ import hil_tmp11x_program as program
 import hil_tmp11x_runner as runner
 import hil_tmp11x_serial as hil
 from hil_tmp11x_owner import Owner
+from hil_tmp11x_protocol import checksum
 
 
 UNIT = "native-unit.1"
 DIRECT = dict(SCOPE, physical_unit=UNIT, address="0x4B", campaigns=SCOPE["campaigns"] + ",provision-log")
+
+
+def frame(body):
+    data = body.encode("ascii")
+    return data + b" *" + checksum(data) + b"\n"
 
 
 def crash(args, action):
@@ -130,16 +136,24 @@ class DirectOwner(unittest.TestCase):
             budget.preview(self.path, grant["scope"])
         boot = self.banner(owner)
         for change in (dict(session="0"), dict(physical_unit="another"), dict(model="TMP117N"),
-                       dict(log_generation="2"), dict(program_blocked="1")):
+                       dict(log_generation="2"), dict(program_blocked="1"), dict(eeprom_unsafe="1"),
+                       dict(restore_status="EEPROM_UNSAFE"), dict(result_req="17")):
             with self.assertRaises(ValueError):
                 deepcopy(owner).boot(dict(boot, **change))
         owner.boot(boot)
         with self.assertRaises(ValueError):
             Owner(self.path, grant, provision=True)
         second, stale = Owner(self.path, grant), Owner(self.path, grant)
-        second.boot(self.banner(second))
+        pending = self.banner(second)
+        with self.assertRaises(ValueError):
+            Owner(self.path, grant)
+        second.boot(pending)
         with self.assertRaises(ValueError):
             stale.boot(self.banner(stale))
+        with self.assertRaisesRegex(ValueError, "repeated boot challenge"):
+            Owner(self.path, grant).authorize(frame(f"B2 {owner.session} {UNIT} TMP117 75 100000"))
+        with patch("secrets.randbelow", return_value=owner.session - 1), self.assertRaises(ValueError):
+            Owner(self.path, grant)
 
     def test_process_loss(self):
         for action in ("poll", "result"):
@@ -193,6 +207,7 @@ class DirectOwner(unittest.TestCase):
             Owner(self.path, self.grant())
 
     def banner(self, owner):
+        owner.authorize(frame(f"B2 {owner.session} {UNIT} TMP117 75 100000"))
         return dict(cmd="null", type="session", req="0", protocol="2", last_req="0", id="null",
                     model="TMP117", addr="75", physical_unit=UNIT, program_blocked="0",
                     session=str(owner.session), log_generation=str(owner.generation), log_state=owner.state)

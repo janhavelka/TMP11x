@@ -41,10 +41,31 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         # Virtual millisecond ticks allow FIRST_ACK to elapse deterministically.
         wire = b"".join(i.to_bytes(4, "little") + line
                         for i, line in enumerate(wire.splitlines(keepends=True), 1))
-    completed = subprocess.run(
-        [executable, "--session", "37", "--clock", "fixed", *args], input=wire,
-        capture_output=True, timeout=15, check=True,
-    )
+    if name == "program-direct":
+        with subprocess.Popen([executable, "--first-use", "1", "--clock", "fixed", *args],
+                              stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
+            timer = Timer(15, process.kill)
+            timer.start()
+            try:
+                challenge = process.stdout.readline(129)
+                nonce = int(challenge.split()[1])
+                assert 1 <= nonce < 2**64
+                identity = f"{nonce} native-unit.1 TMP117 75 100000".encode("ascii")
+                body = b"B2 " + identity
+                assert challenge == body + b" *" + checksum(body) + b"\n"
+                authority = b"A2 " + identity + b" 37 provision 1 CLEAN"
+                out, err = process.communicate(authority + b" *" + checksum(authority) + b"\n" + wire)
+                assert process.returncode == 0
+                completed = subprocess.CompletedProcess(process.args, process.returncode, out, err)
+            finally:
+                timer.cancel()
+                if process.poll() is None:
+                    process.kill()
+    else:
+        completed = subprocess.run(
+            [executable, "--session", "37", "--clock", "fixed", *args], input=wire,
+            capture_output=True, timeout=15, check=True,
+        )
     assert not completed.stderr, completed.stderr
     lines = completed.stdout.splitlines(keepends=True)
     records = [fields(line, protocol) for line in lines]

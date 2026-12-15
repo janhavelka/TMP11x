@@ -243,7 +243,7 @@ def _write_intent(session, index, pending, targets, before, step, reads, writes)
 
 
 async def _dispatch(session, args, targets, selection, before, initial, check, expected_token, owner=None,
-                    visit=None, journal=None):
+                    visit=None, journal=None, phase="program"):
     model = session.expected.model
     _, pending, pattern = _layout(model, targets, before)
     target = before["15"]
@@ -270,7 +270,7 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
             try:
                 if owner and not steps:
                     check(entry)
-                    owner.prepare(visit, "program", journal, "poll", session.last_request + 1)
+                    owner.prepare(visit, phase, journal, "poll", session.last_request + 1)
                 # Only this manually stepped fake has a known transfer order.
                 # Publish before sending, even if the poll later expires without I/O.
                 if pattern.startswith("W", len(events)):
@@ -334,7 +334,7 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
             raise ValueError(stopped)
         check()
         if owner.state == "DISPATCH":
-            owner.prepare(visit, "program", journal, "result", session.last_request + 1)
+            owner.prepare(visit, phase, journal, "result", session.last_request + 1)
             check()
     taken = await session._request("job", "result", token, program_result=True)
     if await _counters(session, target) != (reads, writes):
@@ -353,13 +353,13 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
                 steps=steps, result=asdict(taken), plan=plan)
 
 
-def _check_reload(reply, job, model, cycle, reads, *, restart=None):
+def _check_reload(reply, job, model, cycle, reads, *, restart=None, direct=False):
     """Cross-check the retained plan and the settled fake's issued-word scan."""
     end = reply.terminal
     dispatch = job["result"]["terminal"]
-    token = restart["restart_req"] if restart else job["admission"]["token"]
+    token = restart["result_req" if direct else "restart_req"] if restart else job["admission"]["token"]
     target = dispatch["id"]
-    expect(end, token=token, cycle_req=cycle["req"])
+    expect(end, token=token, **{"idle_req" if direct else "cycle_req": cycle["req"]})
     if len(reply.rows) != 2:
         raise ProtocolError("missing reload history")
     history, alerts = reply.rows
@@ -473,15 +473,34 @@ async def _restart(session, entry, check):
     return fresh, boot
 
 
-async def _finish(session, job, check, evidence, entry):
+async def _direct_boot(session, owner, check):
+    line = await session.reader.readline()
+    session._count(len(line))
+    check()
+    authority = owner.authorize(line)
+    check()
+    await session._send(authority)
+    boot = await session._connect(None)
+    owner.boot(boot)
+    return boot
+
+
+async def _bench_restart(session):
+    # Test harness event outside the CLI. Keep the two pipes to the same fake.
+    await session._send(b"\x01")
+    return FixtureSession(session.reader, session.writer, session.expected, timeout=session.timeout,
+                          byte_limit=session.remaining)
+
+
+async def _finish(session, job, check, evidence, entry, owner=None, visit=None, journal=None, phase="program"):
     """Use one explicitly requested power cycle per unlocked, successful session."""
-    restart = entry.get("restart")
-    token = restart["restart_req"] if restart else job["admission"]["token"]
+    restart = evidence.get("restart")
+    token = restart["result_req" if owner else "restart_req"] if restart else job["admission"]["token"]
     target = job["result"]["terminal"]["id"]
     cached = "null" if restart else target
     last = job["steps"][-1]
     reads, writes = (0, 0) if restart else (last["reads"], last["writes"])
-    if job["plan"]["issued"]:
+    if job["plan"]["issued"] or (owner and owner.state == "PENDING"):
         check()
         idle = (await session._request("program-idle", token, "same-target", "exclusive", "sole-alias")).terminal
         expect(idle, token=token, id=cached, idle_verified=int(idle["status"] == "OK"))
@@ -491,19 +510,35 @@ async def _finish(session, job, check, evidence, entry):
         if idle["status"] != "OK":
             return None
         check()
-        cycle = (await session._request("fixture-power-cycle", token, "confirm-power-cycle")).terminal
-        expect(cycle, status="OK", token=token, id=cached, simulated=1, cycle_req=cycle["req"])
+        if owner:
+            await session._send(b"\x02")
+            session._count(1)
+            if await session.reader.read(1) != b"\x02":
+                raise ProtocolError("missing native bench power witness")
+            cycle = dict(simulated=1, req=idle["req"])
+        else:
+            cycle = (await session._request("fixture-power-cycle", token, "confirm-power-cycle")).terminal
+            expect(cycle, status="OK", token=token, id=cached, simulated=1, cycle_req=cycle["req"])
         if await _counters(session, cached) != (reads + 1, writes):
             raise ProtocolError("simulated power cycle caused traffic")
         evidence["cycle"] = cycle
         check()
+        if owner:
+            owner.prepare(visit, phase, journal, "release", session.last_request + 1, idle=idle, witnessed=True)
+            check()
         reply = await session._request("program-reload", token, cycle["req"], "witnessed-power-cycle", *WITNESS[1:])
         after = await _counters(session, reply.terminal["id"])
         if after[1] != writes:
             raise ProtocolError("unexpected write during reload verification")
         evidence.update(reload=asdict(reply), reads=after[0], writes=writes)
-        matched = _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1, restart=restart)
-        check(dict(entry, reload=reply.terminal))
+        matched = _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1,
+                                restart=restart, direct=owner is not None)
+        if owner:
+            if reply.terminal["reloaded_locked"] != "1":
+                return None
+            owner.acknowledge(reply.terminal, journal)
+        else:
+            check(dict(entry, reload=reply.terminal))
         if not matched:
             return None
         reads = after[0]
@@ -535,17 +570,18 @@ async def run_fixture(args, verify, *, short_at=None):
     budget.preview(ledger, scope)
     owner = None
     if args.provision_log:
-        if args.restore_after_reload:
-            raise ValueError("the direct fixture has no external power control")
+        if args.restore_after_reload != args.restart_before_reload:
+            raise ValueError("direct bench restoration requires a fresh controller")
         check_grant()
         owner = Owner(ledger, grant, provision=True)
         check_grant()
     async with compiled_fixture(args.executable, args.model, args.library, protocol=2, short_at=short_at,
-                                program_session=owner.session if owner else None,
+                                direct_program=owner is not None,
                                 program_mask=_mask(targets), program_pair=args.restore_after_reload) as session:
-        boot = await session.connect()
         if owner:
-            owner.boot(boot)
+            await session._bounded(_direct_boot, session, owner, check_grant)
+        else:
+            await session.connect()
         size = len(shadow_pointers(args.model))
         for cmd, expected in (("version", {}), ("bus", dict(bus_hz=100000, authorized_mask=8 if owner else 1)),
                               ("caps", dict(program=1, retained_temp=0, eeprom_words=size,
@@ -585,7 +621,7 @@ async def run_fixture(args, verify, *, short_at=None):
         expected_token = 1
         for phase, words, command in (("program", targets, selection), ("restore", restore, restoration)):
             job = await session._bounded(_dispatch, session, args, words, command, before_restore or before,
-                                         initial, check, expected_token, owner, visit, journal)
+                                         initial, check, expected_token, owner, visit, journal, phase)
             if owner:
                 evidence.update(log_generation=owner.generation, log_state=owner.state)
             expected_token += 1
@@ -596,7 +632,10 @@ async def run_fixture(args, verify, *, short_at=None):
             if not args.restore_after_reload:
                 break
             evidence["ok"] = False
-            restart = (phase == "program" and args.restart_before_reload and job["plan"]["issued"]
+            # A cancellation just after unlock can leave PENDING even before
+            # a single location was issued. It still needs idle and reload.
+            pending = owner.state == "PENDING" if owner else bool(job["plan"]["issued"])
+            restart = (phase == "program" and args.restart_before_reload and pending
                        and job["stopped"] is None)
             if not job["ok"] and not restart:
                 break
@@ -605,9 +644,20 @@ async def run_fixture(args, verify, *, short_at=None):
             finish = {}
             evidence[phase + "_finish"] = finish
             if restart:
-                session, finish["restart"] = await session._bounded(_restart, session, journal[phase], check)
+                if owner:
+                    check()
+                    session = await session._bounded(_bench_restart, session)
+                    owner = Owner(ledger, grant)
+                    finish["restart"] = await session._bounded(_direct_boot, session, owner, check)
+                    if await session._bounded(_counters, session, "null") != (0, 0):
+                        raise ProtocolError("direct controller restart caused traffic")
+                else:
+                    session, finish["restart"] = await session._bounded(_restart, session, journal[phase], check)
                 expected_token = 1
-            after = await session._bounded(_finish, session, job, check, finish, journal[phase])
+            after = await session._bounded(_finish, session, job, check, finish, journal[phase],
+                                           owner, visit, journal, phase)
+            if owner:
+                evidence.update(log_generation=owner.generation, log_state=owner.state)
             if after is None:
                 break
             # These are witnessed session boundaries shared by each issued word.

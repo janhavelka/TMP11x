@@ -1,6 +1,7 @@
 #pragma once
 
 #include <TMP11x/TMP11x.h>
+#include <array>
 #include <cstddef>
 #include <cstdint>
 #include <optional>
@@ -160,8 +161,15 @@ class Reply {
   bool operation_{};
 };
 
+// The pre-console exchange needs the same spelling without linking the route table.
+inline constexpr std::array<const char*, 7> modelNames{
+    "null", "TMP116", "TMP116N", "TMP117", "TMP117M", "TMP117N", "TMP119"};
+
 /// Protocol spelling of the selected model, or "null" for an unknown selection.
-const char* modelName(TMP11x::Model model);
+inline const char* modelName(TMP11x::Model model) {
+  const auto index = static_cast<unsigned>(model);
+  return index < modelNames.size() ? modelNames[index] : "null";
+}
 const char* trustName(TMP11x::ConfigTrust trust);
 const char* jobName(TMP11x::OperationKind kind);
 const char* readName(TMP11x::ReadKind kind);
