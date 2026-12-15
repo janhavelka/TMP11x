@@ -4,8 +4,10 @@
 
 New Arduino and native ESP-IDF S2/S3 CLI builds use protocol 2. They
 embed the selected profile, address mask, rate and route classes.
-Optional bus frames stay disabled. Existing v1 images and the host
-fixture's default framing remain supported.
+Ordinary profiles leave all optional bus frames disabled. A separate
+S3 `retained` profile on each backend enables only the two-byte TEMP
+receive at `0x4B` and 100 kHz. Existing v1 images and the host fixture's
+default framing remain supported.
 
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1

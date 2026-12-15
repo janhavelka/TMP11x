@@ -21,7 +21,7 @@ def main():
         project = root / "examples/esp_idf" / app
         out = build / f"{args.target}-{profile}"
         command = [sys.executable, idf, "-C", project, "-B", out, "-D", f"IDF_TARGET={args.target}"]
-        fixture = args.target == "esp32s3" and app == "basic" and profile in ("address", "bench")
+        fixture = args.target == "esp32s3" and app == "basic" and profile in ("address", "bench", "retained")
         if fixture:
             defaults = f"{project.as_posix()}/sdkconfig.defaults;{project.as_posix()}/sdkconfig.fixture"
             definitions = (*definitions, f"SDKCONFIG_DEFAULTS={defaults}")
@@ -37,8 +37,10 @@ def main():
             mask = 1 << (address - 0x48) | int(second) << 1
             check.extend(["--cli", "--protocol", "2", "--backend", "IDF", "--profile", profile, "--address-mask", str(mask),
                           "--bus-hz", str(scl_hz), "--route-class", "observe", "--route-class", "volatile-cycle",
-                          "--route-class", "trace", "--route-class", "trigger-only", "--route-class", "addressed-reset",
-                          "--record", out / "image-receipt.json"])
+                          "--route-class", "trace", "--route-class", "trigger-only", "--route-class", "addressed-reset"])
+            if profile == "retained":
+                check.extend(["--route-class", "retained-temp"])
+            check.extend(["--record", out / "image-receipt.json"])
         subprocess.run(check, check=True)
         if fixture:
             subprocess.run([sys.executable, "tools/check_fixture_flash.py", out, "IDF",
@@ -53,6 +55,7 @@ def main():
             link("basic", "two-address", "tmp11x_observation", second=True)
             # Direct 0x4B sensor heads at 100 kHz and at the owner's 400 kHz main rate.
             link("basic", "address", "tmp11x_observation", address=0x4B)
+            link("basic", "retained", "tmp11x_observation", address=0x4B)
             link("basic", "bench", "tmp11x_observation", address=0x4B, scl_hz=400000)
         return
 

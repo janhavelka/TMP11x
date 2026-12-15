@@ -303,10 +303,13 @@ DRV pad strain or YBG mounting on the actual board.
 
 The [Arduino](../examples/arduino/main.cpp), [native IDF](../examples/esp_idf/basic/main/main.cpp)
 and [P4](../examples/esp_idf/p4/main/main.cpp) owners construct
-[`BusFrames`](../examples/common/BusFrames.h) with five permissions off.
-The [ordinary CLI profile](../examples/common/ObservationProfile.h) checks
-all five at compile time. It reports `retained_temp=0` and has no bus-command
-routes. For a separate application, set only the fields needed for an
+[`BusFrames`](../examples/common/BusFrames.h) with five permissions off by
+default. Ordinary CLI builds report `retained_temp=0`. The two explicit
+[S3 retained profiles](firmware-cli-handoff.md#protocol-2-receipts) enable
+only `retainedTemperature`. Both [board builds](../examples/common/ObservationProfile.h)
+require a single direct sensor at `0x4B` and 100 kHz for this option.
+Use it only while the owner can exclude all other pointer accesses.
+For a separate application, set only the fields needed for an
 authorized operation before constructing the transport. Enabling a hook
 issues no traffic and grants no fixture access.
 

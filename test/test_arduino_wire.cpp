@@ -1,5 +1,6 @@
 #include "../examples/arduino/WireTransport.h"
 #include "../examples/arduino/Observation.h"
+#include "../examples/common/ObservationProfile.h"
 #include "support/AdapterRegisters.h"
 
 #include <array>
@@ -115,8 +116,8 @@ struct Fixture {
   WireDouble wire{clock};
   using Adapter = WireTransport<WireDouble, Clock>;
   Adapter adapter;
-  explicit Fixture(tmp11x_example::BusFrames enabled = {})
-      : adapter(wire, clock, 400000, enabled, WireDouble::receive) {}
+  explicit Fixture(tmp11x_example::BusFrames enabled = {}, std::uint32_t hz = 400000)
+      : adapter(wire, clock, hz, enabled, WireDouble::receive) {}
   TMP11x::Config config(TMP11x::Model model, std::uint8_t address = 0x48) {
     TMP11x::Config c{};
     c.model = model;
@@ -396,13 +397,26 @@ void receiveFailures() {
   CHECK(count == 1 && late.rx[0] == 0x80);
   late.checkRetired();
 
-  Fixture partial({false, false, true});
+  constexpr tmp11x_cli::ObservationProfile profile{"Arduino", "esp32s3", "retained", 8, 100000};
+  Fixture partial(profile.frames, profile.hz);
+  const auto c = partial.config(TMP11x::Model::TMP117, 0x4B);
+  CHECK(adapter_test::retainedOnly(c));
+  CHECK(partial.wire.halCalls == 1 && partial.wire.address == 0x4B && !partial.wire.begins);
   partial.wire.rxCount = 1;
-  CHECK(partial.words.i2cReceive(0x48, partial.rx.data(), 2, count, 1000, &partial.adapter)
+  CHECK(c.i2cReceive(0x4B, partial.rx.data(), 2, count, 1000, &partial.adapter)
             .is(Err::I2C_SHORT_TRANSFER));
   CHECK(count == 1 && partial.rx[0] == 0x80 && partial.rx[1] == 0xB2);
-  CHECK(partial.adapter.snapshot().retainedReads == 1 && !partial.adapter.snapshot().pointerWrites);
+  CHECK(partial.adapter.snapshot().retainedReads == 2 && !partial.adapter.snapshot().pointerWrites);
+  CHECK(partial.wire.halCalls == 2 && partial.wire.halLength == 2 && !partial.wire.begins);
   partial.checkRetired();
+
+  Fixture timeout(profile.frames, profile.hz);
+  timeout.wire.rxCount = 0;
+  timeout.wire.halResult = Status::Error(Err::I2C_TIMEOUT, "Receive timeout", 263);
+  const auto bound = timeout.config(TMP11x::Model::TMP117, 0x4B);
+  CHECK(bound.i2cReceive(0x4B, timeout.rx.data(), 2, count, 1000, &timeout.adapter).is(Err::I2C_TIMEOUT));
+  CHECK(count == 0 && timeout.wire.halCalls == 1 && timeout.adapter.snapshot().retainedReads == 1);
+  timeout.checkRetired();
 
   Fixture staged({true, true, true});
   const std::uint8_t reset = 6;

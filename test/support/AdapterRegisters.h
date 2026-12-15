@@ -34,6 +34,19 @@ inline bool refusesProtectedFrames(const TMP11x::Config& c) {
   return true;
 }
 
+// The retained S3 profile permits exactly one additional frame shape.
+inline bool retainedOnly(const TMP11x::Config& c) {
+  if (!c.i2cReceive || c.receiveScope != TMP11x::ReceiveScope::RETAINED_TEMP_ONLY ||
+      c.i2cGeneralCall || c.i2cScratchWrite || c.i2cSessionWrite || !refusesProtectedFrames(c)) return false;
+  std::uint8_t rx[2]{};
+  std::size_t count = 9;
+  const auto refused = [&](std::uint8_t address, std::size_t length) {
+    return !c.i2cReceive(address, rx, length, count, 1000, c.i2cUser).ok() && count == 0;
+  };
+  return refused(0x0C, 1) && refused(0x48, 2) && refused(0x4B, 1) &&
+         c.i2cReceive(0x4B, rx, 2, count, 1000, c.i2cUser).ok() && count == 2;
+}
+
 inline bool mappedWords(const TMP11x::Config& c) {
   const std::uint8_t frame[]{7, 0xFE, 0x80};
   std::uint8_t rx[2]{};

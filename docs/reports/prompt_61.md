@@ -567,13 +567,70 @@ Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0.
 | `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, managed Core, six models, 35 ledger regressions and nine package regressions passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2, 70 stages and whitespace passed. |
 
+## Retained TEMP board profiles
+
+The previous subject and 21 paths matched
+`44ce630e3bc74fde48b672267b62369e8c009020` over `a69aa66`. Wrapper
+receipt `20261215-021321-native-36364` passed 57/57 on those edits.
+The run log records commit at 02:14:46 and main equal to origin/main
+at 02:14:49 Prague time. No deferred changes.
+
+### Clean ordinary receipts
+
+Before editing the board inputs, archived the earlier logs under
+`build/p61/boards/dirty-a69aa66` and reran the [two link scripts](#edited-source-links)
+at `44ce630`. Seven Arduino and six native IDF builds passed.
+`python -B build/p61/boards/clean_links.py` expanded the link jobs and
+ran the [production and import commands](../firmware-cli-handoff.md#protocol-2-receipts)
+with independent selectors. Each application passed checks of its clean
+stamp, ELF, BIN, map and classes. The 13 records in
+`build/p61/boards/clean-44ce630.json` have combined file SHA-256
+`0f4fb09c6ca693831928bb92e78b94ba6b84584640ac574d7f4330217fef2568`.
+The helper copied the pinned Arduino OTA boot data and ran
+`python -B tools/check_fixture_flash.py <dir> <backend> <profile> <sha>`
+with `--record` then without it for S3 address and bench on both backends.
+All four passed. See `build/p61/boards/clean-links.log`. These local
+receipts did not change the [accepted inventory](../accepted-images.json).
+
+### Direct receive opt-in
+
+Edits over `44ce630` add two [S3 builds](../firmware-cli-handoff.md#protocol-2-receipts)
+for the existing direct `0x4B`, 100 kHz setup. Rechecked the selected
+pointer, MSB-first order and DATA_READY clearing in SBOS740A pp.19–22,26,
+SNOSD82D pp.20–23,27 and SNIS236 pp.22–25,34. Pointer continuity across
+STOP still needs stage 64 physical evidence. The clean TMP1x2 checkout
+at `0d5b1ab` checks firmware identity. That cannot establish physical
+unit or pointer continuity.
+
+The [profile](../../examples/common/ObservationProfile.h) derives the
+linked class and adapter permission together. The [Wire](../../examples/arduino/main.cpp)
+HAL and [IDF](../../examples/esp_idf/basic/main/main.cpp) master use the
+existing receive path. Both set `RETAINED_TEMP_ONLY` at binding.
+The ordinary jobs still disable all five optional permissions. The
+[inventory](../../tools/hil_tmp11x_images.py) rejects either swapping the
+two 100 kHz profiles or adding the class to an ordinary job, even if a
+synthetic declaration agrees. Neither successful admission nor a live
+capability replaces the exclusive observation grant.
+
+The following checks use `build/p61/retained` for logs and firmware,
+Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0.
+
+| Command | Result |
+| --- | --- |
+| `.\build\p61\retained\arduino.ps1`, `.\build\p61\retained\idf.ps1` | Repeated the [link commands](#edited-source-links) in this directory for S3 `address` and `retained` with address 0x4B, second 0 and 100000 Hz. Four links passed using Arduino 3.3.11 and IDF 5.5.5. Managed PlatformIO 6.2.0 again used installed esptool 5.3.0 after the offline refresh lacked access to the shared uv cache. |
+| `python -B build/p61/retained/check_links.py` | Checked Bash syntax and selectors for 15 CLI jobs. The four linked BINs and ELFs matched the expected declarations and dirty stamp. Wrong profile, protocol or retained class failed. Production refused all four dirty images. Digests in `links.log`. |
+| [Both Release builds](#unverified-addressed-reset) and [24 focused tests](#protocol-2-image-admission) | 17 targets, header checks and 24/24 passed. The [CLI](../../test/cli/operations.cpp) checked live caps on the host, a two-byte receive and forbidden routes. [Wire](../../test/test_arduino_wire.cpp) and [IDF](../../test/test_idf_adapter.cpp) installed the profile callbacks over test doubles. Wrong address, length, ARA and protected writes made no transfer. Short receives and timeouts counted once per attempt and retired the transport. |
+| `python -B tools/test_check_firmware_image.py`, `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py` | 14, 70 and 48 passed. Includes v1 refusal, independent job selectors, synthetic IDF flash sets and rejection before port open. Rechecked all 52 v1 records, 13 clean v2 records and the four S3 sets at each of `44ce630` and `47de01b`. All eight refused the retained selector. |
+| `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, managed Core, six models, 35 ledger regressions and nine package regressions passed. |
+| `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --protocol 2 --retained-temp adopt continuous 0 1 0 0 alert low threshold unmanaged` | Host TMP117 at 0x48 passed. After the ordinary read, combined reads and pointer writes stayed at seven, data writes stayed at zero and retained attempts rose from zero to one. See `fixture.log`. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages, anchors and local links. All 70 stages, 40 regressions and whitespace passed. |
+
 ## Remaining work
 
-Next, check the ordinary receipts on clean source before editing board
-inputs. For retained TEMP use a separately selected direct profile that
-enables only `retainedTemperature` and adds `retained-temp` to its linked
-classes. Verify receipt selection, live caps, receive-only traffic and
-failure counters. Preserve the ordinary profiles and all v1 records.
+Rebuild both S3 pairs on clean source, import their four receipts into a
+separate inventory and check the flash sets. Next, isolate the dedicated
+profile and its first locked scratch route. Follow the [stage 60 handoff](prompt_60.md#stage-61-integration-handoff)
+for preimages, consent, programming history and restoration.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts
 and forbidden-transfer tests. Full native, UBSan trap, package, firmware

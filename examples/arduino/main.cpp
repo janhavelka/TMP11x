@@ -67,6 +67,7 @@ static_assert(!TMP11X_SECOND_SENSOR || TMP11X_ADDRESS == 0x48, "The second senso
 constexpr std::uint8_t addressMask = (1U << (TMP11X_ADDRESS - 0x48)) | (TMP11X_SECOND_SENSOR ? 2U : 0U);
 constexpr tmp11x_cli::ObservationProfile profile{"Arduino", CONFIG_IDF_TARGET, TMP11X_STRINGIFY(TMP11X_CLI_PROFILE),
                                                addressMask, TMP11X_SCL_HZ};
+static_assert(profile.validFrames(), "Retained TEMP requires direct S3 0x4B at 100 kHz");
 
 struct Clock {
   std::uint32_t operator()() const { return millis(); }

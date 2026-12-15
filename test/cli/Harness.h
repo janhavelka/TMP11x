@@ -52,8 +52,8 @@ struct Harness {
       : Harness(model, [](cli_test::Fixture& fixture) { return fixture.platform(37); }) {}
 
   template<class Setup>
-  Harness(TMP11x::Model model, Setup setup)
-      : f(model), platform(setup(f)), cli(f.device, platform) {
+  Harness(TMP11x::Model model, Setup setup, std::uint8_t address = 0x48)
+      : f(model, false, address), platform(setup(f)), cli(f.device, platform) {
     const auto banner = drain();
     CHECK(field(banner, "type", "session") && field(banner, "id", "null"));
     CHECK(f.bus.trace.empty() && f.counts.dataWrites == 0);

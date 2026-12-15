@@ -31,6 +31,8 @@ void ordinaryBoardProfiles() {
   using tmp11x_cli::ObservationProfile;
   static constexpr ObservationProfile wire{"Arduino", "esp32s2", "boundary", 8, 39063};
   static constexpr ObservationProfile idf{"IDF", "esp32s3", "two-address", 3, 100000};
+  static_assert(wire.validFrames() && !wire.frames.retainedTemperature);
+  static_assert(idf.validFrames() && !idf.frames.retainedTemperature);
   CHECK(std::string_view(wire.declaration) == "TMP11X-CLI:2:Arduino:esp32s2:boundary:8:39063:"
         "addressed-reset,observe,trace,trigger-only,volatile-cycle");
   CHECK(std::string_view(idf.declaration) == "TMP11X-CLI:2:IDF:esp32s3:two-address:3:100000:"
@@ -66,6 +68,37 @@ void ordinaryBoardProfiles() {
   status(h, "read-retained", "UNSUPPORTED");
   CHECK(h.f.bus.trace.size() == before && h.f.counts.dataWrites == 0);
   allowedTransfers(h, true);
+}
+
+void retainedBoardProfile() {
+  using tmp11x_cli::ObservationProfile;
+  static constexpr ObservationProfile profile{"IDF", "esp32s3", "retained", 8, 100000};
+  static_assert(profile.validFrames() && profile.frames.retainedTemperature);
+  static_assert(!ObservationProfile{"IDF", "esp32s2", "retained", 8, 100000}.validFrames());
+  static_assert(!ObservationProfile{"Arduino", "esp32s3", "retained", 3, 100000}.validFrames());
+  static_assert(!ObservationProfile{"Arduino", "esp32s3", "retained", 8, 400000}.validFrames());
+  CHECK(std::string_view(profile.declaration) == "TMP11X-CLI:2:IDF:esp32s3:retained:8:100000:"
+        "addressed-reset,observe,retained-temp,trace,trigger-only,volatile-cycle");
+  Harness h(Model::TMP117, [](Fixture& f) {
+    f.advanceClock = true;
+    if (profile.frames.retainedTemperature) f.enableRetainedTemperature();
+    auto p = f.platform(37);
+    p.protocol = profile.protocol;
+    p.target = profile.target;
+    p.busHz = profile.hz;
+    p.bindMask = p.discoverMask = profile.mask;
+    return p;
+  }, 0x4B);
+  CHECK(field(h.run("bus"), "authorized_mask", "8") && field(h.run("caps"), "retained_temp", "1"));
+  for (auto cmd : {"general-call-reset", "alert-response", "eeprom unlock", "eeprom program"})
+    status(h, cmd, "INVALID_PARAM");
+  CHECK(h.f.bus.trace.empty());
+  status(h, "adopt continuous 0 1 0 0 alert low threshold unmanaged");
+  status(h, "read");
+  status(h, "read-retained");
+  const auto& frame = h.f.bus.trace.back();
+  CHECK(frame.address == 0x4B && frame.tx.empty() && frame.rxLen == 2);
+  CHECK(h.f.counts.retainedReads == 1 && !h.f.counts.dataWrites);
 }
 
 void invalidAndForbidden() {
@@ -924,6 +957,7 @@ void finiteWatch() {
 
 int main() {
   ordinaryBoardProfiles();
+  retainedBoardProfile();
   invalidAndForbidden();
   modelRebind();
   lifecycleAndSettings();

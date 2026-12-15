@@ -93,10 +93,16 @@ class SerialTests(unittest.TestCase):
         payload = self.payload + b"unique-id\0adopt\0power-on-image\0compare-defaults\0cycle\0oneshot\0"
         payload.extend(b"trigger-only\0reset\0reset-unverified\0read-retained\0")
         payload.extend(b"trace-ready\0trace-page\0trace-release\0max_separation_us\0")
-        payload.extend(b"TMP11X-CLI:2:Arduino:esp32s2:default:1:100000:" + ",".join(sorted(routes)).encode() + b"\0")
+        target, profile, mask = "esp32s2", "default", 1
+        if "retained-temp" in routes:
+            target, profile, mask = "esp32s3", "retained", 8
+            payload[12] = 9
+        tag = f"TMP11X-CLI:2:Arduino:{target}:{profile}:{mask}:100000:"
+        payload.extend(tag.encode() + ",".join(sorted(routes)).encode() + b"\0")
         self.args.image.write_bytes(payload + sha256(payload).digest())
         row, = json.loads(hil.INVENTORY.read_text())
-        row.update(protocol=2, route_classes=routes, bin_sha256=hil.digest(self.args.image))
+        row.update(protocol=2, target=target, profile=profile, address_mask=mask,
+                   route_classes=routes, bin_sha256=hil.digest(self.args.image))
         hil.INVENTORY.write_text(json.dumps([row]))
 
     def test_v2_image_intersections_before_open(self):
@@ -119,7 +125,10 @@ class SerialTests(unittest.TestCase):
                         self.assertEqual(hil.main(self.argv + options), 2)
                     self.assertIn(missing, json.loads(out.getvalue())["reason"])
                     self.install_v2(*other, missing)
-                    row = hil.accepted_image(hil.parser().parse_args(self.argv + options))
+                    args = hil.parser().parse_args(self.argv + options)
+                    if missing == "retained-temp":
+                        args.target, args.address, args.add0 = "esp32s3", 0x4B, "SCL"
+                    row = hil.accepted_image(args)
                     self.assertIn(missing, row["route_classes"])
             self.install_v2("volatile-cycle")
             self.args.trace_sweep = "guarded"

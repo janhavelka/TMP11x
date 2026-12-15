@@ -1,6 +1,7 @@
 #include "../examples/esp_idf/basic/main/Console.h"
 #include "../examples/esp_idf/basic/main/IdfTransport.h"
 #include "../examples/esp_idf/basic/main/Observation.h"
+#include "../examples/common/ObservationProfile.h"
 #include "support/AdapterRegisters.h"
 
 #include <array>
@@ -69,7 +70,7 @@ struct Backend {
   }
   Status select(std::uint8_t addr, std::uint32_t, demo::Attempts& counts, Handle& dev) {
     ++selectCalls;
-    if (addr != 0x48 && addr != 0x49 && addr != 0 && addr != 0x0C)
+    if (addr != 0x48 && addr != 0x49 && addr != 0x4B && addr != 0 && addr != 0x0C)
       return Status::Error(Err::INVALID_CONFIG, "unknown route");
     if (mux) counts.increment(counts.muxWrites);
     clock += routeUs;
@@ -95,7 +96,7 @@ struct Backend {
     return result(ms);
   }
   Status receive(Handle dev, std::uint8_t* rx, std::size_t n, std::size_t& received, int ms) {
-    CHECK((dev == 0x0C && n == 1) || ((dev == 0x48 || dev == 0x49) && n == 2));
+    CHECK((dev == 0x0C && n == 1) || ((dev == 0x48 || dev == 0x49 || dev == 0x4B) && n == 2));
     sdkRx = rx;
     trace.push_back({dev, 0xFF, 0, 0, true});
     received = receivedBytes;
@@ -120,7 +121,8 @@ struct Fixture {
   Backend sdk;
   using Bus = demo::Transport<Backend>;
   Bus bus;
-  explicit Fixture(tmp11x_example::BusFrames enabled = {}) : bus(sdk, timing::Chip::s3, 400000, 73, enabled) {}
+  explicit Fixture(tmp11x_example::BusFrames enabled = {}, std::uint32_t hz = 400000)
+      : bus(sdk, timing::Chip::s3, hz, 73, enabled) {}
   TMP11x::Config config(std::uint8_t address, TMP11x::Model model = TMP11x::Model::TMP117) {
     TMP11x::Config c{};
     c.model = model;
@@ -245,13 +247,27 @@ void receiveFailures() {
     if (scenario < 2) CHECK(read.ok() && alertByte != f.sdk.sdkRx && word[1] == 0x17);
     else CHECK(read.is(Err::I2C_BUS) && f.sdk.trace.size() == 1);
   }
-  Fixture f({true, false, true});
+  constexpr tmp11x_cli::ObservationProfile profile{"IDF", "esp32s3", "retained", 8, 100000};
+  Fixture f(profile.frames, profile.hz);
+  const auto c = f.config(0x4B);
+  f.sdk.receivedBytes = 2;
+  CHECK(adapter_test::retainedOnly(c));
+  CHECK(f.sdk.selectCalls == 1 && f.sdk.trace.size() == 1 && f.sdk.trace.front().address == 0x4B);
   std::uint8_t rx[2]{};
   std::size_t count{};
   f.sdk.receivedBytes = 1;
-  CHECK(f.words.i2cReceive(0x48, rx, 2, count, 1000, &f.bus).is(Err::I2C_SHORT_TRANSFER));
+  CHECK(c.i2cReceive(0x4B, rx, 2, count, 1000, &f.bus).is(Err::I2C_SHORT_TRANSFER));
   CHECK(count == 1 && rx[0] == 0x91 && f.bus.retired());
-  CHECK(f.bus.snapshot().retainedReads == 1 && !f.bus.snapshot().pointerWrites);
+  CHECK(f.bus.snapshot().retainedReads == 2 && !f.bus.snapshot().pointerWrites);
+  CHECK(f.sdk.trace.size() == 2 && f.sdk.trace.back().address == 0x4B);
+
+  Fixture timeout(profile.frames, profile.hz);
+  timeout.sdk.failOn = 1;
+  timeout.sdk.error = 263;
+  const auto bound = timeout.config(0x4B);
+  CHECK(bound.i2cReceive(0x4B, rx, 2, count, 1000, &timeout.bus).is(Err::I2C_TIMEOUT));
+  CHECK(count == 0 && timeout.bus.retired() && timeout.bus.snapshot().retainedReads == 1);
+  CHECK(timeout.sdk.trace.size() == 1 && !timeout.bus.snapshot().pointerWrites);
 }
 
 void dispatchAndBudget() {

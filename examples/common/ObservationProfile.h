@@ -3,23 +3,26 @@
 #include "BusFrames.h"
 #include "Tmp11xCli.h"
 
+#include <string_view>
+
 namespace tmp11x_cli {
 
 // Keep the declaration in the same object as the target string used by
 // version so the linker retains both, even with section garbage collection.
 struct ObservationProfile {
   static constexpr Protocol protocol = Protocol::V2;
-  static constexpr tmp11x_example::BusFrames frames{};
+  tmp11x_example::BusFrames frames{};
   std::uint8_t mask;
   std::uint32_t hz;
   char target[16]{};
-  char declaration[128]{};
+  char declaration[144]{};
 
   template<std::size_t B, std::size_t T, std::size_t P>
   constexpr ObservationProfile(const char (&backend)[B], const char (&chip)[T], const char (&profile)[P],
                                std::uint8_t addressMask, std::uint32_t busHz)
       : mask(addressMask), hz(busHz) {
     static_assert(T <= sizeof target && B + T + P <= 36, "Observation image names too long");
+    frames.retainedTemperature = std::string_view(profile) == "retained";
     for (std::size_t i = 0; i < T; ++i) target[i] = chip[i];
     std::size_t pos = 0;
     auto append = [&](const char* text) {
@@ -42,7 +45,14 @@ struct ObservationProfile {
     number(mask);
     append(":");
     number(hz);
-    append(":addressed-reset,observe,trace,trigger-only,volatile-cycle");
+    append(":addressed-reset,observe");
+    if (frames.retainedTemperature) append(",retained-temp");
+    append(",trace,trigger-only,volatile-cycle");
+  }
+
+  constexpr bool validFrames() const {
+    return !frames.generalCallReset && !frames.alertResponse && !frames.scratchWrite && !frames.sessionWrite &&
+           (!frames.retainedTemperature || (std::string_view(target) == "esp32s3" && mask == 8 && hz == 100000));
   }
 
   Platform platform() const {
@@ -53,9 +63,5 @@ struct ObservationProfile {
     return result;
   }
 };
-
-static_assert(!ObservationProfile::frames.generalCallReset && !ObservationProfile::frames.alertResponse &&
-              !ObservationProfile::frames.retainedTemperature && !ObservationProfile::frames.scratchWrite &&
-              !ObservationProfile::frames.sessionWrite, "Ordinary profiles forbid optional bus frames");
 
 }  // namespace tmp11x_cli

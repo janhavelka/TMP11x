@@ -28,12 +28,14 @@ CLI_PROFILES = {
     ("Arduino", "esp32s3", "default"): (1, 100000),
     ("Arduino", "esp32s3", "boundary"): (3, 1000),
     ("Arduino", "esp32s3", "address"): (8, 100000),
+    ("Arduino", "esp32s3", "retained"): (8, 100000),
     ("Arduino", "esp32s3", "bench"): (8, 400000),
     ("IDF", "esp32s2", "basic"): (1, 100000),
     ("IDF", "esp32s2", "address"): (8, 100000),
     ("IDF", "esp32s3", "basic"): (1, 100000),
     ("IDF", "esp32s3", "two-address"): (3, 100000),
     ("IDF", "esp32s3", "address"): (8, 100000),
+    ("IDF", "esp32s3", "retained"): (8, 100000),
     ("IDF", "esp32s3", "bench"): (8, 400000),
 }
 
@@ -60,6 +62,10 @@ def verify_build_profile(row, backend, profile, protocol=1):
     if (row["protocol"] != protocol or row["backend"] != backend or row["profile"] != profile
             or expected != (row["address_mask"], row["bus_hz"])):
         raise ValueError("CLI protocol, backend, profile, address mask or rate differs from build definitions")
+    # The ordinary address job has the same mask and rate as the opt-in job.
+    retained = profile == "retained"
+    if retained != ("retained-temp" in row["route_classes"]) or (retained and protocol != 2):
+        raise ValueError("retained-temp permission differs from build definitions")
     if protocol == 1 and set(row["route_classes"]) not in ({"observe", "volatile-cycle"}, set(V1_CLASSES)):
         raise ValueError("invalid image route classes for build definitions")
 
@@ -140,8 +146,8 @@ def _check_record(row):
     if (not isinstance(classes, list) or "observe" not in classes
             or any(name not in supported for name in classes) or len(set(classes)) != len(classes)):
         raise ValueError("invalid image route classes")
-    if row["protocol"] == 2:
-        verify_build_profile(row, row["backend"], row["profile"], 2)
+    if row["protocol"] == 2 or row["profile"] == "retained":
+        verify_build_profile(row, row["backend"], row["profile"], row["protocol"])
 
 
 def _parse_inventory(raw):

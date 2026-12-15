@@ -271,6 +271,11 @@ after successful adoption. The fixture accepts either synchronous adoption
 or `job adopt`. The serial runner requires `--adopt`, exclusive observation
 scope and both image classes from the [handoff](firmware-cli-handoff.md#matching-an-image).
 A reviewed interpretation must also bind `retained_temp` to JSON true.
+For the [S3 build pair](firmware-cli-handoff.md#protocol-2-receipts),
+verify that `address` and `retained` cannot exchange receipts or flash
+manifests even at identical bus settings. The adapter tests bind each
+transport at `0x4B` with the retained profile and inject a short receive
+and a timeout. Neither failure may cause a retry or a pointer write.
 The runner rechecks scope before each TEMP read. It validates one combined
 read, then one receive with no TX. It checks signed counts, generation,
 READY acknowledgement and the cache after success or failure. A failed

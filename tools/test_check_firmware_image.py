@@ -16,7 +16,7 @@ from hil_tmp11x_images import INVENTORY, accepted_image, load_inventory, verify_
 ROOT = Path(__file__).resolve().parents[1]
 TRACE_ROUTES = ["--route-class", "observe", "--route-class", "volatile-cycle", "--route-class", "trace"]
 V2_ROUTES = ["observe", "volatile-cycle", "trace", "addressed-reset", "trigger-only", "retained-temp"]
-V2_TAG = (b"TMP11X-CLI:2:IDF:esp32s3:address:8:100000:"
+V2_TAG = (b"TMP11X-CLI:2:IDF:esp32s3:retained:8:100000:"
           b"addressed-reset,observe,retained-temp,trace,trigger-only,volatile-cycle\0")
 
 
@@ -47,7 +47,7 @@ def fixture_check(image):
             "--target", "esp32s3", "--revision", revision, "--cli"]
 
 
-def fixture_v2(image, tag=V2_TAG, *, elf_tag=None, omit=None):
+def fixture_v2(image, tag=V2_TAG, *, profile="retained", elf_tag=None, omit=None):
     """Keep the shared route table even for a missing or narrower board declaration."""
     check = fixture_check(image)
     elf = b"\x7fELFcli" + (tag if elf_tag is None else elf_tag)
@@ -59,7 +59,7 @@ def fixture_v2(image, tag=V2_TAG, *, elf_tag=None, omit=None):
     payload.extend(tag)
     image.with_suffix(".elf").write_bytes(elf)
     image.write_bytes(payload + hashlib.sha256(payload).digest())
-    return [*check, "--backend", "IDF", "--profile", "address"]
+    return [*check, "--backend", "IDF", "--profile", profile]
 
 
 def fixture_table(entries):
@@ -249,7 +249,7 @@ class FirmwareImageTests(unittest.TestCase):
                                    (V2_TAG, V2_TAG + V2_TAG.replace(b"IDF", b"Arduino"), None),
                                    (V2_TAG * 2, None, None), (V2_TAG[:-1], None, None),
                                    (V2_TAG.replace(b"IDF", b"Arduino"), None, None),
-                                   (V2_TAG.replace(b"address:", b"bench:"), None, None),
+                                   (V2_TAG.replace(b"retained:", b"address:"), None, None),
                                    (V2_TAG.replace(b"esp32s3", b"esp32s2"), None, None),
                                    (V2_TAG.replace(b":8:", b":1:"), None, None),
                                    (V2_TAG.replace(b"100000", b"400000"), None, None),
@@ -272,6 +272,29 @@ class FirmwareImageTests(unittest.TestCase):
             check = fixture_v2(image, V2_TAG.replace(b"100000", b"400000"))
             result = subprocess.run([*check, *create[:-1], "400000", *options], capture_output=True)
             self.assertIn(b"build definitions", result.stderr)
+            self.assertFalse(receipt.exists())
+
+    def test_retained_permission_requires_the_named_job(self):
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "firmware.bin"
+            receipt = image.with_name("receipt.json")
+            create = ["--record", receipt, "--address-mask", "8", "--bus-hz", "100000"]
+            # Even consistent ELF, BIN and job arguments cannot change the
+            # independently defined permission of either 100 kHz profile.
+            for profile, tag, classes in (
+                    ("address", V2_TAG.replace(b"retained:", b"address:"), V2_ROUTES),
+                    ("retained", V2_TAG.replace(b"retained-temp,", b""), V2_ROUTES[:-1])):
+                check = fixture_v2(image, tag, profile=profile)
+                result = subprocess.run([*check, *create, "--protocol", "2", *route_options(classes)],
+                                        capture_output=True)
+                self.assertIn(b"retained-temp permission", result.stderr)
+                self.assertFalse(receipt.exists())
+            check = fixture_check(image)
+            result = subprocess.run([*check, *create, "--backend", "IDF", "--profile", "retained",
+                                     *TRACE_ROUTES], capture_output=True)
+            self.assertIn(b"retained-temp permission", result.stderr)
             self.assertFalse(receipt.exists())
 
     def test_v2_first_import_and_runner_recheck(self):
@@ -307,10 +330,16 @@ class FirmwareImageTests(unittest.TestCase):
                     with self.assertRaises(ValueError):
                         accepted_image(args, receipt)
             # Even matching the importer's classes to a narrowed receipt must fail against the link.
-            receipt.write_text(json.dumps([{**row, "route_classes": V2_ROUTES[:-1]}]))
-            self.assertIn(b"linked CLI profile", subprocess.run([*load, *options[:-2]], capture_output=True).stderr)
+            narrowed = [name for name in V2_ROUTES if name != "trigger-only"]
+            receipt.write_text(json.dumps([{**row, "route_classes": narrowed}]))
+            result = subprocess.run([*load, "--protocol", "2", *route_options(narrowed)], capture_output=True)
+            self.assertIn(b"linked CLI profile", result.stderr)
             self.assertFalse(inventory.exists())
             receipt.write_text(json.dumps([row]))
+            wrong_profile = load.copy()
+            wrong_profile[load.index("--profile") + 1] = "address"
+            self.assertIn(b"build definitions", subprocess.run([*wrong_profile, *options], capture_output=True).stderr)
+            self.assertFalse(inventory.exists())
             for _ in range(2):
                 subprocess.run([*load, "--protocol", "2", *route_options(reversed(V2_ROUTES))],
                                check=True, capture_output=True)
@@ -324,13 +353,14 @@ class FirmwareImageTests(unittest.TestCase):
             image = Path(directory) / "firmware.bin"
             receipt = image.with_name("receipt.json")
             inventory = image.with_name("inventory.json")
-            check = fixture_v2(image, V2_TAG.replace(b"retained-temp,", b""))
+            tag = V2_TAG.replace(b"retained:", b"address:").replace(b"retained-temp,", b"")
+            check = fixture_v2(image, tag, profile="address")
             job = ["--protocol", "2", *TRACE_ROUTES, "--route-class", "trigger-only",
                    "--route-class", "addressed-reset"]
             subprocess.run([*check, *job, "--record", receipt, "--address-mask", "8", "--bus-hz", "100000"],
                            check=True, capture_output=True)
             load = [*job, "--record", inventory, "--from-receipt", receipt]
-            for backend, profile in (("Arduino", "address"), ("IDF", "bench")):
+            for backend, profile in (("Arduino", "address"), ("IDF", "bench"), ("IDF", "retained")):
                 # The S3 Arduino address job has the same mask and rate as IDF.
                 other = [*check[:-4], "--backend", backend, "--profile", profile]
                 refused = subprocess.run([*other, *load], capture_output=True)
@@ -355,7 +385,7 @@ class FirmwareImageTests(unittest.TestCase):
             inventory = image.with_name("inventory.json")
             inventory.write_bytes(INVENTORY.read_bytes())
             tag = b"TMP11X-CLI:2:IDF:esp32s3:address:8:100000:observe\0"
-            check = [*fixture_v2(image, tag), "--protocol", "2", "--route-class", "observe"]
+            check = [*fixture_v2(image, tag, profile="address"), "--protocol", "2", "--route-class", "observe"]
             subprocess.run([*check, "--record", receipt, "--address-mask", "8", "--bus-hz", "100000"],
                            check=True, capture_output=True)
             load = [*check, "--record", inventory, "--from-receipt", receipt]
@@ -366,7 +396,7 @@ class FirmwareImageTests(unittest.TestCase):
             receipt.write_text(json.dumps([{**row, "route_classes": ["observe", "retained-temp"]}]))
             prior = inventory.read_bytes()
             result = subprocess.run([*load, "--route-class", "retained-temp"], capture_output=True)
-            self.assertIn(b"linked CLI profile", result.stderr)
+            self.assertIn(b"retained-temp permission", result.stderr)
             self.assertEqual(inventory.read_bytes(), prior)
 
     def test_archived_idf_flash_set(self):
@@ -412,6 +442,8 @@ class FirmwareImageTests(unittest.TestCase):
             subprocess.run([*check, "--record"], check=True, capture_output=True)
             subprocess.run(check, check=True, capture_output=True)
             self.assertNotEqual(subprocess.run([*check[:-2], "bench", revision], capture_output=True).returncode, 0)
+            retained = [*check[:-2], "retained", revision]
+            self.assertIn(b"does not qualify", subprocess.run(retained, capture_output=True).stderr)
             for path, replacement, message in ((boot, boot.read_bytes()[:-1], b"bootloader"),
                                                (table, bytes(0xc00), b"partition table"),
                                                (out / (app_name + ".map"), b"foreign map", b"differs from its manifest"),
@@ -423,6 +455,16 @@ class FirmwareImageTests(unittest.TestCase):
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(message, result.stderr)
                     path.write_bytes(saved)
+
+            # Keep the qualified S3 layout and replace the synthetic application.
+            receipt.unlink()
+            (out / "flash-set.json").unlink()
+            job = fixture_v2(out / (app_name + ".bin"))
+            subprocess.run([*job, "--protocol", "2", *route_options(V2_ROUTES), "--address-mask", "8",
+                            "--bus-hz", "100000", "--record", receipt], check=True, capture_output=True)
+            subprocess.run([*retained, "--record"], check=True, capture_output=True)
+            subprocess.run(retained, check=True, capture_output=True)
+            self.assertIn(b"does not qualify", subprocess.run(check, capture_output=True).stderr)
 
     def test_arduino_fixture_flash_set(self):
         from check_fixture_flash import describe

@@ -111,19 +111,21 @@ jobs:
         if: matrix.profile != 'package'
         run: |
           variants=(default boundary bench)
-          if [[ "$PROFILE" == esp32s3 ]]; then variants+=(address); fi
+          if [[ "$PROFILE" == esp32s3 ]]; then variants+=(address retained); fi
           for variant in "${variants[@]}"; do
             export PLATFORMIO_BUILD_DIR="$PWD/build/ci-arduino/$variant"
             bus_hz=100000
             address=0x48
             second=0
+            extra_routes=()
             environment="${PROFILE}dev"
             if [[ "$variant" == bench ]]; then
               # The owner's main rate for direct 0x4B sensor heads.
               bus_hz=400000
               address=0x4B
-            elif [[ "$variant" == address ]]; then
+            elif [[ "$variant" == address || "$variant" == retained ]]; then
               address=0x4B
+              if [[ "$variant" == retained ]]; then extra_routes=(--route-class retained-temp); fi
             elif [[ "$variant" == boundary ]]; then
               if [[ "$PROFILE" == esp32s2 ]]; then
                 bus_hz=39063
@@ -143,7 +145,7 @@ jobs:
               --backend Arduino --profile "$variant" --bus-hz "$bus_hz" --address-mask "$((1 << (address - 0x48) | second << 1))" \
               --route-class observe --route-class volatile-cycle --route-class trace \
               --route-class trigger-only --route-class addressed-reset \
-              --record "$out/image-receipt.json"
+              "${extra_routes[@]}" --record "$out/image-receipt.json"
             if [[ "$environment" == esp32s3fixture ]]; then
               cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$out/"
               python tools/check_fixture_flash.py "$out" Arduino "$variant" "$GITHUB_SHA" --record
@@ -211,6 +213,9 @@ jobs:
             build/ci-idf/esp32s3-address/bootloader/bootloader.bin
             build/ci-idf/esp32s3-address/partition_table/partition-table.bin
             build/ci-idf/esp32s3-address/flasher_args.json
+            build/ci-idf/esp32s3-retained/bootloader/bootloader.bin
+            build/ci-idf/esp32s3-retained/partition_table/partition-table.bin
+            build/ci-idf/esp32s3-retained/flasher_args.json
             build/ci-idf/esp32s3-bench/bootloader/bootloader.bin
             build/ci-idf/esp32s3-bench/partition_table/partition-table.bin
             build/ci-idf/esp32s3-bench/flasher_args.json

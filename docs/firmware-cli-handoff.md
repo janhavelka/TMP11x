@@ -22,9 +22,9 @@ The [retained TEMP check](cli-protocol.md#retained-temp) requires v2
 with both `observe` and `retained-temp` image classes. The runner checks
 the image before opening a port and the live receive capability before
 sensor access. It requires exclusive observation scope on the direct
-route. No accepted board image implements this selection yet. The host
-fixture enables its receive callback separately. Default board permissions
-and all v1 requests remain unchanged.
+route. Only the separate S3 [`retained` jobs](#protocol-2-receipts)
+enable this board callback. No such image is in the accepted inventory
+yet. The host fixture enables its receive callback separately.
 
 The [trigger-only route](cli-protocol.md#trigger-only-one-shot) requires
 a v2 image with `observe` and `trigger-only`. No admitted image qualifies yet.
@@ -57,8 +57,9 @@ python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revis
 To admit a new image, take the source SHA, target, backend and profile directly
 from the reviewed link job. Keep the matching ELF and map beside the BIN.
 Supply `--backend Arduino` or `--backend IDF` and the job's `--profile` on
-import. Both backends have S3 `address` and `bench` images with identical bus
-settings, so copying these selectors from the receipt defeats the independent
+import. Both backends share S3 bus settings for a given profile. The v2
+`address` and `retained` jobs even share the same target, mask and rate
+within a backend. Copying selectors from the receipt defeats the independent
 check. The example below imports a v1 IDF S3 `address` build.
 
 ```text
@@ -77,7 +78,7 @@ diff. Reimporting an identical record is safe.
 
 ### Protocol 2 receipts
 
-The [ordinary profile](../examples/common/ObservationProfile.h) supplies
+The [observation profile](../examples/common/ObservationProfile.h) supplies
 the protocol, transport permissions, target, rate and authorized address
 mask. `TMP11X_CLI_PROFILE` names the build job. In Arduino source flags
 use a bare token, for example `-DTMP11X_CLI_PROFILE=boundary`. In IDF
@@ -88,6 +89,7 @@ Changing the name alone does not configure the addresses or rate.
 | --- | --- | --- |
 | Arduino | S2 and S3 | `default` (default), `boundary`, `bench`. S3 also supports `address`. |
 | Native IDF | S2 and S3 | `basic` (default), `address`. S3 also supports `two-address` and `bench`. |
+| Both | S3 only | `retained` enables a two-byte TEMP receive at `0x4B`, 100 kHz. |
 
 All 13 ordinary jobs declare the same five classes. For an IDF S3
 `address` build from clean source, produce and then independently
@@ -97,6 +99,15 @@ import the receipt with the following commands.
 python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --address-mask 8 --bus-hz 100000 --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --record <build-directory>/image-receipt.json
 python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --from-receipt <image-receipt.json> --record docs/accepted-images.json
 ```
+
+For either opt-in job, use `--profile retained` and **add**
+`--route-class retained-temp` to both commands. Set the actual backend.
+Select `TMP11X_CLI_PROFILE=retained`, `TMP11X_ADDRESS=0x4B`,
+`TMP11X_SECOND_SENSOR=0` and `TMP11X_SCL_HZ=100000` at build time.
+Use Arduino's `esp32s3fixture` environment or IDF's `basic` project
+with `sdkconfig.defaults` and `sdkconfig.fixture`. Verify the complete
+4 MiB set with `python -B tools/check_fixture_flash.py <build-directory> <backend> retained <full-source-sha>`
+after the link job creates its manifest with `--record`.
 
 The checker defaults to protocol 1 for the existing commands. For v2,
 pass `--protocol 2` and repeat `--route-class` for the job's full class
@@ -119,16 +130,17 @@ TMP11X-CLI:2:IDF:esp32s3:address:8:100000:addressed-reset,observe,trace,trigger-
 The fields after the prefix are protocol, backend, target, profile, mask,
 rate and comma-separated classes. Every image needs `observe`. The current
 v2 checker also accepts `volatile-cycle`, `trace`, `trigger-only`,
-`addressed-reset` and `retained-temp` independently. Declare `retained-temp`
-only when the board enables that receive path. Shared command strings
+`addressed-reset` and `retained-temp`. Only the `retained` profile
+can declare `retained-temp` and it must do so. Shared command strings
 can remain linked when an operation is disabled. They cannot establish
 the selected protocol or grant access to a route.
 
 The checker compares the declaration across both files. The serial runner
 checks the selected BIN again before port open and checks the requested
 classes again before bootstrap. Live capability and fixture grant checks
-still apply. The [local links](reports/prompt_61.md#ordinary-board-profiles)
-carry a dirty source stamp. They cannot enter the [accepted inventory](accepted-images.json).
+still apply. [Local verification](reports/prompt_61.md#retained-temp-board-profiles)
+imported all 13 clean ordinary receipts into a separate test inventory.
+The [accepted inventory](accepted-images.json) still contains only v1.
 
 ### Earlier builds
 

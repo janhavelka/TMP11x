@@ -216,6 +216,10 @@ managed `oneshot ms` for a new guarded acquisition with a conversion wait.
 
 ### Retained TEMP
 
+Select the [S3 retained profile](firmware-cli-handoff.md#protocol-2-receipts)
+for the direct `0x4B`, 100 kHz board route. The ordinary `address`
+profile uses the same bus settings and has the receive callback disabled.
+
 On v2, `caps retained_temp=1` means the binding supports a two-byte
 receive. It says nothing about the current pointer. With uninterrupted
 exclusive access, first acquire a managed sample using `read` or a

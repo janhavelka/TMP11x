@@ -81,6 +81,8 @@ Only a live match installs the candidate. Reading CONFIG can consume flags.
 With the runner's optional [retained TEMP check](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#retained-temp),
 a successful adoption is followed by one ordinary TEMP read and one receive
 without a pointer write. Both reads can clear DATA_READY.
+On Arduino and native ESP-IDF, the separate S3 [`retained` build](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md#protocol-2-receipts)
+enables this receive at `0x4B` and 100 kHz. It requires exclusive access.
 In verified shutdown, [`trigger-only`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#trigger-only-one-shot)
 issues one volatile command and preserves the sample cache. Use `config`
 or `status` to see whether that read observed READY from the owned shot.
