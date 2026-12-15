@@ -13,6 +13,7 @@ from hil_tmp11x_polling import run_polling
 from hil_tmp11x_power_on import check_comparison, check_power_on, validate_power_on
 from hil_tmp11x_soak import run_ready_soak
 from hil_tmp11x_trigger import run_trigger_only
+from hil_tmp11x_reset import run_reset_unverified
 from hil_tmp11x_adoption import ADMISSION_ERRORS, candidate_settings, check_adoption
 from hil_tmp11x_observations import (
     SCAN_COMMANDS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
@@ -814,7 +815,7 @@ class ObservationSession:
             if command == "stop" or (command == "job" and args[0] == "result"):
                 if record["type"] != "operation" or rows:
                     raise ProtocolError("unexpected record while waiting for operation terminal")
-            elif record["type"] != "row" or (command not in SCAN_COMMANDS and command != "trace-page"):
+            elif record["type"] != "row" or command not in SCAN_COMMANDS | {"trace-page", "reset-unverified"}:
                 raise ProtocolError("unexpected record while waiting for request terminal")
             rows.append(record)
 
@@ -965,11 +966,14 @@ async def _fixture_command(args):
     job = args.command == "job"
     polling = args.command == "poll-ready"
     async with compiled_fixture(args.fixture, args.model, args.library, protocol=args.protocol,
-                                live_clock=job or polling or args.command in ("watch", "adopt", "power-on-image"),
+                                live_clock=job or polling or args.command in ("watch", "adopt", "power-on-image", "reset-unverified"),
                                 stimulus="continuous" if polling else "shutdown" if args.trigger_only else None,
                                 retained_temp=args.retained_temp) as session:
         await session.connect()
-        if polling:
+        if args.command == "reset-unverified":
+            evidence = await run_reset_unverified(session, verify_scope=lambda: None, bus_hz=100000, address_mask=1)
+            ok = evidence["ok"]
+        elif polling:
             baseline = await session.run_observation_campaign()
             evidence = await session.run_polling_campaign(baseline) if baseline.ok else {"ok": False, "failure": baseline.failure}
             ok = evidence["ok"]
@@ -997,7 +1001,7 @@ async def _fixture_command(args):
         else:
             reply = await session.observe(args.command)
             ok = reply.terminal["status"] == "OK"
-        if not polling:
+        if not polling and args.command != "reset-unverified":
             evidence = asdict(reply)
         if args.retained_temp and ok:
             result = await session.run_retained_temp()
@@ -1030,7 +1034,8 @@ def main():
     parser.add_argument("--trigger-only", choices=("quiescent",), help="issue once after shutdown adoption")
     parser.add_argument("--compare-defaults", nargs=10, metavar="FIELD", help="mask and profile for power-on-image")
     parser.add_argument("command", nargs="?", default="observe",
-                        choices=(*OBSERVATIONS, "observe", "adopt", "power-on-image", "job", "watch", "poll-ready"))
+                        choices=(*OBSERVATIONS, "observe", "adopt", "power-on-image", "reset-unverified",
+                                 "job", "watch", "poll-ready"))
     parser.add_argument("arguments", nargs="*", help="watch count and interval, profile, reload assertions or job arguments")
     args = parser.parse_args()
     adoption = args.command == "adopt" or (args.command == "job" and args.arguments[:1] == ["adopt"])
@@ -1038,7 +1043,9 @@ def main():
         parser.error("--retained-temp requires adopt or job adopt")
     if args.trigger_only and (args.command != "adopt" or args.arguments[:1] != ["shutdown"] or args.retained_temp):
         parser.error("--trigger-only quiescent requires adopt shutdown alone")
-    if (args.command in ("unique-id", "power-on-image") or adoption) and args.protocol != 2:
+    if args.command == "reset-unverified" and args.model in TMP116_MODELS:
+        parser.error("TMP116/N has no addressed reset")
+    if (args.command in ("unique-id", "power-on-image", "reset-unverified") or adoption) and args.protocol != 2:
         parser.error(f"{'adopt' if adoption else args.command} requires --protocol 2")
     if args.command == "power-on-image":
         try:

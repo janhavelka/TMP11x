@@ -15,6 +15,7 @@ from hil_tmp11x_trace import TraceLimits
 from hil_tmp11x_trace_capture import capture_trace
 from hil_tmp11x_trace_pages import decode_trace
 from hil_tmp11x_trigger import run_trigger_only
+from hil_tmp11x_reset import run_reset_unverified
 
 
 async def exchange(executable, model, library, short_read=False, *, protocol=1):
@@ -44,6 +45,41 @@ async def exchange(executable, model, library, short_read=False, *, protocol=1):
             counts = (await session.observe("xfer")).terminal
             assert counts["reads"] == counts["pointer_writes"] == str(2 * len(result.rows))
             assert counts["data_writes"] == counts["mux_writes"] == counts["saturated"] == "0"
+
+
+async def reset_trials(executable, library):
+    scope = dict(bus_hz=100000, address_mask=1, verify_scope=lambda: None)
+    for model in sorted(MODELS):
+        supported = model not in {"TMP116", "TMP116N"}
+        for fault in ((None, 1, 2, 3, 4) if supported else (None,)):
+            async with compiled_fixture(executable, model, library, protocol=2, live_clock=True,
+                                        short_at=fault) as session:
+                await session.connect()
+                if not supported:
+                    try:
+                        await run_reset_unverified(session, **scope)
+                    except ValueError:
+                        assert session.last_request == 0
+                    else:
+                        raise AssertionError("unsupported reset accepted")
+                    continue
+                result = await run_reset_unverified(session, **scope)
+                assert result["ok"] == (fault is None)
+                final = result.get("after", result["before"])
+                assert final["reads"] == final["pointer_writes"] == str(fault or 4)
+                assert final["data_writes"] == str(int(not fault))
+                if fault == 1:
+                    assert result["identity"]["status"] == "I2C_SHORT_TRANSFER" and "issue" not in result
+                    continue
+                row = result["preflight"]
+                if fault:
+                    assert result["issue"]["status"] == "I2C_SHORT_TRANSFER"
+                    assert row["failed_read"] == {2: "15", 3: "4", 4: "1"}[fault]
+                    assert row["alert_loss"] == str(int(fault == 4))
+                else:
+                    assert row["first_source"] == row["last_config_source"] == "7"
+                    assert row["observed_flags"] == "57344" and result["issue"]["command_word"] == "2"
+                    assert result["health"]["initialized"] == "0" and result["settings"]["trust"] == "UNKNOWN"
 
 
 async def trigger_trials(executable, library):
@@ -214,6 +250,7 @@ async def main(executable):
     await asyncio.wait_for(power_on_trials(executable, library), 30)
     await asyncio.wait_for(retained_trials(executable, library), 30)
     await asyncio.wait_for(trigger_trials(executable, library), 30)
+    await asyncio.wait_for(reset_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
     await asyncio.wait_for(trace_trial(executable, library), 15)
     await asyncio.wait_for(polling_trial(executable, library), 15)

@@ -86,6 +86,7 @@ constexpr Route routes[] = {
     {"unique-id", "", true, Protocol::V2},
     {"read-retained", "", true, Protocol::V2},
     {"trigger-only", "", false, Protocol::V2},
+    {"reset-unverified", "", false, Protocol::V2},
     {"power-on-image", "witnessed-reload same-target stable-power exclusive no-writes", false, Protocol::V2},
     {"compare-defaults", "ID FIELDS MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},
     {"adopt", "MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},

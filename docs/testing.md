@@ -94,7 +94,7 @@ Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B 
 python -B tools/hil_tmp11x_runner.py serial --grant <original-grant-path> --fixture <board> --port <port> --baud <baud> --route direct --peers <bus-participants> --model <BOM-model> --address <address> --package <package> --supply <voltage> --add0 <wiring> --alert <wiring> --bus-hz <Hz> --library <version> --firmware <source-sha> --target <chip> --build <ELF-sha256> --image <BIN> --timeout <seconds> --output <archive-dir>
 ```
 
-Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive`. The campaign classes are `observe`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Each volatile campaign also requires `exclusive=yes` and either `volatile` (every campaign and the one-shot soak) or its own class, such as `volatile-offset`; the one-shot soak's own class is `volatile-soak`. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
+Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive`. The campaign classes include `observe`, `addressed-reset`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Volatile campaigns also require `exclusive=yes` and either `volatile` or their own class such as `volatile-offset` or `volatile-soak`. Both addressed reset paths require `observe`, `volatile`, `addressed-reset` and exclusive scope together. The legacy `volatile-reset` token cannot replace either required mutation class. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
 
 For prose, read the original grant directly and review the dry-run against every restriction. Supply the original with `--grant` and the interpretation with `--grant-interpretation <review.json>`. Keep the interpretation separate from the owner's authorization record. The JSON object has these fields.
 
@@ -105,6 +105,7 @@ For prose, read the original grant directly and review the dry-run against every
 | `bus_hz`, `poll_ready`, `trial_cycle` | Integer bus rate, JSON boolean for polling, and the authorized cycle code or `null` for observations alone. Each must match the invocation. |
 | `soak_ready`, `soak_watch`, `soak_oneshot` | Optional. The authorized sample count of each soak. Required with the matching option and must match it. |
 | `campaign` | Optional. The authorized list of volatile campaigns in run order, for example `["mode", "offset"]`. Required with `--campaign` and must match it. |
+| `reset_unverified` | JSON true only with standalone `--reset-unverified`. Include `observe`, `volatile`, `addressed-reset` and exclusive access in `scope`. |
 | `soak_interval_ms`, `soak_window` | Required with a watch or one-shot soak: the authorized interval and samples per counter window. |
 | `note` | Explain how the selected fixture and actions satisfy the original restrictions. If the planned sequence exceeds them, stop. |
 
@@ -240,6 +241,8 @@ python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --l
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --retained-temp --adopt continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 --trigger-only quiescent adopt shutdown 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --trigger-only quiescent --adopt shutdown 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 reset-unverified
+python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --reset-unverified
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 power-on-image witnessed-reload same-target stable-power exclusive no-writes --compare-defaults 7 continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --power-on-image witnessed-reload same-target stable-power exclusive no-writes
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --adopt continuous 0 1 0 0 alert low threshold unmanaged
@@ -283,6 +286,24 @@ The first read can precede READY. Inspect `trigger_only.config.trigger_ready`
 for attribution. The [fixture transcript](../test/cli/trigger-only.golden)
 uses a synthetic completed averaging block. The runner never retries,
 polls to completion or changes stable settings. No restoration write follows.
+
+For [unverified addressed reset](cli-protocol.md#unverified-addressed-reset),
+use `--reset-unverified` alone. This is an intentional change that can lose
+live settings. The runner performs no restoration. It requires a v2 image
+with `observe` and `addressed-reset`, the four permissions above and a
+supported model. Reviewed prose must bind `reset_unverified` to JSON true.
+For the separate verified trial bind `campaign` to the ordered selection
+including `reset`. Only the verified trial changes and restores the comparator.
+
+The standalone run skips the normal observation campaign. It checks the
+firmware, bus, capabilities, uninitialized state, UNKNOWN trust, free slot,
+zero writes since boot and compatible ID. It rechecks outstanding
+restorations and the grant before issuing one command. With an idle guard
+the total is four combined reads including the runner's ID check, and one
+data write. The runner checks the [preflight row](../test/cli/reset-unverified.golden),
+timing, flags, command encoding, counter changes and passive state.
+A pass establishes timely issuance only. After an interrupted reply or
+ambiguous attempt, resolve the device state independently before proceeding.
 
 For a [witnessed power-on capture](cli-protocol.md#witnessed-power-on-capture),
 use serial `--power-on-image` with the five literal assertions shown above.

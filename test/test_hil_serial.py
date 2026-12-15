@@ -148,6 +148,108 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual(hil.main(["dry-run", "--model", "TMP116N", *options]), 2)
             opened.assert_not_called()
 
+    def test_addressed_reset_intersection(self):
+        scope = {**FIELDS, "exclusive": "yes", "campaigns": "observe,volatile,addressed-reset"}
+        prose = b"Exclusive volatile access to the direct TMP117 fixture. Observe and issue an addressed reset."
+        for options, selection in ((["--reset-unverified"], {"reset_unverified": True}),
+                                   (["--campaign", "reset"], {"campaign": ["reset"]})):
+            args = hil.parser().parse_args(self.argv + options)
+            self.assertTrue(hil.mutating(args))
+            for encode in (grant, lambda fields: json.dumps(fields).encode()):
+                hil.check_grant(encode(scope), args)
+                for change in ({"exclusive": "no"}, {"campaigns": "observe,volatile"},
+                               {"campaigns": "volatile,addressed-reset"}, {"campaigns": "observe,addressed-reset"},
+                               {"campaigns": "observe,volatile-reset,addressed-reset"},
+                               {"campaigns": "observe,volatile,volatile-reset"}):
+                    with self.assertRaises(hil.Blocked):
+                        hil.check_grant(encode({**scope, **change}), args)
+            review = {"grant_sha256": sha256(prose).hexdigest(), "scope": scope, "note": "100 kHz direct",
+                      "bus_hz": 100000, "poll_ready": False, "trial_cycle": None}
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(prose, args, json.dumps(review).encode())
+            review.update(selection)
+            hil.check_grant(prose, args, json.dumps(review).encode())
+            for source, change in ((prose + b" Changed.", {}), (prose, {"reset_unverified": 1}),
+                                   (prose, {"scope": {**scope, "campaigns": "observe,volatile"}})):
+                with self.assertRaises(hil.Blocked):
+                    hil.check_grant(source, args, json.dumps({**review, **change}).encode())
+            with self.assertRaisesRegex(ValueError, "addressed-reset"):
+                hil.check_reset_image(args, {"protocol": 2, "route_classes": ["observe", "volatile-cycle"]})
+            with self.assertRaises(ValueError):
+                hil.check_reset_image(args, {"protocol": 2, "route_classes": ["addressed-reset"]})
+            if args.campaign:
+                self.assertEqual(hil.accepted_image(args)["protocol"], 1)
+            else:
+                with self.assertRaisesRegex(hil.Blocked, "protocol 2"):
+                    hil.accepted_image(args)
+
+    def test_reset_unverified_selection(self):
+        self.original.write_bytes(grant({**FIELDS, "exclusive": "yes", "campaigns": "observe,volatile,addressed-reset"}))
+        with patch.object(hil, "open_port") as opened:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(self.argv + ["--reset-unverified"]), 2)
+            self.assertIn("protocol 2", json.loads(out.getvalue())["reason"])
+            dry = ["dry-run", "--reset-unverified", "--model", "TMP117"]
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(dry), 0)
+            plan = json.loads(out.getvalue())
+            self.assertEqual(plan["commands"][-4:], ["reset-unverified", "xfer", "health", "settings"])
+            self.assertEqual(plan["required_protocol"], 2)
+            for extra in (["--adopt", *ADOPT], ["--campaign", "reset"], ["--trial-cycle", "1"],
+                          ["--poll-ready"], ["--model", "TMP116"], ["--model", "TMP116N"],
+                          ["--power-on-image", *WITNESS], ["--repeat", "2"], ["--soak-watch", "1"]):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(dry + extra), 2)
+            image = {"protocol": 2, "route_classes": ["observe", "addressed-reset"], "address_mask": 1}
+            with patch.object(hil, "accepted_image", return_value=image), contextlib.redirect_stdout(io.StringIO()), \
+                    patch.object(hil.restoration, "outstanding", return_value=[(self.root, {"baseline_sha256": "open"})]):
+                self.assertEqual(hil.main(self.argv + ["--reset-unverified"]), 2)
+            opened.assert_not_called()
+
+    def test_reset_unverified_serial_replay(self):
+        # Join the compiled golden boot with a random session-zero bootstrap before request 1.
+        stored = Path(__file__).with_name("cli") / "reset-unverified.golden"
+        lines = [line.rsplit(" *", 1)[0] for line in stored.read_text().splitlines()]
+        bootstrap = lines[1].replace("req=1 ", "req=55 ").replace("last_req=1", "last_req=0")
+        records = []
+        for i, line in enumerate([bootstrap, *lines[1:15]], 2):
+            tokens = line.split()
+            tokens[2] = "seq=" + str(i)
+            body = " ".join(tokens).replace("host-fixture", self.firmware).replace("scripted", self.elf)
+            raw = body.replace("target=native", "target=esp32s2").encode()
+            records.append(raw + b" *" + checksum(raw) + b"\n")
+        image = {"protocol": 2, "route_classes": ["observe", "addressed-reset"], "address_mask": 1}
+        prose = b"Exclusive TMP117 volatile and observe scope, one unverified addressed reset."
+        review = self.root / "review.json"
+        scope = {**FIELDS, "exclusive": True, "campaigns": ["observe", "volatile", "addressed-reset"]}
+        for withdraw in (None, self.original, review):
+            self.original.write_bytes(prose)
+            review.write_text(json.dumps({"grant_sha256": sha256(prose).hexdigest(), "scope": scope,
+                                         "note": "one reset", "bus_hz": 100000, "reset_unverified": True,
+                                         "poll_ready": False, "trial_cycle": None}))
+
+            class Port(FakePort):
+                def read(self, size):
+                    chunk = super().read(size)
+                    if withdraw and b" req=9 cmd=xfer " in chunk:
+                        withdraw.write_bytes(b"withdrawn")
+                    return chunk
+
+            port = Port(records)
+            with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
+                    patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
+                    patch.object(hil.secrets, "randbelow", return_value=54), patch.object(hil, "open_port", return_value=port), \
+                    patch.object(hil, "accepted_image", return_value=image), contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = hil.main(self.argv + ["--reset-unverified", "--grant-interpretation", str(review)])
+            summary = json.loads(Path(json.loads(out.getvalue())["summary"]).read_text())
+            self.assertEqual(rc, 2 if withdraw else 0, summary.get("error"))
+            self.assertEqual(port.frames.count(b" reset-unverified "), int(not withdraw))
+            self.assertEqual(summary["suites"], {"reset-unverified": "BLOCKED" if withdraw else "PASS"})
+            if not withdraw:
+                self.assertEqual(summary["reset_unverified"]["issue"]["command_word"], "1026")
+                self.assertEqual(summary["counts"]["requests_sent"], 14)
+                self.assertEqual(summary["restoration"], "NOT RUN")
+
     def test_trigger_only_permissions_and_preflight(self):
         options = ["--trigger-only", "quiescent", "--adopt", *SHUTDOWN]
         args = hil.parser().parse_args(self.argv + options)

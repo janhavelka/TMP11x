@@ -89,9 +89,6 @@ def check_alert_history(record, protocol):
         integer(record, key, 0, 1)
     nullable_integer(record, "therm_high", 0, 1)
     nullable_integer(record, "last_config_source", 0, max_source)
-    # ADOPTION (6) and POWER_ON_IMAGE (8) are v2 sources. Source 7 has no route yet.
-    if "7" in (record.get("last_config_source"), record.get("first_source")):
-        raise ProtocolError("unexpected CONFIG source")
     nullable_integer(record, "last_config_at", 0, U32_MAX)
     pending = "1" in (record["pending_high"], record["pending_low"])
     for key, maximum in (("first_source", max_source), ("first_mode", 2), ("first_generation", U32_MAX)):

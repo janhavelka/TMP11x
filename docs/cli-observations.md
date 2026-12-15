@@ -109,8 +109,10 @@ last_config_source first_source first_mode first_generation first_at`.
 captures. The therm level and ticks may be null. The `first_` fields are
 null until a pending alert has an origin. Source codes 0–5 are APPLY,
 OBSERVATION, VERIFICATION, ACQUISITION, RESET and DIAGNOSTIC, respectively.
-V2 adds ADOPTION (6) and POWER_ON_IMAGE (8). A pending alert can retain
-its origin even when a later word fails in the same operation.
+V2 adds ADOPTION (6), RESET_PREFLIGHT (7) and POWER_ON_IMAGE (8).
+The `reset-unverified` row includes this history after the command returns.
+A pending alert can retain its origin even when a later word fails in the
+same operation.
 Mode codes 0–2 are CONTINUOUS, SHUTDOWN and ONE_SHOT. Inspecting this
 history preserves it for its owner. On a failure these fields still describe
 the driver's retained history.

@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+Added `reset-unverified` to the v2 host CLI and runner.
+`resetUnverified(ResetEvidence&)` preserves preflight reads and physical
+issuance across errors. A change of compatible revision now stops either
+unverified overload before the guard. Both serial reset paths require a
+named `addressed-reset` grant alongside exclusive volatile and observation
+scope. The verified driver operation keeps its readback behavior.
+
 Added `trigger-only` to the v2 host CLI and runner. The reply preserves
 physical acknowledgement even on a late write. A subsequent `config` or
 `status` reports READY attribution. All admitted board images still use v1.

@@ -74,8 +74,8 @@ Status DeviceEvidence::readGuard(OperationBudget& budget, std::optional<EepromLo
   return status.ok() ? guard : status;
 }
 
-Status DeviceEvidence::readTimedGuard(OperationBudget& budget) {
-  const auto guard = readGuard(budget);
+Status DeviceEvidence::readTimedGuard(OperationBudget& budget, std::optional<EepromLockObservation>* observation) {
+  const auto guard = readGuard(budget, observation);
   return guard.is(Err::MEASUREMENT_NOT_READY) ? budget.waitForUs(1000) : guard;
 }
 

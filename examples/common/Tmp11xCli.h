@@ -118,6 +118,7 @@ class Cli {
   void metadata();
   TMP11x::Status operate(std::string_view command, const std::string_view* args, std::size_t count);
   TMP11x::Status capturePowerOnImage();
+  TMP11x::Status resetUnverified();
   TMP11x::Status job(const std::string_view* args, std::size_t count);
   TMP11x::Status startWatch(const std::string_view* args, std::size_t count);
   TMP11x::Status stopWatch();

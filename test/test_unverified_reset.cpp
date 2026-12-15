@@ -81,9 +81,12 @@ struct Fixture {
 
 void admission(Model model) {
   Fixture f(model);
+  ResetEvidence evidence{};
+  evidence.acknowledged = true;
   OperationToken token;
   CHECK(f.device.startInitialize(0, 100, token).inProgress());
-  CHECK(f.device.resetUnverified().is(Err::BUSY));
+  CHECK(f.device.resetUnverified(evidence).is(Err::BUSY));
+  CHECK(!evidence.acknowledged && !evidence.identityAtMs);
   CHECK(f.device.cancel().is(Err::CANCELLED));
   CHECK(f.device.resetUnverified().is(Err::BUSY));
   OperationResult result;
@@ -122,7 +125,14 @@ void command(Model model) {
       (*write.addressedResetWords)[1] = 0;
     }
     if (outcome == Err::OPERATION_TIMEOUT) f.expireAt = 4;
-    CHECK(f.device.resetUnverified().is(outcome));
+    ResetEvidence evidence{};
+    CHECK(f.device.resetUnverified(evidence).is(outcome));
+    CHECK(evidence.identityAtMs && evidence.lock && evidence.lock->raw == 0);
+    CHECK(*evidence.lock->observedAtMs >= *evidence.identityAtMs + 4);
+    CHECK(evidence.guardReads == 1 && evidence.configReads == 1 && !evidence.failedRead);
+    CHECK(evidence.config && evidence.config->raw == 0xEDAD && evidence.observedFlags == 0xE000);
+    CHECK(evidence.commandWord == 0x05AE && evidence.completedAtMs);
+    CHECK(evidence.acknowledged == (outcome != Err::I2C_NACK_DATA));
     f.trace({15, 4, 1}, {1, 0x05, 0xAE});
     if (outcome == Err::I2C_NACK_DATA) CHECK(f.chip.words[1] == 0);
     const auto snapshot = f.device.getSettingsSnapshot();
@@ -173,17 +183,22 @@ void guards(Model model) {
 
   for (bool unlock : {false, true}) {
     Fixture busy(model);
+    ResetEvidence evidence{};
     busy.renew = true;
     busy.unlock = unlock;
     busy.chip.words[1] |= 0x1000;
     if (unlock) {
-      CHECK(busy.device.resetUnverified().is(Err::EEPROM_UNSAFE));
+      CHECK(busy.device.resetUnverified(evidence).is(Err::EEPROM_UNSAFE));
+      CHECK(evidence.guardReads == 2 && evidence.lock->unlocked() && !evidence.commandWord);
+      CHECK(evidence.configReads == 1 && evidence.config->eepromBusy);
       busy.trace({15, 4, 1, 4});
     } else {
-      CHECK(busy.device.resetUnverified().ok());
+      CHECK(busy.device.resetUnverified(evidence).ok());
+      CHECK(evidence.guardReads == 3 && evidence.lock->raw == 0 && evidence.commandWord == 0x22);
+      CHECK(evidence.configReads == 2 && evidence.config->raw == 0x0820);
       busy.trace({15, 4, 1, 4, 4, 1}, {1, 0, 0x22});
     }
-    CHECK(busy.device.getAlertStatus().pendingHigh);
+    CHECK(busy.device.getAlertStatus().pendingHigh && evidence.observedFlags == 0xE000);
   }
 }
 
@@ -198,7 +213,14 @@ void interrupted(Model model) {
         f.bus.script.back().status = Status::Error(Err::I2C_NACK_DATA, "preflight");
         f.bus.script.back().consumeOnFailure = true;
       }
-      CHECK(f.device.resetUnverified().is(late ? Err::OPERATION_TIMEOUT : Err::I2C_NACK_DATA));
+      ResetEvidence evidence{};
+      CHECK(f.device.resetUnverified(evidence).is(late ? Err::OPERATION_TIMEOUT : Err::I2C_NACK_DATA));
+      CHECK(!evidence.commandWord && !evidence.completedAtMs && !evidence.acknowledged);
+      CHECK(evidence.identityAtMs.has_value() == (step > 1 || late));
+      CHECK(evidence.guardReads == (step == 3 || (late && step == 2)));
+      CHECK(evidence.configReads == (step == 3 && late));
+      if (late) CHECK(!evidence.failedRead);
+      else CHECK(evidence.failedRead == (step == 1 ? 15 : step == 2 ? 4 : 1));
       if (step == 1) f.trace({15});
       if (step == 2) f.trace({15, 4});
       if (step == 3) {

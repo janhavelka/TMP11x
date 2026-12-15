@@ -262,8 +262,15 @@ void resetPreflight(Model model) {
         f.bus.script.resize(2);
         f.bus.script.back().status = Status::Error(Err::I2C_BUS, "guard failed");
       }
-      CHECK(f.device.resetUnverified().is(late ? Err::OPERATION_TIMEOUT : Err::I2C_BUS));
-      f.trace(late ? 1 : 2);
+      // Even a compatible revision change contradicts the selected target.
+      // A timely changed ID stops before the scripted guard failure.
+      const auto expected = late ? Err::OPERATION_TIMEOUT : changed ? Err::INVALID_CONFIG : Err::I2C_BUS;
+      CHECK(f.device.resetUnverified().is(expected));
+      f.trace(late || changed ? 1 : 2);
+      if (changed) {
+        CHECK(f.device.identityInfo().raw == 0x1117 && f.device.identityInfo().compatible);
+        CHECK(!f.device.getSettingsSnapshot().startupReady);
+      }
       if (changed) f.unavailable();
       else f.compare(7, 7);
     }

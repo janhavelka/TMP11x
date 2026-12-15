@@ -21,7 +21,10 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from hil_tmp11x_images import INVENTORY, TraceUnavailable, accepted_image as match_image, mutating, profile_mutation
+from hil_tmp11x_images import check_reset_image, selects_reset
 from hil_tmp11x_adoption import candidate_settings
+from hil_tmp11x_observations import TMP116_MODELS
+from hil_tmp11x_reset import run_reset_unverified
 from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_power_on import WITNESS, validate_power_on
 from hil_tmp11x_protocol import MODELS, ProtocolError, integer
@@ -35,11 +38,12 @@ GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campai
 # Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
 # volatile (stage 41 campaigns, the one-shot soak and trigger-only), upload and power-cycle.
 CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
-# volatile covers every stage 41 campaign and the one-shot soak; volatile-<name> and
-# volatile-soak grant one of them alone.
+# Both reset paths require volatile AND addressed-reset. A legacy volatile-reset
+# token can appear in existing grants but cannot supply either permission.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
-                 *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("adopt", "retained_temp", "trigger_only", "power_on_image", "compare_defaults", "soak_ready", "campaign", "soak_oneshot", "soak_watch",
+                 "addressed-reset", *("volatile-" + name for name in CAMPAIGN_NAMES)}
+SELECTIONS = ("adopt", "retained_temp", "trigger_only", "reset_unverified", "power_on_image", "compare_defaults",
+              "soak_ready", "campaign", "soak_oneshot", "soak_watch",
               "expect_absent", "repeat", "reboot_recovery", "reboot_command", "restore_baseline", "restore_witness")
 # Bound only when a watch soak is selected, because both have defaults.
 CADENCE = ("soak_interval_ms", "soak_window")
@@ -174,6 +178,8 @@ def check_grant(raw, args, review=None):
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        if selects_reset(args) and (not exclusive or not {"volatile", "addressed-reset"}.issubset(campaigns)):
+            raise Blocked("addressed reset requires volatile, addressed-reset and exclusive scope")
         if getattr(args, "trigger_only", None) and (not exclusive or "volatile" not in campaigns):
             raise Blocked("trigger-only requires volatile and exclusive scope")
         if getattr(args, "retained_temp", False) and not exclusive:
@@ -443,19 +449,39 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     witness = getattr(args, "power_on_image", None)
     retained = getattr(args, "retained_temp", False)
     trigger = getattr(args, "trigger_only", None)
+    reset = getattr(args, "reset_unverified", False)
+    if selects_reset(args):
+        try:
+            check_reset_image(args, summary["image"])
+        except ValueError as error:
+            raise Blocked(str(error)) from error
     if trigger:
         require_trigger(args, summary["image"])
     if retained and not adopt:
         raise Blocked("retained TEMP requires explicit adoption")
     if adopt or witness:
         require_v2_observation(summary["image"], retained)
-    summary["active_suite"] = "power-on-image" if witness else "observe"
+    summary["active_suite"] = "reset-unverified" if reset else "power-on-image" if witness else "observe"
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address,
                               protocol=summary["image"]["protocol"])
     session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=wire.limit)
     # A prior connection's captured, checksummed bootstrap must not satisfy this opening.
     await session.connect(bootstrap_id=1 + secrets.randbelow(0xffffffff))
     summary["session"] = session.session
+    if reset:
+        result = await run_reset_unverified(session, verify_scope=verify_scope, bus_hz=args.bus_hz,
+                                            address_mask=summary["image"]["address_mask"])
+        summary["bus"] = result["bus"]
+        summary["reset_unverified"] = result
+        pending = wire.port.read(1024)
+        if pending:
+            wire.record("rx", pending)
+        if wire.input or pending:
+            raise ProtocolError("unexpected trailing serial bytes")
+        summary["suites"]["reset-unverified"] = summary["primary"] = "PASS" if result["ok"] else "FAIL"
+        if not result["ok"]:
+            summary["error"] = "reset-unverified stopped at " + result.get("issue", result["identity"])["status"]
+        return result["ok"]
     bus = (await session.observe("bus")).terminal
     summary["bus"] = bus
     if bus["status"] != "OK" or bus.get("bus_hz") != str(args.bus_hz):
@@ -913,6 +939,8 @@ def parser():
                    help="after --adopt, check an ordinary TEMP read and a two-byte receive under exclusive scope")
     p.add_argument("--trigger-only", choices=("quiescent",),
                    help="assert no outstanding conversion at shutdown adoption, issue once and read CONFIG once")
+    p.add_argument("--reset-unverified", action="store_true",
+                   help="issue one addressed reset on an uninitialized v2 target without replay or readback")
     p.add_argument("--adopt", nargs=9, metavar=("MODE", "CYCLE", "AVG", "LOW", "HIGH", "ALERT", "POL", "PIN", "OFFSET"),
                    help="v2 only, verify and adopt this live profile after observation without register writes")
     p.add_argument("--trial-cycle", type=int, choices=range(8), help="opt in to a volatile cycle change and restoration")
@@ -996,6 +1024,19 @@ def execute(args):
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
                                  if mutating(args) else "none"}
     args.trace_plan = build_trace_plan(args)
+    if selects_reset(args):
+        if args.model in TMP116_MODELS:
+            raise Blocked("TMP116/N has no addressed reset")
+        plan["reset_scope"] = ["observe", "volatile", "addressed-reset", "exclusive"]
+    if args.reset_unverified:
+        if (not args.model or args.adopt or args.expect_absent or args.trace_plan or args.poll_ready
+                or profile_mutation(args) or args.power_on_image or args.soak_ready is not None
+                or args.soak_watch is not None or args.repeat != 1):
+            raise Blocked("--reset-unverified requires --model and runs alone")
+        plan.update(required_protocol=2, commands=["version (bootstrap)", "version", "bus", "caps", "health",
+                    "settings", "jobs", "xfer", "identity", "xfer", "reset-unverified", "xfer", "health", "settings"],
+                    read_effects="CONFIG can acknowledge flags. The addressed reset can erase live settings.",
+                    restoration_scope="none, issuance only. No replay or implied reload.")
     if args.trigger_only:
         require_trigger(args)
     if args.retained_temp and not args.adopt:
@@ -1150,7 +1191,7 @@ def execute(args):
         raw = original if args.grant == "-" else grant_bytes(args.grant)
         if raw != original:
             raise Blocked("original fixture authorization changed during this session")
-        if (args.trigger_only and review is not None and
+        if ((args.trigger_only or selects_reset(args)) and review is not None and
                 grant_bytes(args.grant_interpretation, label="grant interpretation") != review):
             raise Blocked("grant interpretation changed during this session")
         return check_grant(raw, args, review)
@@ -1194,6 +1235,10 @@ def execute(args):
             raise Blocked(f"outstanding restoration check for {args.fixture}: {ids}")
         return None
 
+    def verify_reset_scope():
+        check_hold()
+        return verify_scope()
+
     check_hold()
     revision = subprocess.run(["git", "rev-parse", "HEAD"], cwd=ROOT, timeout=5,
                               capture_output=True, text=True, check=True).stdout.strip()
@@ -1220,6 +1265,8 @@ def execute(args):
         suites["reboot"] = "NOT RUN"
     if args.power_on_image:
         suites = {"power-on-image": "NOT RUN"}
+    if args.reset_unverified:
+        suites = {"reset-unverified": "NOT RUN"}
     if args.expect_absent:
         suites = {"absent": "NOT RUN"}
     if args.restore_baseline:
@@ -1240,6 +1287,9 @@ def execute(args):
                                  "reset_on_open": "unmeasured; OS or USB adapter may pulse control lines"},
                "runner_files_sha256": {p.name: digest(p) for p in Path(__file__).parent.glob("hil_tmp11x_*.py")},
                "plan": plan}
+    if args.reset_unverified:
+        summary["applicable_rows"] = ["R11", "F12"]
+        summary["unresolved"] = ["Addressed reset reload, EUN and bus availability are unverified"]
     wire = None
     try:
         with (run / "transcript.jsonl").open("x", encoding="ascii", newline="\n") as transcript:
@@ -1251,7 +1301,8 @@ def execute(args):
                 try:
                     disposition = restoration.Disposition(archive / group / run_id / restoration.DISPOSITION,
                                                           unit, image["address_mask"]) if mutating(args) else None
-                    ok = asyncio.run(run_session(args, wire, summary, run, verify_scope,
+                    scope = verify_reset_scope if args.reset_unverified else verify_scope
+                    ok = asyncio.run(run_session(args, wire, summary, run, scope,
                                                  disposition=disposition, held=held))
                 finally:
                     if wire.port is not port:

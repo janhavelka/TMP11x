@@ -14,6 +14,7 @@ from hil_tmp11x_protocol import ProtocolError, checksum, encode_request, iter_re
 from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read
 from hil_tmp11x_observations import check_config
 from hil_tmp11x_trigger import run_trigger_only
+from hil_tmp11x_reset import run_reset_unverified
 from hil_tmp11x_polling import (check_clear_sequence, check_ready_spacing, clear_experiments, elapsed_ms,
                                  nominal_cycle_ms)
 
@@ -203,14 +204,13 @@ class PollingTests(unittest.TestCase):
 
     def test_v2_alert_sources(self):
         config = next(r for r in iter_replies([golden("campaign.golden")]) if r["cmd"] == "config")
-        for source in ("6", "8"):
+        for source in ("6", "7", "8"):
             previous = {**config, "first_source": source}
             check_config({**previous, "trigger_ready": "0"}, protocol=2)
             with self.assertRaises(ProtocolError):
                 check_config(previous)
-        for source in ("7", "9"):
-            with self.assertRaises(ProtocolError):
-                check_config({**config, "first_source": source, "trigger_ready": "0"}, protocol=2)
+        with self.assertRaises(ProtocolError):
+            check_config({**config, "first_source": "9", "trigger_ready": "0"}, protocol=2)
         with self.assertRaises(ProtocolError):
             check_config({**config, "trigger_ready": "0"})
         with self.assertRaises(ProtocolError):
@@ -289,6 +289,70 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         session = self.campaign_stream(edits, **kwargs)
         await session.connect()
         return session, await session.run_observation_campaign()
+
+    async def reset(self, edits=(), verify_scope=lambda: None, length=15):
+        data = [line.split(b" *")[0] for line in golden("reset-unverified.golden").splitlines()[:length]]
+        for index, old, new in edits:
+            self.assertIn(old, data[index])
+            data[index] = data[index].replace(old, new)
+        session = self.reset_session = self.stream(b"".join(map(frame, data)), protocol=2)
+        await session.connect()
+        return await run_reset_unverified(session, bus_hz=100000, address_mask=1, verify_scope=verify_scope)
+
+    async def test_unverified_reset_issuance_and_loss(self):
+        reset = await self.reset()
+        self.assertTrue(reset["ok"])
+        self.assertEqual(self.reset_session.writer.sent, golden("reset-unverified.in").splitlines(keepends=True)[:13])
+        # A second guard after CONFIG BUSY must cover both the new count and the renewed wait.
+        renewed = [(10, b"guard_reads=1 config_reads=1", b"guard_reads=2 config_reads=2"),
+                   (10, b"guard_at=109", b"guard_at=110"), (10, b"observed_flags=0", b"observed_flags=8192"),
+                   (12, b"pointer_writes=4", b"pointer_writes=6"), (12, b"reads=4", b"reads=6")]
+        self.assertTrue((await self.reset(renewed))["ok"])
+        with self.assertRaises(ProtocolError):
+            await self.reset(renewed + [(10, b"guard_at=110", b"guard_at=109")])
+        wrapped = [(8, b"at=101", b"at=4294967290"), (10, b"id_at=104", b"id_at=4294967294"),
+                   (10, b"guard_at=109", b"guard_at=2")]
+        self.assertTrue((await self.reset(wrapped))["ok"])
+        refused = [(11, b"status=OK", b"status=I2C_NOT_STARTED"), (11, b"completed_at=113", b"completed_at=null"),
+                   (11, b"command_word=1026", b"command_word=null"), (11, b"acknowledged=1", b"acknowledged=0"),
+                   (11, b"write_attempts=1", b"write_attempts=0"), (11, b"write_possible=1", b"write_possible=0"),
+                   (12, b"data_writes=1", b"data_writes=0")]
+        self.assertFalse((await self.reset(refused))["ok"])
+        for status, ack in ((b"I2C_NACK_DATA", b"0"), (b"OPERATION_TIMEOUT", b"1"), (b"OPERATION_TIMEOUT", b"0")):
+            result = await self.reset([(11, b"status=OK", b"status=" + status),
+                                       (11, b"acknowledged=1", b"acknowledged=" + ack)])
+            self.assertFalse(result["ok"])
+            self.assertEqual(result["after"]["data_writes"], "1")
+        for length in (10, 11, 12):
+            with self.assertRaises(ProtocolError):
+                await self.reset(length=length)
+            self.assertEqual(b"".join(self.reset_session.writer.sent).count(b" reset-unverified "), 1)
+            with self.assertRaises(ProtocolError):
+                await self.reset_session.observe("identity")
+
+    async def test_unverified_reset_rejects_inconsistent_evidence(self):
+        for edit in (
+                (2, b"bus_hz=100000", b"bus_hz=400000"), (3, b"addressed_reset=1", b"addressed_reset=0"),
+                (4, b"initialized=0", b"initialized=1"), (5, b"UNKNOWN", b"VERIFIED"),
+                (5, b"mode=0 ", b"missing=0 "),
+                (5, b"dirty_reason=0", b"dirty_reason=1"), (6, b"state=FREE", b"state=ACTIVE"),
+                (7, b"data_writes=0", b"data_writes=1"), (8, b"compatible=1", b"compatible=0"),
+                (9, b"id=279", b"id=4375"), (9, b"retained_reads=0", b"retained_reads=1"),
+                (10, b"id_at=104", b"id_at=null"), (10, b"guard_raw=0", b"guard_raw=32768"),
+                (10, b"guard_raw=0", b"guard_raw=16384"), (10, b"guard_at=109", b"guard_at=107"),
+                (10, b"config_raw=1024", b"config_raw=5120"), (10, b"config_raw=1024", b"config_raw=0"),
+                (10, b"config_reads=1", b"config_reads=0"), (10, b"failed_read=null", b"failed_read=4"),
+                (10, b"observed_flags=0", b"observed_flags=8192"), (10, b"alert_loss=1", b"alert_loss=0"),
+                (10, b"last_config_source=7", b"last_config_source=5"), (11, b"completed_at=113", b"completed_at=110"),
+                (11, b"command_word=1026", b"command_word=3074"), (11, b"acknowledged=1", b"acknowledged=0"),
+                (11, b"startup_proven=0", b"startup_proven=1"), (11, b"write_attempts=1", b"write_attempts=0"),
+                (12, b"data_writes=1", b"data_writes=2"), (12, b"reads=4", b"reads=5"),
+                (12, b"mux_writes=0", b"mux_writes=1"), (13, b"initialized=0", b"initialized=1"),
+                (11, b"initialized=0", b"initialized=0 qualified=1"), (14, b"mode=0 ", b"mode=1 "),
+                (14, b"UNKNOWN", b"VERIFIED")):
+            with self.subTest(edit=edit), self.assertRaises(ProtocolError):
+                await self.reset([edit])
+            self.assertEqual(b"".join(self.reset_session.writer.sent).count(b" reset-unverified "), int(edit[0] >= 10))
 
     async def trigger(self, edits=(), verify_scope=lambda: None):
         data = [line.split(b" *")[0] for line in golden("trigger-only.golden").splitlines()]

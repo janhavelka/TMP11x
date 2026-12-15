@@ -78,12 +78,18 @@ Status TMP11x::validateAdoption(ReloadEvidence reload) const noexcept {
 
 Status TMP11x::reset() {
   if (jobOccupied()) return jobBusy;
-  return detail::Reset{*this}.run(detail::Reset::Source::VERIFIED);
+  return detail::Reset{*this}.run();
 }
 
 Status TMP11x::resetUnverified() {
+  ResetEvidence evidence;
+  return resetUnverified(evidence);
+}
+
+Status TMP11x::resetUnverified(ResetEvidence& out) {
+  out = {};
   if (jobOccupied()) return jobBusy;
-  return detail::Reset{*this}.run(detail::Reset::Source::OBSERVED);
+  return detail::Reset{*this, out}.run();
 }
 
 Status TMP11x::validateSameBinding(const Config& candidate) const noexcept {

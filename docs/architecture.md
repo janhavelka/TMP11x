@@ -124,7 +124,10 @@ capable model, then reads back the full word before the CONFIG baseline.
 
 `detail::Reset` shares a guarded CONFIG command between two operations.
 `resetUnverified()` takes its stable bits from a fresh BUSY-clear CONFIG
-and ends at command return. `reset()` uses the verified settings encoder.
+and ends at command return. `ResetEvidence` retains those observations
+and the physical command outcome separately from live settings. A changed
+compatible revision stops unverified preflight after the ID read.
+`reset()` uses the verified settings encoder.
 One operation budget spans preflight, the command and any readback.
 The reset interval starts at command completion. The startup interval starts
 at the subsequent compatible ID completion. Reset records the settings and
@@ -281,7 +284,7 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | R08 | Configuration `setAlert` selects alert/therm. CONFIG observation decodes flags in their observed mode. | CONFIGURE, alert inspection local | `alert`, `config`, `status` |
 | R09 | Configuration `setAlert` selects polarity. Optional GPIO reader reports the physical level of the open-drain pin. | CONFIGURE, GPIO sampled by owner | `alert`, `config` |
 | R10 | Configuration `setAlert` routes threshold or DATA_READY to ALERT. Compare routing independently of the returned flags. | CONFIGURE | `alert`, `config` |
-| R11 | `reset()` uses verified settings and `resetUnverified()` uses live CONFIG to issue addressed bit 1 on TMP117/M/N or TMP119. TMP116/N refuses both. Ordinary CONFIG writes zero the command. | Sync explicit commands, excluded from replay | `reset`, `config`. Stage 61 owns unverified reset. |
+| R11 | `reset()` uses verified settings and `resetUnverified()` uses live CONFIG to issue addressed bit 1 on TMP117/M/N or TMP119. TMP116/N refuses both. Ordinary CONFIG writes zero the command. | Sync explicit commands, excluded from replay | `reset`, `config`. V2 adds `reset-unverified`. |
 | R12 | Configuration `setLimits` and `readLimits` write/verify and observe both signed limits in THIGH/TLOW. | CONFIGURE, full replay | `limits`, `dump`, `recover` |
 | R13 | Configuration owns EUN/BUSY policy. Diagnostics report the raw `0x04` word. Only the opt-in programming session can write this pointer. | Guard in apply/fresh jobs, diagnostic sync | `dump`, `eeprom`, v2 `unique-id`, guarded setters |
 | R14 | Diagnostics `readEepromWord`, `readEepromSnapshot` on TMP116/N map indices 1–4 to `05/06/07/08` hex. | Sync bounded shadow reads | `eeprom`, `dump`, v2 `unique-id` |

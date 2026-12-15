@@ -395,11 +395,73 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_firmware_image.py`, `.\scripts\pio.cmd --version` | All 14 hashes, six-model ledger, 35 ledger regressions and nine image checks passed. Managed PlatformIO 6.2.0. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 138 pages, anchors and local links. All 70 prompt stages and whitespace passed. |
 
+## Unverified addressed reset
+
+The trigger-only checkpoint matched all 30 paths and the requested subject
+over `4a2aff0`. Wrapper receipt `20261215-011640-native-44952` passed 57/57
+on the preceding edits. The wrapper logged commit at 01:17:54 and main
+equal to origin/main at 01:17:58 Prague time. The following checks cover
+edits over `f1b6806fe472064425006c8ca0e19a4477d42fb9`.
+
+Rechecked SBOS740A p.26, SNOSD82D pp.18,27–28,30,32 and SNIS236
+pp.20,34–35,37,39 against the [stage 57 evidence](prompt_57.md#phase-b-unverified-addressed-reset-2026-12-13).
+TMP116/N reserves both low CONFIG bits. For the other models the field
+tables describe a 2 ms Soft_Reset despite read-only labels in the register
+diagrams. Reload, relock and availability during reset remain open.
+The clean local TMP1x2 checkout still matched `0d5b1ab`. Its runner
+stops after lost continuity. No sibling reset encoding was used.
+
+The [driver](../../src/Reset.cpp) invalidates live settings before
+dispatch. A new [result overload](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract)
+preserves the last complete preflight words, flags across BUSY renewals,
+failed read pointer and physical write evidence without rereading CONFIG.
+Both unverified overloads now stop on a changed compatible revision before
+the guard. This closes the gap between the runner's ID check and the
+driver's own check. Matching ID bits cannot establish continuity.
+Verified `reset()` retains its existing readback and wait policy.
+
+The [v2 command](../cli-protocol.md#unverified-addressed-reset) emits a
+preflight row and terminal. The [runner](../../tools/hil_tmp11x_reset.py)
+checks the selected target, unknown trust, owner, observed command word,
+ticks, alert history and counters. Only passive queries follow issuance.
+The [serial gate](../../tools/hil_tmp11x_serial.py) requires `observe`,
+`volatile`, `addressed-reset` and exclusive access for this action and
+the existing verified campaign. The latter remains available on admitted
+v1 volatile-cycle images. No admitted image supports the new command.
+Optional board permissions remain off. Serial evidence is synthetic.
+
+The first CLI timeout case returned on time. Corrected its simulated
+deadline to the eleventh elapsed tick. The first 23-test run failed
+`power_on_image_cpp` because its changed-revision case expected a second
+read. The [regression](../../test/test_power_on_image.cpp) now requires
+one ID read, lost startup and image evidence, and no guard or write.
+An unchanged ID still exercises the failed guard. Both focused reruns
+and the final combined run passed.
+
+Release checks used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10.
+Logs include `build/p61/reset-early.log`, `reset-ctest.log`,
+`reset-build-final.log`, `reset-headers.log` and `reset-ctest-final.log`.
+
+```powershell
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_sync_api_test tmp11x_register_transport_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_trigger_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_reset_test tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_programming_test tmp11x_power_on_image_test
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_header_checks
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep|sync_api_cpp|register_transport_cpp|arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp|trigger_cpp|unverified_reset_cpp|reset_outcomes_cpp|reset_cpp|configuration_jobs_cpp|adoption_cpp|programming_cpp|power_on_image_cpp)$' --output-on-failure --no-tests=error
+```
+
+| Focused check | Result |
+| --- | --- |
+| Commands above | 17 executable targets and independent public headers built. 23/23 tests passed. [CLI traces](../../test/cli/operations.cpp) and [golden replies](../../test/cli/reset-unverified.golden) cover the model gates, owner interlocks, source 7, loss, late ACK and ambiguous failure. [Driver traces](../../test/test_unverified_reset.cpp) cover guard renewal, partial evidence and retained waits. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py` | 70 and 47 passed. Checked damaged evidence, wrap, interrupted responses, no retry, outstanding restoration, JSON, key=value and reviewed grants, narrower interpretations and withdrawal just before dispatch. [Compiled trials](../../test/test_hil_fixture.py) injected short transfers at both IDs, the guard and CONFIG. |
+| `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --protocol 2 --model MODEL reset-unverified` | TMP117/M/N and TMP119 passed with four combined reads, one CONFIG write and UNKNOWN trust. TMP116/N, default and explicit v1, retained TEMP and trigger-only combinations exited 2. |
+| `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version`, `python -B tools/check_doxygen.py` | 14 pinned hashes matched. Managed PlatformIO 6.2.0. Doxygen 1.13.2 passed 140 pages, anchors and local links. |
+| `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_firmware_image.py`, `python -B tools/test_check_package.py` | Six-model ledger, 35 ledger regressions, nine image checks and nine package regressions passed. |
+| `python -B scripts/check_promptset.py`, `git diff --check HEAD` | 70 stages and whitespace passed. |
+
 ## Remaining work
 
-Next, expose the bound unverified addressed reset and its distinct
-authorization. Preserve v1 and the existing verified reset route.
-Extend the profile checks when new image classes and firmware arrive.
+Next, extend image receipt validation and runner admission together for
+protocol 2. Bind the declared classes to the actual profile and linked
+capabilities. Preserve historical v1 rows, including stage 69 trace images.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts
 and forbidden-transfer tests. Full native, UBSan trap, package, firmware

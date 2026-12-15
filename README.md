@@ -586,6 +586,12 @@ On the same supported parts, use `resetUnverified()` after binding when
 trust is UNKNOWN and there is no unresolved dirty profile. It checks ID,
 waits for startup, checks EEPROM lock and BUSY, then reads CONFIG to form
 the command. That read can clear flags. Check `getAlertStatus()` for events.
+Pass a `TMP11x::ResetEvidence` object to retain the observed words, failed
+read pointer, attempted command and acknowledgement. A changed compatible
+revision stops the operation before the guard. Confirm the target again.
+The v2 host [`reset-unverified` command](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#unverified-addressed-reset)
+uses this overload. Both serial reset paths require `observe`, `volatile`,
+`addressed-reset` and exclusive access.
 Success means the command was acknowledged. Trust stays UNKNOWN. The next
 `adopt()` or `recover()` honors the reset interval, even after an uncertain
 write. Use adoption to check the live profile without writing.

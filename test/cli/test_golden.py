@@ -62,6 +62,16 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "reset-unverified":
+        preflight, = (r for r in records if r["type"] == "row")
+        assert preflight["last_config_source"] == "7" and preflight["alert_loss"] == "1"
+        assert [int(preflight[k]) for k in ("id_at", "guard_at", "config_at")] == [104, 109, 111]
+        assert preflight["config_raw"] == "1024" and ends[9]["command_word"] == "1026"
+        assert ends[9]["status"] == "OK" and ends[9]["acknowledged"] == "1"
+        assert ends[11]["initialized"] == "0" and ends[12]["trust"] == "UNKNOWN"
+        assert ends[13]["status"] == "NOT_INITIALIZED"
+        assert [(ends[i]["reads"], ends[i]["data_writes"]) for i in (6, 8, 10, 14)] == [
+            ("0", "0"), ("1", "0"), ("4", "1"), ("4", "1")]
     elif name == "trigger-only":
         issue = ends[11]
         assert issue["status"] == "OK" and issue["acknowledged"] == issue["write_attempts"] == "1"
@@ -255,6 +265,7 @@ if __name__ == "__main__":
     trial(sys.argv[1], "fault", ["--short-at", "3"])
     trial(sys.argv[1], "operations", [])
     trial(sys.argv[1], "protocol2", ["--protocol", "2"], protocol=2)
+    trial(sys.argv[1], "reset-unverified", ["--protocol", "2", "--stimulus", "shutdown"], protocol=2)
     trial(sys.argv[1], "trigger-only", ["--protocol", "2", "--stimulus", "shutdown"], protocol=2)
     trial(sys.argv[1], "adopt", ["--protocol", "2", "--stimulus", "continuous", "--short-at", "3"], protocol=2)
     trial(sys.argv[1], "retained-temp", ["--protocol", "2", "--retained-temp", "1", "--stimulus", "continuous",

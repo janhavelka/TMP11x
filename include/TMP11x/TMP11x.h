@@ -268,6 +268,20 @@ struct AdoptionEvidence {
   bool comparedDefaultsMatch{};                   ///< Compared fields only, conditional on owner reload evidence.
 };
 
+/// One unverified addressed reset. Complete reads survive a late return or live-state invalidation.
+struct ResetEvidence {
+  std::optional<std::uint32_t> identityAtMs;     ///< Complete ID tick. See identityInfo() for the word.
+  std::optional<EepromLockObservation> lock;     ///< Last complete EEPROM_UL, including EUN or BUSY.
+  std::optional<ConfigurationObservation> config; ///< Last complete CONFIG, possibly BUSY.
+  std::uint16_t guardReads{};                    ///< Complete EEPROM_UL reads including paced renewals.
+  std::uint16_t configReads{};                   ///< Complete flag-consuming CONFIG reads.
+  std::uint16_t observedFlags{};                 ///< Union of HIGH, LOW and READY across those reads.
+  std::optional<std::uint8_t> failedRead;        ///< Incomplete read attempt. CONFIG may have cleared flags.
+  std::optional<std::uint16_t> commandWord;      ///< Actual CONFIG payload if a write was attempted.
+  std::optional<std::uint32_t> completedAtMs;    ///< Attempt completion tick, including failure or timeout.
+  bool acknowledged{};                          ///< Physical command acknowledgement, even if late.
+};
+
 /// Origin and trust of a sample's hardware-offset evidence.
 enum class OffsetState : std::uint8_t {
   UNKNOWN,             ///< No offset evidence recorded.
@@ -635,8 +649,13 @@ class TMP11x {
   /// OK reports command acknowledgement only. Any command write attempt leaves trust UNKNOWN and
   /// retains the rounded 2 ms wait for the next initialization, adoption or reset.
   /// I2C_NOT_STARTED leaves trust UNKNOWN without a command wait.
+  /// A changed compatible revision stops preflight with INVALID_CONFIG before the guard.
   /// Inspect getAlertStatus() for historical flags. No replay or post-reset readback.
   Status resetUnverified();
+
+  /// Same operation, clearing out on entry and preserving partial evidence on failure.
+  /// Acknowledgement establishes issuance only. Reload and relock effects are unknown.
+  Status resetUnverified(ResetEvidence& out);
 
   /// Select continuous conversion or shutdown on an initialized, verified device.
   /// All three conversion setters use the binding's operation deadline and tracked

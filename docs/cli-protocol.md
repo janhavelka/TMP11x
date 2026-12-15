@@ -21,7 +21,8 @@ default to v1. The compiled host fixture accepts `--protocol 2` before
 boot. Both versions support the common commands below. V2 also offers
 [`unique-id`](cli-observations.md#raw-unique-id-words),
 [verify-only adoption](#verify-only-adoption),
-[retained TEMP](#retained-temp), [trigger-only one-shot](#trigger-only-one-shot) and
+[retained TEMP](#retained-temp), [trigger-only one-shot](#trigger-only-one-shot),
+[unverified addressed reset](#unverified-addressed-reset) and
 [witnessed power-on capture](#witnessed-power-on-capture). A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
@@ -100,6 +101,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `alert comparator polarity pin` | Comparator is alert/therm, polarity low/high, pin threshold/ready. |
 | `offset offset-value` | Opt into a guarded hardware offset where supported, or release management without overwriting calibration. |
 | `oneshot ms`, `reset` | Explicit bounded guarded one-shot, or typed model-gated addressed reset. One-shot requires desired shutdown and its own guarded baseline. |
+| `reset-unverified` (v2) | Issue one addressed reset on a bound, uninitialized TMP117/M/N or TMP119 with UNKNOWN trust and no unresolved dirty fields. No arguments. |
 | `trigger-only` (v2) | Issue one guarded one-shot in verified shutdown. No arguments, automatic mode change, wait for conversion or sample transfer. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
@@ -132,6 +134,41 @@ A continuous-fresh operation record includes `ready_at_admission`. A successful 
 Synchronous begin, recover, reset, setting and one-shot replies include `write_attempts` when the adapter supplies unsaturated counters across the driver call. The count includes failed attempts. Missing or saturated evidence yields null. The cycle trial compares this count with the change in since-boot counters, including when a command returns a logical failure.
 
 Protocol-v1 EEPROM routes observe volatile shadows. v1.0.0 provides no commissioning or bus-command route: there is no EEPROM programming, raw write, general-call reset or alert-response route. The runner's opt-in cycle trial restores the original cycle through the guarded settings API and verifies the stable profile, including any unmanaged offset. [Trial and restoration](testing.md#serial-acquisition-and-dry-run) · [Lifecycle and campaign contract](prompts/CLI_CONTRACT.md)
+
+### Unverified addressed reset
+
+Use `reset-unverified` only with stable power and exclusive ownership.
+The CLI rejects the command before I2C on v1 or TMP116/N, with extra
+arguments, while the device is busy or when the profile is ineligible.
+The verified `reset` route remains separate.
+Neither command falls back to the other or to a broadcast.
+
+The [driver](api-contracts.md#stage-57-adoption-trigger-and-reset-contract)
+honors any pending reset interval, reads DEVICE_ID and stops on a mismatch
+or changed compatible revision. After the rounded startup wait it checks
+EEPROM_UL. EUN blocks the command. BUSY requires a paced guard renewal,
+including when CONFIG reports BUSY. A single write to CONFIG carries
+`(config_raw & 0x07FC) | 2` from the last idle observation.
+
+Once the CLI calls the driver it emits one preflight row, even on a
+driver refusal. An earlier ownership refusal has no row.
+
+| Fields | Meaning |
+| --- | --- |
+| `id_at` | Completion tick for this ID read. If null, the envelope may still carry an earlier ID. |
+| `guard_reads guard_raw guard_at`, `config_reads config_raw config_at` | Complete read counts, last complete words and their completion ticks. Absent words and ticks are null. Late complete reads count. |
+| `failed_read observed_flags` | Pointer of an incomplete read or null, and the union of HIGH, LOW and READY across complete CONFIG reads. A failed CONFIG read can consume flags. |
+| [Alert history](cli-observations.md#retained-alert-history) | Source 7 identifies this preflight. Historical events survive loss of live trust. |
+
+The terminal includes `route_may_clear=57344`, `write_possible`,
+`write_attempts`, `profile_trust`, `initialized` and `startup_proven`.
+`command_word` and `completed_at` are null without an attempted write.
+`acknowledged=1` means the callback succeeded, even if the operation
+timed out. An attempt clears startup and initialization, marks possible
+alert loss, leaves trust UNKNOWN and retains the rounded 2 ms reset wait
+for the next managed operation. The command performs no readback or
+replay. Acknowledgement cannot establish reload or relock.
+[Requests](../test/cli/reset-unverified.in) and [fixture replies](../test/cli/reset-unverified.golden).
 
 ### Trigger-only one-shot
 

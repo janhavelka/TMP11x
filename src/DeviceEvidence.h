@@ -29,7 +29,7 @@ struct DeviceEvidence {
   void observeAlertResponse(const AlertResponse* response, AlertPinEffect route) noexcept;
   // One tracked guard read. Only callers that wait schedule a paced BUSY recheck.
   Status readGuard(OperationBudget& budget, std::optional<EepromLockObservation>* observation = nullptr);
-  Status readTimedGuard(OperationBudget& budget);
+  Status readTimedGuard(OperationBudget& budget, std::optional<EepromLockObservation>* observation = nullptr);
   // Consume one mapped shadow at the next index after the owner has established startup.
   Status readOriginal(EepromSnapshot& out, OperationBudget& budget);
   void observeProgramShutdown(std::uint16_t raw, const TransferResult& transfer) noexcept;

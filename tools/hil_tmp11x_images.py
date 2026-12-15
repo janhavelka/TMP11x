@@ -120,8 +120,26 @@ def profile_mutation(args):
 
 
 def mutating(args):
-    """Include single triggers in exclusive port and outstanding restoration checks."""
-    return profile_mutation(args) or bool(getattr(args, "trigger_only", None))
+    """Include single commands in exclusive port and outstanding restoration checks."""
+    return profile_mutation(args) or bool(getattr(args, "trigger_only", None) or getattr(args, "reset_unverified", False))
+
+
+def selects_reset(args):
+    return getattr(args, "reset_unverified", False) or "reset" in (getattr(args, "campaign", None) or ())
+
+
+def check_reset_image(args, image):
+    if not selects_reset(args):
+        return
+    classes = image["route_classes"]
+    # Historical verified reset is part of the v1 volatile campaign. It cannot issue reset-unverified.
+    if not getattr(args, "reset_unverified", False):
+        if not {"observe", "volatile-cycle"}.issubset(classes):
+            raise ValueError("verified reset requires observation and volatile-cycle routes")
+        if image["protocol"] == 1:
+            return
+    if image["protocol"] != 2 or not {"observe", "addressed-reset"}.issubset(classes):
+        raise ValueError("addressed reset requires a protocol 2 image with observe and addressed-reset")
 
 
 def accepted_image(args, inventory=INVENTORY):
@@ -143,6 +161,7 @@ def accepted_image(args, inventory=INVENTORY):
         raise TraceUnavailable("the selected image has no qualified trace route")
     if profile_mutation(args) and "volatile-cycle" not in row["route_classes"]:
         raise ValueError("volatile-cycle route is outside the accepted image")
+    check_reset_image(args, row)
     if getattr(args, "trigger_only", None) and (row["protocol"] != 2 or
             not {"observe", "trigger-only"}.issubset(row["route_classes"])):
         raise ValueError("trigger-only requires a protocol 2 image with observe and trigger-only")

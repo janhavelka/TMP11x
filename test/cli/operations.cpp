@@ -220,6 +220,106 @@ tmp11x_cli::Platform withRetainedTemp(Fixture& f) {
   return protocol2(f);
 }
 
+void resetUnverified() {
+  constexpr auto reset = "reset-unverified";
+  Harness legacy;
+  status(legacy, reset, "INVALID_PARAM");
+  CHECK(legacy.run("help").find(reset) == std::string::npos && legacy.f.bus.trace.empty());
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Harness h(model, protocol2);
+    auto& trace = h.f.bus.trace;
+    CHECK(h.run("help").find(reset) != std::string::npos);
+    status(h, "reset-unverified 0", "INVALID_PARAM");
+    if (model == Model::TMP116 || model == Model::TMP116N) {
+      status(h, reset, "UNSUPPORTED");
+      CHECK(trace.empty());
+      continue;
+    }
+    status(h, "reset", "NOT_INITIALIZED");
+    h.f.chip.words[1] = 0xEDAD;
+    const auto issued = h.run(reset);
+    CHECK(field(issued, "status", "OK") && field(issued, "acknowledged", "1"));
+    CHECK(field(issued, "config_raw", std::to_string(0xEDAD)) && field(issued, "command_word", "1454"));
+    CHECK(field(issued, "observed_flags", "57344") && field(issued, "first_source", "7"));
+    CHECK(field(issued, "pending_high", "1") && field(issued, "pending_low", "1") && field(issued, "alert_loss", "1"));
+    CHECK(field(issued, "write_attempts", "1") && field(issued, "completed_at", std::to_string(h.f.tick)));
+    CHECK(field(issued, "profile_trust", "UNKNOWN") && field(issued, "startup_proven", "0"));
+    CHECK(field(issued, "initialized", "0") && !h.f.device.getSettingsSnapshot().config);
+    CHECK(trace.size() == 4 && trace[0].tx[0] == 15 && trace[1].tx[0] == 4 && trace[2].tx[0] == 1);
+    CHECK(trace[3].tx == std::vector<std::uint8_t>({1, 5, 0xAE}));
+    allowedTransfers(h, true);
+    status(h, "reset", "NOT_INITIALIZED");
+    CHECK(trace.size() == 4);
+    status(h, "begin");
+    trace.clear();
+    status(h, reset, "INVALID_CONFIG");
+    CHECK(trace.empty());
+    h.f.chip.words[1] ^= 8;
+    status(h, "config");
+    trace.clear();
+    status(h, reset, "CONFIG_DIRTY");
+    status(h, "invalidate");
+    status(h, reset, "CONFIG_DIRTY");
+    status(h, "unbind");
+    status(h, reset, "NOT_BOUND");
+    CHECK(trace.empty());
+  }
+
+  Harness h(Model::TMP117, protocol2);
+  status(h, "watch 2 10");
+  status(h, reset, "BUSY");
+  status(h, "stop");
+  status(h, "trace-ready 2 500 3000");
+  status(h, reset, "BUSY");
+  status(h, "stop");
+  status(h, reset, "BUSY");
+  status(h, "stop");
+  status(h, "job start init 1000");
+  status(h, reset, "BUSY");
+  status(h, "job cancel", "CANCELLED");
+  status(h, reset, "BUSY");
+  status(h, "job result 1");
+  CHECK(h.f.bus.trace.empty());
+  status(h, "identity");
+  h.f.chip.words[15] = 0x3117;
+  status(h, reset, "INVALID_CONFIG");
+  CHECK(h.f.bus.trace.size() == 2);
+  h.f.chip.words[15] = 0x1116;
+  status(h, reset, "IDENTITY_MISMATCH");
+  CHECK(h.f.bus.trace.size() == 3 && !h.f.counts.dataWrites);
+
+  Harness unsafe(Model::TMP119, protocol2);
+  unsafe.f.chip.words[4] = 0x8000;
+  const auto refusal = unsafe.run(reset);
+  CHECK(field(refusal, "status", "EEPROM_UNSAFE") && field(refusal, "guard_raw", "32768"));
+  unsafe.f.chip.words[4] = 0;
+  status(unsafe, reset, "EEPROM_UNSAFE");
+  CHECK(unsafe.f.bus.trace.size() == 2 && !unsafe.f.counts.dataWrites);
+  for (auto outcome : {TMP11x::Err::I2C_SHORT_TRANSFER, TMP11x::Err::I2C_NACK_DATA, TMP11x::Err::OPERATION_TIMEOUT}) {
+    Harness fault(Model::TMP117, protocol2);
+    if (outcome == TMP11x::Err::I2C_SHORT_TRANSFER) fault.f.shortAt = 3;
+    if (outcome == TMP11x::Err::I2C_NACK_DATA) {
+      fault.f.bus.script.resize(4);
+      fault.f.bus.script.back().status = TMP11x::Status::Error(outcome, "ambiguous");
+    }
+    if (outcome == TMP11x::Err::OPERATION_TIMEOUT) {
+      fault.f.config.operationTimeoutMs = 11;  // Completion at tick 112, origin at tick 101.
+      CHECK(fault.f.device.bind(fault.f.config).ok());
+    }
+    const auto reply = fault.run(reset);
+    CHECK(field(reply, "status", TMP11x::errorName(outcome)) && field(reply, "alert_loss", "1"));
+    CHECK(field(reply, "acknowledged", outcome == TMP11x::Err::OPERATION_TIMEOUT ? "1" : "0"));
+    if (outcome == TMP11x::Err::I2C_SHORT_TRANSFER) {
+      CHECK(field(reply, "failed_read", "1") && field(reply, "config_raw", "null"));
+      CHECK(field(reply, "command_word", "null") && fault.f.bus.trace.size() == 3);
+    } else {
+      CHECK(field(reply, "command_word", "2") && field(reply, "write_possible", "1"));
+      CHECK(fault.f.bus.trace.size() == 4 && fault.f.counts.dataWrites == 1);
+    }
+    allowedTransfers(fault, true);
+  }
+}
+
 void triggerOnly() {
   const auto adopt = "adopt shutdown 0 1 0 0 alert low threshold unmanaged";
   Harness legacy;
@@ -787,6 +887,7 @@ int main() {
   adoption();
   powerOnImage();
   retainedTemperature();
+  resetUnverified();
   triggerOnly();
   manualAndAutomatic();
   destructiveJobFailure();

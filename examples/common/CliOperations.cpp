@@ -179,6 +179,7 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
     adoptionFields(reply_.terminal, evidence);
   } else if (name == "recover") status = device_.recover();
   else if (name == "reset") status = device_.reset();
+  else if (name == "reset-unverified") status = resetUnverified();
   else if (name == "shutdown" || name == "mode") {
     status = device_.setMode(name == "shutdown" ? Mode::SHUTDOWN : mode(args[0]));
   } else if (name == "cycle") status = device_.setCycle(static_cast<Cycle>(number<unsigned>(args[0])));

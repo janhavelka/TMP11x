@@ -333,6 +333,39 @@ void discovery(Device& device, const Platform& platform, Reply& out) {
 }
 }  // namespace
 
+::TMP11x::Status Cli::resetUnverified() {
+  ResetEvidence result{};
+  const auto status = device_.resetUnverified(result);
+  // The write invalidates live settings. Report only the driver's saved preflight words.
+  auto& row = reply_.addRow();
+  optionalNumber(row, "id_at", result.identityAtMs);
+  row.number("guard_reads", result.guardReads);
+  row.number("config_reads", result.configReads);
+  optionalNumber(row, "failed_read", result.failedRead);
+  if (result.lock) {
+    row.number("guard_raw", result.lock->raw);
+    optionalNumber(row, "guard_at", result.lock->observedAtMs);
+  } else {
+    row.add("guard_raw", "null");
+    row.add("guard_at", "null");
+  }
+  if (result.config) {
+    row.number("config_raw", result.config->raw);
+    row.number("config_at", result.config->observedAtMs);
+  } else {
+    row.add("config_raw", "null");
+    row.add("config_at", "null");
+  }
+  row.number("observed_flags", result.observedFlags);
+  alertHistory(device_, row);
+  optionalNumber(reply_.terminal, "command_word", result.commandWord);
+  optionalNumber(reply_.terminal, "completed_at", result.completedAtMs);
+  reply_.terminal.flag("acknowledged", result.acknowledged);
+  reply_.terminal.flag("initialized", device_.isInitialized());
+  reply_.terminal.flag("startup_proven", device_.getSettingsSnapshot().startupReady);
+  return status;
+}
+
 ::TMP11x::Status Cli::capturePowerOnImage() {
   // The v2 grammar requires all five owner assertions before dispatch.
   ::TMP11x::RegisterSnapshot scan{};

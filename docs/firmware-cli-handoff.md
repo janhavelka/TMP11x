@@ -33,6 +33,13 @@ an explicit quiescence assertion and successful adoption in shutdown.
 The v1 `volatile-cycle` class never admits this route. Keep the existing
 managed `oneshot` and observation campaigns separate.
 
+[Unverified addressed reset](cli-protocol.md#unverified-addressed-reset)
+requires a v2 image with `observe` and `addressed-reset`. None is admitted
+yet. Verified `--campaign reset` uses the original v1 `volatile-cycle`
+route or, on v2, also requires `addressed-reset`. Both paths require
+`observe`, `volatile`, `addressed-reset` and exclusive access in the grant.
+Neither an image declaration nor a previous volatile trial authorizes reset.
+
 Use the session header or passive session-zero `version` bootstrap. Match `protocol=1`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
 
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.

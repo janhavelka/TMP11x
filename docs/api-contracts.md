@@ -388,6 +388,18 @@ EUN set. An ACK ends the call without post-command observation. Check
 `getAlertStatus()` for events captured by `RESET_PREFLIGHT`. Ordinary
 settings and replay never set the reset bit.
 
+Both overloads stop with `INVALID_CONFIG` before the guard if a timely
+ID differs from a previous compatible revision. Recheck the target before
+any further mutation. Matching bits cannot establish physical continuity.
+`resetUnverified(ResetEvidence&)` clears the output on entry. It preserves
+the complete ID tick, last complete guard and CONFIG, counts of complete
+guard and CONFIG reads, and the union of HIGH, LOW and READY. An incomplete
+read records its pointer in `failedRead`. A late complete word still counts.
+Only a possible write records `commandWord` and `completedAtMs`.
+`acknowledged` reflects the physical callback even when the deadline
+wins. The [v2 CLI](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#unverified-addressed-reset)
+reports this evidence without another sensor read.
+
 Therm-mode low ≤ high and safe ordering of the two limit writes are
 mandatory library policy. Reject an inverted therm target before I²C.
 Alert mode imposes no ordering constraint. Both adoption routes accept a
