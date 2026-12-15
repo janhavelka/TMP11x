@@ -1,11 +1,13 @@
-"""Rehearse one PROGRAM job over native fixture pipes. Never open a serial port."""
+"""Rehearse PROGRAM and optional verified restoration over native fixture pipes."""
 
 from dataclasses import asdict
 
 import hil_tmp11x_budget as budget
 from hil_tmp11x_adoption import candidate_settings
-from hil_tmp11x_observations import TRANSPORT_ERRORS, expect, identity_fields, nullable_integer, shadow_pointers
-from hil_tmp11x_power_on import WITNESS
+from hil_tmp11x_observations import (
+    TRANSPORT_ERRORS, check_alert_history, expect, identity_fields, nullable_integer, shadow_pointers,
+)
+from hil_tmp11x_power_on import WITNESS, check_power_on
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 from hil_tmp11x_restoration import encoded, replace_json
 from hil_tmp11x_runner import TERMINAL_STATUSES, _check_operation_evidence, compiled_fixture
@@ -200,24 +202,28 @@ def _check_result(reply, control, model, targets, before, events):
                 ambiguous=ambiguous, awaiting_reload=idle, power_cycle_required=bool(power))
 
 
-async def _dispatch(session, args, targets, selection, before, initial, check):
+async def _counters(session, target):
+    end = (await session._request("xfer")).terminal
+    expect(end, status="OK", id=target, mux_writes=0, retained_reads=0)
+    if session._counter_error:
+        raise ProtocolError(session._counter_error)
+    return int(end["reads"]), int(end["data_writes"])
+
+
+async def _dispatch(session, args, targets, selection, before, initial, check, expected_token):
     model = session.expected.model
     _, _, pattern = _layout(model, targets, before)
     target = before["15"]
-
-    async def counters():
-        end = (await session._request("xfer")).terminal
-        expect(end, status="OK", id=target, mux_writes=0, retained_reads=0)
-        if session._counter_error:
-            raise ProtocolError(session._counter_error)
-        return int(end["reads"]), int(end["data_writes"])
 
     check()
     admission = (await session._request("job", "start", "program", str(args.job_timeout_ms), *selection)).terminal
     expect(admission, status="OK", kind="PROGRAM", read_kind="null", id=target)
     token = str(integer(admission, "token", 1, U32_MAX))
-    reads, writes = await counters()
-    if reads != int(initial["reads"]) or writes:
+    # This fresh fixture has no other jobs. Reject a reused or foreign token
+    # before the first confirmed poll, including when every word was skipped.
+    expect(admission, token=expected_token)
+    reads, writes = await _counters(session, target)
+    if (reads, writes) != initial:
         raise ProtocolError("PROGRAM admission caused traffic")
     events = ""
     steps = []
@@ -240,12 +246,12 @@ async def _dispatch(session, args, targets, selection, before, initial, check):
             if control["status"] not in (TERMINAL_STATUSES - {"CANCELLED"}) | {"IN_PROGRESS"}:
                 raise ProtocolError("invalid PROGRAM poll outcome")
         expect(control, token=token, id=target)
-        new_reads, new_writes = await counters()
+        new_reads, new_writes = await _counters(session, target)
         delta = new_reads - reads, new_writes - writes
         if delta not in ((0, 0), (1, 0), (0, 1)) or (cancel and delta != (0, 0)):
             raise ProtocolError("unexpected PROGRAM step traffic")
         reads, writes = new_reads, new_writes
-        expect(control, write_possible=int(writes > 0))
+        expect(control, write_possible=int(writes > initial[1]))
         events += "R" * delta[0] + "W" * delta[1]
         if not pattern.startswith(events):
             raise ProtocolError("unexpected PROGRAM transfer order")
@@ -253,11 +259,134 @@ async def _dispatch(session, args, targets, selection, before, initial, check):
         if control["status"] != "IN_PROGRESS":
             break
     taken = await session._request("job", "result", token, program_result=True)
-    if await counters() != (reads, writes):
+    if await _counters(session, target) != (reads, writes):
         raise ProtocolError("PROGRAM result caused traffic")
     plan = _check_result(taken, control, model, targets, before, events)
     return dict(ok=control["status"] == "OK", stopped=stopped, admission=admission,
                 steps=steps, result=asdict(taken), plan=plan)
+
+
+def _check_reload(reply, job, model, cycle, reads):
+    """Cross-check the retained plan and the settled fake's issued-word scan."""
+    end = reply.terminal
+    dispatch = job["result"]["terminal"]
+    token = job["admission"]["token"]
+    target = dispatch["id"]
+    expect(end, token=token, cycle_req=cycle["req"], id=target)
+    if len(reply.rows) != 2:
+        raise ProtocolError("missing reload history")
+    history, alerts = reply.rows
+    expect(history, original_id=target, provenance="UNKNOWN", awaiting_reload=1)
+    for key in ("selected", "issued", "failed", "completed", "skipped", "ambiguous", "power_cycle_required",
+                "unlock_status", "unlock_detail", "last_possible_write_ms"):
+        expect(history, **{key: dispatch[key]})
+    if ({k: v for k, v in history.items() if k.startswith("target_")} !=
+            {k: v for k, v in dispatch.items() if k.startswith("target_")}):
+        raise ProtocolError("reload targets changed")
+    check_alert_history(alerts, 2, programming=True)
+    expect(alerts, alert_loss=1, last_config_source=9)
+
+    issued = job["plan"]["issued"]
+    order = [15, 4, *(p for p in range(1, 9) if issued & (1 << p))]
+    complete = end["status"] in ("OK", "CONFIG_MISMATCH")
+    if not complete and end["status"] not in TRANSPORT_ERRORS:
+        raise ProtocolError("unexpected fixture reload outcome")
+    if not 1 <= reads <= len(order) or (complete and reads != len(order)):
+        raise ProtocolError("reload read count disagrees with issued words")
+    prefix = order[:reads - int(not complete)]
+    if 15 in prefix:
+        expect(end, raw=target, compatible=1)
+        identity_fields(end, model)
+    else:
+        expect(end, raw="null")
+    if 4 in prefix:
+        expect(end, guard_raw=0)
+        guard = integer(end, "guard_at", 0, U32_MAX)
+        # The fixed clock advances only during driver calls. Both the
+        # timed idle check and reload have 1000 ms budgets. Their waits
+        # include one extra tick each for the unknown clock phase.
+        last = integer(job["result"]["rows"][0], "last_at", 0, U32_MAX)
+        if not 8 + 4 <= ((guard - last) & U32_MAX) < 2000:
+            raise ProtocolError("reload guard outside the idle and startup interval")
+    else:
+        expect(end, guard_raw="null", guard_at="null")
+    checked = prefix[2:]
+    config_at = integer(alerts, "last_config_at", 0, U32_MAX)
+    if 1 in checked:
+        if not 0 < ((config_at - guard) & U32_MAX) < 1000:
+            raise ProtocolError("reload CONFIG outside the guard interval")
+        config = integer(end, "readback_1", 0, 65535)
+        expect(alerts, therm_high=config >> 15 if config & 0x10 else "null")
+    else:
+        expect(alerts, therm_high="null")
+        if (integer(dispatch, "last_possible_write_ms", 0, U32_MAX) - config_at) & 0x80000000:
+            raise ProtocolError("unexpected CONFIG observation after programming")
+    if {k for k in end if k.startswith("readback_")} != {f"readback_{p}" for p in checked}:
+        raise ProtocolError("reload readback differs from checked prefix")
+    mismatched = 0
+    for p in checked:
+        raw = integer(end, f"readback_{p}", 0, 65535)
+        if p == 1 and raw & 0x1000:
+            raise ProtocolError("busy CONFIG cannot verify stored bits")
+        if (raw ^ int(dispatch[f"target_{p}"])) & (0x07fc if p == 1 else 0xffff):
+            mismatched |= 1 << p
+    expect(end, checked=_mask(checked), mismatched=mismatched, route_may_clear=0xe000 if issued & 2 else 0,
+           reloaded_locked=int(complete), eeprom_unsafe=int(not complete),
+           failed_ptr="null" if complete else order[reads - 1])
+    if complete:
+        expect(end, status="CONFIG_MISMATCH" if mismatched else "OK", detail=mismatched)
+    return complete and not mismatched
+
+
+async def _capture(session, target, counts, check, evidence):
+    # Unlike a read-only campaign, this session has earlier data writes.
+    # Compare against the exact count at the preceding checked boundary.
+    check()
+    reply = await session._request("power-on-image", *WITNESS)
+    after = await _counters(session, target)
+    if after[1] != counts[1]:
+        raise ProtocolError("unexpected write during PROGRAM capture")
+    check_power_on(reply, str(target), session.expected.model, after[0] - counts[0], programming=True)
+    evidence.update(capture=asdict(reply), reads=after[0], writes=after[1])
+    if reply.terminal["status"] != "OK":
+        return None
+    expect(reply.terminal, id=target)
+    return {row["ptr"]: int(row["raw"]) for row in reply.rows}
+
+
+async def _finish(session, job, check, evidence):
+    """Use one explicitly requested power cycle per unlocked, successful session."""
+    token = job["admission"]["token"]
+    target = job["result"]["terminal"]["id"]
+    last = job["steps"][-1]
+    reads, writes = last["reads"], last["writes"]
+    if job["plan"]["issued"]:
+        check()
+        idle = (await session._request("program-idle", token, "same-target", "exclusive", "sole-alias")).terminal
+        expect(idle, token=token, id=target, idle_verified=int(idle["status"] == "OK"))
+        if await _counters(session, target) != (reads + 1, writes):
+            raise ProtocolError("unexpected idle traffic")
+        evidence["idle"] = idle
+        if idle["status"] != "OK":
+            return None
+        check()
+        cycle = (await session._request("fixture-power-cycle", token, "confirm-power-cycle")).terminal
+        expect(cycle, status="OK", token=token, id=target, simulated=1, cycle_req=cycle["req"])
+        if await _counters(session, target) != (reads + 1, writes):
+            raise ProtocolError("simulated power cycle caused traffic")
+        evidence["cycle"] = cycle
+        check()
+        reply = await session._request("program-reload", token, cycle["req"], "witnessed-power-cycle", *WITNESS[1:])
+        after = await _counters(session, target)
+        if after[1] != writes:
+            raise ProtocolError("unexpected write during reload verification")
+        evidence.update(reload=asdict(reply), reads=after[0], writes=writes)
+        if not _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1):
+            return None
+        reads = after[0]
+    # A fully skipped job never unlocked. Its original boot witness still applies.
+    evidence["after"] = {}
+    return await _capture(session, target, (reads, writes), check, evidence["after"])
 
 
 async def run_fixture(args, verify, *, short_at=None):
@@ -270,7 +399,7 @@ async def run_fixture(args, verify, *, short_at=None):
             or (args.cancel_after_steps is not None and args.cancel_after_steps < 0)):
         raise ValueError("invalid fixture selection, confirmation or deadline")
     selection = _selection(args.model, targets, args.acknowledge_traceability_loss)
-    _selection(args.model, restore, args.acknowledge_traceability_loss)
+    restoration = _selection(args.model, restore, args.acknowledge_traceability_loss)
 
     def check_grant():
         if encoded(verify()) != encoded(grant):
@@ -281,7 +410,7 @@ async def run_fixture(args, verify, *, short_at=None):
     budget.enroll(ledger, args.physical_unit, args.model, dict.fromkeys(budget.LOCATIONS, 0))
     budget.preview(ledger, scope)
     async with compiled_fixture(args.executable, args.model, args.library, protocol=2, short_at=short_at,
-                                program_mask=_mask(targets)) as session:
+                                program_mask=_mask(targets), program_pair=args.restore_after_reload) as session:
         await session.connect()
         size = len(shadow_pointers(args.model))
         for cmd, expected in (("version", {}), ("bus", dict(bus_hz=100000, authorized_mask=1)),
@@ -301,13 +430,53 @@ async def run_fixture(args, verify, *, short_at=None):
         check_grant()
         visit = budget.reserve(ledger, grant, before)
 
+        program = before_restore = None
+
         def check():
             check_grant()
-            budget.check_reservation(ledger, grant, visit, before)
+            budget.check_reservation(ledger, grant, visit, before, program=program, before_restore=before_restore)
 
-        result = await session._bounded(_dispatch, session, args, targets, selection, before,
-                                        capture.after_capture, check)
-    evidence = dict(source="compiled-fixture", physical="NOT RUN", physical_unit=args.physical_unit,
-                    visit=visit, closed=False, preimage=asdict(capture), **result)
+        evidence = dict(source="compiled-fixture", physical="NOT RUN", physical_unit=args.physical_unit,
+                        visit=visit, closed=False, preimage=asdict(capture))
+        initial = int(capture.after_capture["reads"]), 0
+        for phase, words, command in (("program", targets, selection), ("restore", restore, restoration)):
+            job = await session._bounded(_dispatch, session, args, words, command, before_restore or before,
+                                         initial, check, 1 if phase == "program" else 2)
+            if phase == "program":
+                evidence.update(job)
+            else:
+                evidence["restoration"] = job
+            if not args.restore_after_reload:
+                break
+            evidence["ok"] = False
+            if not job["ok"]:
+                break
+            # Keep the original result even if the next reply is lost.
+            replace_json(args.output / "result.json", evidence)
+            finish = {}
+            evidence[phase + "_finish"] = finish
+            after = await session._bounded(_finish, session, job, check, finish)
+            if after is None:
+                break
+            check()
+            masks = {k: job["plan"][k] for k in ("issued", "skipped", "ambiguous", "failed")}
+            result = budget.reconcile(ledger, grant, visit, phase, after=after, **masks)
+            if not result["verified"]:
+                break
+            if phase == "restore":
+                evidence.update(ok=True, closed=True)
+                break
+            program = result
+            replace_json(args.output / "result.json", evidence)
+            fresh = {}
+            evidence["restore_preimage"] = fresh
+            counts = finish["after"]["reads"], finish["after"]["writes"]
+            original = await session._bounded(_capture, session, before["15"], counts, check, fresh)
+            if original is None:
+                break
+            check()
+            budget.begin_restore(ledger, grant, visit, original)
+            before_restore = original
+            initial = fresh["reads"], fresh["writes"]
     replace_json(args.output / "result.json", evidence)
     return evidence

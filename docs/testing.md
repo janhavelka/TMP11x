@@ -62,8 +62,8 @@ below before running them.
 | `cli_trace_cpp` | Exercise the firmware-timed CONFIG trace through the shared CLI on six BOM selections, including contention, `stop`, transfer faults and argument bounds. |
 | `cli_scratch_cpp` | Check all 20 model and shadow combinations, guard order, consent, ownership, refusal before START, late ACK and ambiguous write effects. |
 | `cli_program_cpp` | Exercise [PROGRAM](../test/cli/program.cpp) on six models, including full masks, skipped words, shutdown mismatch, ownership, cancellation, timeout, lost ACK and partial evidence. |
-| `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed settings and data request with successful and short final idle reads. Reject PROGRAM in ordinary, retained and scratch-only fixtures. |
-| `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check reservations, grants, step traffic, partial results and interrupted sessions. |
+| `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
+| `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check both reservations, grants, step traffic, partial results, interrupted sessions, reload evidence and verified restoration. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
 | `hil_runner_budget` | Run [host ledger tests](../test/test_hil_budget.py) with two competing processes, runner loss, failed storage, moved units, changed ID words, ambiguous writes, verified skips and restoration holds. Also check offline estimates against all three grant formats. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
@@ -179,15 +179,20 @@ requires explicit consent and token-bound polls. The fake independently
 arms pointers 2 and 8 (decimal mask 260). The mask constrains simulated
 session writes. It grants no hardware access and reserves no cycles.
 
-Expect 10 reads and four data writes, including shutdown and unlock.
+Expect 10 reads and four data writes through job retrieval, including
+shutdown and unlock. [Verification](cli-protocol.md#host-program-verification)
+adds one idle read, a simulated power cycle outside the driver and four
+reads for ID, EEPROM_UL, THIGH and the data word. Expect 15 reads total.
 Repeat with `--short-at 10` to interrupt the idle proof for pointer 8.
 Both words remain issued. Only pointer 2 has completed. The
 [terminal operation](../test/cli/program-fault.golden) reports the short
-read even though result retrieval succeeds.
+read even though result retrieval succeeds. The explicit finish still
+checks both words. Use `--short-at 15` instead to lose the last readback.
+Only THIGH has a checked value in that case.
 
 ### Programming rehearsal
 
-Use `program-fixture` to run a single manual PROGRAM job on a new fake.
+Use `program-fixture` to run a manual PROGRAM job on a new fake.
 Use a fresh output directory under `build/`. The runner creates it.
 This command accepts no serial port, physical image or owner ledger.
 The fake starts in shutdown with stored CONFIG 1024, limits zero and
@@ -231,10 +236,29 @@ to stop just after issuing THIGH.
 Expect nine preimage reads, then ten reads and four writes for the full
 example. Inspect `result.json` for step counters, original words, masks
 and the operation status. A successful job has `issued=completed=260`
-and awaits reload. The runner leaves the reservation open even on
-success. A lost reply can leave only the ledger. The rehearsal never
-replays a write, performs a reload or verifies restoration. Never use
-fixture results or a simulated ledger as physical evidence.
+and awaits reload. By default the runner leaves the reservation open
+even on success. A lost reply can leave only the ledger.
+
+Add **`--restore-after-reload`** with a new output directory to exercise
+both sessions. This selects `--program-pair 1` on the fake. It permits
+one more shutdown and session on the same armed locations after the first
+cycle. The runner rechecks the grant, prior spending and remaining charges
+before each possible mutation. After a successful job with issued words
+it requests a timed idle check, a simulated power cycle, then readback
+with the cycle request ID. It checks the original masks, guard, CONFIG
+effects and every issued word before taking another complete power-on
+image. A fully skipped job uses the unchanged boot witness and needs no
+cycle. Only a verified skip removes a debit.
+
+The runner records the first result and takes a fresh capture before
+starting the reserved restoration. It repeats verification for the second
+job. Expect 66 reads, eight writes, both ID and shadow images and
+`closed=true` for the example. Pointers 2 and 8 each cost two cycles.
+Inspect `program_finish`, `restore_preimage`, `restoration` and
+`restore_finish` in `result.json` alongside the original job. A failed
+job, incomplete scan or mismatch stops the pair. Keep the open ledger
+and available results. There is no automatic replay or restart. Never
+use fixture results or a simulated ledger as physical evidence.
 
 ### Programming budget
 

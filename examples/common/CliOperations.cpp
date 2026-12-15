@@ -134,6 +134,13 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   if (name == "job") return job(args, count);
   if (name == "watch") return startWatch(args, count);
   if (device_.getOperationSnapshot().state != OperationState::FREE) return busy;
+#if TMP11X_CLI_PROGRAM
+  if (name == "program-idle" || name == "fixture-power-cycle" || name == "program-reload") {
+    return finishProgram(name, number<std::uint32_t>(args[0]),
+                         name == "program-reload" ? number<std::uint32_t>(args[1]) : 0);
+  }
+  if (name == "bind" || name == "unbind" || name == "end" || name == "invalidate") idleVerified_ = false;
+#endif
   if (name == "trace-ready") return startTrace(number<std::uint32_t>(args[0]),
       number<std::uint32_t>(args[1]), number<std::uint32_t>(args[2]));
   if (name == "bind") {
@@ -296,7 +303,16 @@ Status Cli::job(const Word* args, std::size_t count) {
       operationFields(reply_.addOperation(), result);
       if (platform_.protocol == Protocol::V2 && result.adoption) adoptionFields(reply_.terminal, *result.adoption);
 #if TMP11X_CLI_PROGRAM
-      if (result.program) programFields(*result.program);
+      if (result.program) {
+        const auto& plan = *result.program;
+        programFields(plan);
+        // Only a possible unlock leaves a session for this token to finish.
+        if (plan.unlockStatus && !plan.unlockStatus->is(Err::I2C_NOT_STARTED)) {
+          programTarget_ = plan.original.identity;
+        } else {
+          programToken_ = {};
+        }
+      }
 #endif
     }
     return status;

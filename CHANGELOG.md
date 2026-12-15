@@ -28,7 +28,9 @@ failures and reload requirements. Current firmware profiles reject this grammar.
 Added `program-fixture` to rehearse one PROGRAM job over native pipes.
 The runner checks a simulated grant, reserves programming and restoration
 before admission and checks each step against the transfer counters.
-The simulated visit remains open pending reload evidence.
+By default the visit remains open. With `--restore-after-reload` the
+runner checks a simulated power cycle and readback after each session
+that issued writes. It closes the visit only after verified restoration.
 
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1

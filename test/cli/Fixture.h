@@ -87,10 +87,13 @@ struct Fixture {
 #if TMP11X_CLI_PROGRAM
   std::uint32_t programTick{};
   std::uint16_t programMask{};
+  bool shutdownArmed{};
+  bool armRestoration{};
 
   bool enableProgram(std::uint16_t locations) {
     if (!locations || (locations & ~0x01EE)) return false;
     programMask = locations;
+    shutdownArmed = true;
     chip.generalCallImage = chip.words;
     chip.armSession(locations);
     config.i2cWrite = programWrite<false>;
@@ -106,8 +109,9 @@ struct Fixture {
     // callback may unlock or visit an independently armed location.
     const bool allowed = length == 3 && (session
         ? tx[0] == 4 || (tx[0] <= 8 && (f.programMask & (1u << tx[0])))
-        : !f.counts.dataWrites && tx[0] == 1 && (tx[1] & 0xFC) == 4 && !(tx[2] & 3));
+        : f.shutdownArmed && tx[0] == 1 && (tx[1] & 0xFC) == 4 && !(tx[2] & 3));
     if (!allowed) return TMP11x::Status::Error(TMP11x::Err::I2C_NOT_STARTED, "Fixture write not armed");
+    if (!session) f.shutdownArmed = false;
     const auto status = TMP11x::test::FakeTmp11xBus::write(addr, tx, length, timeout, &f.bus);
     if (!status.is(TMP11x::Err::I2C_NOT_STARTED)) f.increment(f.counts.dataWrites);
     return status;
@@ -125,6 +129,19 @@ struct Fixture {
     p.bindMask = p.discoverMask = 1u << (config.i2cAddress - 0x48);
     p.user = this;
     p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
+#if TMP11X_CLI_PROGRAM
+    if (programMask) p.cycleFixture = [](void* user) {
+      auto& f = *static_cast<Fixture*>(user);
+      if (f.chip.words[4] & 0x4000) return TMP11x::Status::Error(TMP11x::Err::EEPROM_UNSAFE, "Still busy");
+      f.chip.powerOn();
+      if (f.armRestoration) {
+        f.chip.armSession(f.programMask);
+        f.armRestoration = false;
+        f.shutdownArmed = true;
+      }
+      return TMP11x::Status::Ok();
+    };
+#endif
     p.resolutionUs = 1;
     p.nowUs = [](void* user) {
       auto& f = *static_cast<Fixture*>(user);
@@ -211,6 +228,11 @@ struct Fixture {
     const auto status = TMP11x::test::FakeTmp11xBus::writeRead(addr, tx, length, rx, capacity, timeout, &f.bus);
 #if TMP11X_CLI_DEDICATED
     if (!status.ok()) f.scratchPointer = 0;  // A read fault stops the fake's commissioning scenario.
+#endif
+#if TMP11X_CLI_PROGRAM
+    // The fake stops its write gate on a read fault, even if a later
+    // explicit verification finishes the pending session.
+    if (!status.ok()) f.shutdownArmed = false;
 #endif
     return status;
   }

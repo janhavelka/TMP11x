@@ -80,7 +80,8 @@ def _check_linked_profile(image, row, elf):
     """Only the board configuration can attest to the selected protocol and adapter permissions."""
     # PROGRAM is host-only. Even a dedicated scratch receipt grants no
     # programming route. The runner also checks this with just the BIN.
-    for marker in (b"program-step TOKEN", b"confirm-nonvolatile"):
+    for marker in (b"program-step TOKEN", b"confirm-nonvolatile", b"program-idle",
+                   b"fixture-power-cycle", b"program-reload"):
         if marker in image or (elf is not None and marker in elf):
             raise ValueError("firmware profile contains host-only programming grammar")
     if row["protocol"] == 1:

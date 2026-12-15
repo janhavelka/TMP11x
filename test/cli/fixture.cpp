@@ -142,6 +142,7 @@ int main(int argc, char** argv) {
   unsigned absent = 0;
 #if TMP11X_CLI_PROGRAM
   std::uint16_t programMask = 0;
+  bool pair = false;
 #elif TMP11X_CLI_DEDICATED
   unsigned scratchWord = 0;
 #endif
@@ -149,6 +150,10 @@ int main(int argc, char** argv) {
     const std::string_view key = argv[i];
 #if TMP11X_CLI_PROGRAM
     if (key == "--program-mask" && !programMask && i + 1 < argc && positiveDecimal(argv[i + 1], programMask)) continue;
+    if (key == "--program-pair" && !pair && i + 1 < argc && std::string_view(argv[i + 1]) == "1") {
+      pair = true;
+      continue;
+    }
 #elif TMP11X_CLI_DEDICATED
     if (key == "--scratch-word" && !scratchWord && i + 1 < argc && positiveDecimal(argv[i + 1], scratchWord)) continue;
 #endif
@@ -244,6 +249,7 @@ int main(int argc, char** argv) {
   // Both the requested and restored stored CONFIG must start in shutdown.
   fixture.chip.words[1] |= 0x0400;
   if (!fixture.enableProgram(programMask)) return 2;
+  fixture.armRestoration = pair;
   fixture.advanceClock = true;
 #elif TMP11X_CLI_DEDICATED
   if (!fixture.enableScratch(scratchWord)) return 2;

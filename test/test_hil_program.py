@@ -50,8 +50,12 @@ class Program(unittest.TestCase):
     def verify(self):
         return hil.check_grant(self.source.read_bytes(), self.args)
 
-    def visit(self):
+    def recorded_visit(self):
         visit, = json.loads(self.ledger.read_bytes())["units"]["fake1"]["visits"]
+        return visit
+
+    def visit(self):
+        visit = self.recorded_visit()
         self.assertFalse(visit["closed"])
         self.assertIsNone(visit["program"])
         self.assertEqual(visit["charged"], visit["cost"]["reserve"])
@@ -69,6 +73,17 @@ class Program(unittest.TestCase):
     def command(self, *extra):
         return subprocess.run([sys.executable, "-B", ROOT / "tools/hil_tmp11x_runner.py", *self.argv, *extra],
                               capture_output=True, timeout=20)
+
+    def pair(self, **kw):
+        self.args.restore_after_reload = True
+        result = asyncio.run(program.run_fixture(self.args, self.verify, **kw))
+        visit = self.recorded_visit()
+        self.assertEqual(result, json.loads((self.output / "result.json").read_bytes()))
+        self.assertEqual(result["physical"], "NOT RUN")
+        self.assertEqual(result["visit"], visit["id"])
+        self.assertEqual(result["ok"], visit["closed"])
+        self.assertEqual(result["closed"], visit["closed"])
+        return result, visit
 
     def validate(self, result, events):
         return program._check_result(runner.Reply(**result["result"]), result["steps"][-1]["reply"],
@@ -116,6 +131,138 @@ class Program(unittest.TestCase):
         self.assertEqual(result["plan"]["skipped"], 256)
         self.assertEqual(result["steps"][-1]["writes"], 0)
         self.assertFalse(result["plan"]["awaiting_reload"])
+
+    def test_paired_cli_and_reload_evidence(self):
+        self.prepare()
+        completed = self.command("--restore-after-reload")
+        self.assertEqual(completed.returncode, 0, completed.stderr)
+        result = json.loads(completed.stdout)
+        self.assertTrue(result["closed"])
+        visit = self.recorded_visit()
+        self.assertEqual(visit["charged"], {"2": 2, "8": 2})
+        self.assertEqual(visit["before"]["8"], visit["restore"]["after"]["8"])
+        self.assertEqual(visit["before_restore"]["8"], 42330)
+        self.assertEqual(visit["before_restore"], visit["program"]["after"])
+        self.assertEqual(result["restore_finish"]["after"]["reads"], 66)
+        self.assertEqual(result["restore_finish"]["after"]["writes"], 8)
+        for phase, token, raw in (("program", "1", "42330"), ("restore", "2", "17476")):
+            finish = result[phase + "_finish"]
+            cycle = finish["cycle"]
+            self.assertEqual(cycle["token"], token)
+            self.assertEqual(cycle["simulated"], "1")
+            end = finish["reload"]["terminal"]
+            self.assertEqual((end["token"], end["cycle_req"], end["readback_8"]), (token, cycle["req"], raw))
+            self.assertEqual((end["checked"], end["mismatched"], end["reloaded_locked"]), ("260", "0", "1"))
+        with self.assertRaisesRegex(ValueError, "insufficient"):
+            budget.preview(self.ledger, visit["grant"]["scope"])
+
+    def test_pair_on_all_models_and_verified_skips(self):
+        for model in sorted(hil.MODELS):
+            self.prepare(model=model, program_words="1:2044,2:0,3:32768,5:0,6:65535,7:65534,8:123",
+                         restore_words="1:1024,2:0,3:0,5:4369,6:8738,7:13107,8:17476",
+                         cycle_budget="1:2,2:2,3:2,5:2,6:2,7:2,8:2")
+            result, visit = self.pair()
+            self.assertTrue(result["closed"])
+            for phase in ("program", "restore"):
+                self.assertEqual(visit[phase]["issued"], 490)
+                self.assertEqual(visit[phase]["skipped"], 4)
+                end = result[phase + "_finish"]["reload"]["terminal"]
+                self.assertEqual(end["route_may_clear"], "57344")
+                self.assertNotIn("readback_2", end)
+                self.assertEqual(end["readback_7"], "65534" if phase == "program" else "13107")
+            self.assertEqual(visit["charged"]["2"], 0)
+            self.assertEqual(sum(visit["charged"].values()), 12)
+        finish = result["program_finish"]
+        for value in ("null", "0", finish["reload"]["terminal"]["guard_at"]):
+            reply = runner.Reply(**deepcopy(finish["reload"]))
+            reply.rows[1]["last_config_at"] = value
+            with self.assertRaises(runner.ProtocolError):
+                program._check_reload(reply, result, model, finish["cycle"], 8)
+        reply = runner.Reply(**deepcopy(finish["reload"]))
+        reply.rows[1]["therm_high"] = "1"
+        with self.assertRaisesRegex(runner.ProtocolError, "therm_high"):
+            program._check_reload(reply, result, model, finish["cycle"], 8)
+        self.prepare(program_words="2:0,8:17476")
+        result, visit = self.pair()
+        self.assertTrue(result["closed"])
+        self.assertEqual(visit["charged"], {"2": 0, "8": 0})
+        for phase in ("program", "restore"):
+            self.assertNotIn("cycle", result[phase + "_finish"])
+            self.assertEqual(result[phase + "_finish"]["after"]["writes"], 0)
+
+    def test_interrupted_pair_keeps_hold(self):
+        for read in (19, 20, 21, 22, 23, 24, 33, 42, 52, 53, 57, 66):
+            with self.subTest(read=read):
+                self.prepare()
+                result, visit = self.pair(short_at=read)
+                self.assertFalse(visit["closed"])
+                self.assertEqual(visit["charged"], {"2": 2, "8": 2})
+                self.assertIsNone(visit["restore"])
+                self.assertEqual(visit["program"] is None, read <= 33)
+                self.assertEqual("restoration" in result, read > 42)
+                if read in (24, 57):
+                    finish = result["program_finish" if read == 24 else "restore_finish"]
+                    end = finish["reload"]["terminal"]
+                    self.assertEqual((end["failed_ptr"], end["checked"], end["eeprom_unsafe"]), ("8", "4", "1"))
+                    self.assertNotIn("readback_8", end)
+                if read in (20, 53):
+                    self.assertNotIn("cycle", result["program_finish" if read == 20 else "restore_finish"])
+                with self.assertRaisesRegex(ValueError, "outstanding"):
+                    budget.preview(self.ledger, visit["grant"]["scope"])
+
+    def test_corrupted_reload_evidence(self):
+        self.prepare()
+        result, _ = self.pair()
+        finish = result["program_finish"]
+        for index, key, value in ((0, "issued", "4"), (0, "target_8", "0"), (0, "last_possible_write_ms", "0"),
+                                  (1, "last_config_source", "8"), (-1, "cycle_req", "1"), (-1, "checked", "4"),
+                                  (-1, "readback_8", "0"), (-1, "readback_7", "0"), (-1, "guard_raw", "32768"),
+                                  (-1, "guard_at", "0"), (-1, "guard_at", result["result"]["rows"][0]["last_at"]),
+                                  (-1, "eeprom_unsafe", "1"), (-1, "mismatched", "4"), (-1, "failed_ptr", "8")):
+            reply = runner.Reply(**deepcopy(finish["reload"]))
+            (reply.terminal if index == -1 else reply.rows[index])[key] = value
+            with self.subTest(key=key), self.assertRaises(runner.ProtocolError):
+                program._check_reload(reply, result, "TMP117", finish["cycle"], 4)
+        reply = runner.Reply(**deepcopy(finish["reload"]))
+        reply.terminal.update(readback_8="0", mismatched="256", status="CONFIG_MISMATCH", detail="256")
+        self.assertFalse(program._check_reload(reply, result, "TMP117", finish["cycle"], 4))
+
+    def test_renew_authority_before_each_cycle_and_restoration(self):
+        send = runner.FixtureSession._send
+        for boundary in ("first cycle", "second cycle", "restore", "lost reply"):
+            self.prepare()
+            starts = cycles = 0
+
+            async def intercept(session, frame):
+                nonlocal starts, cycles
+                if b" job start program " in frame:
+                    starts += 1
+                    if starts == 2:
+                        self.assertEqual(self.recorded_visit()["before_restore"]["8"], 42330)
+                if b" fixture-power-cycle " in frame:
+                    cycles += 1
+                await send(session, frame)
+                if b" program-idle " in frame and boundary == ("first cycle" if starts == 1 else "second cycle"):
+                    self.source.write_bytes(self.source.read_bytes() + b"\n")
+                if starts == 2 and b" job program-step " in frame and boundary == "restore":
+                    units = budget._load(self.ledger)
+                    units["fake1"]["visits"][-1]["charged"]["8"] = 1
+                    budget._publish(self.ledger, units)
+                if b" fixture-power-cycle " in frame and boundary == "lost reply":
+                    raise ConnectionError("lost reply")
+
+            with patch.object(runner.FixtureSession, "_send", intercept):
+                if boundary == "restore":
+                    result, visit = self.pair()
+                    self.assertIn("reservation", result["restoration"]["stopped"])
+                    self.assertIsNone(visit["restore"])
+                else:
+                    with self.assertRaises(ConnectionError if boundary == "lost reply" else ValueError):
+                        self.pair()
+                    self.assertFalse(self.recorded_visit()["closed"])
+                    self.assertEqual(self.recorded_visit()["charged"], {"2": 2, "8": 2})
+            self.assertEqual(starts, 1 if boundary in ("first cycle", "lost reply") else 2)
+            self.assertEqual(cycles, 0 if boundary == "first cycle" else 1)
 
     def test_preflight_refusals(self):
         self.prepare()

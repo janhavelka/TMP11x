@@ -91,6 +91,24 @@ class ProgrammingBudget(unittest.TestCase):
             self.assertFalse(self.ledger.exists())
             opened.assert_not_called()
 
+    def test_recheck_prior_spending_before_both_dispatches(self):
+        token = budget.reserve(self.ledger, self.grant, BEFORE)
+        for restoring in (False, True):
+            context = {}
+            if restoring:
+                self.record(token)
+                budget.begin_restore(self.ledger, self.grant, token, AFTER)
+                context = dict(program=self.visit()["program"], before_restore=AFTER)
+            budget.check_reservation(self.ledger, self.grant, token, BEFORE, **context)
+            units = budget._load(self.ledger)
+            for ptr, reason in (("8", "insufficient"), ("5", "reservation cost")):
+                units[UNIT]["prior"][ptr] = 1
+                budget._publish(self.ledger, units)
+                with self.assertRaisesRegex(ValueError, reason):
+                    budget.check_reservation(self.ledger, self.grant, token, BEFORE, **context)
+                units[UNIT]["prior"][ptr] = 0
+                budget._publish(self.ledger, units)
+
     def test_grant_intersections(self):
         args = hil.parser(budget_only=True).parse_args(selection(SCOPE) + self.files)
         prose = b"Exclusive device breakout-17 commissioning. Observe, program both words, restore and power cycle."

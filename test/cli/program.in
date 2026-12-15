@@ -34,3 +34,7 @@ Q2 37 33 job program-step 1 confirm-nonvolatile *960d2e53
 Q2 37 34 job program-step 1 confirm-nonvolatile *cfb201d4
 Q2 37 35 job result 1 *b784d6cf
 Q2 37 36 xfer *cea4ecda
+Q2 37 37 program-idle 1 same-target exclusive sole-alias *15baf76c
+Q2 37 38 fixture-power-cycle 1 confirm-power-cycle *97488d15
+Q2 37 39 program-reload 1 38 witnessed-power-cycle same-target stable-power exclusive no-writes *9f2f5f22
+Q2 37 40 xfer *8879d599

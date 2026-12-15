@@ -85,6 +85,9 @@ struct Route {
   Word arguments;
   bool observation;
   Protocol since = Protocol::V1;
+#if TMP11X_CLI_PROGRAM
+  bool finish = false;
+#endif
 };
 constexpr Route routes[] = {
     {"help", "", true}, {"version", "", true}, {"model", "", true}, {"addr", "", true},
@@ -100,6 +103,9 @@ constexpr Route routes[] = {
     {"job", "start program MS MASK MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET "
             "DATA DATA DATA DATA confirm-nonvolatile LOSS", false, Protocol::V2},
     {"job", "program-step TOKEN confirm-nonvolatile", false, Protocol::V2},
+    {"program-idle", "TOKEN same-target exclusive sole-alias", false, Protocol::V2, true},
+    {"fixture-power-cycle", "TOKEN confirm-power-cycle", false, Protocol::V2, true},
+    {"program-reload", "TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes", false, Protocol::V2, true},
 #endif
     {"read-retained", "", true, Protocol::V2},
     {"trigger-only", "", false, Protocol::V2},
@@ -136,11 +142,14 @@ bool matches(Word syntax, const Word* words, std::size_t count) {
   return syntax.empty();
 }
 
-void helpCommands(Fields& fields, Protocol since) {
+void helpCommands(Fields& fields, Protocol since, [[maybe_unused]] bool finish = false) {
   char names[570]{};
   std::size_t used = 0;
   for (const auto& route : routes) {
     if (route.since != since) continue;
+#if TMP11X_CLI_PROGRAM
+    if (finish != route.finish) continue;
+#endif
     const auto start = used;
     const int n = std::snprintf(names + used, sizeof(names) - used, "%s%s%s%s",
         used ? "," : "", route.name, route.arguments.empty() ? "" : ":",
@@ -158,6 +167,9 @@ void helpCommands(Fields& fields, Protocol since) {
 void help(Reply& reply, Protocol protocol) {
   // The original list and job selectors already fill the terminal buffer.
   if (protocol == Protocol::V2) helpCommands(reply.addRow(), Protocol::V2);
+#if TMP11X_CLI_PROGRAM
+  if (protocol == Protocol::V2) helpCommands(reply.addRow(), Protocol::V2, true);
+#endif
   helpCommands(reply.terminal, Protocol::V1);
   reply.terminal.add("job_kinds", "init,configure,recover,read,tryfresh,oneshot");
 }

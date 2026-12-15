@@ -83,8 +83,8 @@ def check_identity(word, previous_id, model):
         failed_word(word, 0)
 
 
-def check_alert_history(record, protocol):
-    max_source = 8 if protocol == 2 else 5
+def check_alert_history(record, protocol, *, programming=False):
+    max_source = (9 if programming else 8) if protocol == 2 else 5
     for key in ("pending_high", "pending_low", "mixed", "alert_loss"):
         integer(record, key, 0, 1)
     nullable_integer(record, "therm_high", 0, 1)

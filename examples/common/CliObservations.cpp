@@ -353,11 +353,8 @@ void discovery(Device& device, const Platform& platform, Reply& out) {
 #endif
 
 #if TMP11X_CLI_PROGRAM
-void Cli::programFields(const ProgramPlan& plan) {
-  // The operation row carries callback and read-effect evidence. Append only
-  // originals the driver actually observed, including a failed scan's prefix.
-  eepromFields(plan.original, reply_, true);
-  auto& end = reply_.terminal;
+namespace {
+void planFields(Fields& end, const ProgramPlan& plan) {
   end.add("provenance", "UNKNOWN");
   end.number("selected", plan.selected);
   end.number("skipped", plan.skipped);
@@ -377,6 +374,91 @@ void Cli::programFields(const ProgramPlan& plan) {
     name[7] = static_cast<char>('0' + p);
     end.number(name, plan.words[p]);
   }
+}
+}  // namespace
+
+void Cli::programFields(const ProgramPlan& plan) {
+  // The operation row carries callback and read-effect evidence. Append only
+  // originals the driver actually observed, including a failed scan's prefix.
+  eepromFields(plan.original, reply_, true);
+  planFields(reply_.terminal, plan);
+}
+
+Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::uint32_t witness) {
+  if (!programToken_.issuer || !programTarget_.rawValid) {
+    return Status::Error(Err::RESULT_NOT_AVAILABLE, "No retrieved PROGRAM session");
+  }
+  if (token != programToken_.serial) return Status::Error(Err::TOKEN_MISMATCH, "Wrong programming token");
+  const auto current = device_.identityInfo();
+  if (!device_.isBound() || current.model != programTarget_.model ||
+      current.i2cAddress != programTarget_.i2cAddress) {
+    return Status::Error(Err::INVALID_CONFIG, "Restore the programming target");
+  }
+  auto& end = reply_.terminal;
+  end.number("token", token);
+  if (command == "program-idle") {
+    if (cycleRequest_) return Status::Error(Err::INVALID_CONFIG, "Already power cycled");
+    // The isolated fixture has one binding. The owner asserts sole-alias explicitly.
+    Device* aliases[]{&device_};
+    const auto status = device_.verifyProgrammingIdle(aliases, 1);
+    idleVerified_ = status.ok();
+    end.flag("idle_verified", idleVerified_);
+    return status;
+  }
+  if (command == "fixture-power-cycle") {
+    if (!platform_.cycleFixture) return Status::Error(Err::UNSUPPORTED, "No fixture power control");
+    if (!idleVerified_ || cycleRequest_) return Status::Error(Err::EEPROM_UNSAFE, "Need fresh idle proof");
+    idleVerified_ = false;
+    if (current.rawValid && current.raw != programTarget_.raw) {
+      return Status::Error(Err::IDENTITY_MISMATCH, "Programming target changed", current.raw);
+    }
+    const auto status = platform_.cycleFixture(platform_.user);
+    if (!status.ok()) return status;
+    cycleRequest_ = request_;
+    end.number("cycle_req", cycleRequest_);
+    end.flag("simulated", true);
+    return device_.invalidateDeviceState();
+  }
+  if (!cycleRequest_ || witness != cycleRequest_) {
+    return Status::Error(Err::INVALID_CONFIG, "Missing matching power cycle");
+  }
+
+  ProgramVerification out{};
+  const auto status = device_.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+  auto& session = reply_.addRow();
+  session.number("original_id", out.session.original.identity.raw);
+  planFields(session, out.session);
+  alertHistory(device_, reply_.addRow());
+  end.number("cycle_req", cycleRequest_);
+  if (out.identity.rawValid) {
+    end.number("raw", out.identity.raw);
+    identityFields(end, out.identity);
+  } else end.add("raw", "null");
+  if (out.lock) {
+    end.number("guard_raw", out.lock->raw);
+    optionalNumber(end, "guard_at", out.lock->observedAtMs);
+  } else {
+    end.add("guard_raw", "null");
+    end.add("guard_at", "null");
+  }
+  optionalNumber(end, "failed_ptr", out.failedPointer);
+  end.number("checked", out.checked);
+  end.number("mismatched", out.mismatched);
+  end.flag("reloaded_locked", out.reloadedLocked);
+  end.flag("eeprom_unsafe", device_.getSettingsSnapshot().eepromUnsafe);
+  end.number("route_may_clear", out.session.issued & (1u << command::config) ? configFlags : 0);
+  for (std::size_t p = 1; p < out.words.size(); ++p) {
+    if (!(out.checked & (1u << p))) continue;
+    char name[] = "readback_0";
+    name[9] = static_cast<char>('0' + p);
+    end.number(name, out.words[p]);
+  }
+  if (out.reloadedLocked) {
+    programToken_ = {};
+    programTarget_ = {};
+    cycleRequest_ = 0;
+  }
+  return status;
 }
 #endif
 

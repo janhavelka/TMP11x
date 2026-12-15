@@ -145,10 +145,11 @@ def _completed_charges(visit, scope):
     return counts
 
 
-def _budget(units, scope, limits):
+def _budget(units, scope, limits, *, pending=False):
     record = _unit(units, scope)
     spent = record["prior"].copy()
-    for visit in record["visits"]:
+    history = record["visits"]
+    for visit in (history[:-1] if pending else history):
         if not isinstance(visit, dict) or visit.get("closed") is not True:
             raise ValueError("outstanding programming reservation for this unit")
         try:
@@ -207,17 +208,35 @@ def _pending(units, grant, visit_id):
     visit = visits[-1]
     if visit["closed"] or visit["restore"] is not None:
         raise ValueError("programming visit already ended")
+    # Rebuild the reserved cost from all earlier charges while holding the
+    # same lock as the pending record. A valid file digest cannot prove it.
+    _, _, limits = check_plan(grant["scope"])
+    cost = _budget(units, grant["scope"], limits, pending=True)
+    if encoded(cost) != encoded(visit.get("cost")):
+        raise ValueError("programming reservation cost changed")
     return visit
 
 
-def check_reservation(path, grant, visit_id, before):
-    """Recheck the live first-session hold without changing or reopening it."""
+def check_reservation(path, grant, visit_id, before, *, program=None, before_restore=None):
+    """Recheck the live session against its original capture and any verified first result."""
     with _locked(path):
         visit = _pending(_load(path), grant, visit_id)
-        _, _, limits = check_plan(grant["scope"])
-        if (visit["program"] is not None or visit["before_restore"] is not None
+        targets, _, limits = check_plan(grant["scope"])
+        charges = dict.fromkeys(limits, 2)
+        if program is not None:
+            model = grant["scope"]["model"]
+            if program["verified"] is not True or not _verified(model, before, targets, program):
+                raise ValueError("restoration requires a verified program")
+            if before_restore is not None and (_capture(model, before_restore) != _capture(model, program["after"])
+                                               or before_restore["15"] != before["15"]):
+                raise ValueError("restoration capture changed")
+            for ptr in charges:
+                charges[ptr] -= bool(program["skipped"] & (1 << int(ptr)))
+        elif before_restore is not None:
+            raise ValueError("missing first session")
+        if (encoded(visit["program"]) != encoded(program) or encoded(visit["before_restore"]) != encoded(before_restore)
                 or encoded(visit["before"]) != encoded(before)
-                or encoded(visit["charged"]) != encoded(dict.fromkeys(limits, 2))):
+                or encoded(visit["charged"]) != encoded(charges)):
             raise ValueError("programming reservation no longer covers this dispatch")
 
 
@@ -279,3 +298,4 @@ def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, faile
                     visit["charged"][ptr] -= 1
             visit["closed"] = phase == "restore"
         _publish(path, units)
+        return result

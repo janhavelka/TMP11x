@@ -915,12 +915,85 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, six model maps, 35 ledger regressions and nine package regressions passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages and 40 regressions passed. Checked Python 3.10 syntax with `ast.parse` and whitespace on tracked edits and both new files. |
 
+## Host reload and restoration
+
+Continued on main from `f71feff4da826c45f2a43eb05ea79a97441abb51`
+over `79ef7fd`. The previous subject and 20 paths matched the request.
+Wrapper receipt `20261215-040137-native-49048` passed 63/63 on the
+edits before commit. The run log recorded the commit at 04:03:21 and
+main equal to origin/main at 04:03:24 Prague time on 2026-12-15.
+
+Rechecked [SBOS740A](../reference/manifest.json) pp. 17–18, 24, 29,
+SNOSD82D pp. 18–19, 25, 30 and SNIS236 pp. 20–21, 32, 37. The programming
+sequence waits and checks BUSY. Reload verification still requires
+independent startup timing, including on TMP116/N with conflicting BUSY
+descriptions. Only those two models use pointer 7 for data. The clean
+TMP1x2 checkout at `0d5b1ab` also stops on lost session state. The
+rehearsal has no reconnect or resume path.
+
+The [host commands](../cli-protocol.md#host-program-verification) require
+the original token and exclusive ownership of the sole bound alias.
+Only the fixture can simulate power cycling. It returns a request ID
+for a separate call to `verifyProgrammingReload`. The driver supplies
+the retained plan and checked, mismatched and partial readback evidence.
+Neither verification nor the [fixture](../../test/cli/Fixture.h)
+sends a reset. A match never rewrites the original operation outcome.
+
+With [explicit restoration](../testing.md#programming-rehearsal), the
+[runner](../../tools/hil_tmp11x_program.py) verifies the issued words
+and complete startup image, reconciles the first result and takes a
+fresh capture before consuming the reserved restoration. It checks the
+second job, simulated reload and original stored words before closing.
+The [ledger](../../tools/hil_tmp11x_budget.py) keeps each issued charge.
+Jobs that skipped every word retain the boot witness and need no cycle.
+The default command still stops after one job. All timing and counter
+expectations here apply to the fixed-clock fake.
+
+### Scoped review
+
+Two independent read-only reviews ran in parallel on the edits over
+`f71feff`. I checked five findings against the diff and driver behavior.
+
+- A changed compatible ID between idle and cycle reached the power hook.
+  The new [CLI regression](../../test/cli/program.cpp) failed before the
+  fix. The hook now rejects conflicting identity evidence.
+- A short read stopped the fake's commissioning gate but left its
+  shutdown callback armed. After a later explicit verification, a second
+  shutdown could reach the fake's forbidden-frame exception. The fixture
+  now disarms that callback on read failure. The regression checks
+  I2C_NOT_STARTED with no further writes.
+- A republished prior charge passed the previous reservation check.
+  Recomputing historical cost under lock now rejects changed spending
+  and ceilings insufficient for both sessions.
+- The runner accepted guard tick 250 before the last idle read at 260.
+  It now checks the wrap-safe idle and startup intervals.
+- A null CONFIG tick or asserted THERM HIGH for raw 2044 also passed.
+  Reload validation checks the timestamp, source and THERM state. Only
+  PROGRAM checks allow CONFIG source 9. The original observation
+  campaigns keep their existing source ranges and zero-write checks.
+
+### Restoration checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10. Logs and
+disposable evidence are under `build/p61/finish`.
+
+| Check | Result |
+| --- | --- |
+| [Dispatch commands](#dispatch-checks) with the same Release directory, targets, headers and CTest filter | 22 targets and header checks passed. 31/31 passed before and after the fixes. Final run 95.84 s in `ctest-final.log`. Includes [17 runner tests](../../test/test_hil_program.py), six-model CLI tests and three golden exchanges. |
+| [Example](../testing.md#programming-rehearsal) with `--restore-after-reload`, `build/p61/host/tmp11x_cli_program_fixture.exe` and the synthetic scope on stdin | 66 reads and eight writes, with both reloads verified, two charges each for pointers 2 and 8 and a closed visit. Saved the final result and ledger under `example`. |
+| `python -B build/p61/finish/reads.py`, `python -B build/p61/dispatch/matrix.py` | Injected a short read at each index 10–66 of the paired example. All 57 stopped with both debits held. Repeated the 112 single-job deadline, cancellation and short-read cases. See `reads-final.log` and `dispatch-final.log`. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | 70, 50, 15 and 16 passed. Changed grants, damaged reservations, a lost cycle reply, inconsistent masks, readback and guard evidence stopped dependent work. |
+| `.\build\p61\finish\arduino.ps1`, `.\build\p61\finish\idf.ps1`, `python -B build/p61/finish/check_links.py` | Repeated [the S3 profiles and flags](#program-checks) in the new directory. Managed PlatformIO 6.2.0 used installed esptool 5.3.0 after offline refresh lacked access to the shared uv cache. Arduino 3.3.11 and IDF 5.5.5 linked all six profiles. Checked 17 job selectors and six sets of linked declarations and grammar exclusions. Dirty receipts rejected. Digests in `check_links.log`. |
+| `python -B tools/check_fixture_flash.py <dir> <backend> <profile> <sha>` | The [six clean S3 sets](#clean-s3-links) at `79ef7fd` still passed with the extended grammar exclusions. All 52 accepted v1 rows remain unchanged, including four with trace. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, six model maps, 35 ledger regressions and nine package regressions passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages and 40 regressions passed. Checked Python 3.10 syntax, tracked whitespace and the new partial-read golden file. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open. The runner
-exercises a single simulated session. Add durable per-write ID and shadow
-evidence, interrupted history, [witnessed reload verification](prompt_60.md#stage-61-integration-handoff)
-and the reserved restoration. Serial and MCU programming remain disabled
+records session images. Add durable per-write ID and shadow evidence,
+interrupted typed history and [restart verification](prompt_60.md#stage-61-integration-handoff).
+Serial and MCU programming remain disabled
 pending grant and image checks before each mutation and dedicated receipts.
 Segment routes, grants, transcripts and forbidden-transfer checks remain.
 Independent review, full native, UBSan trap, package, all firmware links

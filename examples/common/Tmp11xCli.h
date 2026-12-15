@@ -50,6 +50,10 @@ struct Platform {
   void (*configureTransport)(TMP11x::Config&){};
   /// Framing for the session, including bootstrap and unsolicited records.
   Protocol protocol{Protocol::V1};
+#if TMP11X_CLI_PROGRAM
+  /// Native fixture only. Reload the isolated fake without a bus command.
+  TMP11x::Status (*cycleFixture)(void*){};
+#endif
 };
 
 /// Space-separated machine fields. Invalid text or overflow poisons the reply.
@@ -133,6 +137,7 @@ class Cli {
 #endif
 #if TMP11X_CLI_PROGRAM
   void programFields(const TMP11x::ProgramPlan& plan);
+  TMP11x::Status finishProgram(std::string_view command, std::uint32_t token, std::uint32_t witness);
 #endif
   TMP11x::Status resetUnverified();
   TMP11x::Status job(const std::string_view* args, std::size_t count);
@@ -157,6 +162,9 @@ class Cli {
   std::uint32_t imageRequest_{};  // Correlation only. The driver owns the image and its validity.
 #if TMP11X_CLI_PROGRAM
   TMP11x::OperationToken programToken_{};
+  TMP11x::IdentityInfo programTarget_{};
+  bool idleVerified_{};
+  std::uint32_t cycleRequest_{};
 #endif
   std::uint64_t sequence_{};
   std::size_t nextRow_{};

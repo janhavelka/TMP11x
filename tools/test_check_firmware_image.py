@@ -308,7 +308,8 @@ class FirmwareImageTests(unittest.TestCase):
             for profile, classes in (("address", V2_ROUTES[:-1]), ("retained", V2_ROUTES),
                                      ("dedicated", [*V2_ROUTES[:-1], "scratch-write", "traceability-loss"])):
                 tag = f"TMP11X-CLI:2:IDF:esp32s3:{profile}:8:100000:" + ",".join(sorted(classes))
-                for marker in (b"program-step TOKEN", b"confirm-nonvolatile"):
+                for marker in (b"program-step TOKEN", b"confirm-nonvolatile", b"program-idle",
+                               b"fixture-power-cycle", b"program-reload"):
                     cmd = fixture_v2(image, tag.encode() + b"\0", profile=profile, scratch=profile == "dedicated")
                     payload = image.read_bytes()[:-32] + marker + b"\0"
                     image.write_bytes(payload + hashlib.sha256(payload).digest())

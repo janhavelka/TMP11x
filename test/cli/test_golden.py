@@ -62,7 +62,9 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
-    elif name in ("program", "program-fault"):
+    elif requests == "program":
+        idle, cycle, reload, counts = ends[-4:]
+        ends = ends[:-4]
         short = name == "program-fault"
         assert [r["status"] for r in ends[:6]] == [
             "OK", "INVALID_PARAM", "OK", "OK", "BUSY", "TOKEN_MISMATCH"]
@@ -72,7 +74,7 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert op["kind"] == ends[3]["kind"] == "PROGRAM"
         assert op["op_status"] == ends[-3]["status"] == ("I2C_SHORT_TRANSFER" if short else "OK")
         assert op["callbacks"] == "14" and op["cleared"] == "57344"
-        assert [(r["ptr"], r["raw"]) for r in records if r["type"] == "row"] == [
+        assert [(r["ptr"], r["raw"]) for r in records if r["type"] == "row" and r["cmd"] == "job"] == [
             ("15", "279"), ("5", "4369"), ("6", "8738"), ("8", "17476"), ("4", "0")]
         plan = ends[-2]
         assert plan["status"] == "OK" and plan["selected"] == plan["issued"] == "260"
@@ -81,6 +83,21 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert (plan["completed"], plan["failed"], plan["awaiting_reload"]) == (
             ("4", "256", "0") if short else ("260", "0", "1"))
         assert ends[-1]["reads"] == "10" and ends[-1]["data_writes"] == "4"
+        assert idle["idle_verified"] == cycle["simulated"] == "1"
+        assert idle["token"] == cycle["token"] == reload["token"] == "1"
+        assert cycle["req"] == cycle["cycle_req"] == reload["cycle_req"]
+        session, alerts = (r for r in records if r["cmd"] == "program-reload" and r["type"] == "row")
+        for key in ("issued", "failed", "completed", "ambiguous", "skipped", "last_possible_write_ms"):
+            assert session[key] == plan[key]
+        assert alerts["last_config_source"] == "9" and session["awaiting_reload"] == "1"
+        assert reload["readback_2"] == "1200" and reload["mismatched"] == reload["guard_raw"] == "0"
+        if name == "program-partial":
+            assert reload["status"] == "I2C_SHORT_TRANSFER" and reload["failed_ptr"] == "8"
+            assert reload["checked"] == "4" and "readback_8" not in reload and reload["eeprom_unsafe"] == "1"
+        else:
+            assert reload["status"] == "OK" and reload["reloaded_locked"] == "1"
+            assert reload["checked"] == "260" and reload["readback_8"] == "42330"
+        assert counts["reads"] == counts["pointer_writes"] == "15" and counts["data_writes"] == "4"
     elif name == "scratch":
         rows = [r for r in records if r["type"] == "row"]
         assert ends[2]["scratch_write"] == "1"

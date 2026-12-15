@@ -54,7 +54,9 @@ and changed shadow contents. [Clean S3 receipts](reports/prompt_61.md#per-unit-p
 cover the dedicated scratch profile. The [PROGRAM fixture](testing.md#programming-fixture)
 checks settings and data selections, consent, single-transfer polls and
 interrupted writes. The [runner rehearsal](testing.md#programming-rehearsal)
-checks simulated grants and paired reservations before dispatch.
+checks simulated grants and paired reservations before dispatch. With
+explicit restoration it checks both reloads, all issued words and both
+complete images. Missing readback leaves the visit open.
 Programming remains disabled in firmware.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)

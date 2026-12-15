@@ -90,7 +90,7 @@ The owner calls `feed` with received bytes, retains its unconsumed suffix, and c
 
 ## Implemented command grammar
 
-Commands and arguments are case-sensitive. Each line in this table is exhaustive. Invalid syntax or an unknown command returns INVALID_PARAM before device I/O. Unsupported model operations return UNSUPPORTED. Passive `help` lists forms in comma-separated `commands` fields, with colon-separated argument positions. The terminal lists the common forms and `job_kinds` lists the common job selectors. V2 sends an additional `commands` row before the terminal for v2-only forms.
+Commands and arguments are case-sensitive. Each line in this table is exhaustive. Invalid syntax or an unknown command returns INVALID_PARAM before device I/O. Unsupported model operations return UNSUPPORTED. Passive `help` lists forms in comma-separated `commands` fields, with colon-separated argument positions. The terminal lists the common forms and `job_kinds` lists the common job selectors. V2 sends an additional `commands` row before the terminal for v2-only forms. The PROGRAM fixture adds a second row for idle, simulated power cycle and verification.
 
 | Command | Effect and bound |
 | --- | --- |
@@ -121,6 +121,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `trigger-only` (v2) | Issue one guarded one-shot in verified shutdown. No arguments, automatic mode change, wait for conversion or sample transfer. |
 | `scratch-write SHADOW RAW acknowledge-traceability-loss` (dedicated v2 only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
 | `job start program`, `job program-step` (dedicated v2 host fixture only) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
+| `program-idle`, `fixture-power-cycle`, `program-reload` (PROGRAM fixture only) | [Finish the retrieved session](#host-program-verification) with a timed idle check, separately confirmed simulated power cycle and witnessed readback. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
 | `power-on-image witnessed-reload same-target stable-power exclusive no-writes` (v2) | Capture the reloaded words before initialization. All five assertions are required literally. |
@@ -307,9 +308,45 @@ on error. Null means unavailable. Any possible unlock retains the session
 lockout. With `awaiting_reload=0` after a possible unlock, idle proof
 is still required before considering a segment reset. A set
 `power_cycle_required` forbids that reset. Even with `awaiting_reload=1`,
-verify stored contents after a witnessed reload. No command here resumes,
-retries, reloads or verifies the session. Compare the [completed polls](../test/cli/program.golden)
+verify stored contents after a witnessed reload. Compare the [completed polls](../test/cli/program.golden)
 with a [short final idle read](../test/cli/program-fault.golden).
+
+### Host PROGRAM verification
+
+Use the token from the retrieved job. Only a possible unlock leaves a
+session. The native fixture owns one fake and has exactly one bound alias.
+Keep exclusive control of that target. The following requests are separate
+actions. The fixture never sends a reset command.
+
+```text
+program-idle TOKEN same-target exclusive sole-alias
+fixture-power-cycle TOKEN confirm-power-cycle
+program-reload TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes
+```
+
+1. `program-idle` waits through the driver's programming interval and reads
+   EEPROM_UL once. Require OK and `idle_verified=1`. BUSY or a failed read
+   stops the sequence. Idle leaves the lockout and any power-cycle
+   requirement intact.
+2. The fixture reloads its simulated cells and invalidates live driver
+   evidence without I2C. Require OK, `simulated=1` and `cycle_req` equal
+   to this request's ID. This is the only supported reload source here.
+3. Use that ID and the original token for `program-reload`. Row zero
+   repeats the session's original ID, masks, targets, unlock status and
+   last possible write time. The new idle proof sets `awaiting_reload=1`.
+   Preserve the earlier job result for its original idle state, observed
+   words and callback outcomes. Row one reports alert history. CONFIG
+   source 9 denotes PROGRAM, including the earlier shutdown check.
+
+The terminal reports the new ID as `raw`, latest complete `guard_raw` and
+`guard_at`, and `failed_ptr` for an incomplete scan. Only `checked` bits
+have `readback_P` values. `mismatched` covers differences under the stored
+masks, including differences found before a later failure. CONFIG readback
+can acknowledge flags when `route_may_clear` is nonzero.
+Complete readback sets `reloaded_locked=1` and releases the session even on
+CONFIG_MISMATCH. A [short read at pointer 8](../test/cli/program-partial.golden)
+keeps `eeprom_unsafe=1` with only pointer 2 checked. Verification never
+changes issued charges or retries a write. No command here broadcasts.
 
 ### Retained TEMP
 

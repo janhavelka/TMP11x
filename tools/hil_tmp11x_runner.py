@@ -821,6 +821,9 @@ class ObservationSession:
             elif command == "stop" or (command == "job" and args[0] == "result"):
                 if record["type"] != "operation" or rows:
                     raise ProtocolError("unexpected record while waiting for operation terminal")
+            elif command == "program-reload" and self.expected.protocol == 2:
+                if record["type"] != "row" or len(rows) >= 2:
+                    raise ProtocolError("unexpected PROGRAM reload evidence row")
             elif record["type"] != "row" or command not in SCAN_COMMANDS | {"trace-page", "reset-unverified", "scratch-write"}:
                 raise ProtocolError("unexpected record while waiting for request terminal")
             rows.append(record)
@@ -924,11 +927,15 @@ class _ClockedFixtureInput:
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
                            stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
-                           scratch_word=None, program_mask=None):
+                           scratch_word=None, program_mask=None, program_pair=False):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if protocol != 1:
         options += ["--protocol", str(protocol)]
+    if program_pair:
+        if program_mask is None:
+            raise ValueError("restoration requires an armed PROGRAM fixture")
+        options += ["--program-pair", "1"]
     if program_mask is not None:
         if (protocol != 2 or scratch_word is not None or retained_temp or stimulus or reset_image
                 or type(program_mask) is not int or not program_mask or program_mask & ~0x1ee):

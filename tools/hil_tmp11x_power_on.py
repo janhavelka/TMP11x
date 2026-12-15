@@ -25,7 +25,7 @@ def validate_power_on(model, witness, compare):
     return fields, candidate
 
 
-def check_power_on(reply, prior_id, model, reads):
+def check_power_on(reply, prior_id, model, reads, *, programming=False):
     rows, end = reply.rows, reply.terminal
     n, status = len(rows), end["status"]
     if not n:
@@ -35,7 +35,7 @@ def check_power_on(reply, prior_id, model, reads):
     if n > len(POINTERS) or reads not in (n, n + 1):
         raise ProtocolError("power-on read count disagrees with prefix")
     expect(end, qualified=int(status == "OK"))
-    check_alert_history(end, 2)
+    check_alert_history(end, 2, programming=programming)
     names = register_names(model)
     words = {}
     ticks = []
