@@ -12,6 +12,7 @@ from hil_tmp11x_protocol import MODELS, U32_MAX, ProtocolError, ReplyDecoder, en
 from hil_tmp11x_polling import run_polling
 from hil_tmp11x_power_on import check_comparison, check_power_on, validate_power_on
 from hil_tmp11x_soak import run_ready_soak
+from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_adoption import ADMISSION_ERRORS, candidate_settings, check_adoption
 from hil_tmp11x_observations import (
     SCAN_COMMANDS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
@@ -965,7 +966,8 @@ async def _fixture_command(args):
     polling = args.command == "poll-ready"
     async with compiled_fixture(args.fixture, args.model, args.library, protocol=args.protocol,
                                 live_clock=job or polling or args.command in ("watch", "adopt", "power-on-image"),
-                                stimulus="continuous" if polling else None, retained_temp=args.retained_temp) as session:
+                                stimulus="continuous" if polling else "shutdown" if args.trigger_only else None,
+                                retained_temp=args.retained_temp) as session:
         await session.connect()
         if polling:
             baseline = await session.run_observation_campaign()
@@ -1001,6 +1003,11 @@ async def _fixture_command(args):
             result = await session.run_retained_temp()
             evidence["retained_temp"] = asdict(result)
             ok = result.ok
+        if args.trigger_only and ok:
+            result = await run_trigger_only(session, reply, args.arguments, quiescent=args.trigger_only,
+                                            verify_scope=lambda: None, bus_hz=100000, address_mask=1)
+            evidence["trigger_only"] = result
+            ok = result["ok"]
     print(json.dumps({"source": "compiled-fixture", "physical": "NOT RUN", **evidence}))
     return 0 if ok else 1
 
@@ -1020,6 +1027,7 @@ def main():
     parser.add_argument("--stop-after-samples", type=int, metavar="N", help="send stop after observing N watch samples")
     parser.add_argument("--job-timeout-ms", type=int, help="firmware job deadline in milliseconds (default 1000)")
     parser.add_argument("--retained-temp", action="store_true", help="after adoption, compare ordinary and retained TEMP routes")
+    parser.add_argument("--trigger-only", choices=("quiescent",), help="issue once after shutdown adoption")
     parser.add_argument("--compare-defaults", nargs=10, metavar="FIELD", help="mask and profile for power-on-image")
     parser.add_argument("command", nargs="?", default="observe",
                         choices=(*OBSERVATIONS, "observe", "adopt", "power-on-image", "job", "watch", "poll-ready"))
@@ -1028,6 +1036,8 @@ def main():
     adoption = args.command == "adopt" or (args.command == "job" and args.arguments[:1] == ["adopt"])
     if args.retained_temp and not adoption:
         parser.error("--retained-temp requires adopt or job adopt")
+    if args.trigger_only and (args.command != "adopt" or args.arguments[:1] != ["shutdown"] or args.retained_temp):
+        parser.error("--trigger-only quiescent requires adopt shutdown alone")
     if (args.command in ("unique-id", "power-on-image") or adoption) and args.protocol != 2:
         parser.error(f"{'adopt' if adoption else args.command} requires --protocol 2")
     if args.command == "power-on-image":

@@ -21,7 +21,7 @@ default to v1. The compiled host fixture accepts `--protocol 2` before
 boot. Both versions support the common commands below. V2 also offers
 [`unique-id`](cli-observations.md#raw-unique-id-words),
 [verify-only adoption](#verify-only-adoption),
-[retained TEMP](#retained-temp) and
+[retained TEMP](#retained-temp), [trigger-only one-shot](#trigger-only-one-shot) and
 [witnessed power-on capture](#witnessed-power-on-capture). A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
@@ -100,6 +100,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `alert comparator polarity pin` | Comparator is alert/therm, polarity low/high, pin threshold/ready. |
 | `offset offset-value` | Opt into a guarded hardware offset where supported, or release management without overwriting calibration. |
 | `oneshot ms`, `reset` | Explicit bounded guarded one-shot, or typed model-gated addressed reset. One-shot requires desired shutdown and its own guarded baseline. |
+| `trigger-only` (v2) | Issue one guarded one-shot in verified shutdown. No arguments, automatic mode change, wait for conversion or sample transfer. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
 | `power-on-image witnessed-reload same-target stable-power exclusive no-writes` (v2) | Capture the reloaded words before initialization. All five assertions are required literally. |
@@ -131,6 +132,36 @@ A continuous-fresh operation record includes `ready_at_admission`. A successful 
 Synchronous begin, recover, reset, setting and one-shot replies include `write_attempts` when the adapter supplies unsaturated counters across the driver call. The count includes failed attempts. Missing or saturated evidence yields null. The cycle trial compares this count with the change in since-boot counters, including when a command returns a logical failure.
 
 Protocol-v1 EEPROM routes observe volatile shadows. v1.0.0 provides no commissioning or bus-command route: there is no EEPROM programming, raw write, general-call reset or alert-response route. The runner's opt-in cycle trial restores the original cycle through the guarded settings API and verifies the stable profile, including any unmanaged offset. [Trial and restoration](testing.md#serial-acquisition-and-dry-run) · [Lifecycle and campaign contract](prompts/CLI_CONTRACT.md)
+
+### Trigger-only one-shot
+
+On all six models, initialize or adopt a verified shutdown profile under
+exclusive ownership. When adopting, independently exclude a shot already
+in progress. MOD readback cannot establish that boundary. An active or held
+job, watch or trace blocks issuance. V1 rejects the command before I/O.
+
+`trigger-only` uses the binding's operation deadline. It reads EEPROM_UL
+once and writes CONFIG with MOD=11 once if locked, idle and still in time.
+It reads neither CONFIG nor TEMP, so `route_may_clear=0`. The result
+leaves the cached sample and desired shutdown profile in place.
+
+| Write outcome | `acknowledged` | `completed_at` and `generation` |
+| --- | --- | --- |
+| No attempt, including a busy guard | 0 | Both null |
+| Failed after possible dispatch | 0 | Completion tick and generation at the attempted write. Profile trust becomes DIRTY. |
+| Acknowledged, including a late return | 1 | Completion tick and generation. A late return still reports `status=OPERATION_TIMEOUT`. |
+
+These are physical write results. A tick of zero is valid. An uncertain
+write can leave a conversion running. Never retry automatically. See the
+[request sequence](../test/cli/trigger-only.in) and [fixture replies](../test/cli/trigger-only.golden).
+
+On v2 a successful `config` or `status` includes `trigger_ready` from that
+single diagnostic CONFIG read. Only `trigger_ready=1` attributes the
+consumed READY to an owned trigger. It can occur just once per qualified
+shot. A premature retrigger, intervening TEMP read, uncertain destructive
+read or lost trust can leave `ready=1 trigger_ready=0`. A failed read
+omits attribution. These commands never publish a sample. Use the existing
+managed `oneshot ms` for a new guarded acquisition with a conversion wait.
 
 ### Retained TEMP
 

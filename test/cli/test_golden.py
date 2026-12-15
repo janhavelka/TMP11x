@@ -62,6 +62,15 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "trigger-only":
+        issue = ends[11]
+        assert issue["status"] == "OK" and issue["acknowledged"] == issue["write_attempts"] == "1"
+        assert issue["completed_at"] == "126" and issue["generation"] == ends[7]["generation"]
+        assert issue["route_may_clear"] == "0" and not {"valid", "fresh", "raw", "ready"} & issue.keys()
+        assert ends[13]["trigger_ready"] == ends[13]["ready"] == "1"
+        assert ends[15]["valid"] == ends[16]["trigger_ready"] == ends[19]["trigger_ready"] == "0"
+        assert [(ends[i]["reads"], ends[i]["data_writes"]) for i in (10, 12, 14, 20)] == [
+            ("7", "0"), ("8", "1"), ("9", "1"), ("13", "3")]
     elif name == "retained-temp":
         by_req = {int(end["req"]): end for end in ends}
         for request in (11, 30):
@@ -246,6 +255,7 @@ if __name__ == "__main__":
     trial(sys.argv[1], "fault", ["--short-at", "3"])
     trial(sys.argv[1], "operations", [])
     trial(sys.argv[1], "protocol2", ["--protocol", "2"], protocol=2)
+    trial(sys.argv[1], "trigger-only", ["--protocol", "2", "--stimulus", "shutdown"], protocol=2)
     trial(sys.argv[1], "adopt", ["--protocol", "2", "--stimulus", "continuous", "--short-at", "3"], protocol=2)
     trial(sys.argv[1], "retained-temp", ["--protocol", "2", "--retained-temp", "1", "--stimulus", "continuous",
                                          "--short-at", "10"], protocol=2)

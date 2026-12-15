@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+Added `trigger-only` to the v2 host CLI and runner. The reply preserves
+physical acknowledgement even on a late write. A subsequent `config` or
+`status` reports READY attribution. All admitted board images still use v1.
+
 Added `read-retained` to the v2 CLI and an opt-in runner check after
 adoption. The runner verifies a two-byte receive without a pointer write
 and checks that a failed receive leaves the cached sample intact.

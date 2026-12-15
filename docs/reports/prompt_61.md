@@ -338,11 +338,67 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | Doxygen 1.13.2 passed 138 pages, anchors and local links. All 14 pinned hashes matched. Managed PlatformIO 6.2.0. |
 | `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_firmware_image.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Six-model ledger, 35 ledger regressions, nine image checks, promptset and whitespace passed. |
 
+## Trigger-only one-shot
+
+The retained TEMP checkpoint matched the requested subject and all 41
+paths over `61cf409`. Wrapper receipt `20261215-010116-native-60208`
+passed 57/57 on those edits. The wrapper recorded the commit at 01:02:33
+and confirmed main equalled origin/main at 01:02:36 Prague time. The
+following work uses base `4a2aff06ff7b94920491e5375408f67da64b31f2`.
+
+Rechecked SBOS740A pp.14–16,26, SNOSD82D pp.15–17,27–28 and SNIS236
+pp.17–19,34–35 against the [driver tests](../../test/test_trigger.cpp)
+and [stage 57 evidence](prompt_57.md#phase-b-trigger-only-one-shot-2026-12-13).
+The clean TMP1x2 checkout at `0d5b1ab` also requires shutdown in
+`src/TMP1x2Measurement.cpp`. Its manual pending flag and polling rules
+do not establish TMP11x READY attribution. MOD readback and active
+retrigger behavior still require physical qualification.
+
+The [v2 route](../cli-protocol.md#trigger-only-one-shot) uses
+`triggerOneShot` on all six models. One EEPROM_UL read guards one
+possible CONFIG write. An acknowledged callback can miss its deadline.
+The [formatter](../../examples/common/CliOperations.cpp) keeps the
+physical result separate and publishes no sample. The existing diagnostic
+`readRegister` captures the same driver attribution as `readConfiguration`.
+Reading the resulting settings snapshot keeps source 5, bound-only
+diagnostics and one CONFIG read for `config` or `status`.
+
+The [runner](../../tools/hil_tmp11x_trigger.py) requires a synchronous
+shutdown adoption and the owner's explicit quiescence assertion. It
+checks the same boot, profile, bus, identity and counters before issuance.
+After timely acknowledgement it reads CONFIG once. An early observation
+can legitimately report neither READY nor attribution. A successful
+trial establishes no conversion result. [Serial admission](../../tools/hil_tmp11x_serial.py)
+checks exclusive observation and volatile authority, pending restorations
+and a v2 image with both `observe` and `trigger-only`. No admitted
+image qualifies. The serial replay is synthetic. Board permissions,
+managed one-shot commands and v1 transcripts remain unchanged.
+
+Focused Release checks used CMake 4.0.1, MinGW GCC 15.1.0 and Python
+3.12.10. The fixture initially set only the shutdown bits, leaving its
+simulated conversion engine without a shutdown boundary. It now applies
+the shutdown transition. The first runner unit pass found an old alert
+source vector without the new v2 field. Updated the vector and retained
+the v1 and missing-field refusals. Logs are in `build/p61/trigger-build.log`,
+`build/p61/trigger-early.log` and `build/p61/trigger-ctest.log`.
+
+```powershell
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_sync_api_test tmp11x_register_transport_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_trigger_test
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep|sync_api_cpp|register_transport_cpp|arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp|trigger_cpp)$' --output-on-failure --no-tests=error
+```
+
+| Check | Result |
+| --- | --- |
+| Commands above | Ten targets built. All 16 focused tests passed. [CLI cases](../../test/cli/operations.cpp) cover exact transfers, forbidden writes and addresses, shutdown, guard failures, late and ambiguous writes, retrigger, cache, job, watch and trace ownership. The [golden transcript](../../test/cli/trigger-only.golden) includes a single attributed READY and no sample. |
+| `python -B test/test_hil_runner.py` and `python -B test/test_hil_serial.py` | 68 and 44 tests passed. Scope withdrawal, missing image classes, JSON, key=value, narrowed prose, changed authorization, identity, generation, timestamp and counter inconsistencies are covered. [Compiled trials](../../test/test_hil_fixture.py) also inject short guard and CONFIG reads for every model. |
+| `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --model MODEL --protocol 2 --trigger-only quiescent adopt shutdown 0 1 0 0 alert low threshold unmanaged` | Passed on all six models. Eight combined reads on TMP116/N and nine on the others, including adoption, identity, guard and CONFIG. One write each. Default and explicit v1, job adoption, retained TEMP, continuous mode and observation-only selections exited 2. A mismatched TMP117 offset exited 1 without a trigger. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_firmware_image.py`, `.\scripts\pio.cmd --version` | All 14 hashes, six-model ledger, 35 ledger regressions and nine image checks passed. Managed PlatformIO 6.2.0. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 138 pages, anchors and local links. All 70 prompt stages and whitespace passed. |
+
 ## Remaining work
 
-Next, expose trigger-only one-shot issuance and CONFIG attribution.
-Keep the trigger acknowledgement separate from conversion completion.
-Preserve v1 and the existing managed one-shot route.
+Next, expose the bound unverified addressed reset and its distinct
+authorization. Preserve v1 and the existing verified reset route.
 Extend the profile checks when new image classes and firmware arrive.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts

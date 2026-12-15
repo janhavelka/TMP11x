@@ -204,7 +204,9 @@ int main(int argc, char** argv) {
     fixture.periodUs = periodUs;
     fixture.advanceClock = true;
   } else if (stimulus == "shutdown") {
-    fixture.chip.words[1] = 1u << 10;
+    fixture.chip.applyConfigWord(1u << 10);
+    // Allow FIRST_ACK to elapse in deterministic v2 adoption transcripts.
+    fixture.advanceClock = protocol == "2" && !live;
   }
   if (defaultsOnReset) {
     // An addressed reset reloads the factory profile: continuous 1 s cycle, AVG 8, default limits, zero offset.

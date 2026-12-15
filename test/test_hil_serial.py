@@ -20,6 +20,7 @@ from hil_tmp11x_protocol import checksum
 FIELDS = {"fixture": "s2 fixture", "port": "COM17", "model": "TMP117", "address": "0x48",
           "route": "direct", "peers": "none", "campaigns": "observe"}
 ADOPT = "continuous 0 1 0 0 alert low threshold unmanaged".split()
+SHUTDOWN = ["shutdown", *ADOPT[1:]]
 WITNESS = "witnessed-reload same-target stable-power exclusive no-writes".split()
 DEFAULTS = "15 continuous 2 1 0 0 alert low threshold 0".split()
 
@@ -145,6 +146,45 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual(hil.main(dry + options[6:]), 2)
                 self.assertEqual(hil.main(dry + options[:-1] + ["unmanaged"]), 2)
                 self.assertEqual(hil.main(["dry-run", "--model", "TMP116N", *options]), 2)
+            opened.assert_not_called()
+
+    def test_trigger_only_permissions_and_preflight(self):
+        options = ["--trigger-only", "quiescent", "--adopt", *SHUTDOWN]
+        args = hil.parser().parse_args(self.argv + options)
+        self.assertTrue(hil.mutating(args))
+        scope = {**FIELDS, "exclusive": "yes", "campaigns": "observe,volatile"}
+        for encode in (grant, lambda fields: json.dumps(fields).encode()):
+            hil.check_grant(encode(scope), args)
+            for change in ({"exclusive": "no"}, {"campaigns": "observe"}, {"campaigns": "volatile"},
+                           {"campaigns": "observe,volatile-cycle"}, {"campaigns": "observe,volatile-soak"}):
+                with self.assertRaises(hil.Blocked):
+                    hil.check_grant(encode({**scope, **change}), args)
+        prose = b"Isolated fixture. Adopt shutdown and trigger once with exclusive access."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "100 kHz direct",
+                  "scope": scope, "bus_hz": 100000, "poll_ready": False, "trial_cycle": None, "adopt": SHUTDOWN}
+        with self.assertRaisesRegex(hil.Blocked, "trigger_only"):
+            hil.check_grant(prose, args, json.dumps(review).encode())
+        review["trigger_only"] = "quiescent"
+        hil.check_grant(prose, args, json.dumps(review).encode())
+        for source, change in ((prose + b" Changed.", {}), (prose, {"trigger_only": True}),
+                               (prose, {"adopt": ADOPT}), (prose, {"scope": {**scope, "campaigns": "observe"}})):
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(source, args, json.dumps({**review, **change}).encode())
+        self.original.write_bytes(grant(scope))
+        with patch.object(hil, "open_port") as opened:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(self.argv + options), 2)
+            self.assertIn("protocol 2", json.loads(out.getvalue())["reason"])
+            dry = ["dry-run", "--model", "TMP117"]
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(dry + options), 0)
+            plan = json.loads(out.getvalue())
+            self.assertEqual(plan["commands"][-4:], ["trigger-only", "xfer", "config", "xfer"])
+            self.assertEqual(plan["required_protocol"], 2)
+            for selection in (options[:2], options[:3] + ADOPT, options + ["--retained-temp"],
+                              options + ["--trial-cycle", "1"], options + ["--poll-ready"]):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(dry + selection), 2)
             opened.assert_not_called()
 
     def test_retained_temp_permissions_and_preflight(self):
@@ -505,7 +545,7 @@ class SerialTests(unittest.TestCase):
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
                            bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1, trace_caps=None,
-                           protocol=1, adopt=None, power_on=False, retained=None):
+                           protocol=1, adopt=None, power_on=False, retained=None, trigger=False):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -533,6 +573,10 @@ class SerialTests(unittest.TestCase):
                     tokens = [*tokens, "retained_reads=0"]
                 if "cmd=caps" in tokens and not any(t.startswith("retained_temp=") for t in tokens):
                     tokens = [*tokens, f"retained_temp={int(bool(retained))}"]
+                if "cmd=config" in tokens:
+                    tokens = [*tokens, "trigger_ready=0"]
+                if trigger and "reg=CONFIG" in tokens:
+                    tokens = ["raw=" + str(int(t[4:]) | 0x400) if t.startswith("raw=") else t for t in tokens]
                 if "cmd=eeprom" in tokens:
                     tokens = ["cmd=unique-id" if t == "cmd=eeprom" else t for t in tokens]
                     if "type=end" in tokens:
@@ -544,7 +588,7 @@ class SerialTests(unittest.TestCase):
                                model="TMP117", address=72, timeout=3, bus_hz=bus_hz,
                                trial_cycle=trial_cycle, poll_ready=poll_ready, soak_ready=soak_ready,
                                soak_snapshot_s=600.0, soak_poll_ms=None, campaign=campaign, repeat=repeat,
-                               alert="open", adopt=adopt)
+                               alert="open", adopt=adopt, trigger_only="quiescent" if trigger else None)
         if power_on:
             args.power_on_image, args.compare_defaults = WITNESS, DEFAULTS
         if retained is not None:
@@ -627,6 +671,49 @@ class SerialTests(unittest.TestCase):
                 with self.assertRaises(hil.Blocked):
                     asyncio.run(run)
                 self.assertFalse(port.frames)
+
+    def test_trigger_only_replay_and_refusals(self):
+        suffix = bytearray()
+        stored = Path(__file__).with_name("cli") / "trigger-only.golden"
+        for line in stored.read_text().splitlines()[1:16]:
+            tokens = line.rsplit(" *", 1)[0].split()
+            for i, t in enumerate(tokens):
+                key, _, value = t.partition("=")
+                if key in ("reads", "pointer_writes", "seq", "req", "last_req"):
+                    shift = {"seq": 31, "req": 15, "last_req": 15}.get(key, 18)
+                    tokens[i] = key + "=" + str(int(value) + shift)
+                elif key == "id":
+                    tokens[i] = "id=279"
+            body = " ".join(tokens).encode()
+            suffix.extend(body + b" *" + checksum(body) + b"\n")
+        with patch.object(hil.secrets, "randbelow", return_value=54):
+            for protocol, classes in ((1, ["observe", "trigger-only"]), (2, ["trigger-only"]),
+                                      (2, ["observe", "volatile-cycle"])):
+                port, summary, run = self.observation_replay(protocol=protocol, adopt=SHUTDOWN, trigger=True)
+                summary["image"]["route_classes"] = classes
+                with self.assertRaises(hil.Blocked):
+                    asyncio.run(run)
+                self.assertFalse(port.frames)
+            for stop in (None, 3, 4):
+                calls = 0
+                def verify():
+                    nonlocal calls
+                    calls += 1
+                    if calls == stop:
+                        raise hil.Blocked("withdrawn")
+                port, summary, run = self.observation_replay(protocol=2, adopt=SHUTDOWN, trigger=True,
+                                                             suffix=suffix, verify_scope=verify)
+                summary["image"]["route_classes"].append("trigger-only")
+                if stop:
+                    with self.assertRaisesRegex(hil.Blocked, "withdrawn"):
+                        asyncio.run(run)
+                    self.assertEqual(port.frames.count(b" trigger-only "), int(stop == 4))
+                    continue
+                self.assertTrue(asyncio.run(run))
+                self.assertEqual(summary["suites"], {"observe": "PASS", "adopt": "PASS", "trigger-only": "PASS"})
+                self.assertEqual(summary["trigger_only"]["config"]["trigger_ready"], "1")
+                self.assertEqual(summary["trigger_only"]["final"]["data_writes"], "1")
+                self.assertEqual(calls, 4)
 
     def test_retained_temp_replay_and_refusals(self):
         # Insert a passive capability check before the observation baseline.

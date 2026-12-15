@@ -1,0 +1,21 @@
+Q2 37 1 xfer *39ec1b64
+Q2 37 2 adopt shutdown 0 1 0 0 alert low threshold unmanaged *c35469e2
+Q2 37 3 xfer *e2bd5f0e
+Q2 37 4 settings *a8501239
+Q2 37 5 version *44a6a54f
+Q2 37 6 bus *0f7c8338
+Q2 37 7 health *ff9a0549
+Q2 37 8 settings *7dd98b65
+Q2 37 9 xfer *150e673c
+Q2 37 10 identity *eea19f95
+Q2 37 11 xfer *c7147f8f
+Q2 37 12 trigger-only *83e654c0
+Q2 37 13 xfer *f4120d0d
+Q2 37 14 config *9dfa797d
+Q2 37 15 xfer *fa424583
+Q2 37 16 latest *6bcb84ae
+Q2 37 17 status *054579be
+Q2 37 18 trigger-only *e5102a82
+Q2 37 19 trigger-only *786e0bb7
+Q2 37 20 config *a64be4f0
+Q2 37 21 xfer *52d2bf72

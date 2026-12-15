@@ -384,8 +384,13 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
     fields.flag("saturated", counts.saturated);
   } else if (is("read") || is("latest") || is("read-retained")) temperature(device, commandName, fresh, out);
   else if (is("identity")) scalar(device, ::TMP11x::command::deviceId, out);
-  else if (is("status") || is("config")) scalar(device, ::TMP11x::command::config, out);
-  else if (is("dump")) dump(device, out);
+  else if (is("status") || is("config")) {
+    scalar(device, ::TMP11x::command::config, out);
+    if (platform.protocol == Protocol::V2 && out.status.ok()) {
+      // readRegister captured this observation. A second read would consume flags again.
+      fields.flag("trigger_ready", device.getSettingsSnapshot().config->triggerReady);
+    }
+  } else if (is("dump")) dump(device, out);
   else if (is("eeprom") || is("unique-id")) {
     eeprom(device, out);
     // Scratch and persistent writes can both change the factory words.

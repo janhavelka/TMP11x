@@ -220,6 +220,115 @@ tmp11x_cli::Platform withRetainedTemp(Fixture& f) {
   return protocol2(f);
 }
 
+void triggerOnly() {
+  const auto adopt = "adopt shutdown 0 1 0 0 alert low threshold unmanaged";
+  Harness legacy;
+  status(legacy, "trigger-only", "INVALID_PARAM");
+  CHECK(legacy.run("help").find("trigger-only") == std::string::npos && legacy.f.bus.trace.empty());
+  CHECK(legacy.run("config").find("trigger_ready") == std::string::npos);
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Harness h(model, protocol2);
+    CHECK(h.run("help").find("trigger-only") != std::string::npos);
+    status(h, "trigger-only 100", "INVALID_PARAM");
+    status(h, "trigger-only", "NOT_INITIALIZED");
+    CHECK(h.f.bus.trace.empty());
+    status(h, "adopt continuous 0 1 0 0 alert low threshold unmanaged");
+    h.f.bus.trace.clear();
+    status(h, "trigger-only", "INVALID_CONFIG");
+    CHECK(h.f.bus.trace.empty());
+    status(h, "end");
+    h.f.chip.applyConfigWord(0x2400);
+    status(h, adopt);
+    status(h, "read");
+    h.f.bus.trace.clear();
+    const auto issued = h.run("trigger-only");
+    CHECK(field(issued, "status", "OK") && field(issued, "acknowledged", "1"));
+    CHECK(field(issued, "completed_at", std::to_string(h.f.tick)) && field(issued, "generation", "1"));
+    CHECK(field(issued, "route_may_clear", "0") && field(issued, "write_attempts", "1"));
+    CHECK(issued.find("fresh=") == std::string::npos && issued.find("raw=") == std::string::npos);
+    const auto& trace = h.f.bus.trace;
+    CHECK(trace.size() == 2 && trace[0].combinedRead && trace[0].rxLen == 2);
+    CHECK(trace[0].tx == std::vector<std::uint8_t>({4}));
+    CHECK(!trace[1].combinedRead && trace[1].tx == std::vector<std::uint8_t>({1, 12, 0}));
+    CHECK(field(h.run("config"), "trigger_ready", "0"));
+    CHECK(h.f.chip.addOneShotConversion(3200));
+    const auto ready = h.run("status");
+    CHECK(field(ready, "ready", "1") && field(ready, "trigger_ready", "1") && trace.size() == 4);
+    CHECK(field(h.run("config"), "trigger_ready", "0"));
+    CHECK(field(h.run("latest"), "counts", "-128"));
+    status(h, "trigger-only");
+    status(h, "trigger-only");
+    h.f.chip.words[1] |= 0x2000;
+    const auto lost = h.run("config");
+    CHECK(field(lost, "ready", "1") && field(lost, "trigger_ready", "0"));
+    h.f.chip.words[1] |= 8;
+    status(h, "config");
+    allowedTransfers(h, model != Model::TMP116 && model != Model::TMP116N);
+    h.f.bus.trace.clear();
+    status(h, "trigger-only", "CONFIG_DIRTY");
+    CHECK(trace.empty());
+  }
+
+  Harness h(Model::TMP117, protocol2);
+  h.f.chip.words[1] = 0x0400;
+  status(h, adopt);
+  h.f.bus.trace.clear();
+  status(h, "watch 2 10");
+  status(h, "trigger-only", "BUSY");
+  status(h, "stop");
+  status(h, "trace-ready 2 500 3000");
+  status(h, "trigger-only", "BUSY");
+  status(h, "stop");
+  status(h, "trigger-only", "BUSY");
+  status(h, "stop");
+  status(h, "job start read 1000");
+  status(h, "trigger-only", "BUSY");
+  status(h, "job cancel", "CANCELLED");
+  status(h, "trigger-only", "BUSY");
+  status(h, "job result 1");
+  CHECK(h.f.bus.trace.empty());
+  h.f.chip.words[4] = 0x4000;
+  const auto busy = h.run("trigger-only");
+  CHECK(field(busy, "status", "MEASUREMENT_NOT_READY") && field(busy, "completed_at", "null"));
+  CHECK(field(busy, "acknowledged", "0") && field(busy, "generation", "null"));
+  h.f.chip.words[4] = 0x8000;
+  status(h, "trigger-only", "EEPROM_UNSAFE");
+  h.f.chip.words[4] = 0;
+  status(h, "trigger-only", "EEPROM_UNSAFE");
+  CHECK(h.f.bus.trace.size() == 2 && !h.f.counts.dataWrites);
+
+  for (bool late : {false, true}) {
+    Harness fault(Model::TMP117, protocol2);
+    fault.f.config.i2cWrite = [](std::uint8_t addr, const std::uint8_t* tx, std::size_t n,
+                                 std::uint32_t timeout, void* user) {
+      auto& f = *static_cast<Fixture*>(user);
+      auto result = Fixture::write(addr, tx, n, timeout, user);
+      if (result.ok()) f.tick += f.config.operationTimeoutMs;
+      return result;
+    };
+    CHECK(fault.f.device.bind(fault.f.config).ok());
+    fault.f.chip.words[1] = 0x0400;
+    status(fault, adopt);
+    if (!late) {
+      fault.f.bus.script.resize(2);
+      auto& write = fault.f.bus.script.back();
+      write.status = TMP11x::Status::Error(TMP11x::Err::I2C_NACK_DATA, "lost write");
+      write.failedWriteWord = 0x0C00;
+    }
+    const auto result = fault.run("trigger-only");
+    CHECK(field(result, "status", late ? "OPERATION_TIMEOUT" : "I2C_NACK_DATA"));
+    CHECK(field(result, "acknowledged", late ? "1" : "0") && field(result, "generation", "1"));
+    CHECK(field(result, "profile_trust", late ? "VERIFIED" : "DIRTY"));
+    CHECK(field(result, "completed_at", std::to_string(fault.f.tick)) && fault.f.counts.dataWrites == 1);
+    fault.f.shortAt = fault.f.counts.reads + 1;
+    const auto missing = fault.run("config");
+    CHECK(field(missing, "possible_cleared", "57344") && missing.find("trigger_ready") == std::string::npos);
+    fault.f.chip.words[1] |= 0x2000;
+    CHECK(field(fault.run("config"), "trigger_ready", "0"));
+    allowedTransfers(fault, true);
+  }
+}
+
 void retainedTemperature() {
   const auto adopt = "adopt continuous 0 1 0 0 alert low threshold unmanaged";
   Harness legacy;
@@ -678,6 +787,7 @@ int main() {
   adoption();
   powerOnImage();
   retainedTemperature();
+  triggerOnly();
   manualAndAutomatic();
   destructiveJobFailure();
   writeRefusal();

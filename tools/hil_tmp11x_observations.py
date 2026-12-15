@@ -118,12 +118,18 @@ def check_captured_flags(history, word, raw, *, source=5):
 
 def check_config(word, *, protocol=1):
     check_alert_history(word, protocol)
+    if "trigger_ready" in word and (protocol != 2 or word["status"] != "OK"):
+        raise ProtocolError("unexpected trigger attribution")
     if word["status"] != "OK":
         failed_word(word, 0xe000)
         return
     raw = register_word(word, 1, "CONFIG")
     for key, bit in (("high", 15), ("low", 14), ("ready", 13), ("busy", 12), ("therm", 4)):
         expect(word, **{key: raw >> bit & 1})
+    if protocol == 2 and integer(word, "trigger_ready", 0, 1):
+        expect(word, ready=1, busy=0, trust="VERIFIED", startup_proven=1)
+        if not raw & 0x0400:
+            raise ProtocolError("continuous READY cannot belong to a trigger")
     check_captured_flags(word, word, raw)
 
 

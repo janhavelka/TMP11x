@@ -238,6 +238,8 @@ python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --l
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 job adopt continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 --retained-temp adopt continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --retained-temp --adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 --trigger-only quiescent adopt shutdown 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --trigger-only quiescent --adopt shutdown 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 power-on-image witnessed-reload same-target stable-power exclusive no-writes --compare-defaults 7 continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --power-on-image witnessed-reload same-target stable-power exclusive no-writes
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --adopt continuous 0 1 0 0 alert low threshold unmanaged
@@ -265,6 +267,22 @@ first read stops the pair. A failed receive never triggers a fallback.
 The [literal fixture transcript](../test/cli/retained-temp.golden) uses
 `--retained-temp 1 --short-at 10` on the executable. That fault index
 counts both kinds of reads. The runner's flag has no numeric argument.
+
+For [trigger-only issuance](cli-protocol.md#trigger-only-one-shot),
+`--trigger-only quiescent` asserts that no earlier shot can still complete
+at adoption. The compiled fixture starts in shutdown for this selection.
+Serial requires the explicit shutdown profile, `observe` and `volatile`
+in the grant, exclusive access and the [matching image classes](firmware-cli-handoff.md#matching-an-image).
+A reviewed interpretation must also bind `trigger_only` to the string
+`quiescent`. No v1 image qualifies. This selection runs without other trials.
+
+The runner rechecks firmware, bus, verified settings, identity, counters
+and scope before issuing one command. On timely acknowledgement it checks
+scope again and reads CONFIG once. A pass covers issuance and that read.
+The first read can precede READY. Inspect `trigger_only.config.trigger_ready`
+for attribution. The [fixture transcript](../test/cli/trigger-only.golden)
+uses a synthetic completed averaging block. The runner never retries,
+polls to completion or changes stable settings. No restoration write follows.
 
 For a [witnessed power-on capture](cli-protocol.md#witnessed-power-on-capture),
 use serial `--power-on-image` with the five literal assertions shown above.

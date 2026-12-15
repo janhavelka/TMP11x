@@ -199,14 +199,27 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
       binding.settings.managedOffsetCounts.reset();
       status = device_.configure(binding);
     }
+  } else if (name == "trigger-only") {
+    TriggerResult result{};
+    status = device_.triggerOneShot(result);
+    // The operation may time out even when the write was acknowledged.
+    reply_.terminal.flag("acknowledged", result.acknowledged);
+    if (result.completedAtMs) {
+      reply_.terminal.number("completed_at", *result.completedAtMs);
+      reply_.terminal.number("generation", result.profileGeneration);
+    } else {
+      reply_.terminal.add("completed_at", "null");
+      reply_.terminal.add("generation", "null");
+    }
   } else if (name == "oneshot") {
     Sample sample{};
     status = device_.readOneShotBlocking(sample, number<std::uint32_t>(args[0]));
     reply_.terminal.flag("valid", status.ok());
     if (status.ok()) sampleFields(reply_.terminal, sample);
   } else return Status::Error(Err::INVALID_PARAM, "Unknown operation");
-  // These typed operations can verify CONFIG even when they issue no data write.
-  reply_.terminal.number("route_may_clear", command::dataReady | command::highFlag | command::lowFlag);
+  // The trigger guard reads EEPROM_UL. Other routes may also read CONFIG.
+  reply_.terminal.number("route_may_clear", name == "trigger-only" ? 0 :
+                         command::dataReady | command::highFlag | command::lowFlag);
   if (platform_.counters) {
     const auto after = platform_.counters(platform_.user);
     if (before.dataWrites != after.dataWrites) reply_.terminal.flag("write_possible", true);

@@ -77,6 +77,10 @@ Only a live match installs the candidate. Reading CONFIG can consume flags.
 With the runner's optional [retained TEMP check](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#retained-temp),
 a successful adoption is followed by one ordinary TEMP read and one receive
 without a pointer write. Both reads can clear DATA_READY.
+In verified shutdown, [`trigger-only`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#trigger-only-one-shot)
+issues one volatile command and preserves the sample cache. Use `config`
+or `status` to see whether that read observed READY from the owned shot.
+Use `oneshot` when you need the driver to wait and return a sample.
 To check stored defaults before initialization, use
 [`power-on-image` and `compare-defaults`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#witnessed-power-on-capture)
 after a witnessed reload under uninterrupted ownership.

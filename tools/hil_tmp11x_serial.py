@@ -20,8 +20,9 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from uuid import uuid4
 
-from hil_tmp11x_images import INVENTORY, TraceUnavailable, accepted_image as match_image, mutating
+from hil_tmp11x_images import INVENTORY, TraceUnavailable, accepted_image as match_image, mutating, profile_mutation
 from hil_tmp11x_adoption import candidate_settings
+from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_power_on import WITNESS, validate_power_on
 from hil_tmp11x_protocol import MODELS, ProtocolError, integer
 from hil_tmp11x_trace_plan import build_trace_plan, capture_cell
@@ -32,13 +33,13 @@ ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
 GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campaigns")
 # Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
-# volatile (stage 41 campaigns and the one-shot soak), upload and power-cycle.
+# volatile (stage 41 campaigns, the one-shot soak and trigger-only), upload and power-cycle.
 CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # volatile covers every stage 41 campaign and the one-shot soak; volatile-<name> and
 # volatile-soak grant one of them alone.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("adopt", "retained_temp", "power_on_image", "compare_defaults", "soak_ready", "campaign", "soak_oneshot", "soak_watch",
+SELECTIONS = ("adopt", "retained_temp", "trigger_only", "power_on_image", "compare_defaults", "soak_ready", "campaign", "soak_oneshot", "soak_watch",
               "expect_absent", "repeat", "reboot_recovery", "reboot_command", "restore_baseline", "restore_witness")
 # Bound only when a watch soak is selected, because both have defaults.
 CADENCE = ("soak_interval_ms", "soak_window")
@@ -173,6 +174,8 @@ def check_grant(raw, args, review=None):
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        if getattr(args, "trigger_only", None) and (not exclusive or "volatile" not in campaigns):
+            raise Blocked("trigger-only requires volatile and exclusive scope")
         if getattr(args, "retained_temp", False) and not exclusive:
             raise Blocked("retained TEMP requires exclusive scope")
         if getattr(args, "power_on_image", None) and not exclusive:
@@ -439,6 +442,9 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     adopt = getattr(args, "adopt", None)
     witness = getattr(args, "power_on_image", None)
     retained = getattr(args, "retained_temp", False)
+    trigger = getattr(args, "trigger_only", None)
+    if trigger:
+        require_trigger(args, summary["image"])
     if retained and not adopt:
         raise Blocked("retained TEMP requires explicit adoption")
     if adopt or witness:
@@ -610,6 +616,15 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
         suites["adopt"] = summary["primary"] = "PASS" if status == "OK" else "FAIL"
         if status != "OK":
             summary["error"] = f"adoption returned {status}"
+        elif trigger:
+            summary["active_suite"] = "trigger-only"
+            shot = await run_trigger_only(session, adoption, adopt, quiescent=trigger, verify_scope=verify_scope,
+                                          bus_hz=args.bus_hz, address_mask=summary["image"]["address_mask"])
+            summary["trigger_only"] = shot
+            suites["trigger-only"] = summary["primary"] = "PASS" if shot["ok"] else "FAIL"
+            if not shot["ok"]:
+                failure = shot.get("config", shot["issue"])
+                summary["error"] = f"{failure['cmd']} returned {failure['status']}"
         elif retained:
             summary["active_suite"] = "retained-temp"
             pair = await session.run_retained_temp(verify_scope=verify_scope)
@@ -792,6 +807,7 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
                               or ("PASS" if "PASS" in restorations else "NOT RUN"))
     # A requested suite that stayed unresolved or NOT RUN keeps the run from a PASS without failing it.
     requested = {"observe", "adopt" if adopt else None, "retained-temp" if retained else None,
+                 "trigger-only" if trigger else None,
                  "poll-ready" if args.poll_ready else None,
                  "soak-ready" if args.soak_ready is not None else None,
                  "volatile-cycle" if args.trial_cycle is not None else None,
@@ -895,6 +911,8 @@ def parser():
                    help="require selected defaults to match the witnessed image")
     p.add_argument("--retained-temp", action="store_true",
                    help="after --adopt, check an ordinary TEMP read and a two-byte receive under exclusive scope")
+    p.add_argument("--trigger-only", choices=("quiescent",),
+                   help="assert no outstanding conversion at shutdown adoption, issue once and read CONFIG once")
     p.add_argument("--adopt", nargs=9, metavar=("MODE", "CYCLE", "AVG", "LOW", "HIGH", "ALERT", "POL", "PIN", "OFFSET"),
                    help="v2 only, verify and adopt this live profile after observation without register writes")
     p.add_argument("--trial-cycle", type=int, choices=range(8), help="opt in to a volatile cycle change and restoration")
@@ -947,6 +965,16 @@ def require_v2_observation(image, retained=False):
         raise Blocked("selected image lacks the retained-temp class")
 
 
+def require_trigger(args, image=None):
+    if (args.trigger_only != "quiescent" or not args.adopt or args.adopt[0] != "shutdown"
+            or getattr(args, "retained_temp", False) or profile_mutation(args)):
+        raise Blocked("--trigger-only quiescent requires --adopt shutdown alone")
+    if image is not None:
+        require_v2_observation(image)
+        if "trigger-only" not in image["route_classes"]:
+            raise Blocked("selected image lacks the trigger-only class")
+
+
 def observation_commands(protocol, adopt=None, retained=False):
     from hil_tmp11x_observations import observation_steps
     commands = ["version (bootstrap)", "bus"]
@@ -968,6 +996,8 @@ def execute(args):
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
                                  if mutating(args) else "none"}
     args.trace_plan = build_trace_plan(args)
+    if args.trigger_only:
+        require_trigger(args)
     if args.retained_temp and not args.adopt:
         raise Blocked("--retained-temp requires --adopt")
     if args.compare_defaults and not args.power_on_image:
@@ -984,13 +1014,19 @@ def execute(args):
         if args.compare_defaults:
             plan["commands"].extend(("compare-defaults <capture request> " + " ".join(args.compare_defaults), "xfer"))
     if args.adopt:
-        if (not args.model or args.expect_absent or args.trace_plan or args.poll_ready or mutating(args)
+        if (not args.model or args.expect_absent or args.trace_plan or args.poll_ready or profile_mutation(args)
                 or args.soak_ready is not None or args.soak_watch is not None):
             raise Blocked("--adopt needs --model and runs with the observation baseline alone")
         plan["adopt"] = candidate_settings(args.model, args.adopt)
         plan["commands"] = observation_commands(2, args.adopt, args.retained_temp)
         plan["required_protocol"] = 2
         plan["restoration_scope"] = "on match the driver keeps the verified live profile, no sensor writes"
+        if args.trigger_only:
+            plan["trigger_only"] = args.trigger_only
+            plan["commands"].extend(("version", "bus", "health", "settings", "xfer", "identity", "xfer",
+                                     "trigger-only", "xfer", "config", "xfer"))
+            plan["restoration_scope"] = ("one volatile trigger in verified shutdown, no stable setting change or "
+                                         "restoration. A shot may remain in progress. No retry or TEMP read after issuance.")
     sample_limit = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
     budget = (LIMIT + (args.soak_ready or 0) * sample_limit
               + len(args.campaign or ()) * args.repeat * CAMPAIGN_BYTES
@@ -1114,6 +1150,9 @@ def execute(args):
         raw = original if args.grant == "-" else grant_bytes(args.grant)
         if raw != original:
             raise Blocked("original fixture authorization changed during this session")
+        if (args.trigger_only and review is not None and
+                grant_bytes(args.grant_interpretation, label="grant interpretation") != review):
+            raise Blocked("grant interpretation changed during this session")
         return check_grant(raw, args, review)
     interpretation = verify_scope()
     try:
@@ -1123,6 +1162,8 @@ def execute(args):
         return 3
     if args.adopt or args.power_on_image:
         require_v2_observation(image, args.retained_temp)
+    if args.trigger_only:
+        require_trigger(args, image)
     plan.setdefault("commands", observation_commands(image["protocol"]))
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]
@@ -1167,6 +1208,9 @@ def execute(args):
     if args.retained_temp:
         suites["retained-temp"] = "NOT RUN"
         rows.append("X04")
+    if args.trigger_only:
+        suites["trigger-only"] = "NOT RUN"
+        rows.append("F06")
     suites.update({"volatile-" + name: "NOT RUN" for name in args.campaign or ()})
     if args.trace_sweep:
         suites["trace-sweep"] = "NOT RUN"

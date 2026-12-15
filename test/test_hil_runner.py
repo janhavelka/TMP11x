@@ -13,6 +13,7 @@ sys.path.insert(0, str(HERE.parent / "tools"))
 from hil_tmp11x_protocol import ProtocolError, checksum, encode_request, iter_replies
 from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read
 from hil_tmp11x_observations import check_config
+from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_polling import (check_clear_sequence, check_ready_spacing, clear_experiments, elapsed_ms,
                                  nominal_cycle_ms)
 
@@ -204,12 +205,16 @@ class PollingTests(unittest.TestCase):
         config = next(r for r in iter_replies([golden("campaign.golden")]) if r["cmd"] == "config")
         for source in ("6", "8"):
             previous = {**config, "first_source": source}
-            check_config(previous, protocol=2)
+            check_config({**previous, "trigger_ready": "0"}, protocol=2)
             with self.assertRaises(ProtocolError):
                 check_config(previous)
         for source in ("7", "9"):
             with self.assertRaises(ProtocolError):
-                check_config({**config, "first_source": source}, protocol=2)
+                check_config({**config, "first_source": source, "trigger_ready": "0"}, protocol=2)
+        with self.assertRaises(ProtocolError):
+            check_config({**config, "trigger_ready": "0"})
+        with self.assertRaises(ProtocolError):
+            check_config({**config, "trigger_ready": "1"}, protocol=2)
 
     def test_stage40_read_sequences(self):
         bench = HERE.parent / "docs/hil/2026-12-05-likal-coils-u2-com3"
@@ -284,6 +289,82 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         session = self.campaign_stream(edits, **kwargs)
         await session.connect()
         return session, await session.run_observation_campaign()
+
+    async def trigger(self, edits=(), verify_scope=lambda: None):
+        data = [line.split(b" *")[0] for line in golden("trigger-only.golden").splitlines()]
+        for index, old, new in edits:
+            self.assertIn(old, data[index])
+            data[index] = data[index].replace(old, new)
+        session = self.shot_session = self.stream(b"".join(map(frame, data)), protocol=2)
+        await session.connect()
+        profile = "shutdown 0 1 0 0 alert low threshold unmanaged".split()
+        adoption = await session.run_adopt(*profile)
+        return await run_trigger_only(session, adoption, profile, quiescent="quiescent", bus_hz=100000,
+                                      address_mask=1, verify_scope=verify_scope)
+
+    async def test_trigger_only_and_independent_ready(self):
+        shot = await self.trigger()
+        self.assertTrue(shot["ok"])
+        self.assertEqual(self.shot_session.writer.sent, golden("trigger-only.in").splitlines(keepends=True)[:15])
+        self.assertEqual(shot["config"]["trigger_ready"], "1")
+        # READY alone cannot supply attribution. A clear flag is also a valid first observation.
+        for edits in ([], [(14, b"raw=11264", b"raw=1024"), (14, b"ready=1 busy", b"ready=0 busy")]):
+            shot = await self.trigger([(14, b"trigger_ready=1", b"trigger_ready=0"), *edits])
+            self.assertTrue(shot["ok"])
+            self.assertEqual(shot["config"]["trigger_ready"], "0")
+        for late in (True, False):
+            changes = [(12, b"status=OK", b"status=OPERATION_TIMEOUT" if late else b"status=I2C_NACK_DATA")]
+            if not late:
+                changes.extend([(12, b"acknowledged=1", b"acknowledged=0"), (12, b"VERIFIED", b"DIRTY")])
+            shot = await self.trigger(changes)
+            self.assertFalse(shot["ok"])
+            self.assertEqual(shot["issue"]["acknowledged"], str(int(late)))
+            self.assertEqual(len(self.shot_session.writer.sent), 13)
+
+    async def test_trigger_rechecks_scope_and_evidence(self):
+        with self.assertRaisesRegex(ProtocolError, "traffic after adoption"):
+            await self.trigger([(9, b"pointer_writes=6", b"pointer_writes=7"), (9, b"reads=6", b"reads=7")])
+        self.assertEqual(len(self.shot_session.writer.sent), 9)
+        for stop in (1, 2, 3):
+            calls = 0
+            def withdraw():
+                nonlocal calls
+                calls += 1
+                if calls == stop:
+                    raise PermissionError
+            with self.assertRaises(PermissionError):
+                await self.trigger(verify_scope=withdraw)
+            self.assertEqual(len(self.shot_session.writer.sent), (9, 11, 13)[stop - 1])
+        for edit in (
+                (5, b"scripted", b"unverified"), (6, b"bus_hz=100000", b"bus_hz=400000"),
+                (6, b"authorized_mask=1", b"authorized_mask=0"), (7, b"initialized=1", b"initialized=0"),
+                (8, b"mode=1", b"mode=0"), (8, b"VERIFIED", b"DIRTY"), (9, b"data_writes=0", b"data_writes=1"),
+                (10, b"id=279", b"id=4375"), (10, b"generation=1", b"generation=2"),
+                (11, b"saturated=0", b"saturated=1"), (11, b"retained_reads=0", b"retained_reads=1"),
+                (12, b"acknowledged=1", b"acknowledged=0"), (12, b"generation=1", b"generation=2"),
+                (12, b"completed_at=126", b"completed_at=110"), (12, b"rows=0", b"rows=0 fresh=1"),
+                (12, b"write_attempts=1", b"write_attempts=0"), (12, b"route_may_clear=0", b"route_may_clear=8192"),
+                (13, b"data_writes=1", b"data_writes=2"), (13, b"reads=8", b"reads=7"),
+                (14, b"trigger_ready=1", b"trigger_ready=2"), (14, b"trigger_ready=1", b"unrelated=1"),
+                (14, b"raw=11264", b"raw=11268"), (14, b"last_config_source=5", b"last_config_source=6"),
+                (15, b"data_writes=1", b"data_writes=2"), (15, b"mux_writes=0", b"mux_writes=1")):
+            with self.subTest(edit=edit), self.assertRaises(ProtocolError):
+                await self.trigger([edit])
+            self.assertEqual(b"".join(self.shot_session.writer.sent).count(b" trigger-only "), int(edit[0] >= 12))
+
+    async def test_trigger_requires_immediate_quiescent_shutdown_adoption(self):
+        profile = "shutdown 0 1 0 0 alert low threshold unmanaged".split()
+        session = self.stream(golden("trigger-only.golden"), protocol=2)
+        await session.connect()
+        adoption = await session.run_adopt(*profile)
+        scope = dict(bus_hz=100000, address_mask=1, verify_scope=lambda: None)
+        for selected, witness in ((profile, None), (["continuous", *profile[1:]], "quiescent")):
+            with self.assertRaises(ValueError):
+                await run_trigger_only(session, adoption, selected, quiescent=witness, **scope)
+        await session.observe("version")
+        with self.assertRaises(ProtocolError):
+            await run_trigger_only(session, adoption, profile, quiescent="quiescent", **scope)
+        self.assertEqual(len(session.writer.sent), 5)
 
     retained_profile = "continuous 2 1 0 0 alert low threshold unmanaged".split()
 

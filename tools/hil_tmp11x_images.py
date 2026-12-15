@@ -112,11 +112,16 @@ class TraceUnavailable(ValueError):
     """The selected historical image has no verified trace route."""
 
 
-def mutating(args):
-    """Classify possible sensor writes for both image and restoration admission."""
+def profile_mutation(args):
+    """Campaigns using the original volatile-cycle routes and their restoration."""
     return bool(args.trial_cycle is not None or getattr(args, "campaign", None) or getattr(args, "restore_baseline", None)
                 or getattr(args, "soak_oneshot", None) is not None or getattr(args, "reboot_recovery", False)
                 or getattr(args, "trace_sweep", None) == "guarded")
+
+
+def mutating(args):
+    """Include single triggers in exclusive port and outstanding restoration checks."""
+    return profile_mutation(args) or bool(getattr(args, "trigger_only", None))
 
 
 def accepted_image(args, inventory=INVENTORY):
@@ -136,6 +141,9 @@ def accepted_image(args, inventory=INVENTORY):
     verify_bin(image, row["target"], row["source"], row["elf_sha256"], cli=True, trace="trace" in row["route_classes"])
     if (getattr(args, "trace_sweep", None) or getattr(args, "avg_timing", None) == "trace") and "trace" not in row["route_classes"]:
         raise TraceUnavailable("the selected image has no qualified trace route")
-    if mutating(args) and "volatile-cycle" not in row["route_classes"]:
+    if profile_mutation(args) and "volatile-cycle" not in row["route_classes"]:
         raise ValueError("volatile-cycle route is outside the accepted image")
+    if getattr(args, "trigger_only", None) and (row["protocol"] != 2 or
+            not {"observe", "trigger-only"}.issubset(row["route_classes"])):
+        raise ValueError("trigger-only requires a protocol 2 image with observe and trigger-only")
     return {**row, "inventory_sha256": hashlib.sha256(raw).hexdigest(), "path": str(args.image.resolve())}

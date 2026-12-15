@@ -14,6 +14,7 @@ from hil_tmp11x_soak import CRITERIA, run_ready_soak
 from hil_tmp11x_trace import TraceLimits
 from hil_tmp11x_trace_capture import capture_trace
 from hil_tmp11x_trace_pages import decode_trace
+from hil_tmp11x_trigger import run_trigger_only
 
 
 async def exchange(executable, model, library, short_read=False, *, protocol=1):
@@ -43,6 +44,34 @@ async def exchange(executable, model, library, short_read=False, *, protocol=1):
             counts = (await session.observe("xfer")).terminal
             assert counts["reads"] == counts["pointer_writes"] == str(2 * len(result.rows))
             assert counts["data_writes"] == counts["mux_writes"] == counts["saturated"] == "0"
+
+
+async def trigger_trials(executable, library):
+    profile = "shutdown 0 1 0 0 alert low threshold unmanaged".split()
+    for model in sorted(MODELS):
+        guard = 7 if model in {"TMP116", "TMP116N"} else 8
+        for fault in (None, guard, guard + 1):
+            async with compiled_fixture(executable, model, library, protocol=2, stimulus="shutdown",
+                                        short_at=fault) as session:
+                await session.connect()
+                adoption = await session.run_adopt(*profile)
+                result = await run_trigger_only(session, adoption, profile, quiescent="quiescent",
+                                                bus_hz=100000, address_mask=1, verify_scope=lambda: None)
+                assert result["ok"] == (fault is None)
+                assert result["after"]["reads"] == str(guard)
+                if fault == guard:
+                    assert result["issue"]["status"] == "I2C_SHORT_TRANSFER"
+                    assert result["issue"]["completed_at"] == "null" and "config" not in result
+                    assert result["after"]["data_writes"] == "0"
+                else:
+                    assert result["issue"]["acknowledged"] == "1" and result["final"]["data_writes"] == "1"
+                    if fault:
+                        assert result["config"]["possible_cleared"] == "57344"
+                        assert "trigger_ready" not in result["config"]
+                    else:
+                        assert result["config"]["trigger_ready"] == "1"
+                        assert (await session.observe("status")).terminal["trigger_ready"] == "0"
+                assert (await session.observe("latest")).terminal["valid"] == "0"
 
 
 async def retained_trials(executable, library):
@@ -184,6 +213,7 @@ async def main(executable):
     await asyncio.wait_for(adoption_trials(executable, library), 30)
     await asyncio.wait_for(power_on_trials(executable, library), 30)
     await asyncio.wait_for(retained_trials(executable, library), 30)
+    await asyncio.wait_for(trigger_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
     await asyncio.wait_for(trace_trial(executable, library), 15)
     await asyncio.wait_for(polling_trial(executable, library), 15)
