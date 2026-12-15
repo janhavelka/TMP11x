@@ -136,6 +136,7 @@ struct Fixture {
   std::uint32_t programTick{};
   std::uint16_t programMask{};
   bool shutdownArmed{};
+#if TMP11X_CLI_PROGRAM_FIXTURE
   bool armRestoration{};
   tmp11x_cli::FixtureRestart restart{};
   std::optional<TMP11x::TMP11x> successor;
@@ -150,6 +151,7 @@ struct Fixture {
     auto& fresh = successor.emplace();
     return fresh.bind(config).ok() && fresh.invalidateDeviceState().ok();
   }
+#endif
 
   bool enableProgram(std::uint16_t locations) {
     if (!locations || (locations & ~0x01EE)) return false;
@@ -193,7 +195,7 @@ struct Fixture {
 #if TMP11X_CLI_SEGMENT
     if (second) p.segment = &segment;
 #endif
-#if TMP11X_CLI_PROGRAM
+#if TMP11X_CLI_PROGRAM_FIXTURE
     if (programMask && !liveClock) p.restart = &restart;
     if (programMask) p.cycleFixture = [](void* user) {
       auto& f = *static_cast<Fixture*>(user);

@@ -59,13 +59,19 @@ The driver captures originals and checks the lock immediately before the
 write. The [runner](../tools/hil_tmp11x_scratch.py) also captures its own
 preimage before dispatch and compares a separate readback in the same session.
 
-The [host PROGRAM fixture](testing.md#programming-fixture) builds a third
-CLI variant with `TMP11X_CLI_DEDICATED` and `TMP11X_CLI_PROGRAM`. It
-binds a separate session write callback to the register fake. Only the
-admitting CLI instance can advance the job with a confirmed token.
+Both native PROGRAM builds use `TMP11X_CLI_DEDICATED` and `TMP11X_CLI_PROGRAM`.
+They bind a separate session write callback to the register fake and
+exclude the scratch and segment commands. Only the admitting CLI instance
+can advance the job with a confirmed token.
 The [driver](../src/Programming.cpp) owns the phase, deadline, shutdown
 verification and programming history. Current board profiles reject
 `TMP11X_CLI_PROGRAM` at compile time.
+
+Only the [host simulator](testing.md#programming-fixture) sets
+`TMP11X_CLI_PROGRAM_FIXTURE`. This selects the simulated power and restart
+hooks. The [direct test](testing.md#direct-program-test) supplies boot
+history through the platform and witnesses power changes outside the CLI.
+Both profiles call the same idle and reload checks.
 
 The [fixture runner](../tools/hil_tmp11x_program.py) translates granted
 register words into this typed command. It derives expected skips from a

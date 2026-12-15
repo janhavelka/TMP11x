@@ -396,15 +396,28 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
   }
   auto& end = reply_.terminal;
   end.number("token", token);
+#if TMP11X_CLI_DIRECT_PROGRAM
+  if (current.rawValid && current.raw != programTarget_.raw) {
+    idleRequest_ = 0;
+    return Status::Error(Err::IDENTITY_MISMATCH, "Programming target changed", current.raw);
+  }
+#endif
   if (command == "program-idle") {
+#if TMP11X_CLI_PROGRAM_FIXTURE
     if (cycleRequest_) return Status::Error(Err::INVALID_CONFIG, "Already power cycled");
-    // The isolated fixture has one binding. The owner asserts sole-alias explicitly.
+#endif
+    // Both profiles require the owner to assert a single binding explicitly.
     Device* aliases[]{&device_};
     const auto status = device_.verifyProgrammingIdle(aliases, 1);
+#if TMP11X_CLI_PROGRAM_FIXTURE
     idleVerified_ = status.ok();
-    end.flag("idle_verified", idleVerified_);
+#else
+    idleRequest_ = status.ok() ? request_ : 0;
+#endif
+    end.flag("idle_verified", status.ok());
     return status;
   }
+#if TMP11X_CLI_PROGRAM_FIXTURE
   if (command == "fixture-power-cycle") {
     if (!platform_.cycleFixture) return Status::Error(Err::UNSUPPORTED, "No fixture power control");
     if (!idleVerified_ || cycleRequest_) return Status::Error(Err::EEPROM_UNSAFE, "Need fresh idle proof");
@@ -422,6 +435,14 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
   if (!cycleRequest_ || witness != cycleRequest_) {
     return Status::Error(Err::INVALID_CONFIG, "Missing matching power cycle");
   }
+#else
+  // The owner witnesses an external power cycle after this idle check.
+  // Correlation alone never establishes a reload. Verify through the driver.
+  if (!idleRequest_ || witness != idleRequest_) {
+    return Status::Error(Err::INVALID_CONFIG, "Missing matching idle request");
+  }
+  idleRequest_ = 0;
+#endif
 
   ProgramVerification out{};
   const auto status = device_.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out);
@@ -429,7 +450,11 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
   session.number("original_id", out.session.original.identity.raw);
   planFields(session, out.session);
   alertHistory(device_, reply_.addRow());
+#if TMP11X_CLI_PROGRAM_FIXTURE
   end.number("cycle_req", cycleRequest_);
+#else
+  end.number("idle_req", witness);
+#endif
   if (out.identity.rawValid) {
     end.number("raw", out.identity.raw);
     identityFields(end, out.identity);
@@ -456,7 +481,9 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
   if (out.reloadedLocked) {
     finishToken_ = 0;
     programTarget_ = {};
+#if TMP11X_CLI_PROGRAM_FIXTURE
     cycleRequest_ = 0;
+#endif
   }
   return status;
 }

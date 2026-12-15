@@ -25,6 +25,10 @@ data words. Each manual poll requires a matching token and nonvolatile
 confirmation. Results retain original words, skipped and issued locations,
 failures and reload requirements. Current firmware profiles reject this grammar.
 
+Separated simulated power and restart controls from the common PROGRAM
+commands. A native test checks the direct owner's preimage, boot history
+and idle evidence. Pending sessions block discovery even after unbind.
+
 Added `program-fixture` to rehearse one PROGRAM job over native pipes.
 The runner checks a simulated grant, reserves programming and restoration
 before admission and checks each step against the transfer counters.

@@ -168,6 +168,15 @@ rejects the PROGRAM step grammar, nonvolatile confirmation string,
 [host finish commands](cli-protocol.md#host-program-verification) in
 the BIN or accompanying ELF, including for dedicated scratch builds.
 
+The [direct PROGRAM test](testing.md#direct-program-test) compiles the
+common commands without either simulation hook. It supplies
+[`ProgramBoot`](../examples/common/Tmp11xCli.h) before any transfer. The
+test owns the fake's lifetime. A board owner still needs durable
+unit and session records, an independent witness for power changes
+and a way to restore complete history after a controller restart.
+Keep an interrupted or unknown session blocked. Do not select the
+simulator flag on a board. No PROGRAM receipt or serial grant is admitted.
+
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker
 rejects the simulated participant list and any unselected segment action

@@ -62,6 +62,21 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "program-direct":
+        caps, manual, refused, image, before, start, generic, *steps, result, idle, after, reload, counts = ends
+        assert records[0]["program_blocked"] == "0" and all(r["addr"] == "75" for r in records)
+        assert caps["program"] == "1" and "scratch_write" not in caps and manual["auto"] == "0"
+        assert refused["status"] == "INVALID_CONFIG" and image["qualified"] == "1"
+        assert before["reads"] == "9" and before["data_writes"] == "0"
+        assert start["kind"] == "PROGRAM" and generic["status"] == "BUSY"
+        assert all(r["status"] == "IN_PROGRESS" and r["token"] == "1" for r in steps[:-1])
+        assert steps[-1]["status"] == "OK" and result["issued"] == result["completed"] == "260"
+        assert idle["idle_verified"] == "1" and reload["idle_req"] == idle["req"]
+        # A witness argument cannot relock the fake. Verification stops at EUN.
+        assert reload["status"] == "EEPROM_UNSAFE" and reload["guard_raw"] == "32768"
+        assert reload["checked"] == reload["reloaded_locked"] == "0" and reload["eeprom_unsafe"] == "1"
+        assert counts["reads"] == counts["pointer_writes"] == str(int(after["reads"]) + 2)
+        assert counts["data_writes"] == after["data_writes"] == "4"
     elif requests == "program":
         idle, cycle, reload, counts = ends[-4:]
         ends = ends[:-4]

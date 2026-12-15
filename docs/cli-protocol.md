@@ -25,9 +25,10 @@ commands below. V2 also offers
 [verify-only adoption](#verify-only-adoption),
 [retained TEMP](#retained-temp), [trigger-only one-shot](#trigger-only-one-shot),
 [unverified addressed reset](#unverified-addressed-reset) and
-[witnessed power-on capture](#witnessed-power-on-capture). Dedicated v2
-builds add [locked scratch](#locked-scratch-write). Only the separate
-host fixture supports [PROGRAM](#host-program-job). A checksummed request with
+[witnessed power-on capture](#witnessed-power-on-capture). The dedicated
+scratch profile adds [locked scratch](#locked-scratch-write). Only the
+two native PROGRAM builds support [programming](#host-program-job).
+A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
 See the [requests](../test/cli/protocol2.in) and [expected replies](../test/cli/protocol2.golden).
@@ -90,7 +91,7 @@ The owner calls `feed` with received bytes, retains its unconsumed suffix, and c
 
 ## Implemented command grammar
 
-Commands and arguments are case-sensitive. Each line in this table is exhaustive. Invalid syntax or an unknown command returns INVALID_PARAM before device I/O. Unsupported model operations return UNSUPPORTED. Passive `help` lists forms in comma-separated `commands` fields, with colon-separated argument positions. The terminal lists the common forms and `job_kinds` lists the common job selectors. V2 sends an additional `commands` row before the terminal for v2-only forms. The PROGRAM fixture adds a second row for idle, simulated power cycle and verification.
+Commands and arguments are case-sensitive. Each line in this table is exhaustive. Invalid syntax or an unknown command returns INVALID_PARAM before device I/O. Unsupported model operations return UNSUPPORTED. Passive `help` lists forms in comma-separated `commands` fields, with colon-separated argument positions. The terminal lists the common forms and `job_kinds` lists the common job selectors. V2 sends an additional `commands` row before the terminal for v2-only forms. The PROGRAM builds add a second row for their respective finish commands.
 
 | Command | Effect and bound |
 | --- | --- |
@@ -119,9 +120,10 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `oneshot ms`, `reset` | Explicit bounded guarded one-shot, or typed model-gated addressed reset. One-shot requires desired shutdown and its own guarded baseline. |
 | `reset-unverified` (v2) | Issue one addressed reset on a bound, uninitialized TMP117/M/N or TMP119 with UNKNOWN trust and no unresolved dirty fields. No arguments. |
 | `trigger-only` (v2) | Issue one guarded one-shot in verified shutdown. No arguments, automatic mode change, wait for conversion or sample transfer. |
-| `scratch-write SHADOW RAW acknowledge-traceability-loss` (dedicated v2 only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
-| `job start program`, `job program-step` (dedicated v2 host fixture only) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
-| `program-idle`, `fixture-power-cycle`, `program-reload` (PROGRAM fixture only) | [Finish the retrieved session](#host-program-verification) with a timed idle check, separately confirmed simulated power cycle and witnessed readback. |
+| `scratch-write SHADOW RAW acknowledge-traceability-loss` (v2 scratch profile only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
+| `job start program`, `job program-step` (native v2 PROGRAM builds) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
+| `program-idle`, `program-reload` (native v2 PROGRAM builds) | Check idle and verify readback. Correlate the [simulated cycle](#host-program-verification) or the [direct owner's idle request](#direct-program-verification). |
+| `fixture-power-cycle` (PROGRAM simulator only) | After idle, simulate power loss and reload on the same fake. |
 | `fixture-restart` (fixed-clock PROGRAM fixture only) | [Replace the controller](#host-controller-restart) while the same fake stays powered. Supply the selected history and both correlations. |
 | `general-call-reset`, `alert-response` (v2 segment profiles) | Name every participant on the [host fixture](#host-segment-commands) or [direct S3](#direct-s3-segment-commands) and confirm the armed command. Give a receive limit for alert response. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
@@ -258,7 +260,8 @@ See the [successful exchange](../test/cli/scratch.golden) and
 ### Host PROGRAM job
 
 **Programming a data word can permanently erase factory traceability.**
-Only [the host fixture](testing.md#programming-fixture) provides this route.
+The [host fixture](testing.md#programming-fixture) and the [direct native test](#direct-program-verification)
+share the job commands. Neither includes scratch or segment commands.
 Use the [runner rehearsal](testing.md#programming-rehearsal) to check a
 complete preimage and simulated reservations before admission.
 The commands exercise a fake device. No current MCU profile admits them.
@@ -349,6 +352,45 @@ Complete readback sets `reloaded_locked=1` and releases the session even on
 CONFIG_MISMATCH. A [short read at pointer 8](../test/cli/program-partial.golden)
 keeps `eeprom_unsafe=1` with only pointer 2 checked. Verification never
 changes issued charges or retries a write. No command here broadcasts.
+While a retrieved or restored session still needs verification, both
+PROGRAM builds reject `discover` even after unbind. A temporary reader
+would lose the owner's programming lockout.
+
+### Direct PROGRAM verification
+
+The [native direct test](testing.md#direct-program-test) uses one target at
+address 75 and 100 kHz. Its model must match the owner's binding.
+It has no power control, controller restart command or general-call route.
+Current firmware and serial campaigns exclude PROGRAM.
+
+Before any transfer the owner must establish that no unlock is pending
+or supply a complete [same-unit history](api-contracts.md#commissioning-job-evidence)
+and the original result request ID. The session reports `program_blocked`.
+Missing, conflicting or invalid history blocks live observations and
+operations. A restoration attempt also reports `restore_status`,
+`result_req` and `eeprom_unsafe`. Require OK and use `result_req` as the
+finish token on this new controller. No earlier idle proof survives.
+
+For a new job, select manual mode and capture a qualified `power-on-image`
+before the confirmed start. For verification, use the retrieved job token
+or the restored finish token.
+
+1. Send `program-idle TOKEN same-target exclusive sole-alias`. Require OK
+   and `idle_verified=1`. Record the request ID.
+2. The owner must independently witness a power cycle of that unit and
+   maintain stable power and exclusive access without writes.
+3. Send `program-reload TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes`
+   with the successful idle request ID. The reply returns `idle_req` in
+   place of `cycle_req`. A matching verification consumes the proof even
+   on failure. In the [negative test](../test/cli/program-direct.golden),
+   the fake stays powered. EEPROM_UL still reports unlocked and the
+   session remains unsafe.
+
+Passive `xfer` queries preserve either proof. Framing errors, bootstrap,
+live observations and intervening operations invalidate the preimage
+or idle correlation. A rejected token or ID on `program-reload` cannot
+initiate verification. Record the original plan, checked prefix and
+mismatches as for the host fixture. No readback refunds a write.
 
 ### Host controller restart
 

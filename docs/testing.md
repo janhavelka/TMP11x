@@ -62,7 +62,8 @@ below before running them.
 | `cli_trace_cpp` | Exercise the firmware-timed CONFIG trace through the shared CLI on six BOM selections, including contention, `stop`, transfer faults and argument bounds. |
 | `cli_scratch_cpp` | Check all 20 model and shadow combinations, guard order, consent, ownership, refusal before START, late ACK and ambiguous write effects. |
 | `cli_program_cpp` | Exercise [PROGRAM](../test/cli/program.cpp) on six models, including full masks, skipped words, shutdown mismatch, ownership, cancellation, timeout, lost ACK and partial evidence. |
-| `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
+| `cli_direct_program_cpp` | Exercise [direct PROGRAM](../test/cli/direct_program.cpp) on six models. Check preimage and idle correlation, boot history, external power changes, lost ACK, cancellation and partial readback. |
+| `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Check direct refusal while still unlocked. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
@@ -289,6 +290,18 @@ For a controller restart, keep the same executable and options and feed
 starts a [second session](../test/cli/program-restart.golden). The
 chip retains both writes. The new controller reads five words and
 makes zero data writes. `--short-at` counts across the two boots.
+
+### Direct PROGRAM test
+
+Use the native `tmp11x_cli_direct_program_fixture` with
+`--protocol 2 --program-mask 260 --session 37 --clock fixed` and
+[these requests](../test/cli/program-direct.in) on stdin. The fresh
+fake is at address 75. Expect a refused start before capture, nine
+preimage reads, four data writes and one idle proof. The fake stays
+powered. [Verification](../test/cli/program-direct.golden) stops at
+EEPROM_UL after 22 total reads. The [direct commands](cli-protocol.md#direct-program-verification)
+cannot cycle power or restart the controller. Only the C++ test changes
+the fake's power state or supplies a previous owner's plan.
 
 ### Programming rehearsal
 

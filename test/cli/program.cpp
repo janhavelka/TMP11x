@@ -365,6 +365,8 @@ void finishFaults() {
   CHECK(field(h.run("fixture-power-cycle 1"), "status", "INVALID_PARAM"));
   CHECK(field(h.run(cycle), "status", "EEPROM_UNSAFE"));
   CHECK(field(h.run(reload(1)), "status", "INVALID_CONFIG"));
+  CHECK(field(h.run("unbind"), "status", "OK"));
+  CHECK(field(h.run("discover"), "status", "EEPROM_UNSAFE"));
   CHECK(field(h.run("bind TMP119 72"), "status", "OK"));
   CHECK(field(h.run(idle), "status", "INVALID_CONFIG"));
   CHECK(field(h.run("bind TMP117 72"), "status", "OK"));

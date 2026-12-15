@@ -1359,6 +1359,69 @@ Scripts, logs and local receipts are under `build/p61/serial`.
 | `python -B build/p61/serial/wire.py` | Ran the direct Python session over pipes with the compiled Release CLI libraries and [fake IDF backend](../../test/cli/direct_segment.cpp). Two visits on one simulated boot for each action and each model. All 12 resets reported one attempt. Each first scan counted two attempts and each second scan counted one. All 12 preserved the indeterminate stop. See `wire.log`. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, links and 70 stages, 40 promptset regressions and whitespace. |
 
+## Native direct PROGRAM
+
+Verified `22079de8320c8658942de913e0db8ed3d1ec60f8` against all 21
+requested paths and the subject over `c0ef83d`. Wrapper receipt
+`20261215-062137-native-36576` passed 71/71 on the edits before commit.
+The run log records the commit at 06:23:34 and main equal to origin/main
+at 06:23:37 Prague time. The following checks use that base.
+
+Rechecked the seven millisecond programming interval, BUSY, EUN and
+reload evidence against SBOS740A pp. 17-18, 24, 29, SNOSD82D pp. 18-19,
+25, 30 and SNIS236 pp. 20-21, 32, 37. Retained the TMP116 BUSY conflict,
+model-specific pointer 7 gate and [driver verification](../../src/Programming.cpp).
+The clean TMP1x2 reference at `0d5b1ab` has no corresponding programming
+handoff. Kept the [stage 60 history contract](prompt_60.md#stage-61-integration-handoff).
+
+The [two native profiles](../../CMakeLists.txt) share confirmed manual
+admission, token-bound single-transfer steps, retrieval, timed idle
+and verification. Only the simulator compiles power and restart hooks.
+Both exclude scratch and segment commands. The simulator preserves its
+existing `scratch_write=0` capability for the runner.
+
+The [direct profile](../cli-protocol.md#direct-program-verification)
+requires a single owner at 75, 100 kHz and an explicit boot disposition.
+Unknown history, inconsistent correlations and rejected plans block live
+commands. Complete same-unit history restores the driver without I2C
+and uses the old result request as the finish token. No timer or live
+proof crosses the restart. A new PROGRAM job needs a fresh qualified
+image. Verification consumes the idle correlation and relies on an
+external witness. [Wire replay](../../test/cli/program-direct.golden)
+demonstrates that the witness alone cannot clear EUN. The C++ test owns
+power changes and the simulated previous controller. This adds no board
+storage, authorization, programming image or serial dispatch.
+
+### Native direct review
+
+Two independent read-only reviews covered history and reload handling,
+profile isolation, grammar, wire records and build selection. Reproduced
+a discovery bypass after unbind. A temporary reader could probe the
+pending target without its programming history. Both PROGRAM profiles
+now block discovery until verification releases the session. The
+[direct restart](../../test/cli/direct_program.cpp) and
+[host cancellation](../../test/cli/program.cpp) regressions check
+zero transfers across unbind and discovery. Made the binary marker
+assertions independent of loop order. Corrected the initial lost-ACK
+injection to include the three shadow reads before the first data write.
+
+### Native direct checks
+
+Used the [Direct serial checks](#direct-serial-checks) toolchain.
+Scripts and logs are under `build/p61/owner`. The first parallel CTest
+run lost a fixture launch to Windows sharing error 32 during a relink
+(`ctest-sharing.log`, `relink.log`). Finished all native linking before
+repeating the unchanged test selection.
+
+| Check | Result |
+| --- | --- |
+| `python -B build/p61/owner/focused.py` | Repeated [Direct serial checks](#direct-serial-checks) adding `tmp11x_cli_direct_program_fixture`, `tmp11x_cli_direct_program_test` and `cli_direct_program_cpp`. Release in `build/p61/host` passed 30 targets, headers and 42/42 tests in 129.28 s. Exact commands start `configure.log`, `build.log`, `headers.log` and `ctest.log`. |
+| `.\build\p61\owner\arduino.ps1`, `.\build\p61\owner\idf.ps1`, `python -B build/p61/owner/check_links.py` | Repeated after review using managed PlatformIO, Arduino 3.3.11 and IDF 5.5.5. Checked 21 selectors and ten S3 links for address, retained, dedicated, broadcast and ara. PROGRAM and simulated controls absent from BIN and ELF. All ten dirty receipts rejected (`check-links.log`). |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_serial_segment.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | Passed 70, 50, eight, 16 and 17 tests. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Passed 14 pinned PDFs, six register maps, 35 ledger and nine package regressions. |
+| `python -B build/p61/serial/examples.py` | Replayed the host segment examples and dry runs, rechecked all ten clean flash sets at `c0ef83d` and both direct actions on both backends. Verified 52 unchanged v1 records including four with trace, Python 3.10 syntax and whitespace. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, local links, 70 stages, 40 promptset regressions and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.

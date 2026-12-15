@@ -12,6 +12,13 @@
 #ifndef TMP11X_CLI_PROGRAM
 #define TMP11X_CLI_PROGRAM 0
 #endif
+#ifndef TMP11X_CLI_PROGRAM_FIXTURE
+#define TMP11X_CLI_PROGRAM_FIXTURE 0
+#endif
+#if TMP11X_CLI_PROGRAM_FIXTURE && !TMP11X_CLI_PROGRAM
+#error "Simulated power and restart require the PROGRAM fixture"
+#endif
+#define TMP11X_CLI_DIRECT_PROGRAM (TMP11X_CLI_PROGRAM && !TMP11X_CLI_PROGRAM_FIXTURE)
 #ifndef TMP11X_CLI_SEGMENT
 #define TMP11X_CLI_SEGMENT 0
 #endif
@@ -29,7 +36,7 @@
 #if TMP11X_CLI_HAS_SEGMENT && (!TMP11X_CLI_DEDICATED || TMP11X_CLI_PROGRAM)
 #error "Segment commands require a separate dedicated CLI"
 #endif
-#define TMP11X_CLI_SCRATCH (TMP11X_CLI_DEDICATED && !TMP11X_CLI_HAS_SEGMENT)
+#define TMP11X_CLI_SCRATCH (TMP11X_CLI_DEDICATED && !TMP11X_CLI_HAS_SEGMENT && !TMP11X_CLI_PROGRAM)
 #if TMP11X_CLI_PROGRAM && !TMP11X_CLI_DEDICATED
 #error "PROGRAM requires the dedicated CLI"
 #endif
@@ -65,7 +72,7 @@ struct FixtureSegment {
 inline constexpr char participants[] = "75";  ///< Sole direct 0x4B instance.
 #endif
 
-#if TMP11X_CLI_PROGRAM
+#if TMP11X_CLI_PROGRAM_FIXTURE
 /// Native supervisor's single-use handoff between owners of the same powered fake.
 /// The saved plan leaves unlockStatus empty. Rebuild its static text on the new boot.
 struct FixtureRestart {
@@ -74,6 +81,15 @@ struct FixtureRestart {
   std::int32_t unlockDetail{};
   std::uint32_t resultRequest{}, request{};
   TMP11x::ProgramHistory history{TMP11x::ProgramHistory::UNKNOWN};
+};
+#elif TMP11X_CLI_DIRECT_PROGRAM
+/// The owner either rules out any pending unlock or supplies the complete
+/// same-unit plan and original result request. Missing or conflicting evidence
+/// blocks the console. Reconstruct the plan with static-lifetime status text.
+struct ProgramBoot {
+  bool noPendingSession{};
+  const TMP11x::ProgramPlan* pending{};
+  std::uint32_t resultRequest{};
 };
 #endif
 
@@ -102,12 +118,14 @@ struct Platform {
 #if TMP11X_CLI_SEGMENT
   const FixtureSegment* segment{};  ///< Borrowed complete list and separate bus hook.
 #endif
-#if TMP11X_CLI_PROGRAM
+#if TMP11X_CLI_PROGRAM_FIXTURE
   /// Native fixture only. Reload the isolated fake without a bus command.
   TMP11x::Status (*cycleFixture)(void*){};
   /// Present only on the fixed-clock host fixture. The supervisor replaces the
   /// owner after draining the restart reply, before processing another request.
   FixtureRestart* restart{};
+#elif TMP11X_CLI_DIRECT_PROGRAM
+  ProgramBoot programBoot{};  ///< Owner evidence consumed at construction before any bus access.
 #endif
 };
 
@@ -225,8 +243,14 @@ class Cli {
   TMP11x::OperationToken programToken_{};
   std::uint32_t finishToken_{};  // Wire correlation only. Never reconstruct an operation issuer.
   TMP11x::IdentityInfo programTarget_{};
+#if TMP11X_CLI_PROGRAM_FIXTURE
   bool idleVerified_{};
   std::uint32_t cycleRequest_{};
+#else
+  bool programBlocked_{};
+  bool programPreimage_{};
+  std::uint32_t idleRequest_{};  // Correlates an owner witness. Never initiates a power cycle.
+#endif
 #endif
   std::uint64_t sequence_{};
   std::size_t nextRow_{};

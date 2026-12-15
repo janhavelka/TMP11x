@@ -225,7 +225,7 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
 #if TMP11X_CLI_SEGMENT || TMP11X_CLI_ARA
   if (name == "alert-response") return runSegment(false, args);
 #endif
-#if TMP11X_CLI_PROGRAM
+#if TMP11X_CLI_PROGRAM_FIXTURE
   if (name == "fixture-restart") {
     auto* saved = platform_.restart;
     if (!saved) return Status::Error(Err::UNSUPPORTED, "No controller restart hook");
@@ -253,11 +253,14 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
     reply_.terminal.flag("complete", saved->history == ProgramHistory::SAME_UNIT_COMPLETE);
     return Status::Ok();
   }
-  if (name == "program-idle" || name == "fixture-power-cycle" || name == "program-reload") {
+  if (name == "fixture-power-cycle") return finishProgram(name, number<std::uint32_t>(args[0]), 0);
+  if (name == "bind" || name == "unbind" || name == "end" || name == "invalidate") idleVerified_ = false;
+#endif
+#if TMP11X_CLI_PROGRAM
+  if (name == "program-idle" || name == "program-reload") {
     return finishProgram(name, number<std::uint32_t>(args[0]),
                          name == "program-reload" ? number<std::uint32_t>(args[1]) : 0);
   }
-  if (name == "bind" || name == "unbind" || name == "end" || name == "invalidate") idleVerified_ = false;
 #endif
   if (name == "trace-ready") return startTrace(number<std::uint32_t>(args[0]),
       number<std::uint32_t>(args[1]), number<std::uint32_t>(args[2]));
@@ -275,6 +278,11 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
     if (!(platform_.bindMask & (1u << (binding.i2cAddress - 0x48)))) {
       return Status::Error(Err::INVALID_CONFIG, "Address outside board routes");
     }
+#if TMP11X_CLI_DIRECT_PROGRAM
+    if (binding.model != platform_.discoveryBinding->model) {
+      return Status::Error(Err::INVALID_CONFIG, "Restore the programming model");
+    }
+#endif
     if (platform_.configureTransport) platform_.configureTransport(binding);
     return device_.bind(binding);
   }
@@ -428,6 +436,7 @@ Status Cli::job(const Word* args, std::size_t count) {
         if (plan.unlockStatus && !plan.unlockStatus->is(Err::I2C_NOT_STARTED)) {
           programTarget_ = plan.original.identity;
           finishToken_ = programToken_.serial;
+#if TMP11X_CLI_PROGRAM_FIXTURE
           if (auto* saved = platform_.restart; saved && !saved->request) {
             saved->plan = plan;
             saved->plan.unlockStatus.reset();
@@ -435,6 +444,7 @@ Status Cli::job(const Word* args, std::size_t count) {
             saved->unlockDetail = plan.unlockStatus->detail;
             saved->resultRequest = request_;
           }
+#endif
         }
         programToken_ = {};
       }
@@ -451,6 +461,9 @@ Status Cli::job(const Word* args, std::size_t count) {
 #if TMP11X_CLI_PROGRAM
   else if (kind == "program") {
     if (automatic_) return Status::Error(Err::INVALID_CONFIG, "Disable automatic polling for PROGRAM");
+#if TMP11X_CLI_DIRECT_PROGRAM
+    if (!programPreimage_) return Status::Error(Err::INVALID_CONFIG, "Need fresh power-on image");
+#endif
     ProgramRequest request{};
     request.fields = number<std::uint8_t>(args[3]);
     request.settings = profile(args + 4);

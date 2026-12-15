@@ -58,6 +58,8 @@ checks simulated grants and paired reservations before dispatch. With
 explicit restoration it checks both reloads, all issued words and both
 complete images. [Controller restart](cli-protocol.md#host-controller-restart)
 exercises a fresh owner and clock on the continuously powered fake.
+The [direct test](testing.md#direct-program-test) checks boot history,
+fresh idle correlation and verification without a power control command.
 Missing readback leaves the visit open.
 Programming remains disabled in firmware.
 

@@ -152,7 +152,8 @@ int main(int argc, char** argv) {
     const std::string_view key = argv[i];
 #if TMP11X_CLI_PROGRAM
     if (key == "--program-mask" && !programMask && i + 1 < argc && positiveDecimal(argv[i + 1], programMask)) continue;
-    if (key == "--program-pair" && !pair && i + 1 < argc && std::string_view(argv[i + 1]) == "1") {
+    if (TMP11X_CLI_PROGRAM_FIXTURE && key == "--program-pair" && !pair && i + 1 < argc &&
+        std::string_view(argv[i + 1]) == "1") {
       pair = true;
       continue;
     }
@@ -215,7 +216,7 @@ int main(int argc, char** argv) {
 #endif
   if (!openOutput()) return 1;
   const bool timedInput = closureProfile || stimulus == "continuous";
-  cli_test::Fixture fixture(model, live && !timedInput, closureProfile ? 0x4B : 0x48);
+  cli_test::Fixture fixture(model, live && !timedInput, closureProfile || TMP11X_CLI_DIRECT_PROGRAM ? 0x4B : 0x48);
   if (retainedTemp) fixture.enableRetainedTemperature();
   fixture.shortAt = shortAt;
   fixture.absent = absent != 0;
@@ -260,7 +261,9 @@ int main(int argc, char** argv) {
   // Both the requested and restored stored CONFIG must start in shutdown.
   fixture.chip.words[1] |= 0x0400;
   if (!fixture.enableProgram(programMask)) return 2;
+#if TMP11X_CLI_PROGRAM_FIXTURE
   fixture.armRestoration = pair;
+#endif
   fixture.advanceClock = true;
 #elif TMP11X_CLI_SEGMENT
   if (!fixture.enableSegment(segmentAction)) return 2;
@@ -270,6 +273,9 @@ int main(int argc, char** argv) {
   fixture.advanceClock = true;
 #endif
   auto platform = fixture.platform(session);
+#if TMP11X_CLI_DIRECT_PROGRAM
+  platform.programBoot.noPendingSession = true;  // This process created the new, locked fake.
+#endif
   if (protocol == "2") platform.protocol = tmp11x_cli::Protocol::V2;
   if (closureProfile) {
     // The test transport emulates the selected image's boot announcement.
@@ -326,7 +332,7 @@ int main(int argc, char** argv) {
       service(cli, fixture);
     }
     if (!flush(cli, fixture)) return 1;
-#if TMP11X_CLI_PROGRAM
+#if TMP11X_CLI_PROGRAM_FIXTURE
     if (fixture.restart.request && !fixture.successor) {
       // The fixture process is the continuity witness. Neither a new
       // executable nor a matching device ID can attach to this handoff.

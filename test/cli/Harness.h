@@ -54,7 +54,7 @@ struct Harness {
   template<class Setup>
   Harness(TMP11x::Model model, Setup setup, std::uint8_t address = 0x48)
       : f(model, false, address), platform(setup(f)), cli(f.device, platform) {
-    const auto banner = drain();
+    banner = drain();
     CHECK(field(banner, "type", "session") && field(banner, "id", "null"));
     CHECK(f.bus.trace.empty() && f.counts.dataWrites == 0);
   }
@@ -101,6 +101,7 @@ struct Harness {
   tmp11x_cli::Cli cli;
   unsigned sequence = 0;
   unsigned next = 0;
+  std::string banner;
 };
 
 }  // namespace cli_test

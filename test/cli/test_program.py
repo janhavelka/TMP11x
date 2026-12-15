@@ -50,7 +50,7 @@ def restart_trial(executable):
     assert reload["checked"] == "260" and counts["reads"] == "5" and counts["data_writes"] == "0"
 
 
-def main(executable, dedicated, ordinary):
+def main(executable, dedicated, ordinary, direct):
     v2 = ["--protocol", "2"]
     arm = ["--program-mask", "260"]
     for args in (v2, arm, [*v2, "--program-mask", "16"], [*v2, *arm, *arm],
@@ -64,6 +64,19 @@ def main(executable, dedicated, ordinary):
         for line in stored(name + ".golden").splitlines(keepends=True):
             decoder.decode_line(line)
     restart_trial(executable)
+    for binary in (executable, direct):
+        image = Path(binary).read_bytes()
+        for marker in (b"scratch-write", b"confirm-general-call-reset", b"confirm-alert-response"):
+            assert marker not in image
+        if binary == direct:
+            for marker in (b"fixture-restart", b"fixture-power-cycle", b"confirm-power-cycle"):
+                assert marker not in image
+    pair = subprocess.run([direct, *v2, *arm, "--program-pair", "1"], input=b"", capture_output=True, timeout=5)
+    assert pair.returncode == 2 and not pair.stdout
+    trial(direct, "program-direct", [*v2, *arm], protocol=2)
+    decoder = ReplyDecoder(protocol=2)
+    for line in stored("program-direct.golden").splitlines(keepends=True):
+        decoder.decode_line(line)
     isolated(dedicated, "--scratch-word", "1")
     isolated(ordinary)
     isolated(ordinary, "--retained-temp", "1")

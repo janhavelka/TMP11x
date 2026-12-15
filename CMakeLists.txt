@@ -281,7 +281,7 @@ if(TMP11X_BUILD_TESTS)
   target_link_libraries(tmp11x_shared_bus_test PRIVATE TMP11x)
   add_test(NAME shared_bus_cpp COMMAND tmp11x_shared_bus_test)
 
-  foreach(cli tmp11x_cli tmp11x_cli_dedicated tmp11x_cli_program tmp11x_cli_segment
+  foreach(cli tmp11x_cli tmp11x_cli_dedicated tmp11x_cli_program tmp11x_cli_direct_program tmp11x_cli_segment
               tmp11x_cli_broadcast tmp11x_cli_ara)
     add_library(${cli} STATIC examples/common/Tmp11xCli.cpp examples/common/CliObservations.cpp
                               examples/common/CliOperations.cpp examples/common/CliTrace.cpp)
@@ -311,18 +311,21 @@ if(TMP11X_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/test/cli/test_segment.py"
     "$<TARGET_FILE:tmp11x_cli_segment_fixture>" "$<TARGET_FILE:tmp11x_cli_program_fixture>"
     "$<TARGET_FILE:tmp11x_cli_dedicated_fixture>" "$<TARGET_FILE:tmp11x_cli_fixture>")
-  target_compile_definitions(tmp11x_cli_program PUBLIC TMP11X_CLI_DEDICATED=1 TMP11X_CLI_PROGRAM=1)
-  add_executable(tmp11x_cli_program_fixture test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp)
-  add_executable(tmp11x_cli_program_test test/cli/program.cpp test/support/FakeTmp11xDevice.cpp)
-  foreach(target tmp11x_cli_program_fixture tmp11x_cli_program_test)
-    target_link_libraries(${target} PRIVATE tmp11x_cli_program)
-    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test")
+  target_compile_definitions(tmp11x_cli_program PUBLIC TMP11X_CLI_PROGRAM_FIXTURE=1)
+  foreach(profile program direct_program)
+    target_compile_definitions(tmp11x_cli_${profile} PUBLIC TMP11X_CLI_DEDICATED=1 TMP11X_CLI_PROGRAM=1)
+    add_executable(tmp11x_cli_${profile}_fixture test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp)
+    add_executable(tmp11x_cli_${profile}_test test/cli/${profile}.cpp test/support/FakeTmp11xDevice.cpp)
+    foreach(target tmp11x_cli_${profile}_fixture tmp11x_cli_${profile}_test)
+      target_link_libraries(${target} PRIVATE tmp11x_cli_${profile})
+      target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test")
+    endforeach()
+    add_test(NAME cli_${profile}_cpp COMMAND tmp11x_cli_${profile}_test)
   endforeach()
-  add_test(NAME cli_program_cpp COMMAND tmp11x_cli_program_test)
   add_test(NAME cli_program_golden COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/cli/test_program.py"
     "$<TARGET_FILE:tmp11x_cli_program_fixture>" "$<TARGET_FILE:tmp11x_cli_dedicated_fixture>"
-    "$<TARGET_FILE:tmp11x_cli_fixture>")
+    "$<TARGET_FILE:tmp11x_cli_fixture>" "$<TARGET_FILE:tmp11x_cli_direct_program_fixture>")
   add_executable(tmp11x_cli_dedicated_fixture test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp)
   add_executable(tmp11x_cli_scratch_test test/cli/scratch.cpp test/support/FakeTmp11xDevice.cpp)
   foreach(target tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test)
@@ -382,6 +385,7 @@ if(TMP11X_BUILD_TESTS)
                  tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_cli
                  tmp11x_cli_dedicated tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test
                  tmp11x_cli_program tmp11x_cli_program_fixture tmp11x_cli_program_test
+                 tmp11x_cli_direct_program tmp11x_cli_direct_program_fixture tmp11x_cli_direct_program_test
                  tmp11x_cli_segment tmp11x_cli_segment_fixture tmp11x_cli_segment_test
                  tmp11x_cli_broadcast tmp11x_cli_broadcast_test tmp11x_cli_ara tmp11x_cli_ara_test
                  tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test)

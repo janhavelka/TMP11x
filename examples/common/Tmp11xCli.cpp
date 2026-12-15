@@ -69,7 +69,9 @@ bool argument(Word term, Word word) {
   if (term == "MASK") return inRange(word, 0, 15);
   if (term == "DATA") return word == "keep" || inRange(word, 0, UINT16_MAX);
   if (term == "LOSS") return word == "preserve" || word == "acknowledge-traceability-loss";
+#if TMP11X_CLI_PROGRAM_FIXTURE
   if (term == "HISTORY") return word == "complete" || word == "unknown";
+#endif
 #endif
   if (term == "FIELDS") return inRange(word, 1, 15);
   if (term == "OFFSET") return word == "unmanaged" || inRange(word, -32768, 32767);
@@ -117,8 +119,10 @@ constexpr Route routes[] = {
             "DATA DATA DATA DATA confirm-nonvolatile LOSS", false, Protocol::V2},
     {"job", "program-step TOKEN confirm-nonvolatile", false, Protocol::V2},
     {"program-idle", "TOKEN same-target exclusive sole-alias", false, Protocol::V2, true},
+#if TMP11X_CLI_PROGRAM_FIXTURE
     {"fixture-restart", "TOKEN ID same-target exclusive sole-alias HISTORY", false, Protocol::V2, true},
     {"fixture-power-cycle", "TOKEN confirm-power-cycle", false, Protocol::V2, true},
+#endif
     {"program-reload", "TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes", false, Protocol::V2, true},
 #endif
     {"read-retained", "", true, Protocol::V2},
@@ -256,7 +260,7 @@ bool Reply::valid() const {
 Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_(platform) {
   reply_.reset();
   metadata();
-#if TMP11X_CLI_PROGRAM
+#if TMP11X_CLI_PROGRAM_FIXTURE
   if (const auto* saved = platform_.restart; saved && saved->request) {
     // The supervisor bound a fresh owner. Do not recover any live proof, job
     // token or permission to broadcast from the preceding clock epoch.
@@ -277,6 +281,31 @@ Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_
     reply_.terminal.number("result_req", saved->resultRequest);
     reply_.terminal.flag("eeprom_unsafe", device_.getSettingsSnapshot().eepromUnsafe);
   }
+#elif TMP11X_CLI_DIRECT_PROGRAM
+  const auto& boot = platform_.programBoot;
+  const auto* binding = platform_.discoveryBinding;
+  programBlocked_ = platform_.protocol != Protocol::V2 || platform_.bindMask != 8 || platform_.discoverMask != 8 ||
+                    platform_.busHz != 100000 || !binding || binding->i2cAddress != 0x4B ||
+                    !device_.isBound() || device_.identityInfo().i2cAddress != 0x4B ||
+                    device_.identityInfo().model != binding->model;
+  if (!boot.noPendingSession || boot.pending || boot.resultRequest) {
+    // Unknown history must reach the driver even if the owner lost the
+    // correlation. The previous clock epoch supplies no live idle proof.
+    automatic_ = false;
+    const bool complete = !boot.noPendingSession && boot.pending && boot.resultRequest;
+    const auto status = complete
+        ? device_.restoreProgrammingSession(TMP11x::ProgramHistory::SAME_UNIT_COMPLETE, *boot.pending)
+        : device_.restoreProgrammingSession(TMP11x::ProgramHistory::UNKNOWN, {});
+    if (status.ok()) {
+      finishToken_ = boot.resultRequest;
+      programTarget_ = boot.pending->original.identity;
+    } else programBlocked_ = true;
+    reply_.terminal.add("restore_status", TMP11x::errorName(status.code));
+    reply_.terminal.number("result_req", boot.resultRequest);
+    reply_.terminal.flag("eeprom_unsafe", device_.getSettingsSnapshot().eepromUnsafe);
+  }
+  if (programBlocked_) automatic_ = false;
+  reply_.terminal.flag("program_blocked", programBlocked_);
 #endif
   responseIdentity_ = device_.identityInfo();
   prepareRecord("session", reply_.terminal);
@@ -323,6 +352,10 @@ void Cli::endInput() {
 }
 
 void Cli::frameError(const char* reason) {
+#if TMP11X_CLI_DIRECT_PROGRAM
+  programPreimage_ = false;
+  idleRequest_ = 0;
+#endif
 #if TMP11X_CLI_BROADCAST || TMP11X_CLI_ARA
   segmentIdentity_ = false;
 #endif
@@ -373,6 +406,12 @@ void Cli::completeLine() {
     return;
   }
   const bool bootstrap = session == 0 && words[3] == "version" && count == 4;
+#if TMP11X_CLI_DIRECT_PROGRAM
+  if (bootstrap) {
+    programPreimage_ = false;
+    idleRequest_ = 0;
+  }
+#endif
 #if TMP11X_CLI_BROADCAST || TMP11X_CLI_ARA
   if (bootstrap) segmentIdentity_ = false;
 #endif
@@ -402,6 +441,24 @@ void Cli::completeLine() {
       const bool live = name == "read" || name == "read-retained" || name == "identity" ||
                         name == "config" || name == "status" || name == "dump" || name == "eeprom" ||
                         name == "unique-id" || name == "discover";
+#if TMP11X_CLI_DIRECT_PROGRAM
+      if (live) {
+        programPreimage_ = false;
+        idleRequest_ = 0;
+      }
+      if (live && programBlocked_) {
+        reply_.status = TMP11x::Status::Error(TMP11x::Err::EEPROM_UNSAFE, "Unresolved PROGRAM boot");
+        break;
+      }
+#endif
+#if TMP11X_CLI_PROGRAM
+      // Discovery can create a temporary reader after unbind. It would not
+      // carry this owner's programming lockout.
+      if (name == "discover" && finishToken_) {
+        reply_.status = TMP11x::Status::Error(TMP11x::Err::EEPROM_UNSAFE, "Pending PROGRAM session");
+        break;
+      }
+#endif
       if (live && (watch_.remaining || trace_.token)) {
         reply_.status = TMP11x::Status::Error(TMP11x::Err::BUSY, "Device is owned");
       } else {
@@ -421,9 +478,13 @@ void Cli::completeLine() {
 #endif
 #if TMP11X_CLI_SCRATCH
           reply_.terminal.flag("scratch_write", device_.isBound() && binding.i2cScratchWrite);
+#elif TMP11X_CLI_PROGRAM_FIXTURE
+          reply_.terminal.flag("scratch_write", false);  // Preserve the host runner's v2 capability record.
 #endif
-#if TMP11X_CLI_PROGRAM
+#if TMP11X_CLI_PROGRAM_FIXTURE
           reply_.terminal.flag("program", device_.isBound() && binding.i2cSessionWrite);
+#elif TMP11X_CLI_DIRECT_PROGRAM
+          reply_.terminal.flag("program", !programBlocked_ && device_.isBound() && binding.i2cSessionWrite);
 #endif
         }
       }
@@ -431,7 +492,15 @@ void Cli::completeLine() {
       if (live) segmentIdentity_ = name == "identity" && reply_.status.ok() && reply_.valid();
 #endif
     } else {
+#if TMP11X_CLI_DIRECT_PROGRAM
+      if (name != "program-reload") idleRequest_ = 0;
+      reply_.status = programBlocked_
+          ? TMP11x::Status::Error(TMP11x::Err::EEPROM_UNSAFE, "Unresolved PROGRAM boot")
+          : operate(name, words + 4, count - 4);
+      programPreimage_ = name == "power-on-image" && reply_.status.ok() && reply_.valid();
+#else
       reply_.status = operate(name, words + 4, count - 4);
+#endif
 #if TMP11X_CLI_BROADCAST || TMP11X_CLI_ARA
       segmentIdentity_ = false;
 #endif
