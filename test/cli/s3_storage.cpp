@@ -16,6 +16,67 @@ bool opens(std::uint64_t generation, std::string_view label = unit, TMP11x::Mode
   return owner.open(label, selected, generation).read != nullptr;
 }
 
+void localAssignment() {
+  for (int fault = 0; fault < 16; ++fault) {
+    resetS3Flash();
+    switch (fault) {
+      case 0: table[2].readonly = false; break;
+      case 1: table[3].readonly = true; break;
+      case 2: table[2].subtype = 0; break;
+      case 3: table[3].address += 4096; break;
+      case 4: table[0] = unitPartition; break;
+      case 5: table[0].address = firstPartition.address; break;
+      case 6: assignment.fill(0xff); break;
+      case 7: permit.fill(0xff); break;
+      case 8: assignment.back() = 0; break;
+      case 9: permit.back() = 0; break;
+      case 10: permit[0] = 'U'; break;
+      case 11: resetS3Flash(".bad"); break;
+      case 12: resetS3Flash(std::string(65, 'x')); break;
+      case 13: resetS3Flash(unit, TMP11x::Model::UNSELECTED); break;
+      case 14: resetS3Flash(std::string_view("a\0b", 3)); break;
+      case 15: {
+        const auto previous = permit;
+        resetS3Flash(unit, TMP11x::Model::TMP117M);
+        permit = previous;
+        break;
+      }
+    }
+    CHECK(!S3ProgramStorage::assignment().unit[0]);
+    CHECK(!S3ProgramStorage::provision(unit, model, firstUse) && !writes && !permitWrites);
+  }
+  resetS3Flash(std::string(64, 'x'), TMP11x::Model::TMP116N);
+  const auto local = S3ProgramStorage::assignment();
+  CHECK(local.unit == std::string(64, 'x') && local.model == TMP11x::Model::TMP116N && local.permission == firstUse);
+  for (auto* sector : {&assignment, &permit}) {
+    for (unsigned i = 0; i < 256; ++i) {
+      (*sector)[i] ^= 1;
+      CHECK(!S3ProgramStorage::assignment().unit[0]);
+      (*sector)[i] ^= 1;
+    }
+  }
+  for (unsigned cut = 0; cut <= 256; ++cut) {
+    resetS3Flash();
+    permitCut = cut;
+    CHECK(!S3ProgramStorage::provision(unit, model, firstUse) && !writes && permitWrites == 1);
+    CHECK(!opens(1));
+    const auto read = S3ProgramStorage::assignment();
+    CHECK(bool(read.unit[0]) == (!cut || cut == 256));
+    CHECK((read.permission == firstUse) == !cut);
+  }
+  resetS3Flash();
+  failPermitReadback = true;
+  CHECK(!S3ProgramStorage::provision(unit, model, firstUse) && !writes && permitWrites == 1);
+  failPermitReadback = false;
+  CHECK(!opens(1) && !S3ProgramStorage::provision(unit, model, firstUse));
+  resetS3Flash();
+  CHECK(!S3ProgramStorage::provision("other", model, firstUse));
+  CHECK(!S3ProgramStorage::provision(unit, TMP11x::Model::TMP117N, firstUse) && !permitWrites);
+  CHECK(S3ProgramStorage::provision(unit, model, firstUse) && permitWrites == 1 && opens(1));
+  flash.fill(0xff);
+  CHECK(!opens(1) && !S3ProgramStorage::provision(unit, model, firstUse) && permitWrites == 1);
+}
+
 void enrollment() {
   for (int fault = 0; fault < 12; ++fault) {
     resetS3Flash();
@@ -88,7 +149,7 @@ void cuts() {
     prefix = length <= 208 ? length : length - 208;
     CHECK(!S3ProgramStorage::provision(unit, model, firstUse));
     CHECK(writes == failWrite && opens(1) == (length == 256));
-    if (length) CHECK(!S3ProgramStorage::provision(unit, model, firstUse));
+    CHECK(!S3ProgramStorage::provision(unit, model, firstUse) && permitWrites == 1);
     resetS3Flash();
     CHECK(S3ProgramStorage::provision(unit, model, firstUse));
     {
@@ -192,9 +253,11 @@ void bootExchange(const TMP11x::ProgramPlan& plan) {
   }
   for (auto bad : {"38 open 1 CLEAN", "38 open 3 CLEAN", "37 open 3 PENDING 37 1 4 35",
                    "38 open 3 PENDING 39 1 4 35", "38 open 3 PENDING 37 2 4 35",
-                   "38 open 3 PENDING 37 1 5 35", "38 open 3 PENDING 37 1 4 36", "37 provision 1 CLEAN"}) {
-    CHECK(!S3ProgramBoot(42, unit, model, firstUse).accept(line(bad), session).read && !session && writes == 6);
+                   "38 open 3 PENDING 37 1 5 35", "38 open 3 PENDING 37 1 4 36"}) {
+    CHECK(!S3ProgramBoot(42, unit, model).accept(line(bad), session).read && !session && writes == 6);
   }
+  CHECK(!S3ProgramBoot(42, unit, model, firstUse).accept(enroll, session).read && !session && writes == 6);
+  CHECK(!S3ProgramBoot(42, unit, model, firstUse).accept(line("38 open 3 PENDING 37 1 4 35"), session).read);
   S3ProgramBoot boot(42, unit, model);
   CHECK(boot.accept(line("38 open 3 PENDING 37 1 4 35"), session).read && session == 38 && writes == 6);
 }
@@ -255,6 +318,7 @@ void capacity(const TMP11x::ProgramPlan& plan) {
 }  // namespace
 
 void checkS3Storage(const TMP11x::ProgramPlan& plan) {
+  localAssignment();
   enrollment();
   bootExchange(plan);
   cuts();

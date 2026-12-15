@@ -49,7 +49,7 @@ ProgramStorage S3ProgramBoot::accept(std::string_view line, std::uint64_t& sessi
 
   if (action == "provision") {
     if (!clean || generation != 1 || !S3ProgramStorage::provision(unit_, model_, enrollment_)) return {};
-  } else if (action != "open") return {};
+  } else if (action != "open" || enrollment_ != Enrollment::UNKNOWN) return {};
   auto storage = storage_.open(unit_, model_, generation);
   ProgramBytes bytes{};
   std::uint64_t actual{};

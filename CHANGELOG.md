@@ -43,6 +43,12 @@ controller replacement and verify both reloads on the same fake.
 Added bounded direct startup tests through Wire and IDF doubles.
 A reported port error now retires the CLI stream, including when
 a second command is already buffered.
+The S3 startup example reads a local unit assignment and consumes
+separate enrollment permission before writing generation one.
+Its exclusive USB adapter rejects observed resets, disconnects and
+overlapping requests. Board images still exclude programming.
+Added `--program-layout-only` to check the reserved flash regions
+offline without creating an image receipt or flash manifest.
 
 Added `program-fixture` to rehearse one PROGRAM job over native pipes.
 The runner checks a simulated grant, reserves programming and restoration

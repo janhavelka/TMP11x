@@ -331,12 +331,36 @@ PENDING with fresh controllers on all six models. A separate lost
 unlock ACK retires each adapter with zero issued locations. Require
 fresh idle proof and a witnessed locked reload even in that case.
 
+The [partition tests](../test/cli/s3_storage.cpp) reject damaged local
+assignments, a permission for a different grade, a torn first-use
+marker and an erased log after enrollment. Interrupt the marker write
+at every byte boundary before generation one. The [USB tests](../test/cli/s3_usb.cpp)
+exercise the shared S3 port with an SDK double. Queue the full
+257-byte input before reading. Stall TX after the first packet of
+a 64-character unit's challenge. Require the exact remaining bytes
+only after completion. Check partial output, stale input, oversized
+frames, a reset during output and loss of connection during a read.
+Substitute the port during A2 and Q2.
+Disconnect during flash validation and controller opening. Require
+zero sensor traffic and no resumed parser.
+
 Exercise one-byte fragments, backpressure, timeout across clock wrap,
 queued input, oversized frames and port loss. Require no controller
 open before admission. A failed open, mixed permissions or wrong
 rate cannot start the console. After a read or write error, repeated
 turns must leave the port and sensor untouched. Run `hil_runner_boot`
 to check that a command sent alongside A2 leaves enrollment unresolved.
+
+On Windows, CTest schedules the PROGRAM, pair, restart, owner and boot
+suites one at a time under `program_ledger_io`. Each uses real file
+locks and durable writes. The concurrent runner cases within those
+suites and all transport and process deadlines still apply.
+
+`firmware_image_regressions` checks the [offline PROGRAM layouts](firmware-cli-handoff.md#program-flash-layout)
+separately from receipt admission. Reject ordinary tables, a stale
+merged table, padded full-chip images, extra IDF writes, erase options
+and conflicting or duplicate flash arguments. Neither probe can issue
+a flash manifest.
 
 ### Direct owner rehearsal
 

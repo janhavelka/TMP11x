@@ -341,7 +341,7 @@ int main(int argc, char** argv) {
 #if TMP11X_CLI_DIRECT_PROGRAM
   // Blank partition at process creation only. A controller reset below keeps
   // the same powered sensor and partition and cannot authorize enrollment.
-  resetS3Flash();
+  resetS3Flash(cli_test::ProgramMedium::unit, model);
   std::optional<tmp11x_cli::S3ProgramExchange> owner;
   if (!admit(owner, platform, firstUse)) return 1;
   unsigned cycles = 0;

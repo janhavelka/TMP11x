@@ -156,23 +156,32 @@ a complete readback reports a mismatch.
 
 #### S3 PROGRAM storage
 
-The [S3 owner](../examples/esp32/S3ProgramStorage.h) uses one
-[dedicated partition](firmware-cli-handoff.md#program-flash-layout).
+The [S3 owner](../examples/esp32/S3ProgramStorage.h) uses three
+[dedicated partitions](firmware-cli-handoff.md#program-flash-layout).
 No current board profile selects it. Keep the instance alive for the
-whole console lifetime. One instance claims the partition. The caller
+whole console lifetime. One instance claims the journal. The caller
 must serialize every call and exclude other flash writers and uploaders.
 
-Enrollment and opening are separate operations. Only the owner can
-establish that a physical unit has never been enrolled, has no possible
-pending session and has a blank partition assigned to it. Only then call
-`S3ProgramStorage::provision(unit, model, Enrollment::VERIFIED_CLEAN_FIRST_USE)`
-with the nested `Enrollment` type. It checks every byte for erased flash
-and writes generation one. Record the outcome independently. A failed
-open, erased board or uncertain provisioning outcome requires owner
-reconciliation. Never use provisioning for recovery.
+The console takes its label and exact model from the read-only local
+assignment before B2. It also checks a separate first-use record.
+Missing or damaged records suppress the challenge. The storage owner
+checks both again when claiming the journal. A compatible sensor ID,
+a grant on the host or a journal page alone cannot select this unit.
 
-On each boot supply the same owner label, exact BOM model and independently
-trusted latest generation to `open` before constructing the console.
+Only the fixture owner can establish that a unit has never been
+enrolled and has no possible pending session. First use needs a
+matching unused local permission, a separate external intent and the
+explicit `provision` response. After checking every journal byte for
+erased flash, `S3ProgramStorage::provision` spends the permission and
+verifies it before writing generation one. A consumed permission
+allows only `open` on later boots. A partial marker blocks both paths.
+Power loss before the first bit changes can leave permission unused.
+Keep the external intent unresolved on any uncertain outcome. A failed
+open or erased board requires owner reconciliation. Never use
+provisioning for recovery.
+
+On subsequent boots the owner must match the label and exact BOM and
+supply the independently trusted latest generation before CLI startup.
 Keep this evidence outside the controller. The owner must durably mark
 an advance as possible before requesting a transition, resolve it against
 the confirmed outcome and withhold the generation on uncertainty. A saved
@@ -188,7 +197,8 @@ controller. Only an admitted session can request an unused adapter at
 Binding uses the original BOM and address 75. Rebinding retains those
 same callbacks. The console owns the device, binding and storage until
 teardown. Keep the adapter, handles, time source and exclusive port
-alive throughout. After transport loss discard the whole console.
+alive throughout. Use the same port for every `start` and `turn`.
+After transport loss discard the whole console.
 Never construct another parser over the same boot or clear the log.
 
 The [backend](../examples/esp32/S3ProgramStorage.cpp) scans 4096 slots

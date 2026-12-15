@@ -268,6 +268,8 @@ checks the owner's stored plan and readback across controller restart.
 An interrupted dispatch without a complete result blocks bus access on restart.
 The [S3 storage example](https://github.com/janhavelka/TMP11x/blob/main/docs/architecture.md#s3-program-storage)
 requires explicit first enrollment and an independent generation on every boot.
+It reads the exact BOM and unit label from a read-only assignment and
+consumes a separate first-use permission before creating the journal.
 The [native owner rehearsal](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#direct-owner-rehearsal)
 records each possible advance before sending the request and blocks restart
 if the reply is lost. It can replace the controller on a powered fake,

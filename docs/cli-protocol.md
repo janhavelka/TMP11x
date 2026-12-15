@@ -383,8 +383,12 @@ checks the label, exact BOM, address and rate against its grant, records
 the fresh pair and supplies SESSION and its trusted generation.
 Reusing a challenge or session from the unit ledger fails.
 
-First use requires separate authorization on both sides. Opening compares
-the supplied state and generation with the entire partition history.
+First use requires separate authorization on both sides. The S3
+[local assignment and permission](firmware-cli-handoff.md#program-flash-layout)
+select exactly one allowed action. The direct USB adapter requires LF
+alone on every request and one outstanding request at a time.
+Opening compares the supplied state and generation with the entire
+partition history.
 PENDING also requires the original session, token, first poll request
 and result request in that order. Never send an open reply for DISPATCH
 or an unresolved intent. A partial, invalid or unexpected first line

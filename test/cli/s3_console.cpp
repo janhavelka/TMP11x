@@ -1,9 +1,11 @@
 #include "Harness.h"
 #include "esp/PartitionDouble.h"
 #include "S3ProgramConsole.h"
-#include "CliConsole.h"
+#include "S3ProgramUsb.h"
 #include "../../examples/arduino/WireTransport.h"
 #include "../../examples/esp_idf/basic/main/IdfTransport.h"
+
+void checkS3Usb();
 
 namespace {
 using namespace cli_test;
@@ -23,6 +25,7 @@ struct Port {
   std::string in, out;
   std::size_t tx = 7, rx = 11;
   unsigned calls{};
+  bool readyForOutput() const { return true; }
   std::size_t writeBytes(const char* data, std::size_t size) {
     CHECK(size && size <= 64);
     ++calls;
@@ -45,7 +48,7 @@ void framing() {
   constexpr std::uint32_t start = UINT32_MAX - 100;
   const auto reply = frame("A2 42 unit TMP117 75 100000 37 provision 1 CLEAN");
   for (int fault = 0; fault <= 13; ++fault) {
-    resetS3Flash();
+    resetS3Flash("unit");
     Port p;
     S3ProgramExchange boot(start, 42, "unit", Model::TMP117, firstUse);
     auto tick = start;
@@ -160,7 +163,6 @@ struct Board {
   Port port;
   std::optional<Adapter> adapter;
   S3ProgramConsole owner;
-  CliConsole console;
   unsigned calls{}, id{};
   std::uint64_t session{};
   enum class Fault { NONE, OPEN, RATE, MIXED, DISABLED, SESSION, CHIP };
@@ -176,8 +178,7 @@ struct Board {
   }
 
   explicit Board(Backend& backend, bool enroll = true)
-      : b(backend), owner(metadata(b), Backend::clock, enroll ? 42 : 43, "unit", b.chip.model,
-                          enroll ? firstUse : Enrollment::UNKNOWN), session(enroll ? 37 : 38) {}
+      : b(backend), owner(metadata(b), Backend::clock, enroll ? 42 : 43), session(enroll ? 37 : 38) {}
 
   State boot(const std::string& tail, Fault fault = Fault::NONE) {
     auto open = [&](auto addr, auto hz, auto number, auto frames) -> Adapter* {
@@ -196,17 +197,17 @@ struct Board {
     };
     const auto prefix = std::string(session == 37 ? "2 42 " : "2 43 ") + "unit " + modelName(b.chip.model) + " 75 100000";
     while (port.out.size() < frame("B" + prefix).size()) {
-      CHECK(!calls && !owner.processor() && port.calls < 20 && owner.start(port, open) == State::WAITING);
+      CHECK(!calls && !owner.pending() && port.calls < 20 && owner.start(port, open) == State::WAITING);
     }
     CHECK(port.out == frame("B" + prefix));
     port.out.clear();
     port.in = frame("A" + prefix + " " + std::to_string(session) + " " + tail);
     State state;
     do {
-      CHECK(!calls && !owner.processor() && port.calls < 40);
+      CHECK(!calls && !owner.pending() && port.calls < 40);
       state = owner.start(port, open);
     } while (state == State::WAITING);
-    CHECK(owner.start(port, open) == state && bool(owner.processor()) == (state == State::ADMITTED));
+    CHECK(owner.start(port, open) == state && owner.pending() == (state == State::ADMITTED));
     CHECK(b.bus.trace.empty());
     return state;
   }
@@ -214,9 +215,9 @@ struct Board {
   std::string run(const std::string& cmd = {}) {
     if (!cmd.empty()) port.in = request(++id, cmd, session, Protocol::V2);
     port.out.clear();
-    for (int i = 0; !port.in.empty() || owner.processor()->pending(); ++i) {
+    for (int i = 0; !port.in.empty() || owner.pending(); ++i) {
       CHECK(i < 1000);
-      CHECK(console.turn(*owner.processor(), port));
+      CHECK(owner.turn(port));
     }
     CHECK(port.out.find("R2 session=" + std::to_string(session) + " ") == 0);
     CHECK(field(port.out, "req", std::to_string(id)));
@@ -224,9 +225,95 @@ struct Board {
   }
 };
 
+void usbStartup() {
+  for (int fault = 0; fault <= 7; ++fault) {
+    const std::string unit(64, 'x');
+    resetS3Flash(unit, Model::TMP117N);
+    auto& link = usb_double::link;
+    link = {};
+    S3ProgramUsb port;
+    CHECK(port.open());
+    Backend b(Model::TMP117N);
+    if (fault == 0) partition_double::assignment[1] = '2';
+    S3ProgramConsole owner(Board<Wire>::metadata(b), Backend::clock, 42);
+    std::optional<Wire> bus;
+    auto open = [&](auto addr, auto hz, auto session, auto frames) -> Wire* {
+      CHECK(!bus && addr == 75 && hz == 100000 && session == 37 && frames.sessionOnly());
+      if (fault == 4) link.connected = false;
+      return &bus.emplace(b, b, hz, frames);
+    };
+    if (!fault) {
+      CHECK(owner.start(port, open) == State::FAILED && link.out.empty() && !bus);
+      continue;
+    }
+    const auto challenge = frame("B2 42 " + unit + " TMP117N 75 100000");
+    CHECK(owner.start(port, open) == State::WAITING);
+    CHECK(link.out == challenge.substr(0, 64));
+    link.txStatus = ESP_ERR_TIMEOUT;
+    CHECK(owner.start(port, open) == State::WAITING);
+    CHECK(link.out == challenge.substr(0, 64) && !bus && !partition_double::permitWrites);
+    link.txStatus = ESP_OK;
+    CHECK(owner.start(port, open) == State::WAITING && link.out == challenge);
+    link.out.clear();
+    link.in = frame("A2 42 " + unit + " TMP117N 75 100000 37 provision 1 CLEAN");
+    if (fault == 1) link.raw = USB_SERIAL_JTAG_INTR_BUS_RESET;
+    if (fault == 2) partition_double::permit[0] = 'U';
+    if (fault == 3) link.lossDuringFlash = true;
+    auto state = State::WAITING;
+    for (int i = 0; i < 10 && state == State::WAITING; ++i) state = owner.start(port, open);
+    CHECK(bool(bus) == (fault >= 4) && partition_double::writes == (fault >= 3 ? 2u : 0u));
+    if (fault <= 4) {
+      CHECK(state == State::FAILED && !owner.turn(port) && link.out.empty() && b.bus.trace.empty());
+      continue;
+    }
+    CHECK(state == State::ADMITTED && owner.pending());
+    if (fault == 5) link.in = request(1, "identity", 37, Protocol::V2);
+    else {
+      for (int i = 0; owner.pending(); ++i) CHECK(i < 100 && owner.turn(port));
+      CHECK(field(link.out, "program_blocked", "0") && field(link.out, "model", "TMP117N"));
+      link.readLimit = 3;
+      link.in = request(1, "identity", 37, Protocol::V2);
+      CHECK(owner.turn(port) && !link.in.empty());
+      if (fault == 6) link.raw = USB_SERIAL_JTAG_INTR_BUS_RESET;
+      else link.disconnectedOnRead = true;
+    }
+    CHECK(!owner.turn(port));
+    link.connected = true;
+    link.raw = 0;
+    CHECK(!owner.turn(port) && owner.start(port, open) == State::FAILED && b.bus.trace.empty());
+  }
+}
+
+void substitutedPort() {
+  for (bool boot : {false, true}) {
+    resetS3Flash("unit");
+    Backend b(Model::TMP117);
+    Board<Wire> board(b);
+    Port replacement;
+    if (boot) {
+      auto never = [](auto...) -> Wire* { std::abort(); };
+      board.port.tx = 64;
+      CHECK(board.owner.start(board.port, never) == State::WAITING);
+      board.port.in = frame("A2 42 unit TMP117 75 100000 37 provision 1 CLEAN");
+      CHECK(board.owner.start(board.port, never) == State::WAITING);
+      replacement.in = board.port.in;
+      CHECK(board.owner.start(replacement, never) == State::FAILED);
+      CHECK(board.owner.start(board.port, never) == State::FAILED && !partition_double::permitWrites);
+    } else {
+      CHECK(board.boot("provision 1 CLEAN") == State::ADMITTED);
+      board.run();
+      board.port.in = request(1, "identity", 37, Protocol::V2);
+      CHECK(board.owner.turn(board.port));
+      replacement.in = board.port.in;
+      CHECK(!board.owner.turn(replacement) && !board.owner.turn(board.port));
+    }
+    CHECK(!replacement.in.empty() && !replacement.calls && b.bus.trace.empty());
+  }
+}
+
 void disconnect() {
   for (bool lostRead : {true, false}) {
-    resetS3Flash();
+    resetS3Flash("unit");
     Backend b(Model::TMP117);
     Board<Wire> board(b);
     CHECK(board.boot("provision 1 CLEAN") == State::ADMITTED);
@@ -239,17 +326,17 @@ void disconnect() {
     // No subsequent turn can parse a stale packet or consume the suffix.
     if (lostRead) port.rx = SIZE_MAX;
     else port.tx = SIZE_MAX;
-    CHECK(!board.console.turn(*board.owner.processor(), port));
+    CHECK(!board.owner.turn(port));
     const auto calls = port.calls;
     port.rx = port.tx = 64;
-    for (int i = 0; i < 10; ++i) CHECK(!board.console.turn(*board.owner.processor(), port));
+    for (int i = 0; i < 10; ++i) CHECK(!board.owner.turn(port));
     CHECK(port.calls == calls && b.bus.trace.empty() && partition_double::writes == 2);
   }
 }
 
 template<class Adapter>
 void exercise(Model model, bool timeout) {
-  resetS3Flash();
+  resetS3Flash("unit", model);
   Backend b(model);
   unsigned token{}, firstPoll{};
   {
@@ -313,17 +400,20 @@ void refuse() {
   using Fault = typename Board<Adapter>::Fault;
   for (auto fault : {Fault::NONE, Fault::OPEN, Fault::RATE, Fault::MIXED, Fault::DISABLED, Fault::SESSION, Fault::CHIP}) {
     if (std::is_same_v<Adapter, Wire> && (fault == Fault::SESSION || fault == Fault::CHIP)) continue;
-    resetS3Flash();
+    resetS3Flash("unit", Model::TMP117M);
     Backend b(Model::TMP117M);
     Board<Adapter> board(b);
     const bool stale = fault == Fault::NONE;
     CHECK(board.boot(stale ? "open 1 CLEAN" : "provision 1 CLEAN", fault) == State::FAILED);
-    CHECK(!board.owner.processor() && board.calls == (stale ? 0u : 1u) && b.bus.trace.empty());
+    CHECK(!board.owner.turn(board.port) && board.calls == (stale ? 0u : 1u) && b.bus.trace.empty());
   }
 }
 }  // namespace
 
 void checkS3Console() {
+  checkS3Usb();
+  usbStartup();
+  substitutedPort();
   framing();
   disconnect();
   refuse<Wire>();

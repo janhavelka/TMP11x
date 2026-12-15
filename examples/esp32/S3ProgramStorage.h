@@ -16,6 +16,16 @@ class S3ProgramStorage {
 
   enum class Enrollment { UNKNOWN, VERIFIED_CLEAN_FIRST_USE };
 
+  struct Assignment {
+    char unit[65]{};
+    TMP11x::Model model{};
+    Enrollment permission{Enrollment::UNKNOWN};
+  };
+
+  /// Read the independent local assignment and single-use first enrollment
+  /// record. An empty label forbids even sending a challenge.
+  static Assignment assignment();
+
   /// Separate owner operation for a never-enrolled unit on blank media.
   /// Never call at startup, to replace lost history or after a failed open.
   static bool provision(std::string_view unit, TMP11x::Model model, Enrollment evidence);
@@ -26,7 +36,7 @@ class S3ProgramStorage {
 
  private:
   using State = ProgramJournal::State;
-  bool claim(std::string_view unit, TMP11x::Model model);
+  bool claim(std::string_view unit, TMP11x::Model model, Enrollment permission);
   bool scan(std::size_t latest);
   bool current() const;
   bool append(const ProgramBytes& next);

@@ -184,21 +184,30 @@ coverage through both adapters. No board entry point selects it.
 The observation path rejects the reserved `program` name even with
 all optional commands disabled.
 
-For integration, start a fresh exchange on an exclusive port with a
-fresh nonce, an independently trusted local unit label and exact BOM,
-and separate first-use permission. No ID read can supply these.
-Service one packet of up to 64 bytes per turn. Return zero for
-backpressure and `SIZE_MAX` for known loss or failure. Keep the
-console closed on timeout or rejection. Stop on a failed
-[`CliConsole::turn`](../examples/common/CliConsole.h) after admission.
-A fresh session must recheck the independent generation.
+The [direct USB port](../examples/esp32/S3ProgramUsb.h) uses the IDF
+USB Serial/JTAG driver on both frameworks. Reserve the entire stream.
+Disable HWCDC startup and ROM output to USB on Arduino. Keep IDF
+primary and secondary console output off this port. Wait for enumeration
+and an exclusive host reader before opening once. Supply a fresh
+nonzero nonce to the console and keep the same port object alive for
+every `start` and `turn`. On rejection, timeout or a false return from
+`turn`, stop. Reopening requires a fresh boot and owner decision.
 
-Allow room for a full 257-byte request including LF before the first
-packet. The ordinary 256-byte S3 queues do not meet that bound. Both
-pinned USB receive paths can discard bytes on overflow without a
-read error. Require one outstanding frame, verified queue capacity
-and exclusive ownership. A port reporting no bytes cannot prove
-continuity. Recheck disconnect and reset handling before enabling USB.
+Use one printable ASCII request with LF only, at most 257 bytes total.
+Wait for the complete challenge, then for the matching session and
+each terminal reply. The two 512-byte rings allow a full request
+before the first 64-byte read. The driver can silently drop data on
+overflow. The port waits for TX completion before queueing each
+successive 64-byte packet or reading a request. It limits queued plus
+consumed input and rejects a visible suffix or input observed during
+output. These checks cannot establish when a delayed byte was sent.
+
+The port checks the driver's sampled connection flag and the raw bus
+reset latch. A sampled disconnect or a reset after opening retires
+the stream. SOF packets can continue after a host process exits.
+Neither USB nor the checksum authenticates the owner. Enforce host
+exclusivity separately and abandon the session on any interruption.
+Physical enumeration, resets and sustained transfer remain untested.
 
 Never include the native bench controls. The host-only
 `provision-log` permission grants no board or upload access.
@@ -247,26 +256,60 @@ cannot fall back to an old application there. The [IDF table](../examples/esp32/
 retains the factory app and PHY data. Both reserve `tmp11x_log` on
 the default 4 MiB S3 flash at `[0x290000, 0x390000)`, type `0x40`,
 subtype zero. The [owner](../examples/esp32/S3ProgramStorage.cpp)
-requires one writable, unencrypted, nonoverlapping partition with
-4 KiB sectors. The ordinary tables have no such partition. Current
-jobs and the flash checker still use their original tables.
+also requires the two following 4 KiB sectors. All three partitions
+must be unique, unencrypted and nonoverlapping with 4 KiB erase size.
+Only the log and first-use sector are writable. The current CLI jobs
+and their receipt checks still require their original tables.
+
+| Partition | Address | Type and subtype | Owner record at byte zero |
+| --- | --- | --- | --- |
+| `tmp11x_unit` | `0x390000` | `0x40`, `0x01`, readonly | `U1 UNIT MODEL 75 100000 *hhhhhhhh` |
+| `tmp11x_first` | `0x391000` | `0x40`, `0x02` | `P1 UNIT MODEL 75 100000 *hhhhhhhh` |
+
+Use the [boot checksum and LF](cli-protocol.md#direct-program-boot).
+UNIT is the exact case-sensitive physical label, 1–64 ASCII letters,
+digits, dots, underscores or hyphens, starting with a letter or digit.
+MODEL is the exact protocol spelling of the ordered part. Fill the
+rest of each sector with `0xff`. The P1 record is separate authority
+for a verified clean first use. Its bytes 256–511 become all zero
+when spent. Any intermediate value blocks startup. A blank sector
+never grants permission.
+
+These are owner records outside the application flash set. No current
+tool installs them. Protect them against external replacement and
+rollback. The SDK read-only flag only restricts partition API writes.
+Require explicit enrollment authority and preserve all three regions
+on updates. Never reinstall the initial records to clear a hold.
 
 Arduino startup can erase the first NVS partition before `setup`.
 The dedicated log is outside NVS. Arduino's ordinary `default.csv`
-assigns this same log range to SPIFFS. Existing filesystem contents
+assigns all three regions to SPIFFS. Existing filesystem contents
 block provisioning. Do not mount, format or upload a filesystem there.
 Exclude whole-chip erase, padded full-flash writes and any image or
 upload that could erase the log or bypass the boot check. This includes
 switching an enrolled unit to an ordinary CLI while a session may be open.
 
-Before admitting a PROGRAM image, pin the corresponding table digest
-and check every sector touched by the whole flash set, including padding
-and OTA selection. Use a fresh Arduino build directory after changing
-the table. An incremental build can leave the old table in
-`firmware.factory.bin` even after regenerating `partitions.bin`. Compare
-the entire merged image with the separately built files. Preserve the
-log and independent generation across updates. Require separate authority
-for upload and first enrollment.
+Check a fresh probe build offline with the [flash checker](../tools/check_fixture_flash.py).
+For Arduino, place the pinned framework's `tools/partitions/boot_app0.bin`
+beside `firmware.bin`. For IDF, keep the generated directory structure,
+`tmp11x_observation.bin` and `flasher_args.json`.
+
+```text
+python -B tools/check_fixture_flash.py <arduino-directory> Arduino --program-layout-only
+python -B tools/check_fixture_flash.py <idf-directory> IDF --program-layout-only
+```
+
+The check pins the table digest, rounds each payload up to a sector
+and verifies the bootloader and application headers and hashes.
+Arduino requires first-slot OTA data and a byte-for-byte match of
+`firmware.factory.bin`, including erased padding. An incremental build
+can leave a stale table in that file after regenerating `partitions.bin`.
+IDF requires the exact three-file selection and options emitted by 5.5.5.
+The check reads only the named artifacts. It cannot certify a separate
+upload command, an existing board or the application's route permissions.
+It produces no receipt or manifest. Preserve the log and independent
+generation across updates. Require separate authority for upload and first enrollment.
+
 An interrupted dispatch requires owner reconciliation even if the
 sensor still reports the expected ID. See [opening and enrollment](architecture.md#s3-program-storage).
 

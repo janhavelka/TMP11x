@@ -1,10 +1,10 @@
 #include "Harness.h"
 #include "ObservationProfile.h"
 #include "S3ProgramStorage.h"
+#include "esp/PartitionDouble.h"
 
 void checkS3Storage(const TMP11x::ProgramPlan& plan);
 void checkS3Console();
-void resetS3Flash();
 
 namespace {
 using namespace cli_test;
@@ -260,7 +260,7 @@ void restart() {
 void flashRestart() {
   using tmp11x_cli::S3ProgramStorage;
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
-    resetS3Flash();
+    resetS3Flash("owner-1", model);
     CHECK(S3ProgramStorage::provision("owner-1", model, S3ProgramStorage::Enrollment::VERIFIED_CLEAN_FIRST_USE));
     TMP11x::test::FakeTmp11xDevice chip(model);
     std::uint32_t request{};

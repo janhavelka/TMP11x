@@ -323,7 +323,8 @@ if(TMP11X_BUILD_TESTS)
     endforeach()
     add_test(NAME cli_${profile}_cpp COMMAND tmp11x_cli_${profile}_test)
   endforeach()
-  target_sources(tmp11x_cli_direct_program_test PRIVATE test/cli/s3_storage.cpp test/cli/s3_console.cpp)
+  target_sources(tmp11x_cli_direct_program_test PRIVATE test/cli/s3_storage.cpp test/cli/s3_console.cpp
+                                                       test/cli/s3_usb.cpp)
   foreach(target tmp11x_cli_direct_program_test tmp11x_cli_direct_program_fixture)
     target_sources(${target} PRIVATE test/cli/esp/PartitionDouble.cpp examples/esp32/S3ProgramStorage.cpp
                                       examples/esp32/S3ProgramBoot.cpp)
@@ -377,6 +378,13 @@ if(TMP11X_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_program.py" "$<TARGET_FILE:tmp11x_cli_program_fixture>" ProgramPair)
   add_test(NAME hil_runner_program_restart COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_program.py" "$<TARGET_FILE:tmp11x_cli_program_fixture>" ProgramRestart)
+  if(WIN32)
+    # Each PROGRAM poll checks a real ledger on disk. Avoid competing
+    # flushes across suites under parallel CTest without relaxing deadlines
+    # or serializing the competing owners exercised inside a test.
+    set_tests_properties(hil_runner_program hil_runner_program_pair hil_runner_program_restart
+                         hil_runner_owner hil_runner_boot PROPERTIES RESOURCE_LOCK program_ledger_io)
+  endif()
   add_test(NAME hil_runner_trial COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_trial.py" "$<TARGET_FILE:tmp11x_cli_fixture>")
   add_test(NAME hil_runner_campaigns COMMAND "${Python3_EXECUTABLE}" -B

@@ -65,11 +65,42 @@ def fixture_v2(image, tag=V2_TAG, *, profile="retained", elf_tag=None, omit=None
     return [*check, "--backend", "IDF", "--profile", profile]
 
 
-def fixture_table(entries):
-    rows = b"".join(struct.pack("<HBBII16sI", 0x50aa, kind, sub, start, size, name, 0)
+def fixture_table(entries, readonly=()):
+    rows = b"".join(struct.pack("<HBBII16sI", 0x50aa, kind, sub, start, size, name, 2 if name in readonly else 0)
                     for kind, sub, start, size, name in entries)
     trailer = b"\xeb\xeb" + b"\xff" * 14 + hashlib.md5(rows).digest()
     return (rows + trailer).ljust(0xc00, b"\xff")
+
+
+def fixture_ota():
+    # First-slot OTA selection and CRC emitted by the pinned Arduino package.
+    ota = bytearray(b"\xff" * 8192)
+    ota[:4], ota[28:32], ota[4096:4100] = (1).to_bytes(4, "little"), bytes.fromhex("9a984347"), bytes(4)
+    return ota
+
+
+def fixture_idf_args():
+    files = {"0x0": "bootloader/bootloader.bin", "0x8000": "partition_table/partition-table.bin",
+             "0x10000": "tmp11x_observation.bin"}
+    args = {"flash_files": files,
+            "flash_settings": {"flash_mode": "dio", "flash_size": "4MB", "flash_freq": "80m"},
+            "write_flash_args": ["--flash_mode", "dio", "--flash_size", "4MB", "--flash_freq", "80m"],
+            "extra_esptool_args": {"after": "hard_reset", "before": "default_reset", "stub": True, "chip": "esp32s3"}}
+    for key, (offset, path) in zip(("bootloader", "partition-table", "app"), files.items()):
+        args[key] = {"offset": offset, "file": path, "encrypted": "false"}
+    return args
+
+
+def program_table(arduino):
+    entries = ([(1, 2, 0x9000, 0x5000, b"nvs"), (1, 0, 0xe000, 0x2000, b"otadata"),
+                (0, 16, 0x10000, 0x140000, b"app0")] if arduino else
+               [(1, 2, 0x9000, 0x6000, b"nvs"), (1, 1, 0xf000, 0x1000, b"phy_init"),
+                (0, 0, 0x10000, 0x100000, b"factory")])
+    entries.extend([(64, 0, 0x290000, 0x100000, b"tmp11x_log"), (64, 1, 0x390000, 4096, b"tmp11x_unit"),
+                    (64, 2, 0x391000, 4096, b"tmp11x_first")])
+    if arduino:
+        entries.append((1, 3, 0x3f0000, 0x10000, b"coredump"))
+    return fixture_table(entries, (b"tmp11x_unit",))
 
 
 class FirmwareImageTests(unittest.TestCase):
@@ -511,30 +542,96 @@ class FirmwareImageTests(unittest.TestCase):
             self.assertEqual(inventory.read_bytes(), prior)
 
     def test_program_storage_tables(self):
-        # Pin the two SDK generator results independently of receipt admission.
-        digests = {
-            "arduino": "8c41ab761e36c102427d6447d2fb697d06c7a7b45383a0cf985eddd223c28394",
-            "idf": "38086e6025febef7eb4f15fd83eb0937db4fd92fe09bfe55ebd5358af883356a",
-        }
+        from check_fixture_flash import PROGRAM_TABLE_DIGEST
+
         kinds = {"app": 0, "data": 1, "0x40": 64}
-        subtypes = {"factory": 0, "ota_0": 16, "ota": 0, "phy": 1, "nvs": 2, "coredump": 3, "0x00": 0}
-        for backend, digest in digests.items():
-            path = ROOT / "examples/esp32" / f"program-{backend}.csv"
+        subtypes = {"factory": 0, "ota_0": 16, "ota": 0, "phy": 1, "nvs": 2, "coredump": 3,
+                    "0x00": 0, "0x01": 1, "0x02": 2}
+        for backend in ("Arduino", "IDF"):
+            path = ROOT / "examples/esp32" / f"program-{backend.lower()}.csv"
             entries = []
             end = 0x9000
             for line in path.read_text(encoding="ascii").splitlines():
                 if not line.strip() or line.lstrip().startswith("#"):
                     continue
                 label, kind, subtype, offset, length, flags = map(str.strip, line.split(","))
-                self.assertFalse(flags)
+                self.assertEqual(flags, "readonly" if label == "tmp11x_unit" else "")
                 start, size = int(offset, 0), int(length, 0)
                 self.assertGreaterEqual(start, end)
                 end = start + size
                 self.assertLessEqual(end, 4 << 20)
                 entries.append((kinds[kind], subtypes[subtype], start, size, label.encode("ascii")))
             self.assertIn((64, 0, 0x290000, 0x100000, b"tmp11x_log"), entries)
+            self.assertIn((64, 1, 0x390000, 4096, b"tmp11x_unit"), entries)
+            self.assertIn((64, 2, 0x391000, 4096, b"tmp11x_first"), entries)
             self.assertEqual(sum(kind == 0 for kind, *_ in entries), 1)  # No fallback app.
-            self.assertEqual(hashlib.sha256(fixture_table(entries)).hexdigest(), digest)
+            table = fixture_table(entries, (b"tmp11x_unit",))
+            self.assertEqual(table, program_table(backend == "Arduino"))
+            self.assertEqual(hashlib.sha256(table).hexdigest(), PROGRAM_TABLE_DIGEST[backend])
+
+    def test_program_layout_only(self):
+        from check_fixture_flash import _layout
+
+        app = fixture_application(b"\x7fELFcli", "a" * 40)[2]
+        header = app[:24] + b"fixture bootloader"
+        loader = header + hashlib.sha256(header).digest()
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        for backend in ("Arduino", "IDF"):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory(dir=build) as directory:
+                out = Path(directory)
+                arduino = backend == "Arduino"
+                table = program_table(arduino)
+                if arduino:
+                    boot, partitions, image = "bootloader.bin", "partitions.bin", "firmware.bin"
+                    ota = fixture_ota()
+                    (out / "boot_app0.bin").write_bytes(ota)
+                    merged = loader.ljust(0x8000, b"\xff") + table.ljust(0x6000, b"\xff") + ota + app
+                    factory = out / "firmware.factory.bin"
+                    factory.write_bytes(merged)
+                else:
+                    (out / "bootloader").mkdir()
+                    (out / "partition_table").mkdir()
+                    boot = "bootloader/bootloader.bin"
+                    partitions, image = "partition_table/partition-table.bin", "tmp11x_observation.bin"
+                    args = fixture_idf_args()
+                    flasher = out / "flasher_args.json"
+                    flasher.write_text(json.dumps(args))
+                (out / boot).write_bytes(loader)
+                (out / partitions).write_bytes(table)
+                (out / image).write_bytes(app)
+                check = [sys.executable, "-B", ROOT / "tools/check_fixture_flash.py", out, backend]
+                probe = [*check, "--program-layout-only"]
+                result = subprocess.run(probe, capture_output=True, check=True)
+                self.assertIn(b"Firmware unqualified", result.stdout)
+                for cmd in (check, [*probe, "--record"], [*probe, "address", "a" * 40],
+                            [*check, "program", "a" * 40, "--record"]):
+                    self.assertNotEqual(subprocess.run(cmd, capture_output=True).returncode, 0)
+                self.assertFalse((out / "flash-set.json").exists())
+                with self.assertRaisesRegex(ValueError, "partition table"):
+                    _layout(out, backend, program=False)
+
+                def reject(path, data, message):
+                    original = path.read_bytes()
+                    path.write_bytes(data)
+                    with self.assertRaisesRegex(ValueError, message):
+                        _layout(out, backend, program=True)
+                    path.write_bytes(original)
+
+                reject(out / partitions, program_table(not arduino), "partition table")
+                reject(out / boot, bytes(0x8001), "overlapping")
+                reject(out / image, bytes(1 + (0x140000 if arduino else 0x100000)), "reserved")
+                reject(out / image, app[:-1], "application")
+                if arduino:
+                    reject(factory, merged[:0x8000] + bytes(len(table)) + merged[0x8c00:], "factory image")
+                    reject(factory, merged.ljust(4 << 20, b"\xff"), "factory image")
+                else:
+                    for change in (dict(erase_all=True), dict(app=dict(args["app"], offset="0x390000")),
+                                   dict(flash_files={**args["flash_files"], "0x290000": "other.bin"}),
+                                   dict(extra_esptool_args=dict(args["extra_esptool_args"], erase_all=True)),
+                                   dict(write_flash_args=[*args["write_flash_args"], "--erase-all"])):
+                        reject(flasher, json.dumps({**args, **change}).encode(), "flasher arguments")
+                    reject(flasher, b'{"flash_files":{},' + flasher.read_bytes()[1:], "duplicate")
 
     def test_archived_idf_flash_set(self):
         revision = "a" * 40
@@ -557,18 +654,16 @@ class FirmwareImageTests(unittest.TestCase):
             (out / (app_name + ".bin")).write_bytes(app)
             (out / (app_name + ".elf")).write_bytes(elf)
             (out / (app_name + ".map")).write_bytes(b"map")
-            flash = {"flash_files": {"0x0": "bootloader/bootloader.bin", "0x8000": "partition_table/partition-table.bin",
-                                     "0x10000": app_name + ".bin"},
-                     "flash_settings": {"flash_mode": "dio", "flash_size": "4MB", "flash_freq": "80m"},
-                     "write_flash_args": ["--flash_mode", "dio", "--flash_size", "4MB", "--flash_freq", "80m"],
-                     "extra_esptool_args": {"chip": "esp32s3"}}
-            (out / "flasher_args.json").write_text(json.dumps(flash))
+            (out / "flasher_args.json").write_text(json.dumps(fixture_idf_args()))
             subprocess.run([sys.executable, "-B", ROOT / "tools/check_firmware_image.py", out / (app_name + ".bin"),
                             "--target", "esp32s3", "--revision", revision, "--cli", "--record", out / "image-receipt.json",
                             "--profile", "address", "--backend", "IDF", "--address-mask", "8", "--bus-hz", "100000",
                             *TRACE_ROUTES],
                            check=True, capture_output=True)
             check = [sys.executable, "-B", ROOT / "tools/check_fixture_flash.py", out, "IDF", "address", revision]
+            refused = subprocess.run([*check[:-2], "--program-layout-only"], capture_output=True)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(b"partition table", refused.stderr)
             receipt = out / "image-receipt.json"
             original = receipt.read_bytes()
             receipt.write_bytes(original.replace(b'"protocol": 1', b'"protocol": 2'))
@@ -618,9 +713,7 @@ class FirmwareImageTests(unittest.TestCase):
             table = fixture_table([(1, 2, 0x9000, 0x5000, b"nvs"), (1, 0, 0xe000, 0x2000, b"otadata"),
                                    (0, 16, 0x10000, 0x140000, b"app0"), (0, 17, 0x150000, 0x140000, b"app1"),
                                    (1, 130, 0x290000, 0x160000, b"spiffs"), (1, 3, 0x3f0000, 0x10000, b"coredump")])
-            # First-slot OTA selection and CRC emitted by the pinned Arduino package.
-            ota = bytearray(b"\xff" * 8192)
-            ota[:4], ota[28:32], ota[4096:4100] = (1).to_bytes(4, "little"), bytes.fromhex("9a984347"), bytes(4)
+            ota = fixture_ota()
             merged = bytearray(b"\xff" * (0x10000 + len(app)))
             for name, offset, data in (("bootloader.bin", 0, loader), ("partitions.bin", 0x8000, table),
                                        ("boot_app0.bin", 0xe000, ota), ("firmware.bin", 0x10000, app)):
@@ -635,6 +728,10 @@ class FirmwareImageTests(unittest.TestCase):
                             *TRACE_ROUTES],
                            check=True, capture_output=True)
             self.assertEqual(describe(out, "Arduino", "bench", revision)["files"]["boot_app0.bin"]["offset"], "0xe000")
+            refused = subprocess.run([sys.executable, "-B", ROOT / "tools/check_fixture_flash.py",
+                                      out, "Arduino", "--program-layout-only"], capture_output=True)
+            self.assertNotEqual(refused.returncode, 0)
+            self.assertIn(b"partition table", refused.stderr)
             merged[0xc000] = 0  # Unexpected bytes between the table and OTA data.
             (out / "firmware.factory.bin").write_bytes(merged)
             with self.assertRaisesRegex(ValueError, "factory image"):

@@ -1820,13 +1820,167 @@ cache access warning and used installed esptool 5.3.0.
 | Reference, register, ledger and package commands in [Storage checks](#storage-checks) | Passed 14 pinned PDFs, six maps, 35 ledger tests and nine package regressions. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
 
+## S3 unit and USB
+
+Phase b continues from `286f19dbb730357dddcea329df0f0f8fbb015538`.
+The 33 paths and subject matched the previous request over `c762165`.
+The wrapper passed 74 native tests on the edits before commit
+(`20261215-085028-native-19084`). Its log confirmed commit at 08:52:48
+and main equality with origin/main at 08:52:52 Prague time on 2026-12-15.
+
+Reused the [entry evidence](#input-evidence) for `cli-full-features`
+and `hil-runner-v2`. Rechecked the clean local TMP1x2 runner at
+`0d5b1ab0858db48cb7ce5210097498e2b95461ca`. Its restart handling
+cannot establish the physical unit. Rechecked the unlock sequences
+and EUN tables in SBOS740A pp. 17–18 and 29, SNOSD82D pp. 18–19
+and 30 and SNIS236 pp. 20–21 and 37. No sensor register rule changed.
+
+The [console](../../examples/esp32/S3ProgramConsole.h) now reads the
+exact BOM and physical label from an independent read-only sector.
+I chose a second sector for the owner's individual first-use permission
+so the firmware can spend it without changing the assignment.
+The [storage owner](../../examples/esp32/S3ProgramStorage.cpp) checks
+both records before B2 and on claim. A matching explicit request must
+consume and verify the permission before creating generation one.
+An erased log after that point cannot restore first use. A zero-byte
+interruption still needs the unresolved external intent to prevent
+retry. The [layout](../firmware-cli-handoff.md#program-flash-layout)
+reserves these sectors outside both application flash sets.
+Read-only flags and checksums do not protect against external replacement.
+
+The [S3 USB adapter](../../examples/esp32/S3ProgramUsb.h) uses one
+IDF driver on both frameworks. Arduino HWCDC can discard RX and replace
+TX on disconnect (3.3.11 `cores/esp32/HWCDC.cpp` lines 226–253,
+268–291, 407–424 and 528–623). IDF also ignores the RX ring insertion
+result. Require a single LF-terminated frame, 512-byte rings, at most
+257 bytes including queued input and no outstanding TX before reading.
+Retire the stream on a reported disconnect, latched reset, substituted
+port, visible suffix or failed console turn. The owner must exclude
+competing host processes and abandon interrupted sessions. No physical
+continuity or authentication claim.
+
+Checked IDF 5.5.5 at `b774170ff46c393eeb5e495ea37936038d3f4f4f`.
+Under `components/esp_driver_usb_serial_jtag/src`, see
+`usb_serial_jtag.c` lines 67–151, 160–290, 292–315 and 357–385,
+and `usb_serial_jtag_connection_monitor.c` lines 32–90. Rechecked
+`components/esp_partition/partition.c` line 189 and
+`partition_target.c` lines 67–127. The IDF configure step warned
+about Git ownership. A command-scoped safe directory check confirmed
+HEAD. Git flagged the USB driver header, source and S3 LL header
+for line endings. All three files matched their Git blobs byte for
+byte. The SOF monitor matched after CRLF normalization.
+
+### Unit and stream review
+
+Two independent read-only reviews examined the working changes.
+Verified and fixed three findings.
+
+- The new action check masked stale-generation and PENDING mismatch
+  cases in the [boot tests](../../test/cli/s3_storage.cpp). Open
+  those with the ordinary permission and check first-use rejection
+  separately on an otherwise valid open.
+- Queue acceptance could admit input before delivery of the preceding
+  reply. Check `usb_serial_jtag_wait_tx_done(0)` before reading.
+  The [SDK double](../../test/cli/s3_usb.cpp) tests backpressure and
+  rejects queued input during a delayed transmission.
+- Another port could finish an earlier stream's partial request.
+  Pin the first port through teardown. [Console tests](../../test/cli/s3_console.cpp)
+  substitute ports during A2 and Q2 and check zero sensor traffic.
+
+### Unit and stream checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0, Python 3.12.10, managed PlatformIO
+6.2.0 and Xtensa GCC 14.2.0. Logs and scripts are under `build/p61/unit`.
+The first native build caught a signed subtype comparison against the
+SDK double. Changed the expected subtype to an eight-bit field.
+Running the trap build in the IDF shell then failed six tests.
+The native programs exited with Windows loader error `0xc0000139`,
+leaving the pipe tests without a challenge. Reproduced on the same
+executable after IDF activation. The Xtensa and RISC-V runtime DLLs
+preceded MinGW's. Putting MinGW first restored exit zero. Repeated the
+suite in a fresh native shell. See `activated-trap-tests.log` and
+`trap-tests.log`. Managed PlatformIO reported the uv cache access
+warning and linked with the installed esptool 5.3.0.
+
+| Check | Result |
+| --- | --- |
+| `python -B build/p61/unit/focused.py configure build headers`, then `python -B build/p61/unit/focused.py ctest` | Repeated the [startup selection](#startup-checks) in `build/p61/host`. Built 30 targets and header checks. Passed 44/44 Release tests in 146.58 s. Exact commands start `configure.log`, `build.log`, `headers.log` and `ctest.log`. |
+| `.\build\p61\unit\trap.ps1`, `python -B test/test_hil_boot.py build/p61/host/tmp11x_cli_direct_program_fixture.exe` | Release with `-fsanitize=undefined -fsanitize-undefined-trap-on-error` in `build/p61/unit/trap` passed the same seven focused tests in 43.72 s. All 11 boot tests passed. |
+| `.\build\p61\unit\arduino.ps1`, `.\build\p61\unit\idf.ps1`, `python -B build/p61/unit/check_links.py` | All 21 workflow selections and ten existing S3 links passed. No PROGRAM grammar in BIN or ELF. All ten dirty receipts rejected. Later review fixes affect only the separate PROGRAM adapter and native tests. |
+| Both generator commands from [Storage checks](#storage-checks) with output in `build/p61/unit`, `.\build\p61\unit\final\target-idf.ps1`, `.\build\p61\unit\final\final-arduino.ps1`, `python -B build/p61/unit/final/layout.py` | Fresh probe directories for the changed CSVs. Repeated both links after review. One app each, exact table bytes, MD5, full Arduino merged image and IDF flash list passed. Last sectors end at 0x5B000 and 0x43000. `xtensa-esp32s3-elf-nm -C` found `checkStartup` in both objects and assignment, RX count and TX completion in both ELFs. The probes discard the command processor. |
+| `python -B build/p61/unit/probe.py`, `python -B build/p61/unit/example.py`, `python -B build/p61/unit/bench.py 2`, `python -B build/p61/unit/cancel.py` | Twelve fresh opens on six models, PENDING 3, CLEAN 7 and eight cancellation boundaries passed. |
+| Runner, serial, serial segment, budget and firmware image commands in [Storage checks](#storage-checks) | Passed 70, 50, eight, 16 and 18 tests. `python -B build/p61/serial/examples.py` checked ten clean flash sets from `c0ef83d` and 52 accepted v1 rows including four with trace. |
+| Reference, register, ledger and package commands in [Storage checks](#storage-checks) | Passed 14 pinned PDFs, six maps, 35 ledger tests and nine package regressions. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
+
+## PROGRAM layout and USB transmission
+
+Phase b continues on `286f19dbb730357dddcea329df0f0f8fbb015538`.
+The 33 paths from the [unit and USB work](#s3-unit-and-usb) matched the
+deferred request. The wrapper stopped before commit at 09:24:57 Prague
+time on 2026-12-15. Its `20261215-092217-native-31752/04.log` records
+72/74 passing. In `hil_runner_program` and `hil_runner_program_pair`,
+four sessions expired before sending a confirmed poll and two child
+processes exceeded 20 seconds. Both use the simulated fixture, outside
+the new USB and enrollment path. The exact source of the host delay
+was not measured.
+
+The failing run overlapped two PROGRAM suites using synchronous
+ledger checks and disk flushes. [CTest](../../CMakeLists.txt) now keeps
+the five Windows PROGRAM suites that exercise these paths from competing
+for disk time. The [fixture](../../test/test_hil_program.py) uses a
+fresh directory under `build/` like the owner and boot tests. No timeout,
+concurrency assertion, grant check or durability step changed.
+
+Two fresh independent reviews inspected the deferred code, SDK sources
+and test logs. The storage review confirmed enrollment order and
+partition isolation. The USB review found a race between writes.
+Verified in IDF 5.5.5 `usb_serial_jtag.c` lines 116–138, 225–230
+and 277–315. The previous packet's completion interrupt could signal
+idle between taking the semaphore and enqueueing a new packet. The
+[new regression](../../test/cli/s3_usb.cpp) failed on the second
+write before the fix. The adapter now waits for idle before each
+write as well as each read. A busy port returns zero progress.
+The [startup test](../../test/cli/s3_console.cpp) stalls a two-packet
+challenge and checks the exact bytes before enrollment.
+
+The [offline checker](../../tools/check_fixture_flash.py) now verifies
+both [PROGRAM layouts](../firmware-cli-handoff.md#program-flash-layout)
+without accepting a profile. It checks the generated table digests,
+sector bounds, S3 headers, appended hashes, Arduino OTA data and entire
+merged image, or IDF's complete three-file selection. Reused the same
+payload bytes when recording ordinary flash manifests. The layout check
+cannot produce a receipt, install the owner records or authorize upload.
+
+### Deferred checkpoint checks
+
+Same native and MCU tool versions as [unit and stream checks](#unit-and-stream-checks).
+Logs and replay scripts under `build/p61/resume`. The IDF configure step
+reported SDK ownership again. Verified HEAD `b774170` with a command-local
+safe directory. Managed PlatformIO reported the uv cache warning and
+linked with installed esptool 5.3.0. Rechecked the clean TMP1x2 runner
+at `0d5b1ab` and reused the same silicon evidence. No sensor rules changed.
+
+| Check on the edits | Result |
+| --- | --- |
+| `ctest --test-dir build/p61/host -C Release -j 4 -R '^hil_runner_(program\|program_pair\|program_restart\|campaigns\|trace_sweep\|boot)$' --output-on-failure --no-tests=error` | First scheduling replay passed 6/6 in 172.37 s. |
+| `python -B build/p61/resume/focused.py configure build headers`, then `python -B build/p61/resume/focused.py ctest` | Built 30 targets and header checks. Passed 44/44 Release tests at `-j 4` in 193.17 s including both previously failing suites. Commands start each named log. Repeated the affected image suite below after checker edits. |
+| `.\build\p61\resume\trap.ps1` | Seven focused UBSan trap tests passed in 45.36 s in `build/p61/unit/trap`. |
+| `.\build\p61\resume\final-arduino.ps1`, `.\build\p61\resume\target-idf.ps1`, both generators from [storage checks](#storage-checks) into `build/p61/resume`, `python -B build/p61/resume/layout.py` | Two fresh S3 probe links. Tables match generated bytes. Last sectors end at 0x5B000 and 0x43000. The probes discard the command processor. |
+| `python -B tools/test_check_firmware_image.py`, `ctest --test-dir build/p61/host -C Release -R '^firmware_image_regressions$' --output-on-failure --no-tests=error` | Passed 19 image tests and the registered suite. Rejected ordinary and mixed tables, extra or overlapping writes, erase options, duplicate keys, stale padding and full-chip images. |
+| `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py`, `python -B build/p61/unit/check_links.py` | Both new probes passed layout only. All ten archived `c0ef83d` flash manifests matched byte for byte and failed PROGRAM selection. Rechecked 52 v1 rows including four with trace, 21 job selections and ten existing dirty links with no import. |
+| `python -B build/p61/resume/probe.py`, `example.py`, `bench.py 1`, `cancel.py` in the same folder | Verified twelve fresh opens on six models, PENDING 3, CLEAN 7 and eight interrupted visits with both charges held. |
+| Runner, serial, serial segment, budget, reference, register, ledger and package commands from [storage checks](#storage-checks) | Passed 70, 50, eight and 16 offline tests, 14 pinned PDF hashes, six register maps, 35 ledger tests and nine package regressions. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. The wrapper owns the new full native run and commit. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Board and serial programming still need
-MCU integration of the boot exchange before bus access, dedicated image and
-command gates, a protected physical ledger, owner grants,
+MCU integration of the boot exchange before bus access, separate
+owner installation of the local records, dedicated image and command
+gates, a protected physical ledger, owner grants,
 interrupted-session handling and verified reload and restoration.
 General-call reload during PROGRAM requires its own segment authority,
 idle checks and the power-cycle veto.

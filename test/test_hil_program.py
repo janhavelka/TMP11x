@@ -48,7 +48,7 @@ def lose_process(args, token, step, after):
 
 class ProgramFixture(unittest.TestCase):
     def setUp(self):
-        work = tempfile.TemporaryDirectory()
+        work = tempfile.TemporaryDirectory(dir=ROOT / "build")
         self.addCleanup(work.cleanup)
         self.root = Path(work.name)
         self.source = self.root / "scope"

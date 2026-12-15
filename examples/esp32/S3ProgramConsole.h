@@ -1,5 +1,6 @@
 #pragma once
 
+#include "CliConsole.h"
 #include "ObservationProfile.h"
 #include "S3ProgramExchange.h"
 #include <type_traits>
@@ -15,32 +16,33 @@ namespace tmp11x_cli {
 class S3ProgramConsole {
  public:
   using State = S3ProgramExchange::State;
-  using Enrollment = S3ProgramExchange::Enrollment;
   static constexpr std::uint8_t address = 0x4B;
   static constexpr std::uint32_t hz = 100000;
 
   /// Metadata supplies the firmware, build and optional microsecond clock.
-  /// Both clocks use metadata.user. No incoming binding or session is used.
-  S3ProgramConsole(Platform metadata, TMP11x::NowMsFn nowMs, std::uint64_t nonce,
-                   std::string_view unit, TMP11x::Model model, Enrollment permission = Enrollment::UNKNOWN)
-      : exchange_(nowMs ? nowMs(metadata.user) : 0, nonce, unit, model, permission),
-        metadata_(metadata), nowMs_(nowMs) {}
+  /// Both clocks use metadata.user. Only the local assignment can select
+  /// the unit, exact BOM and whether first use is permitted on this boot.
+  S3ProgramConsole(Platform metadata, TMP11x::NowMsFn nowMs, std::uint64_t nonce)
+      : S3ProgramConsole(metadata, nowMs, nonce, S3ProgramStorage::assignment()) {}
 
   /// Call until terminal. Only after matching owner history, open the sole
   /// address without transferring bytes. Return a fresh WireTransport or
   /// IDF Transport pointer, or nullptr on failure. Never retry on this boot.
   template<class Port, class Open>
   State start(Port& port, Open open) {
+    if (port_ && port_ != &port) return state_ = State::FAILED;
     if (state_ != State::WAITING) return state_;
+    port_ = &port;
     if (!nowMs_) return state_ = State::FAILED;
     const auto now = [this] { return nowMs_(metadata_.user); };
     const auto state = exchange_.turn(port, now);
     if (state != State::ADMITTED) return state_ = state;
+    if (!port.readyForOutput()) return state_ = State::FAILED;
 
     tmp11x_example::BusFrames frames{};
     frames.sessionWrite = true;
     auto* bus = open(address, hz, exchange_.session(), frames);
-    if (!bus || !bus->freshSession(hz, exchange_.session())) return state_ = State::FAILED;
+    if (!bus || !bus->freshSession(hz, exchange_.session()) || !port.readyForOutput()) return state_ = State::FAILED;
     using Transport = std::remove_pointer_t<decltype(bus)>;
     binding_.model = exchange_.model();
     binding_.i2cAddress = address;
@@ -78,18 +80,38 @@ class S3ProgramConsole {
     return state_ = State::ADMITTED;
   }
 
-  /// Pass to CliConsole only after start admits this boot. The initial
-  /// session record includes driver restoration status for pending plans.
-  Cli* processor() { return cli_ ? &*cli_ : nullptr; }
+  /// Service the admitted stream. A transport failure retires this boot,
+  /// even if the host reconnects while a command or reply is pending.
+  template<class Port>
+  bool turn(Port& port) {
+    if (state_ != State::ADMITTED) return false;
+    if (port_ != &port || (cli_->pending() && !port.readyForOutput()) || !console_.turn(*cli_, port)) {
+      state_ = State::FAILED;
+      return false;
+    }
+    return true;
+  }
+
+  bool pending() const { return state_ == State::ADMITTED && cli_->pending(); }
+  std::optional<std::uint32_t> traceWaitUs() const {
+    return state_ == State::ADMITTED ? cli_->traceWaitUs() : std::nullopt;
+  }
 
  private:
+  S3ProgramConsole(Platform metadata, TMP11x::NowMsFn nowMs, std::uint64_t nonce,
+                   const S3ProgramStorage::Assignment& local)
+      : exchange_(nowMs ? nowMs(metadata.user) : 0, nonce, local.unit, local.model, local.permission),
+        metadata_(metadata), nowMs_(nowMs) {}
+
   S3ProgramExchange exchange_;
   const Platform metadata_;
   const TMP11x::NowMsFn nowMs_;
+  const void* port_{};
   State state_{State::WAITING};
   TMP11x::Config binding_{};
   TMP11x::TMP11x device_;
   std::optional<Cli> cli_;
+  CliConsole console_;
 };
 
 }  // namespace tmp11x_cli

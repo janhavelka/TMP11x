@@ -1,8 +1,11 @@
 #include "S3ProgramStorage.h"
+#include "CliFrame.h"
+#include "Tmp11xCli.h"
 
 #include <esp_flash.h>
 #include <algorithm>
 #include <atomic>
+#include <cstdio>
 
 #if !CONFIG_IDF_TARGET_ESP32S3
 #error "The PROGRAM partition is specific to the 4 MiB ESP32-S3 fixture"
@@ -18,23 +21,34 @@ using Page = std::array<std::uint8_t, stride>;
 using State = ProgramJournal::State;
 std::atomic_flag claimed = ATOMIC_FLAG_INIT;
 
-const esp_partition_t* findLog() {
-  const esp_partition_t* log = nullptr;
-  bool valid = true;
+struct Layout {
+  const esp_partition_t *log{}, *unit{}, *first{};
+};
+
+Layout findLayout() {
+  Layout result{};
+  bool valid = esp_flash_default_chip != nullptr;
   auto it = esp_partition_find(ESP_PARTITION_TYPE_ANY, ESP_PARTITION_SUBTYPE_ANY, nullptr);
   for (; it; it = esp_partition_next(it)) {
     const auto* part = esp_partition_get(it);
-    if (std::string_view(part->label) == "tmp11x_log") {
-      if (log || !part->flash_chip || part->flash_chip != esp_flash_default_chip ||
-          part->type != 0x40 || part->subtype != 0 || part->address != base ||
-          part->size != length || part->erase_size != 4096 || part->encrypted || part->readonly) valid = false;
-      log = part;
-    } else if (part->flash_chip == esp_flash_default_chip && part->address < base + length &&
+    const auto check = [&](const esp_partition_t*& found, std::uint8_t subtype, unsigned offset,
+                           unsigned size, bool readonly) {
+      if (found || part->flash_chip != esp_flash_default_chip ||
+          part->type != 0x40 || part->subtype != subtype || part->address != offset ||
+          part->size != size || part->erase_size != 4096 || part->encrypted ||
+          part->readonly != readonly) valid = false;
+      found = part;
+    };
+    const std::string_view name(part->label);
+    if (name == "tmp11x_log") check(result.log, 0, base, length, false);
+    else if (name == "tmp11x_unit") check(result.unit, 1, base + length, 4096, true);
+    else if (name == "tmp11x_first") check(result.first, 2, base + length + 4096, 4096, false);
+    else if (part->flash_chip == esp_flash_default_chip && part->address < base + length + 8192 &&
                std::uint64_t{part->address} + part->size > base) {
       valid = false;
     }
   }
-  return valid ? log : nullptr;
+  return valid && result.log && result.unit && result.first ? result : Layout{};
 }
 
 bool load(const esp_partition_t* part, std::size_t slot, Page& page) {
@@ -43,6 +57,45 @@ bool load(const esp_partition_t* part, std::size_t slot, Page& page) {
 
 bool blank(const Page& page) {
   return std::all_of(page.begin(), page.end(), [](auto byte) { return byte == 0xff; });
+}
+
+// Owner-written, independent records. Neither a blank sector nor the first
+// journal page identifies a unit. Check the entire sector, including padding.
+bool matches(const Page& page, char tag, const S3ProgramStorage::Assignment& local) {
+  char line[128];
+  const int n = std::snprintf(line, sizeof(line), "%c1 %s %s 75 100000", tag, local.unit, modelName(local.model));
+  if (n <= 0 || static_cast<std::size_t>(n) + 12 > sizeof(line)) return false;
+  const auto hash = checksum({line, static_cast<std::size_t>(n)});
+  if (std::snprintf(line + n, 12, " *%08x\n", static_cast<unsigned>(hash)) != 11) return false;
+  Page expected;
+  expected.fill(0xff);
+  std::copy_n(line, n + 11, expected.begin());
+  return page == expected;
+}
+
+S3ProgramStorage::Assignment readAssignment(const Layout& layout) {
+  Page page{};
+  if (!layout.unit || !load(layout.unit, 0, page)) return {};
+  const std::string_view line(reinterpret_cast<const char*>(page.data()), page.size());
+  const auto end = line.find(' ', 3);
+  if (end == std::string_view::npos || end > 67) return {};
+  const auto unit = line.substr(3, end - 3);
+  const auto model = line.substr(end + 1, line.find(' ', end + 1) - end - 1);
+  S3ProgramStorage::Assignment local{};
+  for (unsigned i = 1; i < modelNames.size(); ++i) {
+    if (model == modelNames[i]) local.model = static_cast<TMP11x::Model>(i);
+  }
+  if (ProgramJournal::initial(unit, local.model) == ProgramBytes{}) return {};
+  unit.copy(local.unit, sizeof(local.unit) - 1);
+  if (!matches(page, 'U', local) || !load(layout.first, 0, page) || !matches(page, 'P', local) ||
+      !load(layout.first, 1, page)) return {};
+  if (blank(page)) local.permission = S3ProgramStorage::Enrollment::VERIFIED_CLEAN_FIRST_USE;
+  else if (page != Page{}) return {};  // Torn consumption cannot authorize either action.
+  for (std::size_t i = 1; i < 4096 / stride; ++i) {
+    if (!load(layout.unit, i, page) || !blank(page)) return {};
+    if (i > 1 && (!load(layout.first, i, page) || !blank(page))) return {};
+  }
+  return local;
 }
 
 bool sealed(const Page& page) {
@@ -67,13 +120,19 @@ S3ProgramStorage::~S3ProgramStorage() {
   if (partition_) claimed.clear();
 }
 
-bool S3ProgramStorage::claim(std::string_view unit, TMP11x::Model model) {
+S3ProgramStorage::Assignment S3ProgramStorage::assignment() {
+  return readAssignment(findLayout());
+}
+
+bool S3ProgramStorage::claim(std::string_view unit, TMP11x::Model model, Enrollment permission) {
   if (partition_ || ProgramJournal::initial(unit, model) == ProgramBytes{} || claimed.test_and_set()) return false;
-  partition_ = findLog();
-  if (!partition_) {
+  const auto layout = findLayout();
+  const auto local = readAssignment(layout);
+  if (unit != local.unit || model != local.model || permission != local.permission) {
     claimed.clear();
     return false;
   }
+  partition_ = layout.log;
   std::copy(unit.begin(), unit.end(), label_.begin());
   model_ = model;
   return true;
@@ -130,12 +189,19 @@ bool S3ProgramStorage::append(const ProgramBytes& next) {
 
 bool S3ProgramStorage::provision(std::string_view unit, TMP11x::Model model, Enrollment evidence) {
   S3ProgramStorage first;
-  return evidence == Enrollment::VERIFIED_CLEAN_FIRST_USE && first.claim(unit, model) &&
-         first.scan(0) && first.append(ProgramJournal::initial(unit, model));
+  if (evidence != Enrollment::VERIFIED_CLEAN_FIRST_USE || !first.claim(unit, model, evidence) ||
+      !first.scan(0)) return false;
+  // Spend local permission before writing generation one. Even a failed
+  // append cannot make a blank log eligible for provisioning on the next boot.
+  const auto layout = findLayout();
+  Page spent{}, observed{};
+  return layout.first && esp_partition_write(layout.first, stride, spent.data(), stride) == ESP_OK &&
+         load(layout.first, 1, observed) && observed == spent &&
+         first.append(ProgramJournal::initial(unit, model));
 }
 
 ProgramStorage S3ProgramStorage::open(std::string_view unit, TMP11x::Model model, std::uint64_t latest) {
-  if (!latest || latest > slots || !claim(unit, model) || !scan(static_cast<std::size_t>(latest)) ||
+  if (!latest || latest > slots || !claim(unit, model, Enrollment::UNKNOWN) || !scan(static_cast<std::size_t>(latest)) ||
       head_.state == State::DISPATCH) return {};
   live_ = true;
   return {label_.data(), this, read, replace};

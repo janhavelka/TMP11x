@@ -69,6 +69,10 @@ partition double to verify both reloads after controller replacement.
 The [adapter tests](../test/cli/s3_console.cpp) also drive the direct
 console through Wire and IDF doubles from enrollment to verified
 reload, including loss of the unlock acknowledgement.
+The [local assignment and USB tests](reports/prompt_61.md#s3-unit-and-usb)
+cover a spent enrollment permission, USB reset and stream loss.
+Both [PROGRAM flash layouts](firmware-cli-handoff.md#program-flash-layout)
+have offline checks for the single application and reserved sectors.
 Missing readback leaves the visit open.
 Programming remains disabled in firmware.
 

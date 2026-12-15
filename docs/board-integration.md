@@ -328,8 +328,10 @@ issues no traffic and grants no fixture access.
 
 The [direct PROGRAM startup test](testing.md#direct-program-test)
 checks the separate session-only adapter after owner admission.
-Its single direct target uses address `0x4B` at 100 kHz. Open the bus
-without discovery or initialization transfers. Keep ordinary register
+Its single direct target uses address `0x4B` at 100 kHz. Keep the
+[local assignment and enrollment records](firmware-cli-handoff.md#program-flash-layout)
+outside application updates. Reserve USB Serial/JTAG for one owner.
+Open the bus without discovery or initialization transfers. Keep ordinary register
 writes on their original allowlist. No current board profile enables
 this path. See the [firmware gates](firmware-cli-handoff.md#protocol-2-receipts).
 
