@@ -335,6 +335,17 @@ at admission and when rebuilding the protected history, even if both
 jobs skipped every word. Only verified restoration closes the visit.
 A fresh PENDING boot may finish the saved job but cannot start another.
 
+The [operator commands](testing.md#program-operator-commands) check
+outstanding volatile restoration records before and after exclusive
+open. The host writes a new correlation request after each verified
+idle observation. The observer supplies the power evidence separately.
+The serial transport never carries a fixture control. Keep received
+witness bytes separate from checked releases. The runner saves each
+acknowledged controller transition and the retrieved jobs in the
+acquisition summary. An interruption can leave an intent ahead of
+that summary. Only the protected ledger and independent checkpoint
+can authorize another boot.
+
 ## Which code decides each register action
 
 The private `src/ModelDescriptor.h` holds the two model profiles and declares

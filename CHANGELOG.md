@@ -65,6 +65,10 @@ Added offline restoration on the same exclusive session. Require a
 fresh matching capture, a distinct job and independent verification
 before closing the visit or crediting skipped locations.
 Ordinary serial campaigns keep these images blocked.
+Added `program-dispatch` and `program-finish` for enrolled S3 units.
+The runner checks fresh power-cycle evidence from an independent
+observer and archives partial results. The tracked inventory still
+blocks hardware admission.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.
 

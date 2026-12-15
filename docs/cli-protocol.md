@@ -433,6 +433,10 @@ The [native direct test](testing.md#direct-program-test) and S3 PROGRAM
 firmware use one target at address 75 and 100 kHz. Its model must match
 the owner's binding. Neither offers a power control, controller restart
 command or general-call route. Ordinary serial campaigns exclude PROGRAM.
+The [operator commands](testing.md#program-operator-commands) select
+`program-dispatch` for a new pair or `program-finish` for verification
+of a saved PENDING result. The host exchanges a fresh nonce and power
+observations with the external owner outside the wire protocol.
 
 Before any transfer the CLI opens the owner's [PROGRAM journal](architecture.md#direct-program-journal).
 It requires a clean record or a complete

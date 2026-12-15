@@ -68,6 +68,7 @@ below before running them.
 | `hil_runner_boot` | [Replace the controller](../test/test_hil_boot.py) on the same powered fake, reopen the S3 partition and verify programming and restoration on all six models. Interrupt boot, power evidence and readback. |
 | `hil_runner_program_serial` | [Verify boot and reservation](#serial-program-boot) on a port double. Check the archive, grant, unit checkpoint, interrupted writes, pending history and paired closure. |
 | `hil_runner_program_restore` | [Restore on the original stream](#serial-program-restoration). Check fresh capture, separate witnesses, interruption, held charges and closure. |
+| `hil_runner_program_cli` | Exercise both [PROGRAM operator commands](#program-operator-commands) on a port double. Check witness files, interrupted evidence and the review archive. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
@@ -438,8 +439,8 @@ the final operation row for read-clear effects and callback evidence.
 Inject extra guard reads, repeated wake ticks, timeout, lost serial
 replies, failed I2C acknowledgements and changed authority during a
 short write. Require the original charges on every exit. A result alone
-cannot establish stored values or authorize another job. These helpers
-have no command-line entry point.
+cannot establish stored values or authorize another job. Use the
+[paired command](#program-operator-commands) for an enrolled unit.
 
 ### Serial PROGRAM reload
 
@@ -509,8 +510,81 @@ skips, changed unselected words, stale counters, lost replies and grant
 revocation between fragments. Reject reuse of the first cycle witness.
 Keep both charges until verified restoration, including the final scan.
 Then credit only proven skips. After a restart, verify a saved PENDING
-restoration without sending any job command. Operator integration and
-physical qualification remain open.
+restoration without sending any job command. Physical qualification
+remains open.
+
+### PROGRAM operator commands
+
+The [runner](../tools/hil_tmp11x_runner.py) has two dedicated commands
+for an **already enrolled** S3 unit. The tracked inventory has no PROGRAM
+row, so both commands currently refuse physical admission. Exercise
+the entry point offline with `hil_runner_program_cli` or run
+`python -B test/test_hil_program_cli.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v`
+on Windows after building that fixture. The test substitutes the port,
+grant, witness, protected records, inventory and evidence archive.
+
+Use `program-dispatch` for one complete pair on a fresh CLEAN boot.
+Use `program-finish` only for the saved result on a fresh PENDING boot.
+Neither command provisions a unit or controls power. Check the
+[budget and grant fields](#programming-budget) and
+[protected history](architecture.md#serial-boot-checkpoint) first.
+The [firmware archive](firmware-cli-handoff.md#protocol-2-receipts)
+must include an accepted application and its complete flash set.
+Supply the digest of `flash-set.json` independently. Use a rereadable
+original grant file. For reviewed prose, pass `--grant-interpretation`
+with the same selection and five `power_on_image` assertions in the
+original review for either command.
+
+The following argument template selects THIGH and TLOW. Replace all
+placeholders and use only values authorized for that unit. The initial
+assertions require a separately witnessed sensor reload. Do not start
+without an independent observer ready for both later cycles.
+
+```text
+python -B tools/hil_tmp11x_runner.py program-dispatch --grant <path> --fixture <board> --port <port> --physical-unit <label> --model TMP117 --package <package> --supply <voltage> --add0 SCL --alert <wiring> --address 0x4B --route direct --peers none --bus-hz 100000 --baud 115200 --target esp32s3 --library <version> --firmware <source-sha> --build <elf-sha256> --image <application-bin> --flash-sha256 <manifest-sha256> --ledger <ledger> --checkpoint <independent-file> --output <directory> --timeout 5 --program-words 2:1200,3:500 --restore-words 2:1000,3:400 --cycle-budget 2:4,3:4 --reload power-cycle --witness-dir <exchange-directory> --confirm-nonvolatile --job-timeout-ms 30000 --power-on-image witnessed-reload same-target stable-power exclusive no-writes
+```
+
+For `program-finish`, change the command name and remove
+`--job-timeout-ms` and `--power-on-image` with their arguments. Retain
+the exact original scope, image, plan and confirmations. Selecting
+any data word requires both the `traceability-loss` grant and
+`--acknowledge-traceability-loss`. Omit that flag for settings alone.
+Overwriting a data word can permanently destroy traceability.
+
+#### Independent power-cycle evidence
+
+Use an existing, access-controlled local directory for `--witness-dir`.
+Only a dispatch with identical program and restoration words can omit
+it. Both jobs must then skip completely. Each possible unlock needs a
+new [idle check and witness](#serial-program-reload). Keep the S3,
+port and host running. Cycle only the named sensor under the owner's
+separate authority. A request file carries no permission to operate
+equipment. Never act on files left by an interrupted run.
+
+1. After idle, the runner publishes `<run>/<nonce>/request.json` in
+   the exchange directory. It contains a fresh string `nonce`, the
+   physical label and the five other correlation fields described
+   [above](#serial-program-reload).
+2. The independent observer verifies the live request and actual power
+   transition. Only after stable power, atomically publish a regular
+   UTF-8 `witness.json` beside the request. Echo its seven fields with
+   identical types and add exactly the five observed booleans listed
+   above. Use at most 2048 bytes. The entire exchange shares one
+   `--timeout` interval of at most five seconds. If any observation
+   is uncertain, withhold the witness and keep the unit on hold.
+3. Check `summary.json` and `transcript.jsonl` in the reported run.
+   `evidence.cycles` retains requests and received bytes in hex.
+   Only a checked release records the matching witness in the journal.
+   The last confirmed controller state can precede a lost reply.
+   Consult the protected ledger and checkpoint before any further use.
+
+Runs that open the port publish a review copy and hash manifest under
+`docs/hil/<date>-<fixture>/<run>/`. Require the manifest as well as a
+successful verdict. Exit 0 requires verified restoration and closure.
+Exit 1 reports failure, 2 reports blocked admission or authority, and
+3 reports an inconclusive visit. Verification of a pending first job
+alone leaves both charges held and returns 3. Never restart writes to
+complete an interrupted visit.
 
 ### Direct owner rehearsal
 
@@ -665,7 +739,7 @@ ledger from a different fixture process.
 Use the [runner](../tools/hil_tmp11x_runner.py) to check a proposed pair
 of programming and restoration sessions offline. The following example
 checks THIGH and TLOW with power-cycle reloads. The command opens no port,
-makes no reservation and issues no writes. The serial runner refuses PROGRAM images
+makes no reservation and issues no writes. Ordinary serial mode refuses PROGRAM images
 before opening a port.
 
 ```text

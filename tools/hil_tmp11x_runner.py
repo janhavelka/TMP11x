@@ -1080,11 +1080,15 @@ async def _fixture_command(args):
 
 
 def main():
+    if sys.argv[1:2] in (["program-dispatch"], ["program-finish"]):
+        from hil_tmp11x_program_cli import main as program_main
+        return program_main(sys.argv[1:])
     if sys.argv[1:2] in (["dry-run"], ["serial"], ["program-budget"], ["program-fixture"], ["segment-fixture"]):
         from hil_tmp11x_serial import main as serial_main
         return serial_main(sys.argv[1:])
     parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation, watch or job.",
-                                     epilog="See dry-run, serial, program-budget, program-fixture or segment-fixture with --help.")
+                                     epilog="See dry-run, serial, program-budget, program-fixture, program-dispatch, "
+                                            "program-finish or segment-fixture with --help.")
     parser.add_argument("--fixture", required=True, help="path to the tmp11x_cli_fixture executable")
     parser.add_argument("--library", required=True, help="expected linked library version")
     parser.add_argument("--model", choices=sorted(MODELS), default="TMP117")

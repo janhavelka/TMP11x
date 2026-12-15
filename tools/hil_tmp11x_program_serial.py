@@ -1,4 +1,4 @@
-"""Exclusive S3 PROGRAM, witnessed readback and paired restoration. No CLI or enrollment path."""
+"""Exclusive S3 PROGRAM, witnessed readback and paired restoration for enrolled units."""
 
 from contextlib import asynccontextmanager, closing
 from copy import deepcopy
@@ -73,7 +73,7 @@ async def _exchange(session, owner, verify):
 
 
 @asynccontextmanager
-async def _admitted(args, transcript, *, mode="program-boot"):
+async def _admitted(args, transcript, *, mode="program-boot", record=None):
     """Keep the original exclusive stream. Never join a boot or replay A2."""
     args = deepcopy(args)
     if (args.mode != mode or args.confirm_nonvolatile is not True
@@ -107,7 +107,21 @@ async def _admitted(args, transcript, *, mode="program-boot"):
             raise serial.Blocked("expected a pending result for verification")
     elif mode != "program-boot" and not owner.can_reserve():
         raise serial.Blocked("need a clean boot with space for both sessions")
+
+    def check_hold():
+        if getattr(args, "output", None) is None:
+            return
+        unit = {name: getattr(args, name) for name in serial.restoration.UNIT_FIELDS}
+        if serial.restoration.outstanding(serial.ROOT / "docs/hil", args.output.resolve(), unit,
+                                          serial.fixture_slug(args.fixture)):
+            raise serial.Blocked("outstanding volatile restoration for PROGRAM fixture")
+
+    check_hold()
     with closing(serial.open_port(args, exclusive=True)) as port:
+        if record:
+            record(image=image, grant=grant)
+        # A previous owner could publish a baseline while we waited to open.
+        check_hold()
         limit = {"program-boot": 128 + 257 + 1024, "program-reserve": 32768,
                  "program-dispatch": serial.LIMIT, "program-finish": 32768}
         wire = serial.SerialWire(port, transcript, limit=limit[mode])
@@ -119,6 +133,8 @@ async def _admitted(args, transcript, *, mode="program-boot"):
         owner.boot(boot)
         wire.before_write = owner.check_live
         try:
+            if record:
+                record(boot=boot, log_generation=owner.generation, log_state=owner.state)
             yield session, owner, dict(image=image, grant=grant, boot=boot)
         finally:
             owner.ready = False
@@ -141,11 +157,11 @@ def _with_capture(args, witness):
 
 
 @asynccontextmanager
-async def _reservation(args, transcript, *, witness, dispatch=False):
+async def _reservation(args, transcript, *, witness, dispatch=False, record=None):
     """Hold both charges on the admitted boot. An exit never cancels the hold."""
     args = _with_capture(args, witness)
     mode = "program-dispatch" if dispatch else "program-reserve"
-    async with _admitted(args, transcript, mode=mode) as (session, owner, evidence):
+    async with _admitted(args, transcript, mode=mode, record=record) as (session, owner, evidence):
         caps = (await session.observe("caps")).terminal
         size = len(shadow_pointers(owner.model))
         _fields(caps, "offset addressed_reset eeprom_words trace clock_us retained_temp program")
@@ -160,6 +176,8 @@ async def _reservation(args, transcript, *, witness, dispatch=False):
             raise ProtocolError("incomplete PROGRAM preimage")
         before = _scan_words(capture.capture, {})
         visit = budget.reserve(owner.path, owner.grant, before, journaled=True, owner=owner)
+        if record:
+            record(visit=visit, before=before, preimage=asdict(capture))
         yield session, owner, visit, capture, dict(evidence, before=before)
 
 
@@ -251,7 +269,7 @@ async def _take(session, token):
     return await session._request("job", "result", token, program_result=True)
 
 
-async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, finish=None):
+async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, finish=None, record=None):
     """Take one result. Never restart, release a charge or infer a reload here."""
     restoring = finish is not None
     phase = "restore" if restoring else "program"
@@ -345,6 +363,8 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
             raise ProtocolError("PROGRAM continued beyond its dispatch limit or a complete skip")
         if not steps:
             owner.acknowledge(control, journal)
+            if record:
+                record(log_generation=owner.generation, log_state=owner.state)
         steps.append(dict(reply=control, reads=reads, writes=writes))
         if intent and (delta[1] or not active):
             observed = dict(request=int(control["req"]), transfer=bool(delta[1]), status=status,
@@ -390,14 +410,15 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
 
 
 @asynccontextmanager
-async def _program(args, transcript, *, witness):
+async def _program(args, transcript, *, witness, record=None):
     """Keep the original stream available for a separate witnessed verification."""
     args = deepcopy(args)
     if type(args.job_timeout_ms) is not int or not 1 <= args.job_timeout_ms <= 0x7fffffff:
         raise serial.Blocked("invalid PROGRAM job deadline")
-    async with _reservation(args, transcript, witness=witness, dispatch=True) as admitted:
+    async with _reservation(args, transcript, witness=witness, dispatch=True, record=record) as admitted:
         session, owner, visit, capture, evidence = admitted
-        job = await _dispatch(session, owner, visit, capture.capture, args.job_timeout_ms, original=evidence["before"])
+        job = await _dispatch(session, owner, visit, capture.capture, args.job_timeout_ms,
+                              original=evidence["before"], record=record)
         yield session, owner, dict(evidence, preimage=asdict(capture), **job)
 
 
@@ -602,7 +623,7 @@ async def _capture_image(session, target, counts, tick, previous):
     return words, capture, (reads, writes)
 
 
-async def _finish(session, owner, *, power_cycle):
+async def _finish(session, owner, *, power_cycle, record=None):
     """Finish only the current retrieval. A release alone never establishes the postimage."""
     visit, phase = owner.finish_visit()
     journal = visit["journal"]
@@ -622,6 +643,9 @@ async def _finish(session, owner, *, power_cycle):
         if not callable(power_cycle):
             raise serial.Blocked("external PROGRAM power-cycle witness required")
         counts, tick = await _reload(session, owner, visit, phase, counts, power_cycle, proof)
+        if record:
+            key = "finish" if phase == "program" or owner.finish_only else "restore_finish"
+            record(log_generation=owner.generation, log_state=owner.state, **{key: proof})
         if proof["reload"]["terminal"]["status"] != "OK":
             return proof
     elif history["status"] == "OK" and history["skipped"] == history["selected"]:
@@ -650,16 +674,20 @@ async def _finish(session, owner, *, power_cycle):
     return proof
 
 
-async def program_and_restore(args, transcript, *, witness, power_cycle):
+async def program_and_restore(args, transcript, *, witness, power_cycle, record=None):
     """Run both reserved jobs on one exclusive boot. Only verified restoration closes the visit."""
     args = deepcopy(args)
     # Equal selections can only skip, since reservation checks the original
     # stored values against every restoration target before admitting a job.
     if not callable(power_cycle) and args.program_words != args.restore_words:
         raise serial.Blocked("external PROGRAM power-cycle witness required")
-    async with _program(args, transcript, witness=witness) as (session, owner, evidence):
-        finish = await _finish(session, owner, power_cycle=power_cycle)
+    async with _program(args, transcript, witness=witness, record=record) as (session, owner, evidence):
+        if record:
+            record(**evidence)
+        finish = await _finish(session, owner, power_cycle=power_cycle, record=record)
         evidence.update(finish=finish, closed=False, log_generation=owner.generation, log_state=owner.state)
+        if record:
+            record(**evidence)
         if not finish["verified"]:
             return evidence
 
@@ -675,18 +703,26 @@ async def program_and_restore(args, transcript, *, witness, power_cycle):
                                                        int(last["rows"][-1]["at"]), last["terminal"])
         budget.begin_restore(owner.path, owner.grant, visit, fresh, journal=journal, owner=owner)
         evidence["restore_preimage"] = dict(capture=asdict(capture), reads=counts[0], writes=counts[1])
-        restore = await _dispatch(session, owner, visit, capture, args.job_timeout_ms, original=original, finish=finish)
-        restored = await _finish(session, owner, power_cycle=power_cycle)
+        if record:
+            record(restore_preimage=evidence["restore_preimage"])
+        restore = await _dispatch(session, owner, visit, capture, args.job_timeout_ms, original=original,
+                                  finish=finish, record=record)
+        if record:
+            record(restoration=restore, log_generation=owner.generation, log_state=owner.state)
+        restored = await _finish(session, owner, power_cycle=power_cycle, record=record)
         evidence.update(restoration=restore, restore_finish=restored, closed=restored["verified"],
                         log_generation=owner.generation, log_state=owner.state)
         return evidence
 
 
-async def finish_pending(args, transcript, *, power_cycle):
+async def finish_pending(args, transcript, *, power_cycle, record=None):
     """Verify a saved result on a fresh boot. Never admit a new job on this stream."""
     args = _with_capture(args, WITNESS)
     if not callable(power_cycle):
         raise serial.Blocked("external PROGRAM power-cycle witness required")
-    async with _admitted(args, transcript, mode="program-finish") as (session, owner, evidence):
-        proof = await _finish(session, owner, power_cycle=power_cycle)
+    async with _admitted(args, transcript, mode="program-finish", record=record) as (session, owner, evidence):
+        if record:
+            visit, phase = owner.finish_visit()
+            record(visit=visit["id"], phase=phase, saved=visit["journal"])
+        proof = await _finish(session, owner, power_cycle=power_cycle, record=record)
         return dict(evidence, finish=proof, log_generation=owner.generation, log_state=owner.state)

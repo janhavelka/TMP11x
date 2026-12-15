@@ -83,7 +83,9 @@ manual dispatch through result retrieval. The [reload tests](testing.md#serial-p
 check the external witness, readback and full image on the original boot
 or after restoring a pending result. [Paired serial tests](testing.md#serial-program-restoration)
 restore the original words on the same stream and check closure on all
-six models. Operator integration and physical qualification remain open.
+six models. [Operator tests](testing.md#program-operator-commands) check
+the paired and pending-only commands, independent witness files and
+interrupted summaries. Physical qualification remains open.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)
 check passive startup, EEPROM and READY evidence and the service hint on

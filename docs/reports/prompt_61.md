@@ -2619,14 +2619,93 @@ The wrapper owns the standard native run, commit and upstream verification.
 | `python -B test/test_hil_program_serial.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v`, `python -B test/test_hil_program_restore.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v` | Passed 58 and 12 tests. Replayed both jobs at pointer 7 across six models and CONFIG on TMP117. Checked mixed skips, full skips, clock wrap, altered images, stale witnesses, interruption, grant revocation during a fragment, checkpoint reconstruction and closure after a PENDING restart. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
 
+## PROGRAM operator commands
+
+The wrapper tested all 18 restoration paths over `fabb020` in
+`20261215-144525-native-69784`. All 76 native tests passed. History
+and `runs.log` confirm `912858fd6a58a4eefc6a773f548296a0c48fbe56`
+and equality with `origin/main` at 14:50:34 Prague on 2026-12-15.
+Reused the [entry evidence](#input-evidence), stage 60 handoff and
+the [restoration checks](#restoration-checks). Rechecked the pinned
+TI pages listed under [direct verification](#direct-verification-and-accounting).
+The command layer leaves the silicon timings and model gates unchanged.
+The clean TMP1x2 reference at `0d5b1ab` also saves an inconclusive
+initial result in `tools/hil_tmp1x2_runner.py`. Kept that convention
+and required the TMP11x protected journal before boot.
+
+The [runner](../../tools/hil_tmp11x_runner.py) now routes
+`program-dispatch` and `program-finish` to an isolated
+[operator interface](../../tools/hil_tmp11x_program_cli.py) for
+`hil-runner-v2`. Both require an enrolled unit and accepted S3
+PROGRAM archive. The existing `cli-full-features`
+[wire contract](../cli-protocol.md#direct-program-verification)
+is unchanged. There are no provisioning, simulation, power control
+or bus-wide commands on this path. Ordinary serial admission still
+refuses PROGRAM images.
+
+- Dispatch requires the explicit initial capture witness, exact
+  paired selection and manual job deadline. Finish accepts only a
+  saved PENDING result under its original scope. A verified first job
+  on a fresh boot leaves restoration open and returns INCONCLUSIVE.
+- The [external observation](../testing.md#independent-power-cycle-evidence)
+  uses a fresh nonce and idle correlation on local disk. The observer
+  must independently witness stable power on the same unit. The owner
+  retains both locks and checks the exact response within the existing
+  bounded exchange. A matching file cannot authenticate the observer
+  or demonstrate that power changed.
+- The [serial implementation](../../tools/hil_tmp11x_program_serial.py)
+  saves the checked boot, preimages, job results and releases during
+  acquisition. Keep the raw stream and inspect the protected intent
+  if a reply is lost. The summary describes the last confirmed state.
+  Only verified restoration can close the visit.
+
+### Operator review
+
+Two fresh parallel read-only reviews covered admission and interrupted
+evidence over `912858f`. Verified the findings in the diff and on the
+port double. Four regression tests exposed five problems in
+`build/p61/operator/review-red.log`. They passed after correction in
+`review-green.log`.
+
+- A volatile baseline published during exclusive open escaped the
+  first hold check. Repeat the check on the acquired port before A2.
+  The new case stops with no transmitted bytes or ledger change.
+- A second retrieval could leave the summary at generation 4 CLEAN
+  instead of 6 PENDING. A lost postimage could leave it at 3 PENDING
+  after a checked release to 4 CLEAN. Save each acknowledged transition
+  and preserve the release separately from final reconciliation.
+- A lost reload reply left the external exchange outside the archive.
+  Save the request and supplied bytes before attempting release.
+  An archive write failure now records FAIL in the local summary when
+  writable and returns a failure even after verified closure.
+
+### Operator checks
+
+Tested the working changes over `912858f` with Python 3.12.10, CMake
+4.0.1 and MinGW GCC 15.1.0. Managed `.\scripts\pio.cmd --version`
+reported Core 6.2.0. The expanded commands and logs are in
+`build/p61/operator`. The wrapper owns standard native verification
+and the commit and upstream receipts.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B test/test_hil_program_cli.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v` | Passed 12 operator tests including disjoint options, preflight refusal, reviewed prose, complete skips, missing and stale witnesses, interruption, both pending phases and publication failure. |
+| `python -B build/p61/operator/focused.py configure build headers`, then `python -B build/p61/operator/focused.py ctest` | Passed 30 Release targets and isolated headers in `build/p61/host`, then 47/47 in 331.94 s. The new operator test passed in 20.39 s. No overlapping checks. |
+| `.\build\p61\operator\trap.ps1` | Passed 10/10 focused Release tests under UBSan trap in `build/p61/unit/trap` in 177.62 s. |
+| `python -B build/p61/operator/example.py`, `python -B build/p61/operator/real_sets.py` | Parsed both documented selections and checked stock help. Ran the paired command on the port double with each clean S3 archive from `build/p61/mcu/clean1-a1f6f86.json`. Both matched 133 Q2, 66 reads and eight writes with two witnesses, generation 7 CLEAN and two charges each for pointers 2 and 8. |
+| Standalone serial and restoration, contention, setup, archive and example commands from [restoration checks](#restoration-checks) | Passed 58 serial, 12 restoration and four delayed setup tests. Windows error 5 recovered on the second rename without replay. Both clean archives passed. Ten other sets refused PROGRAM. Verified both direct segment examples and all 52 v1 rows including four with trace. |
+| Image, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 tests respectively. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned hashes and six model maps. Passed 35 ledger and nine package regression tests. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Serial programming still needs separate
 owner installation of the local records and first enrollment.
-Integrate operator selection, the external witness source and evidence
-output. A new PENDING boot may verify only the saved result.
+The operator commands have offline coverage only. A new PENDING
+boot may verify only the saved result.
 Preserve both holds on interruption. Recheck grant,
 image and scope before every mutation.
 General-call reload during PROGRAM requires its own segment authority,

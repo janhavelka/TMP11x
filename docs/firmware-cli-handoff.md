@@ -237,7 +237,10 @@ its USB session must stay up through [restoration](testing.md#serial-program-res
 Compare a fresh capture before starting the second job. Obtain a new
 witness after each possible unlock. A new PENDING boot needs a fresh
 idle check and witness and can only verify the saved result. Lost
-replies retain the charges. No physical dispatch command is enabled.
+replies retain the charges. The [operator commands](testing.md#program-operator-commands)
+require separate host paths for the protected checkpoint and ledger.
+Keep an independent observer ready to attest each sensor power cycle
+in the local exchange directory. The inventory still blocks admission.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker

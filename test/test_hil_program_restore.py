@@ -13,7 +13,7 @@ from test_hil_program_serial import (
 )
 
 
-class SerialRestoration(SerialFixture):
+class PairedFixture(SerialFixture):
     def prepare(self, *, high=1200, data=42330):
         self.seed(self.clean)
         self.reset_port()
@@ -39,6 +39,23 @@ class SerialRestoration(SerialFixture):
             self.assertFalse(self.port.is_open)
             self.assertLessEqual(self.opens, 1)
 
+    def pending_restoration(self):
+        saved = self.held()["journal"]["restore"]["terminal"]
+        result = saved["result_request"]
+        self.finish_script(restart=True)
+        self.alter(0, "log_generation=3", "log_generation=6")
+        self.alter(0, "result_req=36", f"result_req={result}")
+        for req in (2, 5):
+            self.alter(req, "token=36", f"token={result}")
+        self.alter(5, "log_generation=4", "log_generation=7")
+        self.alter(5, "last_possible_write_ms=180", f"last_possible_write_ms={saved['last_possible_write_ms']}")
+        for old, new in (("2=1200", "2=0"), ("8=42330", "8=17476")):
+            self.alter(5, old, new)
+        self.alter(7, "raw=1200 counts=1200", "raw=0 counts=0")
+        self.alter(7, "raw=42330", "raw=17476")
+
+
+class SerialRestoration(PairedFixture):
     def test_pair_across_clock_wrap(self):
         self.prepare()
         # Wrap inside the fresh restoration preimage, retaining the
@@ -191,9 +208,6 @@ class SerialRestoration(SerialFixture):
         with self.assertRaises(asyncio.TimeoutError):
             self.pair(self.cycle)
         pending = self.record()
-        saved = self.held()["journal"]["restore"]["terminal"]
-        result = saved["result_request"]
-
         def resume():
             with patch("secrets.randbelow", return_value=56):
                 return asyncio.run(finish_pending(self.args, self.log, power_cycle=self.cycle))
@@ -213,17 +227,7 @@ class SerialRestoration(SerialFixture):
                 self.assertEqual(self.opens, 0)
 
         self.seed(pending)
-        self.finish_script(restart=True)
-        self.alter(0, "log_generation=3", "log_generation=6")
-        self.alter(0, "result_req=36", f"result_req={result}")
-        for req in (2, 5):
-            self.alter(req, "token=36", f"token={result}")
-        self.alter(5, "log_generation=4", "log_generation=7")
-        self.alter(5, "last_possible_write_ms=180", f"last_possible_write_ms={saved['last_possible_write_ms']}")
-        for old, new in (("2=1200", "2=0"), ("8=42330", "8=17476")):
-            self.alter(5, old, new)
-        self.alter(7, "raw=1200 counts=1200", "raw=0 counts=0")
-        self.alter(7, "raw=42330", "raw=17476")
+        self.pending_restoration()
         proof = resume()
         self.assertTrue(proof["finish"]["verified"])
         self.assertEqual(proof["finish"]["phase"], "restore")

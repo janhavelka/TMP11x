@@ -936,6 +936,10 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     return proceed() and not summary.get("inconclusive") and summary["restoration"] in ("PASS", "NOT RUN")
 
 
+def fixture_slug(fixture):
+    return re.sub(r"[^A-Za-z0-9_-]+", "-", fixture).strip("-")[:64] or "fixture"
+
+
 def publish(run, manifest_dir, *, archive_raw=False):
     # Keep a reviewable copy with the manifest, even when the acquisition disk goes offline.
     # With archive_raw, raw files stay in the external acquisition directory and the
@@ -1377,8 +1381,8 @@ def execute(args):
     plan.setdefault("commands", observation_commands(image["protocol"]))
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]
-    fixture_slug = re.sub(r"[^A-Za-z0-9_-]+", "-", args.fixture).strip("-")[:64] or "fixture"
-    group = now.date().isoformat() + "-" + fixture_slug
+    slug = fixture_slug(args.fixture)
+    group = now.date().isoformat() + "-" + slug
     run = args.output.resolve() / group / run_id
     archive = ROOT / "docs/hil"
     unit = {name: getattr(args, name) for name in restoration.UNIT_FIELDS}
@@ -1387,7 +1391,7 @@ def execute(args):
         if not mutating(args):
             return None
         try:
-            pending = restoration.outstanding(archive, args.output.resolve(), unit, fixture_slug)
+            pending = restoration.outstanding(archive, args.output.resolve(), unit, slug)
         except (ValueError, KeyError, TypeError, OSError) as error:
             raise Blocked(f"unreadable restoration evidence: {error}") from error
         if args.restore_baseline and len(pending) == 1:

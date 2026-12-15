@@ -283,8 +283,10 @@ requires a separate power-cycle witness after idle and checks the full
 power-on image. The [restoration test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#serial-program-restoration)
 checks a fresh image before starting the second job on the original
 stream. Both charges stay open until verified restoration.
-Ordinary serial campaigns reject those profiles. No physical programming
-has been qualified.
+The [operator commands](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#program-operator-commands)
+separate paired dispatch from verification of a saved pending result.
+Ordinary serial campaigns reject PROGRAM profiles. The inventory has
+no admitted PROGRAM image and physical programming remains unqualified.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to
 `startProgram(request, nowMs, timeoutMs, token)`, poll and take the result.
