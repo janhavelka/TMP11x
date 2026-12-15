@@ -1296,14 +1296,77 @@ Logs are in `build/p61/direct` and `build/p61/direct-edit`.
 | `python -B build/p61/direct/examples.py` | Rechecked the documented host campaigns, six clean flash sets, 52 unchanged v1 records including four with trace, Python 3.10 syntax and whitespace including the new test. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed documentation and link checks, 70 stages, 40 promptset regressions and whitespace. |
 
+## Direct serial segment
+
+Verified `c0ef83d3afd7452e66f2ff2cb8c36a6c0da9fe01` against all 34
+requested paths and the subject over `973c893`. Wrapper receipt
+`20261215-060154-native-35600` passed 70/70 on the edits before commit.
+The run log records the commit at 06:04:01 and main equal to origin/main
+at 06:04:05 Prague time. The checks below use this base.
+
+The [serial entry point](../../tools/hil_tmp11x_serial.py) now intersects
+the [accepted image](../../tools/hil_tmp11x_images.py) with the
+[direct selection](../testing.md#direct-serial-segment). Require one
+confirmed action, `observe`, exclusive ownership, sole participant 75,
+no peers and the selected ARA capacity where applicable. A reviewed
+interpretation must match the original digest and exact parameters.
+Recheck holds, image and grant before opening the port, bootstrap, bind,
+identity and dispatch. Ordinary selections still reject both profiles.
+No PROGRAM authority or implicit reload follows from either selection.
+
+[Direct evidence](../../tools/hil_tmp11x_segment.py) uses the board
+contract from [the previous checkpoint](#direct-s3-segment-profiles)
+and the same silicon evidence, SBOS740A p. 21, SNOSD82D pp. 21–22 and
+SNIS236 p. 24. TMP1x2 at `0d5b1ab` still leaves ARA arbitration and
+general call outside its runner evidence. Keep the TMP11x wire fields,
+explicit model binding and independent attempt checks. Only the native
+fixture assumes two simulated chips and an alias.
+
+The runner checks a fresh compatible identity and requires exactly one
+register read before dispatch. It checks aggregate adapter headroom,
+separate segment totals, zero retained reads, register writes and mux
+traffic, and the final difference including failed attempts. It preserves
+late ACK and callback detail independently of the terminal. It retains
+failed bytes, unlisted and repeated responders and incomplete scans.
+A foreign responder fails the run. A scan stopped by an opaque SDK
+error stays INCONCLUSIVE. Neither adapter proves address NACK on hardware.
+
+### Direct serial review
+
+Two independent read-only reviewers checked admission and evidence in
+parallel. Both identified a second-run failure on a non-TMP117 binding.
+One also found that using the last request ID for dispatch prevented
+the required final counter query. Reproduced both in `review.log` and
+`review-ctest.log` before the fixes. [Bootstrap](../../tools/hil_tmp11x_runner.py)
+now accepts the boot default or selected BOM only on this path and pins
+the first report until bind. A different cached ID after bind blocks
+dispatch. The runner reserves room for nine requests and every possible
+reply including the final counters. [Replay](../../test/test_hil_serial_segment.py)
+covers both boundaries and a failed callback that delivered a byte.
+
+### Direct serial checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10.
+Scripts, logs and local receipts are under `build/p61/serial`.
+
+| Check | Result |
+| --- | --- |
+| `.\build\p61\serial\arduino.ps1`, `.\build\p61\serial\idf.ps1`, `python -B build/p61/serial/clean_links.py` | On clean `c0ef83d` checked 21 CLI job selectors. Linked address, retained, dedicated, broadcast and ara on S3 for both backends using the [profile settings](../firmware-cli-handoff.md#protocol-2-receipts). Imported ten receipts locally and checked ten complete 4 MiB flash sets. See `clean-links.log` and `clean-c0ef83d.json` with SHA-256 `c579e144c11f1c2d6d882f3b1eca61f3e8e29a501ca8885afc87e032fa904be3`. |
+| `python -B build/p61/serial/focused.py` | Repeated [Direct profile checks](#direct-profile-checks) with `hil_runner_serial_segment` added to CTest. Release in `build/p61/host` passed 28 targets, headers and 41/41 tests in 128.28 s after review. Exact commands start `configure.log`, `build.log`, `headers.log` and `ctest.log`. |
+| `python -B test/test_hil_serial_segment.py`, `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | Passed 8, 70, 50, 16 and 17 tests. Includes all six BOM selections, three grant formats, a narrower review, changed authorization, image and inventory, restoration holds, counter limits and separate action grants. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Passed 14 pinned PDFs, six register maps, 35 ledger and nine package regressions. |
+| `python -B build/p61/serial/examples.py` | Rechecked host commands, direct dry runs and all ten flash sets. All four clean segment BINs matched only their selected serial action. Verified 52 unchanged v1 records including four with trace, Python 3.10 syntax and whitespace. |
+| `python -B build/p61/serial/wire.py` | Ran the direct Python session over pipes with the compiled Release CLI libraries and [fake IDF backend](../../test/cli/direct_segment.cpp). Two visits on one simulated boot for each action and each model. All 12 resets reported one attempt. Each first scan counted two attempts and each second scan counted one. All 12 preserved the indeterminate stop. See `wire.log`. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, links and 70 stages, 40 promptset regressions and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
-Repeat the ten S3 builds from clean source for receipt import and flash
-verification. Serial segment actions and board and serial programming
-remain disabled. Check all segment counters, exact action grants and
-the selected image before each mutation. Keep the simulated response
-order confined to the native fixture. General-call reload during PROGRAM
-still requires its own segment authority and idle checks.
+The tracked inventory has no v2 rows. Direct serial actions therefore
+stay blocked before port open. Board and serial programming still need
+dedicated image and command gates, a durable budget, owner grants,
+interrupted-session handling and verified reload and restoration.
+General-call reload during PROGRAM requires its own segment authority,
+idle checks and the power-cycle veto.
 Independent review, full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

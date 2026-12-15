@@ -53,7 +53,7 @@ class FakePort:
         self.closed = True
 
 
-class SerialTests(unittest.TestCase):
+class SerialSetup(unittest.TestCase):
     def setUp(self):
         temporary = tempfile.TemporaryDirectory()
         self.addCleanup(temporary.cleanup)
@@ -104,6 +104,13 @@ class SerialTests(unittest.TestCase):
             target, profile, mask = "esp32s3", "dedicated", 8
             payload[12] = 9
             payload.extend(b"scratch-write\0scratch_write\0SHADOW RAW acknowledge-traceability-loss\0")
+        for variant, command in (("broadcast", "general-call-reset"), ("ara", "alert-response")):
+            if command in routes:
+                target, profile, mask = "esp32s3", variant, 8
+                payload[12] = 9
+                payload.extend(b"75\0general_calls\0alert_responses\0general_call_reset\0alert_response\0")
+                limit = "CAPACITY " if variant == "ara" else ""
+                payload.extend(f"PARTICIPANTS {limit}exclusive confirm-{command}\0".encode())
         tag = f"TMP11X-CLI:2:Arduino:{target}:{profile}:{mask}:100000:"
         payload.extend(tag.encode() + ",".join(sorted(routes)).encode() + b"\0")
         self.args.image.write_bytes(payload + sha256(payload).digest())
@@ -112,6 +119,8 @@ class SerialTests(unittest.TestCase):
                    route_classes=routes, bin_sha256=hil.digest(self.args.image))
         hil.INVENTORY.write_text(json.dumps([row]))
 
+
+class SerialTests(SerialSetup):
     def test_v2_image_intersections_before_open(self):
         self.original.write_bytes(grant({**FIELDS, "exclusive": "yes",
                                          "campaigns": "observe,volatile,volatile-cycle,addressed-reset"}))

@@ -319,6 +319,9 @@ use the same bus settings. Only `broadcast` enables `generalCallReset`
 and only `ara` enables `alertResponse`. Each assumes the board owns
 one sensor with no other responder or alias. Keep both disabled on a
 shared or routed bus. Neither enables scratch or session writes.
+For a [direct serial run](testing.md#direct-serial-segment), verify
+the single-device wiring independently before granting the exact
+action. Firmware cannot discover every general-call listener.
 For a separate application, set only the fields needed for an
 authorized operation before constructing the transport. Enabling a hook
 issues no traffic and grants no fixture access.

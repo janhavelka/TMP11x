@@ -173,8 +173,10 @@ target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker
 rejects the simulated participant list and any unselected segment action
 in the BIN or ELF. It requires the selected confirmation grammar in both
 files and the capability, participant and counter markers in the BIN.
-The serial runner refuses both segment profiles even for observation
-until it can account for segment traffic.
+The [serial runner](testing.md#direct-serial-segment) requires the exact
+profile, action, participant and confirmation. It refuses ordinary
+campaigns on either segment profile. It checks the accepted inventory
+and BIN again before bootstrap, bind, identity and the segment command.
 
 The checker compares the declaration across both files. The serial runner
 checks the selected BIN again before port open and checks the requested
@@ -192,8 +194,10 @@ also excluded the idle, simulated power cycle and reload commands.
 At `88403e1` the [six clean S3 receipts](reports/prompt_61.md#host-segment-actions)
 passed import and flash-set verification with the restart and segment
 confirmation strings absent.
-At `973c893` all six passed again. The [direct segment links](reports/prompt_61.md#direct-s3-segment-profiles)
-still need clean-source receipts after commit.
+At `973c893` all six passed again. At `c0ef83d` all ten clean S3
+receipts passed [import and flash-set verification](reports/prompt_61.md#direct-serial-segment),
+including both backends for `broadcast` and `ara`. The local test
+inventory conveys no physical authorization.
 Neither the [budget check](testing.md#programming-budget) nor the
 [host rehearsal](testing.md#programming-rehearsal) grants image permissions.
 The [accepted inventory](accepted-images.json) still contains only v1.

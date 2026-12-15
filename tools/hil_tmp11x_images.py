@@ -248,7 +248,7 @@ def profile_mutation(args):
 def mutating(args):
     """Include single commands in exclusive port and outstanding restoration checks."""
     return profile_mutation(args) or bool(getattr(args, "trigger_only", None) or getattr(args, "reset_unverified", False)
-                                          or getattr(args, "scratch_write", None))
+                                          or getattr(args, "scratch_write", None) or getattr(args, "segment_action", None))
 
 
 def selects_reset(args):
@@ -257,9 +257,13 @@ def selects_reset(args):
 
 def check_image_routes(args, image):
     """Enforce image scope before port open and before the first session request."""
-    if getattr(args, "segment_action", None):
-        raise ValueError("segment actions have no admitted firmware profile")
-    if image.get("profile") in SEGMENT_PROFILES:
+    action = getattr(args, "segment_action", None)
+    if action:
+        if (getattr(args, "mode", None) != "serial" or image["protocol"] != 2
+                or SEGMENT_PROFILES.get(image.get("profile")) != action or action not in image["route_classes"]
+                or image.get("address_mask") != 8 or image.get("target") != "esp32s3" or image.get("bus_hz") != 100000):
+            raise ValueError("no admitted direct segment profile for this action")
+    elif image.get("profile") in SEGMENT_PROFILES:
         raise ValueError("ordinary serial campaigns cannot verify segment profile counters")
     classes = image["route_classes"]
     if "observe" not in classes:

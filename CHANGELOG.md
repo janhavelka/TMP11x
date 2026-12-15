@@ -46,7 +46,10 @@ transfer counts and retains incomplete scans.
 Added separate `broadcast` and `ara` profiles for Arduino and IDF on S3.
 Each requires a compatible identity check and the sole participant at
 `0x4B`. Adapter snapshots count broadcasts and alert receives separately.
-Serial campaigns still refuse these profiles.
+The serial runner accepts one confirmed action under an exclusive grant
+and the matching receipt. It checks a fresh identity after binding and
+preserves incomplete alert responses. Ordinary campaigns still refuse
+both profiles.
 
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1

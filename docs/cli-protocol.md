@@ -445,7 +445,11 @@ Only actual adapter dispatch increments `general_calls` or
 without an adapter attempt. Both SDKs can report an unclassified I²C
 error when no sensor responds. Preserve the observed prefix and report
 INDETERMINATE. Never infer an address NACK, a known response sequence
-or a successful reload. The serial runner currently blocks these images.
+or a successful reload. The [serial runner](testing.md#direct-serial-segment)
+accepts these profiles only for their named action. During bootstrap it
+accepts the S3 boot default TMP117 or the selected BOM model at address
+75 and pins the reported model through the passive checks. Every reply
+from `bind` onward must report the selected model and address.
 
 ### Retained TEMP
 

@@ -6,7 +6,7 @@ import json
 import math
 import sys
 from contextlib import asynccontextmanager
-from dataclasses import asdict, dataclass, field
+from dataclasses import asdict, dataclass, field, replace
 
 from hil_tmp11x_protocol import MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
 from hil_tmp11x_polling import run_polling
@@ -365,7 +365,7 @@ class ObservationSession:
     _poll_sleep = staticmethod(asyncio.sleep)
 
     def __init__(self, reader, writer, expected: ExpectedTarget, *, timeout=5.0,
-                 byte_limit=1024 * 1024):
+                 byte_limit=1024 * 1024, boot_default=None):
         if not math.isfinite(timeout) or timeout <= 0:
             raise ValueError("timeout must be positive and finite")
         if type(byte_limit) is not int or byte_limit <= 0:
@@ -373,6 +373,7 @@ class ObservationSession:
         self.reader = reader
         self.writer = writer
         self.expected = expected
+        self._boot_default = boot_default
         self.timeout = timeout
         self.remaining = byte_limit
         self.decoder = ReplyDecoder(protocol=expected.protocol)
@@ -431,6 +432,10 @@ class ObservationSession:
         record = self.decoder.decode_line(line)
         if record["type"] == "error":
             raise ProtocolError(f"firmware framing error: {record['reason']}")
+        # A caller that will explicitly bind may also encounter the board's
+        # default model. Pin the first report until that bind is requested.
+        if self._last_reported_id is None and record["model"] == self._boot_default:
+            self.expected = replace(self.expected, model=self._boot_default)
         self.expected.check_route(record)
         self._last_reported_id = record["id"]
         return record

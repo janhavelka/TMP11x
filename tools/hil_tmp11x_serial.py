@@ -21,7 +21,8 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from hil_tmp11x_images import INVENTORY, TraceUnavailable, accepted_image as match_image, mutating, profile_mutation
-from hil_tmp11x_images import check_image_routes, selects_reset
+from hil_tmp11x_images import SEGMENT_PROFILES, check_image_routes, selects_reset
+from hil_tmp11x_segment import direct_plan, run_direct, validate_direct
 from hil_tmp11x_adoption import candidate_settings
 import hil_tmp11x_budget as cycles
 from hil_tmp11x_observations import TMP116_MODELS
@@ -38,7 +39,7 @@ ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
 FIXTURE_FIELDS = ("fixture", "port", "model", "address", "route", "peers")
 GRANT_FIELDS = (*FIXTURE_FIELDS, "campaigns")
-SEGMENT_ACTIONS = ("general-call-reset", "alert-response")
+SEGMENT_ACTIONS = tuple(SEGMENT_PROFILES.values())
 SCOPE_FIELDS = {*GRANT_FIELDS, "exclusive", "scratch_write", "physical_unit", *cycles.PROGRAM_FIELDS,
                 "participants", "capacity"}
 # Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
@@ -176,7 +177,8 @@ def check_grant(raw, args, review=None):
         if not isinstance(campaigns, list) or not all(isinstance(name, str) for name in campaigns):
             raise ValueError("invalid campaign list")
         programming = getattr(args, "program_words", None) is not None
-        segment = getattr(args, "mode", None) == "segment-fixture"
+        host_segment = getattr(args, "mode", None) == "segment-fixture"
+        segment = host_segment or bool(getattr(args, "segment_action", None))
         allowed = set(SEGMENT_ACTIONS) | {"observe"} if segment else GRANT_CLASSES
         if set(campaigns) - allowed - ({"nonvolatile"} if programming else set()):
             raise Blocked("unsupported campaign qualification or restriction in grant")
@@ -190,11 +192,14 @@ def check_grant(raw, args, review=None):
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
         if segment:
             action = args.segment_action
+            if not host_segment:
+                validate_direct(args)
             if (action not in SEGMENT_ACTIONS or action not in campaigns or not exclusive or programming
-                    or {"scratch_write", "physical_unit"} & fields.keys()):
+                    or {"scratch_write", "physical_unit"} & fields.keys()
+                    or (not host_segment and set(campaigns) != {"observe", action})):
                 raise Blocked("segment fixture requires exclusive scope and the named action")
-            if args.participants != "72,72,73" or fields.get("participants") != args.participants:
-                raise Blocked("segment participants must include the primary, alias and peer in order")
+            if args.participants != ("72,72,73" if host_segment else "75") or fields.get("participants") != args.participants:
+                raise Blocked("grant must match the exact participants in order")
             if action == "alert-response":
                 capacity = fields.get("capacity")
                 if evidence["method"] == "key-value" and capacity in ("1", "2", "3", "4", "5"):
@@ -204,8 +209,8 @@ def check_grant(raw, args, review=None):
                     raise Blocked("grant must match the selected alert-response capacity")
             elif args.capacity is not None or "capacity" in fields:
                 raise Blocked("general-call-reset takes no capacity")
-        elif {"participants", "capacity"} & fields.keys() or getattr(args, "segment_action", None):
-            raise Blocked("segment scope requires the dedicated segment fixture")
+        elif {"participants", "capacity"} & fields.keys():
+            raise Blocked("segment scope requires a segment selection")
         scratch = getattr(args, "scratch_write", None)
         if programming or scratch or "physical_unit" in fields or getattr(args, "physical_unit", None) is not None:
             cycles.check_unit(fields.get("physical_unit"))
@@ -502,6 +507,7 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     trigger = getattr(args, "trigger_only", None)
     reset = getattr(args, "reset_unverified", False)
     scratch = getattr(args, "scratch_write", None)
+    segment = getattr(args, "segment_action", None)
     try:
         check_image_routes(args, summary["image"])
     except ValueError as error:
@@ -513,14 +519,23 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     summary["active_suite"] = "reset-unverified" if reset else "power-on-image" if witness else "observe"
     if scratch:
         summary["active_suite"] = "scratch-write"
+    if segment:
+        summary["active_suite"] = segment
+        verify_scope()
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address,
                               protocol=summary["image"]["protocol"])
-    session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=wire.limit)
+    session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=wire.limit,
+                                 boot_default="TMP117" if segment else None)
     # A prior connection's captured, checksummed bootstrap must not satisfy this opening.
     await session.connect(bootstrap_id=1 + secrets.randbelow(0xffffffff))
     summary["session"] = session.session
-    if reset or scratch:
-        if scratch:
+    if reset or scratch or segment:
+        if segment:
+            result = summary["segment"] = {}
+            await run_direct(session, args, result, verify_scope)
+            if not result["ok"]:
+                summary["error"] = result["error"]
+        elif scratch:
             def save_preimage(record):
                 summary["scratch_write"] = record
                 write_json(run / "scratch-preimage.json", dict(record, selection=scratch, image=summary["image"],
@@ -543,7 +558,8 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
             wire.record("rx", pending)
         if wire.input or pending:
             raise ProtocolError("unexpected trailing serial bytes")
-        summary["suites"][summary["active_suite"]] = summary["primary"] = "PASS" if result["ok"] else "FAIL"
+        verdict = "PASS" if result["ok"] else result.get("verdict", "FAIL")
+        summary["suites"][summary["active_suite"]] = summary["primary"] = verdict
         return result["ok"]
     bus = (await session.observe("bus")).terminal
     summary["bus"] = bus
@@ -968,7 +984,7 @@ CAMPAIGN_PLAN = {
 
 
 def parser(*, budget_only=False, program_fixture=False, segment_fixture=False):
-    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=not (program_fixture or segment_fixture))
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=False)
     modes = ("program-budget",) if budget_only else ("dry-run", "serial")
     if segment_fixture:
         modes = ("segment-fixture",)
@@ -979,17 +995,18 @@ def parser(*, budget_only=False, program_fixture=False, segment_fixture=False):
     if not segment_fixture:
         p.add_argument("--physical-unit", help="stable owner label for this device across fixture moves")
     p.add_argument("--model", choices=sorted(MODELS))
+    if not (budget_only or program_fixture):
+        p.add_argument("--segment-action", choices=SEGMENT_ACTIONS, required=segment_fixture)
+        p.add_argument("--participants", choices=("72,72,73",) if segment_fixture else ("75",), required=segment_fixture)
+        p.add_argument("--capacity", type=int, choices=range(1, 6), help="alert-response callback limit")
+        confirmation = p.add_mutually_exclusive_group(required=segment_fixture)
+        for action in SEGMENT_ACTIONS:
+            confirmation.add_argument("--confirm-" + action, dest="confirmed", action="store_const", const=action)
     if segment_fixture:
         p.set_defaults(fixture="host-fixture", port="pipe", address=0x48, route="direct", peers="73",
                        bus_hz=100000, poll_ready=False, trial_cycle=None)
         p.add_argument("--executable", type=Path, required=True, help="compiled tmp11x_cli_segment_fixture")
         p.add_argument("--library", required=True, help="expected linked library version")
-        p.add_argument("--segment-action", choices=SEGMENT_ACTIONS, required=True)
-        p.add_argument("--participants", choices=("72,72,73",), required=True)
-        p.add_argument("--capacity", type=int, choices=range(1, 6), help="alert-response callback limit")
-        confirmation = p.add_mutually_exclusive_group(required=True)
-        for action in SEGMENT_ACTIONS:
-            confirmation.add_argument("--confirm-" + action, dest="confirmed", action="store_const", const=action)
         return p
     if program_fixture:
         p.set_defaults(fixture="host-fixture", port="pipe", address=0x48, route="direct", peers="none", bus_hz=100000)
@@ -1147,6 +1164,8 @@ def execute(args):
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
                                  if mutating(args) else "none"}
     args.trace_plan = build_trace_plan(args)
+    if args.segment_action or args.confirmed or args.participants or args.capacity is not None:
+        plan.update(direct_plan(args))
     if args.scratch_write:
         validate_scratch(args.model, args.scratch_write)
         if (args.adopt or args.expect_absent or args.trace_plan or args.poll_ready or profile_mutation(args)
@@ -1250,7 +1269,10 @@ def execute(args):
             "fail on a sensor status, a step above 1 C, a value outside 0..60 C or unattributed writes",
         ]
         plan["watch_soaks"] = [step for step in plan["watch_soaks"] if step]
-    if args.scratch_write:
+    if args.segment_action:
+        plan["before_each_mutation"] = ["check idle jobs, direct bus and capability", "bind and verify identity and counters",
+                                        "recheck outstanding restorations, image and exclusive grant"]
+    elif args.scratch_write:
         plan["before_each_mutation"] = ["check live scratch capability and idle jobs", "check and save preimage",
                                         "recheck outstanding restorations, image and exclusive grant"]
     elif mutating(args):
@@ -1330,7 +1352,7 @@ def execute(args):
         raw = original if args.grant == "-" else grant_bytes(args.grant)
         if raw != original:
             raise Blocked("original fixture authorization changed during this session")
-        if ((args.trigger_only or args.scratch_write or selects_reset(args)) and review is not None and
+        if ((args.trigger_only or args.scratch_write or args.segment_action or selects_reset(args)) and review is not None and
                 grant_bytes(args.grant_interpretation, label="grant interpretation") != review):
             raise Blocked("grant interpretation changed during this session")
         return check_grant(raw, args, review)
@@ -1372,8 +1394,8 @@ def execute(args):
 
     def verify_single_write_scope():
         check_hold()
-        if args.scratch_write and accepted_image(args) != image:
-            raise Blocked("scratch image admission changed during this session")
+        if (args.scratch_write or args.segment_action) and accepted_image(args) != image:
+            raise Blocked("image admission changed during this session")
         return verify_scope()
 
     check_hold()
@@ -1432,10 +1454,17 @@ def execute(args):
     if args.scratch_write:
         summary["applicable_rows"] = ["R14" if args.model in TMP116_MODELS else "R15", "F13", "X01"]
         summary["unresolved"] = ["Shadow readback cannot establish factory provenance or NVM contents"]
+    if args.segment_action:
+        reset = args.segment_action == "general-call-reset"
+        summary["suites"] = {args.segment_action: "NOT RUN"}
+        summary["applicable_rows"] = ["X02" if reset else "X03"]
+        summary["unresolved"] = ["Aggregate ACK proves no individual reload" if reset else
+                                 "Responder direction cannot establish CONFIG flags or pin state"]
     wire = None
     try:
         with (run / "transcript.jsonl").open("x", encoding="ascii", newline="\n") as transcript:
-            verify_scope()
+            scope = verify_single_write_scope if args.reset_unverified or args.scratch_write or args.segment_action else verify_scope
+            scope()
             with host_timer_resolution(summary), open_port(args) as port:
                 held = check_hold()
                 summary["physical"] = "FAIL"
@@ -1443,7 +1472,6 @@ def execute(args):
                 try:
                     disposition = restoration.Disposition(archive / group / run_id / restoration.DISPOSITION,
                                                           unit, image["address_mask"]) if mutating(args) else None
-                    scope = verify_single_write_scope if args.reset_unverified or args.scratch_write else verify_scope
                     ok = asyncio.run(run_session(args, wire, summary, run, scope,
                                                  disposition=disposition, held=held))
                 finally:

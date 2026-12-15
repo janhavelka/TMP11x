@@ -70,6 +70,7 @@ below before running them.
 | `cli_broadcast_cpp`, `cli_ara_cpp` | Compile each [direct S3 command](../test/cli/direct_segment.cpp) with the IDF adapter and a fake SDK. Check single-use identity, the sole participant, opposing command refusal, EEPROM vetoes, disjoint counts and an indeterminate ARA prefix on six models. |
 | `cli_segment_golden` | [Replay both commands](../test/cli/test_segment.py) around job cancellation and retrieval. Check isolation from ordinary, retained, scratch and PROGRAM fixtures. |
 | `hil_runner_segment` | [Verify grants and fixture evidence](../test/test_hil_segment.py) for each action, including incomplete scans and a changed original before dispatch. |
+| `hil_runner_serial_segment` | [Replay the S3 serial protocol](../test/test_hil_serial_segment.py) with test doubles. Check model binding, image and grant changes, counter and request limits, late ACK, partial scans and refusals. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
 | `hil_runner_budget` | Run [host ledger tests](../test/test_hil_budget.py) with two competing processes, runner loss, failed storage, moved units, changed ID words, ambiguous writes, verified skips and restoration holds. Also check offline estimates against all three grant formats. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
@@ -108,13 +109,13 @@ a board image. All currently admitted applications use v1. New Arduino
 and native ESP-IDF CLI links must pass the [v2 receipt checks](firmware-cli-handoff.md#protocol-2-receipts)
 on clean source before admission.
 
-Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B --poll-ready` to print the observation and polling plan offline. Use `serial --help` for the physical arguments. Only serial mode imports pyserial. Select the application BIN and use its inventory row for the firmware SHA, target, ELF digest, allowed addresses, rate and campaign classes. The attached firmware must already have the selected BOM model and address bound. Before the first sensor request, the runner checks the BIN and its embedded identity, the live bootstrap and the bus rate and address mask. [Accepted images](accepted-images.json) · [Firmware handoff](firmware-cli-handoff.md#matching-an-image)
+Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B --poll-ready` to print the observation and polling plan offline. Use `serial --help` for the physical arguments. Only serial mode imports pyserial. Select the application BIN and use its inventory row for the firmware SHA, target, ELF digest, allowed addresses, rate and campaign classes. Ordinary campaigns require the selected BOM model and address already bound. The [direct segment campaign](#direct-serial-segment) binds the BOM model itself. Before the first sensor request, the runner checks the BIN and its embedded identity, the live bootstrap and the bus rate and address mask. [Accepted images](accepted-images.json) · [Firmware handoff](firmware-cli-handoff.md#matching-an-image)
 
 ```text
 python -B tools/hil_tmp11x_runner.py serial --grant <original-grant-path> --fixture <board> --port <port> --baud <baud> --route direct --peers <bus-participants> --model <BOM-model> --address <address> --package <package> --supply <voltage> --add0 <wiring> --alert <wiring> --bus-hz <Hz> --library <version> --firmware <source-sha> --target <chip> --build <ELF-sha256> --image <BIN> --timeout <seconds> --output <archive-dir>
 ```
 
-Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive` and the [scratch selection](#locked-scratch-campaign) when applicable. The campaign classes include `observe`, `traceability-loss`, `addressed-reset`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Volatile campaigns also require `exclusive=yes` and either `volatile` or their own class such as `volatile-offset` or `volatile-soak`. Both addressed reset paths require `observe`, `volatile`, `addressed-reset` and exclusive scope together. The legacy `volatile-reset` token cannot replace either required mutation class. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
+Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive` and the [scratch](#locked-scratch-campaign) or [segment](#direct-serial-segment) fields when applicable. The campaign classes include `observe`, `traceability-loss`, `addressed-reset`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Volatile campaigns also require `exclusive=yes` and either `volatile` or their own class such as `volatile-offset` or `volatile-soak`. Both addressed reset paths require `observe`, `volatile`, `addressed-reset` and exclusive scope together. The legacy `volatile-reset` token cannot replace either required mutation class. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
 
 For prose, read the original grant directly and review the dry-run against every restriction. Supply the original with `--grant` and the interpretation with `--grant-interpretation <review.json>`. Keep the interpretation separate from the owner's authorization record. The JSON object has these fields.
 
@@ -127,6 +128,7 @@ For prose, read the original grant directly and review the dry-run against every
 | `campaign` | Optional. The authorized list of volatile campaigns in run order, for example `["mode", "offset"]`. Required with `--campaign` and must match it. |
 | `reset_unverified` | JSON true only with standalone `--reset-unverified`. Include `observe`, `volatile`, `addressed-reset` and exclusive access in `scope`. |
 | `scratch_write` | Only for [locked scratch](#locked-scratch-campaign). The top-level list contains the three exact CLI strings. The separate `scope.scratch_write` names the index and raw value. |
+| `segment_action`, `participants`, `capacity` | For a [direct segment](#direct-serial-segment), name the action and repeat the participant string and any ARA capacity from `scope`. |
 | `physical_unit` | Required for serial scratch and [programming budget](#programming-budget) checks. Use the same exact owner label in the selection and scope. |
 | `program_words`, `restore_words`, `cycle_budget`, `reload` | For a programming budget check, bind all four strings at the top level and in `scope`. |
 | `soak_interval_ms`, `soak_window` | Required with a watch or one-shot soak: the authorized interval and samples per counter window. |
@@ -214,9 +216,53 @@ alongside the selected `segment_action` at the top level. Use `bus_hz=100000`,
 `poll_ready=false` and `trial_cycle=null`. The runner reads the original
 and interpretation again before dispatch and compares both digests.
 Stdin is fixed for the invocation. The JSON result reports `physical`
-as `NOT RUN`. The [direct S3 images](cli-protocol.md#direct-s3-segment-commands)
-have different participants and no simulated replies. The serial runner
-rejects both profiles before opening a port, including for observation.
+as `NOT RUN`.
+
+### Direct serial segment
+
+The [direct S3 images](cli-protocol.md#direct-s3-segment-commands) each
+support one action on an isolated sensor. Check the BOM, wiring and
+absence of other reachable devices or aliases independently. Start with
+a dry run. These examples open no port.
+
+```text
+python -B tools/hil_tmp11x_runner.py dry-run --target esp32s3 --model TMP117 --address 75 --bus-hz 100000 --route direct --peers none --participants 75 --segment-action general-call-reset --confirm-general-call-reset
+python -B tools/hil_tmp11x_runner.py dry-run --target esp32s3 --model TMP117 --address 75 --bus-hz 100000 --route direct --peers none --participants 75 --segment-action alert-response --capacity 3 --confirm-alert-response
+```
+
+For [serial acquisition](#serial-acquisition-and-dry-run) supply all
+fixture and image options. Use the actual model and port. The
+[accepted inventory](accepted-images.json) currently contains only v1,
+so both selections remain blocked before port open. A local build or
+test receipt grants no access. Keep ordinary campaigns on other images.
+
+| Required v2 profile | Exact grant campaigns | Additional grant fields |
+| --- | --- | --- |
+| `broadcast` | `observe,general-call-reset` | `exclusive=yes`, `participants=75`. Omit capacity. |
+| `ara` | `observe,alert-response` | `exclusive=yes`, `participants=75`, `capacity` matching the selected 1–5 callbacks. |
+
+Use the [same grant formats](#segment-rehearsal) with the actual fixture,
+direct address 75 and `peers=none`. For JSON, `participants` is the string
+`"75"`. A reviewed interpretation must also bind the action, participant
+and any capacity at the top level. Select one command without a campaign,
+repeat, restoration or PROGRAM reload. Use full option names.
+
+The runner checks for outstanding restorations and rechecks the grant,
+interpretation, accepted inventory and BIN before port open, bootstrap,
+bind, identity and dispatch. It verifies the bus and idle job slot,
+binds the selected model and checks the live capabilities. One new
+compatible ID read must account for the only register traffic. A changed
+cached ID, lost continuity or insufficient request or counter space
+stops the run. There is no automatic retry.
+
+Inspect `segment` in the summary for the identity, counter snapshots,
+adapter attempts, response rows and terminal. A broadcast PASS covers
+only a timely aggregate ACK. A late ACK remains visible on failure.
+Only a zero-byte address NACK can complete a scan. The current SDKs
+cannot identify that NACK. An opaque error, repetition, capacity stop
+or deadline after a callback leaves the scan INCONCLUSIVE (exit 3).
+An unlisted responder fails the run. Preserve the journal on any
+interruption. Neither result proves individual reload or ALERT pin state.
 
 ### Programming fixture
 

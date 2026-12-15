@@ -102,6 +102,10 @@ bound instance and transport. A recent explicit identity check gates
 one operation because the driver retains historical ID across reset.
 Both adapters retain inclusive totals for existing users. The CLI
 subtracts segment attempts before reporting register counts.
+The [serial runner](testing.md#direct-serial-segment) checks aggregate
+counter headroom and the per-command differences. It verifies one
+compatible ID read between bind and dispatch. On a scan it compares
+callbacks with adapter attempts and the actual response prefix.
 
 The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
 It keys each visit by an owner-assigned physical unit and charges register
