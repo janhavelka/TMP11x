@@ -3,6 +3,7 @@
 #include <TMP11x/CommandTable.h>
 #include <charconv>
 #include <cstdint>
+#include <iterator>
 
 namespace tmp11x_cli {
 namespace {
@@ -103,7 +104,7 @@ void operationFields(Fields& fields, const OperationResult& result) {
   if (result.sample) sampleFields(fields, *result.sample);
 }
 
-#if TMP11X_CLI_SEGMENT
+#if TMP11X_CLI_SEGMENT || TMP11X_CLI_ARA
 const char* stopName(AlertScanStop stop) {
   switch (stop) {
     case AlertScanStop::ADDRESS_NACK: return "ADDRESS_NACK";
@@ -115,42 +116,62 @@ const char* stopName(AlertScanStop stop) {
   }
   return "UNKNOWN";
 }
+#endif
 
-Status runSegment(const FixtureSegment* segment, ::TMP11x::TMP11x& primary,
-                  Word name, const Word* args, Reply& reply) {
+}  // namespace
+
+#if TMP11X_CLI_HAS_SEGMENT
+Status Cli::runSegment([[maybe_unused]] bool reset, [[maybe_unused]] const Word* args) {
+#if TMP11X_CLI_SEGMENT
+  const auto* segment = platform_.segment;
   if (!segment) return Status::Error(Err::UNSUPPORTED, "No exclusive segment");
   auto& transport = segment->transport;
-  ::TMP11x::TMP11x* list[] = {&primary, segment->alias, segment->peer};
+  ::TMP11x::TMP11x* list[] = {&device_, segment->alias, segment->peer};
   // Match every slot of the literal 72,72,73 request to the owner's bindings.
   // The driver then checks ownership and programming hazards on all three.
-  for (unsigned i = 0; i < 3; ++i) {
+  for (unsigned i = 0; i < std::size(list); ++i) {
     if (!list[i] || !list[i]->isBound()) return Status::Error(Err::NOT_BOUND, "Missing participant");
     const auto target = list[i]->identityInfo();
-    if ((i == 1 && list[i] == &primary) || target.i2cAddress != (i == 2 ? 0x49 : 0x48) ||
+    if ((i == 1 && list[i] == &device_) || target.i2cAddress != (i == 2 ? 0x49 : 0x48) ||
         target.model != transport.model || (target.rawValid && !target.compatible)) {
       return Status::Error(Err::IDENTITY_MISMATCH, "Changed segment participant");
     }
   }
-  auto& end = reply.terminal;
-  end.add("participants", "72,72,73");
+#else
+  // Direct S3 profiles own exactly one instance. A rebind must establish
+  // compatibility again. No implicit identity read inside a segment command.
+  if (!device_.isBound()) return Status::Error(Err::NOT_BOUND, "Missing participant");
+  if (!platform_.discoveryBinding || platform_.bindMask != 8 || platform_.discoverMask != 8 ||
+      platform_.discoveryBinding->i2cAddress != 0x4B) return missingBoard;
+  const auto& transport = *platform_.discoveryBinding;
+  const auto target = device_.identityInfo();
+  if (!segmentIdentity_ || target.i2cAddress != 0x4B || !target.rawValid || !target.compatible)
+    return Status::Error(Err::IDENTITY_MISMATCH, "Need compatible segment participant");
+  ::TMP11x::TMP11x* list[] = {&device_};
+#endif
+  auto& end = reply_.terminal;
+  end.add("participants", participants);
   const auto transfer = [&](const std::optional<Status>& result) {
     end.add("transfer_status", result ? errorName(result->code) : "null");
     if (result) end.number("transfer_detail", result->detail);
     else end.add("transfer_detail", "null");
   };
-  if (name == "general-call-reset") {
-    const auto result = generalCallReset(transport, list, 3);
+#if TMP11X_CLI_SEGMENT || TMP11X_CLI_BROADCAST
+  if (TMP11X_CLI_BROADCAST || reset) {
+    const auto result = generalCallReset(transport, list, std::size(list));
     transfer(result.transferStatus);
     end.flag("attempted", result.attempted());
     end.flag("aggregate_ack", result.aggregateAck());
     return result.status;
   }
-  AlertResponse responses[FixtureSegment::capacity]{};
+#endif
+#if TMP11X_CLI_SEGMENT || TMP11X_CLI_ARA
+  AlertResponse responses[alertCapacity]{};
   const auto capacity = number<std::size_t>(args[1]);
-  const auto scan = scanAlertResponses(transport, list, 3, responses, capacity);
+  const auto scan = scanAlertResponses(transport, list, std::size(list), responses, capacity);
   for (std::size_t i = 0; i < scan.responseCount; ++i) {
     const auto& item = responses[i];
-    auto& row = reply.addRow();
+    auto& row = reply_.addRow();
     row.number("raw", item.raw);
     row.number("responder", item.address());
     row.flag("high", item.high());
@@ -165,10 +186,9 @@ Status runSegment(const FixtureSegment* segment, ::TMP11x::TMP11x& primary,
   end.number("last_received", scan.lastReceived);
   transfer(scan.lastTransferStatus);
   return scan.status;
+#endif
 }
 #endif
-
-}  // namespace
 
 Config Cli::currentBinding() const {
   auto binding = platform_.discoveryBinding ? *platform_.discoveryBinding : Config{};
@@ -199,10 +219,11 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   if (name == "job") return job(args, count);
   if (name == "watch") return startWatch(args, count);
   if (device_.getOperationSnapshot().state != OperationState::FREE) return busy;
-#if TMP11X_CLI_SEGMENT
-  if (name == "general-call-reset" || name == "alert-response") {
-    return runSegment(platform_.segment, device_, name, args, reply_);
-  }
+#if TMP11X_CLI_SEGMENT || TMP11X_CLI_BROADCAST
+  if (name == "general-call-reset") return runSegment(true, args);
+#endif
+#if TMP11X_CLI_SEGMENT || TMP11X_CLI_ARA
+  if (name == "alert-response") return runSegment(false, args);
 #endif
 #if TMP11X_CLI_PROGRAM
   if (name == "fixture-restart") {

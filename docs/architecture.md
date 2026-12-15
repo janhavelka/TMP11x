@@ -96,6 +96,13 @@ before passing all three to the driver. The [runner](../tools/hil_tmp11x_segment
 rechecks the named action and participant scope before a single command.
 It matches the response and transfer counts to the simulated scenario.
 
+The [direct S3 profiles](cli-protocol.md#direct-s3-segment-commands)
+compile only one segment command each. They use the board's single
+bound instance and transport. A recent explicit identity check gates
+one operation because the driver retains historical ID across reset.
+Both adapters retain inclusive totals for existing users. The CLI
+subtracts segment attempts before reporting register counts.
+
 The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
 It keys each visit by an owner-assigned physical unit and charges register
 pointers. A changed fixture, address or raw shadow cannot reset the count.

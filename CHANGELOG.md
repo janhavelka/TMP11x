@@ -41,8 +41,12 @@ the same powered fake. Interrupted jobs retain both charges.
 Added a native `segment-fixture` rehearsal for general-call reset and
 SMBus alert response. Each action requires its own grant and confirmation
 with the complete participant list. The v2 fixture reports separate
-transfer counts and retains incomplete scans. Both routes remain disabled
-in firmware and serial campaigns.
+transfer counts and retains incomplete scans.
+
+Added separate `broadcast` and `ara` profiles for Arduino and IDF on S3.
+Each requires a compatible identity check and the sole participant at
+`0x4B`. Adapter snapshots count broadcasts and alert receives separately.
+Serial campaigns still refuse these profiles.
 
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1

@@ -123,7 +123,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `job start program`, `job program-step` (dedicated v2 host fixture only) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
 | `program-idle`, `fixture-power-cycle`, `program-reload` (PROGRAM fixture only) | [Finish the retrieved session](#host-program-verification) with a timed idle check, separately confirmed simulated power cycle and witnessed readback. |
 | `fixture-restart` (fixed-clock PROGRAM fixture only) | [Replace the controller](#host-controller-restart) while the same fake stays powered. Supply the selected history and both correlations. |
-| `general-call-reset`, `alert-response` (v2 segment fixture only) | [Name every participant](#host-segment-commands) and confirm the armed command. Give a receive limit for alert response. |
+| `general-call-reset`, `alert-response` (v2 segment profiles) | Name every participant on the [host fixture](#host-segment-commands) or [direct S3](#direct-s3-segment-commands) and confirm the armed command. Give a receive limit for alert response. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
 | `power-on-image witnessed-reload same-target stable-power exclusive no-writes` (v2) | Capture the reloaded words before initialization. All five assertions are required literally. |
@@ -418,6 +418,34 @@ hazards. Neither command starts an idle check, retry or recovery.
 On this fixture `xfer` counts attempted broadcasts in `general_calls` and
 receives in `alert_responses`, including the final NACK. A proven
 pre-START write refusal adds zero. Both totals exclude register traffic.
+
+### Direct S3 segment commands
+
+These [dedicated builds](firmware-cli-handoff.md#protocol-2-receipts)
+support one directly connected sensor at `0x4B`, 100 kHz. The owner
+must exclude any other reachable device or alias and verify the exact
+board, route, BOM model and action grant. The only PARTICIPANTS token
+is decimal `75`. Each image includes one form.
+
+| Profile | Confirmed command |
+| --- | --- |
+| `broadcast` | `general-call-reset 75 exclusive confirm-general-call-reset` |
+| `ara` | `alert-response 75 CAPACITY exclusive confirm-alert-response` |
+
+Check `bus` for mask 8 and `caps` for the one enabled callback.
+Select the BOM model with `bind` and obtain a successful `identity`
+before **each** operation. Passive checks such as `xfer` can follow
+that read. Another live observation, a dispatched operation, a frame
+error or a new version bootstrap cancels the check. A cached ID alone
+cannot satisfy it. Recheck the target after any reconnect or change.
+
+Use the [same result fields and capacity of 1–5](#host-segment-commands).
+Only actual adapter dispatch increments `general_calls` or
+`alert_responses`. A pre-dispatch failure may count as a driver callback
+without an adapter attempt. Both SDKs can report an unclassified I²C
+error when no sensor responds. Preserve the observed prefix and report
+INDETERMINATE. Never infer an address NACK, a known response sequence
+or a successful reload. The serial runner currently blocks these images.
 
 ### Retained TEMP
 

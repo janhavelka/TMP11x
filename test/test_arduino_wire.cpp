@@ -366,6 +366,9 @@ void optionalFrames() {
     }
     const auto counts = f.adapter.snapshot();
     CHECK(counts.dataWrites == unsigned(enabled.generalCallReset) && counts.pointerWrites == 0);
+    CHECK(counts.generalCalls == counts.dataWrites && counts.alertResponses == unsigned(enabled.alertResponse));
+    const auto cli = tmp11x_cli::ObservationProfile::counters(counts, 0);
+    CHECK(!cli.dataWrites && cli.reads == counts.retainedReads);
     CHECK(counts.retainedReads == unsigned(enabled.retainedTemperature));
     CHECK(counts.reads == unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
     CHECK(f.wire.halCalls == counts.reads && f.wire.begins == counts.dataWrites);
@@ -384,6 +387,7 @@ void receiveFailures() {
     const auto scan = TMP11x::scanAlertResponses(c, nullptr, 0, replies, 1);
     CHECK(scan.stop == TMP11x::AlertScanStop::INDETERMINATE && scan.callbackCount == 1);
     CHECK(!scan.responseCount && !scan.lastReceived && f.wire.halCalls == 1);
+    CHECK(f.adapter.snapshot().alertResponses == 1 && !f.adapter.snapshot().retainedReads);
     if (error == Err::I2C_ERROR) {
       f.wire.rxCount = 2;
       CHECK(f.read().ok() && f.wire.begins == 1);
@@ -395,6 +399,7 @@ void receiveFailures() {
   std::size_t count = 0;
   CHECK(late.words.i2cReceive(0x0C, late.rx.data(), 1, count, 138, &late.adapter).is(Err::I2C_TIMEOUT));
   CHECK(count == 1 && late.rx[0] == 0x80);
+  CHECK(late.adapter.snapshot().alertResponses == 1);
   late.checkRetired();
 
   constexpr tmp11x_cli::ObservationProfile profile{"Arduino", "esp32s3", "retained", 8, 100000};
@@ -423,12 +428,14 @@ void receiveFailures() {
   staged.wire.txCapacity = 0;
   CHECK(staged.words.i2cGeneralCall(0, &reset, 1, 1000, &staged.adapter).is(Err::I2C_NOT_STARTED));
   CHECK(staged.wire.nonStop && staged.wire.frames.empty());
+  CHECK(!staged.adapter.snapshot().generalCalls);
   CHECK(staged.words.i2cReceive(0x48, staged.rx.data(), 2, count, 1000, &staged.adapter).ok());
   CHECK(count == 2 && staged.wire.halCalls == 1 && staged.wire.frames.empty());
   staged.wire.txCapacity = 3;
   staged.wire.code = 2;
   CHECK(staged.words.i2cGeneralCall(0, &reset, 1, 1000, &staged.adapter).is(Err::I2C_ERROR));
-  CHECK(staged.adapter.snapshot().dataWrites == 1);
+  CHECK(staged.adapter.snapshot().dataWrites == 1 && staged.adapter.snapshot().generalCalls == 1);
+  CHECK(!staged.adapter.snapshot().alertResponses);
   staged.checkRetired();
 }
 

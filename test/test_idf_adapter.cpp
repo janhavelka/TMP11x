@@ -220,6 +220,9 @@ void optionalFrames() {
     if (enabled.retainedTemperature) CHECK(count == 2 && rx[1] == 0x80 && f.sdk.lastTimeout == 2);
     const auto counts = f.bus.snapshot();
     CHECK(counts.dataWrites == unsigned(enabled.generalCallReset) && counts.pointerWrites == 0);
+    CHECK(counts.generalCalls == counts.dataWrites && counts.alertResponses == unsigned(enabled.alertResponse));
+    const auto cli = tmp11x_cli::ObservationProfile::counters(counts, counts.muxWrites);
+    CHECK(!cli.dataWrites && cli.reads == counts.retainedReads);
     CHECK(counts.retainedReads == unsigned(enabled.retainedTemperature));
     CHECK(counts.reads == unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
     CHECK(f.sdk.selectCalls == counts.reads + counts.dataWrites && f.sdk.trace.size() == f.sdk.selectCalls);
@@ -238,6 +241,7 @@ void receiveFailures() {
     TMP11x::AlertResponse replies[1]{};
     const auto scan = TMP11x::scanAlertResponses(c, nullptr, 0, replies, 1);
     CHECK(scan.stop == TMP11x::AlertScanStop::INDETERMINATE && scan.callbackCount == 1);
+    CHECK(f.bus.snapshot().alertResponses == 1 && !f.bus.snapshot().retainedReads);
     CHECK(scan.responseCount == f.sdk.receivedBytes && scan.lastReceived == f.sdk.receivedBytes);
     if (scan.responseCount) CHECK(replies[0].raw == 0x91);
     CHECK(f.bus.retired() == (scenario >= 2));
@@ -271,6 +275,17 @@ void receiveFailures() {
 }
 
 void dispatchAndBudget() {
+  Fixture resetBus({true});
+  const std::uint8_t reset = 6;
+  const auto broadcast = [&]() { return resetBus.words.i2cGeneralCall(0, &reset, 1, 1000, &resetBus.bus); };
+  resetBus.sdk.routeError = 259;
+  CHECK(broadcast().is(Err::I2C_NOT_STARTED) && !resetBus.bus.snapshot().generalCalls);
+  resetBus.sdk.routeError = 0;
+  resetBus.sdk.failOn = 1;
+  CHECK(broadcast().is(Err::I2C_ERROR) && resetBus.bus.retired());
+  CHECK(broadcast().is(Err::I2C_NOT_STARTED) && resetBus.bus.snapshot().generalCalls == 1);
+  CHECK(resetBus.bus.snapshot().dataWrites == 1 && resetBus.sdk.trace.size() == 1);
+
   Fixture f;
   std::uint8_t ptr = 0x0F;
   std::uint8_t rx[]{0xAA, 0x55};

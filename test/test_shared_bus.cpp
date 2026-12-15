@@ -252,6 +252,7 @@ void optionalFrames() {
     const auto attempts = bus.snapshot();
     CHECK(attempts.muxWrites == 1 && attempts.pointerWrites == 1 && hw.routes[0].trace.empty());
     CHECK(attempts.dataWrites == unsigned(enabled.generalCallReset));
+    CHECK(attempts.generalCalls == attempts.dataWrites && attempts.alertResponses == unsigned(enabled.alertResponse));
     CHECK(attempts.retainedReads == unsigned(enabled.retainedTemperature));
     CHECK(attempts.reads == 1u + unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
   }
@@ -307,6 +308,7 @@ void selectorNackDuringScan() {
   CHECK(scan.status.is(Err::I2C_ERROR) && scan.status.detail == 17);
   CHECK(scan.callbackCount == 1 && !scan.responseCount && !scan.lastReceived);
   CHECK(bus.snapshot().muxWrites == 1 && !bus.snapshot().reads && !bus.routeSelected(0));
+  CHECK(!bus.snapshot().alertResponses);
 }
 
 void retainedRoute() {
@@ -352,6 +354,7 @@ void retainedRoute() {
   hw.muxError = 259;
   const auto other = b.tmp117Config();
   CHECK(other.i2cGeneralCall(0, &reset, 1, 1000, &b).is(Err::I2C_NOT_STARTED));
+  CHECK(bus.snapshot().generalCalls == 1);
   CHECK(bus.snapshot().dataWrites == 1 && !bus.routeSelected(0) && !bus.routeSelected(1));
 }
 

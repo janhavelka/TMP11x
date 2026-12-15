@@ -47,15 +47,16 @@ def fixture_check(image):
             "--target", "esp32s3", "--revision", revision, "--cli"]
 
 
-def fixture_v2(image, tag=V2_TAG, *, profile="retained", elf_tag=None, omit=None, scratch=False):
+def fixture_v2(image, tag=V2_TAG, *, profile="retained", elf_tag=None, omit=None, scratch=False, segment=b""):
     """Keep the shared route table even for a missing or narrower board declaration."""
     check = fixture_check(image)
-    elf = b"\x7fELFcli" + (tag if elf_tag is None else elf_tag)
+    elf = b"\x7fELFcli" + (tag if elf_tag is None else elf_tag) + segment
     payload = fixture_application(elf, "a" * 40)[1]
     payload.extend(b"unique-id\0adopt\0power-on-image\0compare-defaults\0cycle\0oneshot\0"
                    b"trigger-only\0reset\0reset-unverified\0read-retained\0")
     if scratch:
         payload.extend(b"scratch-write\0scratch_write\0SHADOW RAW acknowledge-traceability-loss\0")
+    payload.extend(segment)
     if omit:
         payload = payload.replace(omit + b"\0", b"")
     payload.extend(tag)
@@ -309,15 +310,68 @@ class FirmwareImageTests(unittest.TestCase):
                                      ("dedicated", [*V2_ROUTES[:-1], "scratch-write", "traceability-loss"])):
                 tag = f"TMP11X-CLI:2:IDF:esp32s3:{profile}:8:100000:" + ",".join(sorted(classes))
                 for marker in (b"program-step TOKEN", b"confirm-nonvolatile", b"program-idle",
-                               b"fixture-power-cycle", b"program-reload", b"fixture-restart",
+                               b"fixture-power-cycle", b"program-reload", b"fixture-restart", b"72,72,73",
                                b"confirm-general-call-reset", b"confirm-alert-response"):
                     cmd = fixture_v2(image, tag.encode() + b"\0", profile=profile, scratch=profile == "dedicated")
                     payload = image.read_bytes()[:-32] + marker + b"\0"
                     image.write_bytes(payload + hashlib.sha256(payload).digest())
                     result = subprocess.run([*cmd, "--protocol", "2", *route_options(classes), "--record", receipt,
                                              "--address-mask", "8", "--bus-hz", "100000"], capture_output=True)
-                    self.assertIn(b"host-only CLI grammar", result.stderr)
+                    reason = (b"unselected segment grammar" if marker in
+                              (b"confirm-general-call-reset", b"confirm-alert-response") else b"host-only CLI grammar")
+                    self.assertIn(reason, result.stderr)
                     self.assertFalse(receipt.exists())
+
+    def test_direct_segment_receipts_require_one_specific_action(self):
+        for profile, action, other in (("broadcast", "general-call-reset", "alert-response"),
+                                       ("ara", "alert-response", "general-call-reset")):
+            with self.subTest(profile=profile), tempfile.TemporaryDirectory(dir=ROOT / "build") as directory:
+                image = Path(directory) / "firmware.bin"
+                receipt = image.with_name("receipt.json")
+                inventory = image.with_name("inventory.json")
+                classes = [*V2_ROUTES[:-1], action]
+                args = ["--record", receipt, "--address-mask", "8", "--bus-hz", "100000"]
+                prefix = "PARTICIPANTS CAPACITY " if profile == "ara" else "PARTICIPANTS "
+                grammar = (prefix + "exclusive confirm-" + action).encode() + b"\0"
+                segment = grammar + b"75\0general_calls\0alert_responses\0general_call_reset\0alert_response\0"
+
+                def create(routes=classes, **kwargs):
+                    tag = f"TMP11X-CLI:2:IDF:esp32s3:{profile}:8:100000:" + ",".join(sorted(routes))
+                    check = fixture_v2(image, tag.encode() + b"\0", profile=profile,
+                                       segment=kwargs.pop("segment", segment), **kwargs)
+                    return [*check, "--protocol", "2", *route_options(routes)]
+
+                for change in (dict(omit=grammar[:-1]), dict(omit=b"general_calls"), dict(omit=b"alert_response"),
+                               dict(omit=b"75"), dict(scratch=True), dict(segment=segment + b"72,72,73"),
+                               dict(segment=segment + b"confirm-nonvolatile"),
+                               dict(segment=segment + b"confirm-" + other.encode()),
+                               dict(elf_tag=b"confirm-" + other.encode()), dict(routes=classes[:-1]),
+                               dict(routes=classes[:-1] + [other]), dict(routes=classes + [other])):
+                    with self.subTest(change=change):
+                        result = subprocess.run([*create(**change), *args], capture_output=True)
+                        self.assertEqual(result.returncode, 1, result.stderr)
+                        self.assertFalse(receipt.exists())
+                cmd = create()
+                subprocess.run([*cmd, *args], capture_output=True, check=True)
+                load = [*cmd, "--from-receipt", receipt, "--record", inventory]
+                for wrong in ("dedicated", "address", "retained", "ara" if profile == "broadcast" else "broadcast"):
+                    refused = subprocess.run([wrong if x == profile else x for x in load], capture_output=True)
+                    self.assertEqual(refused.returncode, 1, refused.stderr)
+                    self.assertFalse(inventory.exists())
+                subprocess.run(load, capture_output=True, check=True)
+                row, = load_inventory(inventory)
+                self.assertEqual(row["route_classes"], classes)
+                with self.assertRaisesRegex(ValueError, "segment permission"):
+                    verify_build_profile(dict(row, protocol=1, route_classes=V2_ROUTES[:3]), "IDF", profile, 1)
+                # Linked capability alone cannot open a serial segment campaign.
+                serial = SimpleNamespace(firmware=row["source"], target=row["target"], build=row["elf_sha256"],
+                                         image=image, address=75, bus_hz=100000, route="direct", segment_action=action)
+                with self.assertRaisesRegex(ValueError, "no admitted"):
+                    accepted_image(serial, inventory)
+                del serial.segment_action
+                serial.trial_cycle = None
+                with self.assertRaisesRegex(ValueError, "segment profile"):
+                    accepted_image(serial, inventory)
 
     def test_scratch_isolated_to_dedicated_job(self):
         routes = [*V2_ROUTES[:-1], "scratch-write", "traceability-loss"]

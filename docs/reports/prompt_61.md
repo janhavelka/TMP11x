@@ -1226,12 +1226,83 @@ Logs are under `build/p61/segment` and `build/p61/segment-edit`.
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Passed 14 pinned PDFs, six register maps, 35 ledger and nine package regressions. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed Doxygen and local links, all 70 stages, 40 promptset regressions and whitespace. |
 
+## Direct S3 segment profiles
+
+Input `973c8931bc859bd324549360c36bccf21b30fb78` matched all 33 paths
+and the requested host segment subject over `88403e1`. The wrapper
+recorded 68/68 native tests on the edited parent tree in
+`20261215-052958-native-27296`. The run log confirmed commit at 05:31:45
+and equality with origin/main at 05:31:49 Prague time on 2026-12-15.
+
+Rechecked the [TI pages](#host-segment-actions) for broadcast addressing,
+payload and arbitration, the [stage 59 SDK evidence](prompt_59.md#sdk-evidence)
+and [bus contract](../api-contracts.md#stage-59-bus-operations). Clean
+TMP1x2 `0d5b1ab` still separates general call and receive. Keep that
+separation and use TMP11x participant and uncertainty rules. No copied
+code or new silicon assumptions.
+
+### Single direct participant
+
+The [Arduino workflow](../../.github/workflows/ci.yml) and
+[native IDF jobs](../../scripts/ci_idf.py) add two S3 builds each.
+The [board declaration](../../examples/common/ObservationProfile.h)
+and [receipt checker](../../tools/hil_tmp11x_images.py) require the
+matching action, mask 8 and 100 kHz. The [commands](../cli-protocol.md#direct-s3-segment-commands)
+use the sole bound instance at address 75. The native three-entry list,
+scratch and PROGRAM grammar stay out of both builds. ARA needs a bounded
+capacity and retains the actual responder prefix on an ambiguous stop.
+Neither adapter identifies a terminating address NACK on hardware.
+
+[Wire](../../examples/arduino/WireTransport.h) and
+[IDF](../../examples/esp_idf/basic/main/IdfTransport.h) keep inclusive
+totals for shared consumers. The CLI separates broadcasts and ARA at
+SDK dispatch. Staging, selection and budget refusal contribute zero
+target attempts. A failed SDK call counts once.
+
+### Direct profile review
+
+Two independent read-only reviewers checked the C++ and image paths in
+parallel. I reproduced both findings before fixing them.
+
+- A cached compatible ID survived `invalidate` and could admit the next
+  segment operation. Both [direct tests](../../test/cli/direct_segment.cpp)
+  failed that sequence in `review-ctest.log`. Each direct operation now
+  requires its own successful explicit identity read. Tests cover a
+  repeated command, rebind, mismatch, new bootstrap and framing loss.
+- Ordinary serial campaigns accepted a segment image despite ignoring
+  the two extra counters. Both profiles reproduced this in
+  `review-images.log`. [Image admission](../../tools/hil_tmp11x_images.py)
+  now refuses both before port open, even without an action selector.
+
+Corrected three test expectations during integration. Bound-only retained
+TEMP returns NOT_INITIALIZED before checking receive support. The
+nonvolatile confirmation remains host-only. A foreign EUN blocks reset
+until idle proof, while ARA checks for a possibly programming session.
+The [direct tests](../../test/cli/direct_segment.cpp) exercise both
+vetoes with separate histories. No driver change.
+
+### Direct profile checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10 over `973c893`.
+Logs are in `build/p61/direct` and `build/p61/direct-edit`.
+
+| Check | Result |
+| --- | --- |
+| `.\build\p61\direct\arduino.ps1`, `.\build\p61\direct\idf.ps1`, `python -B build/p61/direct/clean_links.py` | Before edits, checked 17 CLI job selectors. Repeated the six clean address, retained and dedicated S3 links, imported receipts and checked complete flash sets. See `clean-links.log` and `clean-973c893.json` with SHA-256 `106c23a69ed20290f8292277b98a73fd1b52e7d8dd310a076e88320c683ccd06`. |
+| [Segment checks](#segment-checks) with `tmp11x_cli_broadcast_test tmp11x_cli_ara_test` added to the build and `cli_broadcast_cpp`, `cli_ara_cpp` added to CTest | `python -B build/p61/direct-edit/focused.py` reproduces the Release commands logged in `configure.log`, `build.log`, `headers.log` and `ctest.log`. Passed 28 targets, headers and 40/40 tests in 129.28 s. |
+| `.\build\p61\direct-edit\arduino.ps1`, `.\build\p61\direct-edit\idf.ps1`, `python -B build/p61/direct-edit/check_links.py` | Repeated after review with [these settings](../firmware-cli-handoff.md#protocol-2-receipts). Checked 21 job selectors. All ten S3 ELF/BIN checks passed and all dirty receipts were rejected. See `check-links.log`. Managed PlatformIO 6.2.0 used installed esptool 5.3.0 after offline refresh lacked access to the shared uv cache. Arduino 3.3.11 and IDF 5.5.5 linked. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | Passed 70, 50, 16 and 17 tests. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Passed 14 pinned PDFs, six register maps, 35 ledger and nine package regressions. |
+| `python -B build/p61/direct/examples.py` | Rechecked the documented host campaigns, six clean flash sets, 52 unchanged v1 records including four with trace, Python 3.10 syntax and whitespace including the new test. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed documentation and link checks, 70 stages, 40 promptset regressions and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
-Serial and MCU programming and segment commands remain disabled pending
-dedicated image profiles, verified receipts and grant and image checks
-before each mutation. Keep the synthetic participant list and response
+Repeat the ten S3 builds from clean source for receipt import and flash
+verification. Serial segment actions and board and serial programming
+remain disabled. Check all segment counters, exact action grants and
+the selected image before each mutation. Keep the simulated response
 order confined to the native fixture. General-call reload during PROGRAM
 still requires its own segment authority and idle checks.
 Independent review, full native, UBSan trap, package, all firmware links

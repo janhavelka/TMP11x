@@ -27,6 +27,7 @@ struct TransferCounts {
   std::uint32_t otherTransfers = 0;  // Direct addresses on this example's exclusively owned bus.
   bool saturated = false;
   std::uint32_t retainedReads = 0;  // Subset of all read attempts.
+  std::uint32_t generalCalls{}, alertResponses{};  // Subsets of dataWrites and reads.
 
   void increment(std::uint32_t& count) {
     if (count < UINT32_MAX) ++count;
@@ -196,7 +197,7 @@ class WireTransport {
     const bool alert = address == 0x0C;
     auto* storage = alert ? &alertByte_ : tempBytes_;
     counts_.increment(counts_.reads);
-    if (!alert) counts_.increment(counts_.retainedReads);
+    counts_.increment(alert ? counts_.alertResponses : counts_.retainedReads);
     auto status = read_(wire_, address, storage, len, received, timeout);
     std::copy_n(storage, std::min(received, len), rx);
     if (status.ok() && received != len)
@@ -265,6 +266,7 @@ class WireTransport {
       if (rx) result = readWord(address, word);
       else {
         counts_.increment(counts_.dataWrites);
+        if (address == 0) counts_.increment(counts_.generalCalls);
         result = wireResult(wire_.endTransmission(true));
       }
     }

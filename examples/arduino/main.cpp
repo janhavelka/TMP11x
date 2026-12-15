@@ -150,7 +150,7 @@ void setup() {
   platform.resolutionUs = 1;
   platform.counters = [](void*) {
     const auto c = bus.snapshot();
-    return tmp11x_cli::Counters{c.pointerWrites, c.dataWrites, c.reads, 0, c.saturated, c.retainedReads};
+    return profile.counters(c, 0);
   };
   if (Wire.begin(TMP11X_SDA, TMP11X_SCL, profile.hz)) {
     binding.model = TMP11x::Model::TMP117;

@@ -541,7 +541,7 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
       // Adapter totals include receives. Keep the two wire counters disjoint.
       fields.number("reads", std::int64_t{counts.reads} - counts.retainedReads);
       fields.number("retained_reads", counts.retainedReads);
-#if TMP11X_CLI_SEGMENT
+#if TMP11X_CLI_HAS_SEGMENT
       fields.number("general_calls", counts.generalCalls);
       fields.number("alert_responses", counts.alertResponses);
 #endif

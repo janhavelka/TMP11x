@@ -392,7 +392,9 @@ each device before using it again.
 To rehearse a general call or SMBus alert response without hardware, use
 the [native segment fixture](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#segment-rehearsal).
 It checks separate action grants and counts bus-wide transfers across two
-simulated chips and an alias. Current board images exclude both commands.
+simulated chips and an alias. The [direct S3 profiles](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#direct-s3-segment-commands)
+compile one action each for a single sensor at `0x4B`. The serial runner
+still refuses these images. No physical segment campaign is qualified.
 
 ## Inspect the last sample
 

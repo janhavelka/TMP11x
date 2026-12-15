@@ -85,6 +85,7 @@ struct Attempts {
   std::uint32_t pointerWrites{}, dataWrites{}, reads{}, muxWrites{};
   bool saturated{};
   std::uint32_t retainedReads{};  // Subset of all read attempts.
+  std::uint32_t generalCalls{}, alertResponses{};  // Subsets of dataWrites and reads.
 
   void increment(std::uint32_t& count) {
     if (count < UINT32_MAX) ++count;
@@ -250,7 +251,7 @@ class Transport {
     if (received) {
       auto* storage = alert ? &alertByte_ : rx_;
       counts_.increment(counts_.reads);
-      if (!alert) counts_.increment(counts_.retainedReads);
+      counts_.increment(alert ? counts_.alertResponses : counts_.retainedReads);
       status = backend_.receive(handle, storage, len, *received, ms);
       std::memcpy(rx, storage, std::min(*received, len));
       if (status.ok() && *received != len)
@@ -263,6 +264,7 @@ class Transport {
     } else {
       std::memcpy(tx_, tx, len);
       counts_.increment(counts_.dataWrites);
+      if (len == 1) counts_.increment(counts_.generalCalls);  // Only reset has a one-byte payload.
       status = backend_.write(handle, tx_, len, ms);
     }
     if (!deadline.remainingUs(backend_.nowUs())) {

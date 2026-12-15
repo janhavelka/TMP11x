@@ -12,7 +12,9 @@ INVENTORY = Path(__file__).resolve().parents[1] / "docs/accepted-images.json"
 CHIP_IDS = {"esp32s2": 2, "esp32s3": 9, "esp32p4": 18}
 V1_CLASSES = ("observe", "volatile-cycle", "trace")
 SCRATCH_CLASSES = ("scratch-write", "traceability-loss")
-CLI_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "retained-temp", *SCRATCH_CLASSES)
+SEGMENT_PROFILES = {"broadcast": "general-call-reset", "ara": "alert-response"}
+CLI_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "retained-temp", *SCRATCH_CLASSES,
+               *SEGMENT_PROFILES.values())
 PROFILE_TAG = b"TMP11X-CLI:"
 FIELDS = {"source", "protocol", "backend", "target", "profile", "address_mask", "bus_hz",
           "route_classes", "elf_sha256", "bin_sha256"}
@@ -31,6 +33,8 @@ CLI_PROFILES = {
     ("Arduino", "esp32s3", "address"): (8, 100000),
     ("Arduino", "esp32s3", "retained"): (8, 100000),
     ("Arduino", "esp32s3", "dedicated"): (8, 100000),
+    ("Arduino", "esp32s3", "broadcast"): (8, 100000),
+    ("Arduino", "esp32s3", "ara"): (8, 100000),
     ("Arduino", "esp32s3", "bench"): (8, 400000),
     ("IDF", "esp32s2", "basic"): (1, 100000),
     ("IDF", "esp32s2", "address"): (8, 100000),
@@ -39,6 +43,8 @@ CLI_PROFILES = {
     ("IDF", "esp32s3", "address"): (8, 100000),
     ("IDF", "esp32s3", "retained"): (8, 100000),
     ("IDF", "esp32s3", "dedicated"): (8, 100000),
+    ("IDF", "esp32s3", "broadcast"): (8, 100000),
+    ("IDF", "esp32s3", "ara"): (8, 100000),
     ("IDF", "esp32s3", "bench"): (8, 400000),
 }
 
@@ -72,18 +78,35 @@ def verify_build_profile(row, backend, profile, protocol=1):
     dedicated = profile == "dedicated"
     if (dedicated and protocol != 2) or any((name in row["route_classes"]) != dedicated for name in SCRATCH_CLASSES):
         raise ValueError("scratch permissions differ from build definitions")
+    for job_name, action in SEGMENT_PROFILES.items():
+        if (profile == job_name and protocol != 2) or (action in row["route_classes"]) != (profile == job_name):
+            raise ValueError("segment permission differs from build definitions")
     if protocol == 1 and set(row["route_classes"]) not in ({"observe", "volatile-cycle"}, set(V1_CLASSES)):
         raise ValueError("invalid image route classes for build definitions")
 
 
 def _check_linked_profile(image, row, elf):
     """Only the board configuration can attest to the selected protocol and adapter permissions."""
-    # Neither host fixture has an MCU profile. Check even with just the BIN.
+    # PROGRAM and the two-chip fixture's participant list never belong on a board.
     for marker in (b"program-step TOKEN", b"confirm-nonvolatile", b"program-idle",
-                   b"fixture-power-cycle", b"program-reload", b"fixture-restart",
-                   b"confirm-general-call-reset", b"confirm-alert-response"):
+                   b"fixture-power-cycle", b"program-reload", b"fixture-restart", b"72,72,73"):
         if marker in image or (elf is not None and marker in elf):
             raise ValueError("firmware profile contains host-only CLI grammar")
+    selected = SEGMENT_PROFILES.get(row["profile"]) if row["protocol"] == 2 else None
+    for action in SEGMENT_PROFILES.values():
+        confirm = b"confirm-" + action.encode("ascii")
+        if action != selected:
+            if action.encode("ascii") in image or (elf is not None and action.encode("ascii") in elf):
+                raise ValueError("firmware profile contains unselected segment grammar")
+            continue
+        prefix = b"PARTICIPANTS " + (b"CAPACITY " if action == "alert-response" else b"")
+        grammar = prefix + b"exclusive " + confirm + b"\0"
+        if grammar not in image or (elf is not None and grammar not in elf):
+            raise ValueError("missing linked segment confirmation grammar")
+        for marker in (b"general_calls\0", b"alert_responses\0", b"general_call_reset\0", b"alert_response\0",
+                       b"75\0"):
+            if marker not in image:
+                raise ValueError("missing linked segment counters, capabilities or participant")
     if row["protocol"] == 1:
         if PROFILE_TAG in image or (elf is not None and PROFILE_TAG in elf):
             raise ValueError("linked CLI profile cannot be admitted as protocol 1")
@@ -161,7 +184,7 @@ def _check_record(row):
     if (not isinstance(classes, list) or "observe" not in classes
             or any(name not in supported for name in classes) or len(set(classes)) != len(classes)):
         raise ValueError("invalid image route classes")
-    if row["protocol"] == 2 or row["profile"] in ("retained", "dedicated"):
+    if row["protocol"] == 2 or row["profile"] in ("retained", "dedicated", *SEGMENT_PROFILES):
         verify_build_profile(row, row["backend"], row["profile"], row["protocol"])
 
 
@@ -236,6 +259,8 @@ def check_image_routes(args, image):
     """Enforce image scope before port open and before the first session request."""
     if getattr(args, "segment_action", None):
         raise ValueError("segment actions have no admitted firmware profile")
+    if image.get("profile") in SEGMENT_PROFILES:
+        raise ValueError("ordinary serial campaigns cannot verify segment profile counters")
     classes = image["route_classes"]
     if "observe" not in classes:
         raise ValueError("selected image lacks the observe class")

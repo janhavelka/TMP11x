@@ -67,6 +67,7 @@ below before running them.
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
 | `cli_segment_cpp` | Exercise [segment admission and transfers](../test/cli/segment.cpp) across six models, including alias and EEPROM vetoes, pre-START refusal, late ACK and uncertain replies. |
+| `cli_broadcast_cpp`, `cli_ara_cpp` | Compile each [direct S3 command](../test/cli/direct_segment.cpp) with the IDF adapter and a fake SDK. Check single-use identity, the sole participant, opposing command refusal, EEPROM vetoes, disjoint counts and an indeterminate ARA prefix on six models. |
 | `cli_segment_golden` | [Replay both commands](../test/cli/test_segment.py) around job cancellation and retrieval. Check isolation from ordinary, retained, scratch and PROGRAM fixtures. |
 | `hil_runner_segment` | [Verify grants and fixture evidence](../test/test_hil_segment.py) for each action, including incomplete scans and a changed original before dispatch. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
@@ -212,8 +213,10 @@ uses those fields in `scope` and repeats `participants` and any `capacity`
 alongside the selected `segment_action` at the top level. Use `bus_hz=100000`,
 `poll_ready=false` and `trial_cycle=null`. The runner reads the original
 and interpretation again before dispatch and compares both digests.
-Stdin is fixed for the invocation. No serial or board image accepts these
-actions. The JSON result reports `physical` as `NOT RUN`.
+Stdin is fixed for the invocation. The JSON result reports `physical`
+as `NOT RUN`. The [direct S3 images](cli-protocol.md#direct-s3-segment-commands)
+have different participants and no simulated replies. The serial runner
+rejects both profiles before opening a port, including for observation.
 
 ### Programming fixture
 

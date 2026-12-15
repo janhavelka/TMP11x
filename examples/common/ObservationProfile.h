@@ -24,6 +24,8 @@ struct ObservationProfile {
     static_assert(T <= sizeof target && B + T + P <= 36, "Observation image names too long");
     frames.retainedTemperature = std::string_view(profile) == "retained";
     frames.scratchWrite = std::string_view(profile) == "dedicated";
+    frames.generalCallReset = std::string_view(profile) == "broadcast";
+    frames.alertResponse = std::string_view(profile) == "ara";
     for (std::size_t i = 0; i < T; ++i) target[i] = chip[i];
     std::size_t pos = 0;
     auto append = [&](const char* text) {
@@ -46,7 +48,10 @@ struct ObservationProfile {
     number(mask);
     append(":");
     number(hz);
-    append(":addressed-reset,observe");
+    append(":addressed-reset");
+    if (frames.alertResponse) append(",alert-response");
+    if (frames.generalCallReset) append(",general-call-reset");
+    append(",observe");
     if (frames.retainedTemperature) append(",retained-temp");
     if (frames.scratchWrite) append(",scratch-write");
     append(",trace");
@@ -55,12 +60,24 @@ struct ObservationProfile {
   }
 
   constexpr bool validFrames() const {
-    // Both routes currently require separate native fixtures.
     if (TMP11X_CLI_PROGRAM || TMP11X_CLI_SEGMENT) return false;
-    if (frames.generalCallReset || frames.alertResponse || frames.sessionWrite) return false;
-    if (frames.scratchWrite != TMP11X_CLI_DEDICATED || (frames.scratchWrite && frames.retainedTemperature)) return false;
-    return (!frames.retainedTemperature && !frames.scratchWrite) ||
+    if (frames.generalCallReset != TMP11X_CLI_BROADCAST || frames.alertResponse != TMP11X_CLI_ARA ||
+        frames.sessionWrite || frames.scratchWrite != TMP11X_CLI_SCRATCH) return false;
+    return (!frames.retainedTemperature && !TMP11X_CLI_DEDICATED) ||
            (std::string_view(target) == "esp32s3" && mask == 8 && hz == 100000);
+  }
+
+  // Adapter totals stay inclusive for other consumers. The CLI separates
+  // segment traffic here and retained TEMP at the protocol boundary.
+  template<class Attempts>
+  static Counters counters(const Attempts& c, std::uint32_t muxWrites) {
+    Counters result{c.pointerWrites, c.dataWrites - c.generalCalls, c.reads - c.alertResponses,
+                    muxWrites, c.saturated, c.retainedReads};
+#if TMP11X_CLI_HAS_SEGMENT
+    result.generalCalls = c.generalCalls;
+    result.alertResponses = c.alertResponses;
+#endif
+    return result;
   }
 
   Platform platform() const {

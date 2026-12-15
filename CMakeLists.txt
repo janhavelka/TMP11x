@@ -281,7 +281,8 @@ if(TMP11X_BUILD_TESTS)
   target_link_libraries(tmp11x_shared_bus_test PRIVATE TMP11x)
   add_test(NAME shared_bus_cpp COMMAND tmp11x_shared_bus_test)
 
-  foreach(cli tmp11x_cli tmp11x_cli_dedicated tmp11x_cli_program tmp11x_cli_segment)
+  foreach(cli tmp11x_cli tmp11x_cli_dedicated tmp11x_cli_program tmp11x_cli_segment
+              tmp11x_cli_broadcast tmp11x_cli_ara)
     add_library(${cli} STATIC examples/common/Tmp11xCli.cpp examples/common/CliObservations.cpp
                               examples/common/CliOperations.cpp examples/common/CliTrace.cpp)
     target_link_libraries(${cli} PUBLIC TMP11x)
@@ -289,6 +290,14 @@ if(TMP11X_BUILD_TESTS)
   endforeach()
   target_compile_definitions(tmp11x_cli_dedicated PUBLIC TMP11X_CLI_DEDICATED=1)
   target_compile_definitions(tmp11x_cli_segment PUBLIC TMP11X_CLI_DEDICATED=1 TMP11X_CLI_SEGMENT=1)
+  foreach(profile broadcast ara)
+    string(TOUPPER "${profile}" flag)
+    target_compile_definitions(tmp11x_cli_${profile} PUBLIC TMP11X_CLI_DEDICATED=1 TMP11X_CLI_${flag}=1)
+    add_executable(tmp11x_cli_${profile}_test test/cli/direct_segment.cpp test/support/FakeTmp11xDevice.cpp)
+    target_link_libraries(tmp11x_cli_${profile}_test PRIVATE tmp11x_cli_${profile})
+    target_include_directories(tmp11x_cli_${profile}_test PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test")
+    add_test(NAME cli_${profile}_cpp COMMAND tmp11x_cli_${profile}_test)
+  endforeach()
   add_executable(tmp11x_cli_segment_fixture test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp)
   add_executable(tmp11x_cli_segment_test test/cli/segment.cpp test/support/FakeTmp11xDevice.cpp)
   foreach(target tmp11x_cli_segment_fixture tmp11x_cli_segment_test)
@@ -372,6 +381,7 @@ if(TMP11X_BUILD_TESTS)
                  tmp11x_cli_dedicated tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test
                  tmp11x_cli_program tmp11x_cli_program_fixture tmp11x_cli_program_test
                  tmp11x_cli_segment tmp11x_cli_segment_fixture tmp11x_cli_segment_test
+                 tmp11x_cli_broadcast tmp11x_cli_broadcast_test tmp11x_cli_ara tmp11x_cli_ara_test
                  tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test)
     set_target_properties(${target} PROPERTIES
       CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)

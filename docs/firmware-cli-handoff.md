@@ -58,7 +58,7 @@ To admit a new image, take the source SHA, target, backend and profile directly
 from the reviewed link job. Keep the matching ELF and map beside the BIN.
 Supply `--backend Arduino` or `--backend IDF` and the job's `--profile` on
 import. Both backends share S3 bus settings for a given profile. The v2
-`address`, `retained` and `dedicated` jobs share the same target, mask and rate
+`address`, `retained`, `dedicated`, `broadcast` and `ara` jobs share the same target, mask and rate
 within a backend. Copying selectors from the receipt defeats the independent
 check. The example below imports a v1 IDF S3 `address` build.
 
@@ -91,6 +91,8 @@ Changing the name alone does not configure the addresses or rate.
 | Native IDF | S2 and S3 | `basic` (default), `address`. S3 also supports `two-address` and `bench`. |
 | Both | S3 only | `retained` enables a two-byte TEMP receive at `0x4B`, 100 kHz. |
 | Both | S3 only | `dedicated` adds [locked scratch](cli-protocol.md#locked-scratch-write) at `0x4B`, 100 kHz. It keeps retained TEMP, programming and bus-wide transfers disabled. |
+| Both | S3 only | `broadcast` adds only `general-call-reset` to the ordinary classes. Use one direct sensor at `0x4B`, 100 kHz. |
+| Both | S3 only | `ara` adds only `alert-response` to the ordinary classes at that same address and rate. |
 
 All 13 ordinary jobs declare the same five classes. For an IDF S3
 `address` build from clean source, produce and then independently
@@ -120,6 +122,17 @@ select the backend, use `--profile dedicated` and add
 creation and import. Use `dedicated` as the flash checker profile.
 Uploading or operating this image requires separate fixture authority.
 
+For a [direct segment command](cli-protocol.md#direct-s3-segment-commands)
+keep the same fixture settings. Set the profile name in the build,
+both receipt commands and the flash checker. Add the indicated route to
+both receipt commands. Arduino needs `-DTMP11X_CLI_DEDICATED=1` plus
+the single action flag. IDF selects both definitions from the profile.
+
+| Profile | Arduino action flag | Additional receipt argument |
+| --- | --- | --- |
+| `broadcast` | `-DTMP11X_CLI_BROADCAST=1` | `--route-class general-call-reset` |
+| `ara` | `-DTMP11X_CLI_ARA=1` | `--route-class alert-response` |
+
 The checker defaults to protocol 1 for the existing commands. For v2,
 pass `--protocol 2` and repeat `--route-class` for the job's full class
 list on **both** creation and import. Get these values from the reviewed
@@ -141,7 +154,8 @@ TMP11X-CLI:2:IDF:esp32s3:address:8:100000:addressed-reset,observe,trace,trigger-
 The fields after the prefix are protocol, backend, target, profile, mask,
 rate and comma-separated classes. Every image needs `observe`. The current
 v2 checker also accepts `volatile-cycle`, `trace`, `trigger-only`,
-`addressed-reset`, `retained-temp`, `scratch-write` and `traceability-loss`.
+`addressed-reset`, `retained-temp`, the segment classes above,
+`scratch-write` and `traceability-loss`.
 Only the `retained` profile declares `retained-temp`. Only the `dedicated`
 profile declares the last two classes and both are required. The checker
 also verifies that the scratch command, consent grammar and capability
@@ -155,9 +169,12 @@ rejects the PROGRAM step grammar, nonvolatile confirmation string,
 the BIN or accompanying ELF, including for dedicated scratch builds.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
-target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. Receipt
-admission also rejects either bus-wide confirmation string in the BIN
-or ELF. Firmware and serial grants for those actions remain unavailable.
+target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker
+rejects the simulated participant list and any unselected segment action
+in the BIN or ELF. It requires the selected confirmation grammar in both
+files and the capability, participant and counter markers in the BIN.
+The serial runner refuses both segment profiles even for observation
+until it can account for segment traffic.
 
 The checker compares the declaration across both files. The serial runner
 checks the selected BIN again before port open and checks the requested
@@ -175,6 +192,8 @@ also excluded the idle, simulated power cycle and reload commands.
 At `88403e1` the [six clean S3 receipts](reports/prompt_61.md#host-segment-actions)
 passed import and flash-set verification with the restart and segment
 confirmation strings absent.
+At `973c893` all six passed again. The [direct segment links](reports/prompt_61.md#direct-s3-segment-profiles)
+still need clean-source receipts after commit.
 Neither the [budget check](testing.md#programming-budget) nor the
 [host rehearsal](testing.md#programming-rehearsal) grants image permissions.
 The [accepted inventory](accepted-images.json) still contains only v1.
