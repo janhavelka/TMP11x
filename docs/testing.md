@@ -63,7 +63,8 @@ below before running them.
 | `cli_scratch_cpp` | Check all 20 model and shadow combinations, guard order, consent, ownership, refusal before START, late ACK and ambiguous write effects. |
 | `cli_program_cpp` | Exercise [PROGRAM](../test/cli/program.cpp) on six models, including full masks, skipped words, shutdown mismatch, ownership, cancellation, timeout, lost ACK and partial evidence. |
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
-| `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check both reservations, grants, step traffic, partial results, interrupted sessions, reload evidence and verified restoration. |
+| `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
+| `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
 | `hil_runner_budget` | Run [host ledger tests](../test/test_hil_budget.py) with two competing processes, runner loss, failed storage, moved units, changed ID words, ambiguous writes, verified skips and restoration holds. Also check offline estimates against all three grant formats. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
@@ -239,6 +240,25 @@ and the operation status. A successful job has `issued=completed=260`
 and awaits reload. By default the runner leaves the reservation open
 even on success. A lost reply can leave only the ledger.
 
+In the visit's `journal.program.writes`, distinguish `shutdown` and
+`unlock` from `location`. For example, step 11 requests pointer 2 and
+step 19 requests pointer 8. The runner saves each possible write before
+sending that poll. A null `observed` leaves the transfer uncertain.
+Even `observed.transfer=true` only establishes a counter change. The
+fixed-clock fake supplies the order. Do not apply it to a serial device.
+
+Each location has the ID and all data shadows from the session's
+qualified `before` image. The runner fills `after` from the complete
+image following verified reload. All locations in a session share these
+two observations. The runner makes no intermediate shadow reads while
+unlocked. Pointer 7 appears in these data words only for TMP116/N.
+
+Inspect `journal.program.terminal` for the original observations, targets,
+unlock outcome, write tick, status and masks. A missing terminal means
+the ledger has no checked plan. Keep the reservation even when there is
+no proof that a possible write reached the fake. A matching ID or a new
+fixture process cannot establish continuity.
+
 Add **`--restore-after-reload`** with a new output directory to exercise
 both sessions. This selects `--program-pair 1` on the fake. It permits
 one more shutdown and session on the same armed locations after the first
@@ -255,7 +275,9 @@ starting the reserved restoration. It repeats verification for the second
 job. Expect 66 reads, eight writes, both ID and shadow images and
 `closed=true` for the example. Pointers 2 and 8 each cost two cycles.
 Inspect `program_finish`, `restore_preimage`, `restoration` and
-`restore_finish` in `result.json` alongside the original job. A failed
+`restore_finish` in `result.json` alongside the original job. Compare
+the two sessions in `journal.program` and `journal.restore`. Each
+`reload` retains the checked prefix even on a partial scan. A failed
 job, incomplete scan or mismatch stops the pair. Keep the open ledger
 and available results. There is no automatic replay or restart. Never
 use fixture results or a simulated ledger as physical evidence.

@@ -210,9 +210,40 @@ async def _counters(session, target):
     return int(end["reads"]), int(end["data_writes"])
 
 
+def _terminal_history(taken, targets, plan):
+    """Keep checked values from the original epoch, including partial scans and failures."""
+    op, *rows = taken.rows
+    end = taken.terminal
+    originals = []
+    for row in rows:
+        word = dict(pointer=int(row["ptr"]), raw=int(row["raw"]), at_ms=int(row["at"]))
+        if word["pointer"] == 15:
+            revision = nullable_integer(row, "revision", 0, 15)
+            word.update(group=row["group"], revision_valid=revision is not None, revision=revision or 0,
+                        compatible=True, model=row["model"], address=int(row["addr"]))
+        originals.append(word)
+    unlock = None
+    if end["unlock_status"] != "null":
+        unlock = dict(status=end["unlock_status"], detail=int(end["unlock_detail"]))
+    return dict(plan, words=targets, originals=originals, failed_pointer=nullable_integer(end, "failed_ptr", 4, 15),
+                unlock=unlock, last_possible_write_ms=nullable_integer(end, "last_possible_write_ms", 0, U32_MAX),
+                status=op["op_status"], detail=int(op["op_detail"]), result_request=int(end["req"]))
+
+
+def _write_intent(session, index, pending, targets, before, step, reads, writes):
+    intent = dict(request=session.last_request + 1, step=step, reads=reads, writes=writes, observed=None)
+    if index == 0:
+        return dict(intent, kind="shutdown", pointer=1)
+    if index == 1:
+        return dict(intent, kind="unlock", pointer=4)
+    ptr = pending[index - 2]
+    return dict(intent, kind="location", pointer=int(ptr), target=targets[ptr],
+                before=budget.trace_words(session.expected.model, before), after=None)
+
+
 async def _dispatch(session, args, targets, selection, before, initial, check, expected_token):
     model = session.expected.model
-    _, _, pattern = _layout(model, targets, before)
+    _, pending, pattern = _layout(model, targets, before)
     target = before["15"]
 
     check()
@@ -227,12 +258,23 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
         raise ProtocolError("PROGRAM admission caused traffic")
     events = ""
     steps = []
+    entry = dict(session=admission["session"], token=int(token), admission_request=int(admission["req"]),
+                 timeout_ms=args.job_timeout_ms, writes=[], terminal=None)
     stopped = None
     while True:
-        cancel = len(steps) == args.cancel_after_steps
+        cancel = stopped is not None or len(steps) == args.cancel_after_steps
+        intent = None
         if not cancel:
             try:
-                check()
+                # Only this manually stepped fake has a known transfer order.
+                # Publish before sending, even if the poll later expires without I/O.
+                if pattern.startswith("W", len(events)):
+                    intent = _write_intent(session, writes - initial[1], pending, targets, before,
+                                           len(steps) + 1, reads, writes)
+                    entry = dict(entry, writes=[*entry["writes"], intent])
+                    check(entry)
+                else:
+                    check()
             except (OSError, ValueError) as error:
                 # Cancellation and retrieval cannot issue another transfer.
                 stopped = str(error)
@@ -250,18 +292,37 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
         delta = new_reads - reads, new_writes - writes
         if delta not in ((0, 0), (1, 0), (0, 1)) or (cancel and delta != (0, 0)):
             raise ProtocolError("unexpected PROGRAM step traffic")
+        if control["status"] == "IN_PROGRESS":
+            # Only a location write can park this fake. A stale counter at
+            # an idle read would otherwise hide the next write from the journal.
+            due = control["next_poll_at"]
+            if delta == (0, 0):
+                if due == "null" or not steps or due != steps[-1]["reply"]["next_poll_at"]:
+                    raise ProtocolError("unexplained zero-transfer PROGRAM poll")
+            elif (due != "null") != (delta[1] == 1 and intent is not None and intent["kind"] == "location"):
+                raise ProtocolError("unexpected PROGRAM wait")
         reads, writes = new_reads, new_writes
         expect(control, write_possible=int(writes > initial[1]))
         events += "R" * delta[0] + "W" * delta[1]
         if not pattern.startswith(events):
             raise ProtocolError("unexpected PROGRAM transfer order")
         steps.append(dict(reply=control, reads=reads, writes=writes))
+        if intent and not cancel:
+            observed = dict(transfer=bool(delta[1]), status=control["status"], detail=int(control["detail"]),
+                            next_poll_at=nullable_integer(control, "next_poll_at", 0, U32_MAX))
+            entry = dict(entry, writes=[*entry["writes"][:-1], dict(intent, observed=observed)])
+            try:
+                check(entry)
+            except (OSError, ValueError) as error:
+                stopped = str(error)
         if control["status"] != "IN_PROGRESS":
             break
     taken = await session._request("job", "result", token, program_result=True)
     if await _counters(session, target) != (reads, writes):
         raise ProtocolError("PROGRAM result caused traffic")
     plan = _check_result(taken, control, model, targets, before, events)
+    if stopped is None:
+        check(dict(entry, terminal=_terminal_history(taken, targets, plan)))
     return dict(ok=control["status"] == "OK", stopped=stopped, admission=admission,
                 steps=steps, result=asdict(taken), plan=plan)
 
@@ -354,7 +415,7 @@ async def _capture(session, target, counts, check, evidence):
     return {row["ptr"]: int(row["raw"]) for row in reply.rows}
 
 
-async def _finish(session, job, check, evidence):
+async def _finish(session, job, check, evidence, entry):
     """Use one explicitly requested power cycle per unlocked, successful session."""
     token = job["admission"]["token"]
     target = job["result"]["terminal"]["id"]
@@ -381,7 +442,9 @@ async def _finish(session, job, check, evidence):
         if after[1] != writes:
             raise ProtocolError("unexpected write during reload verification")
         evidence.update(reload=asdict(reply), reads=after[0], writes=writes)
-        if not _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1):
+        matched = _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1)
+        check(dict(entry, reload=reply.terminal))
+        if not matched:
             return None
         reads = after[0]
     # A fully skipped job never unlocked. Its original boot witness still applies.
@@ -428,13 +491,20 @@ async def run_fixture(args, verify, *, short_at=None):
             raise ProtocolError("incomplete PROGRAM preimage")
         before = {row["ptr"]: int(row["raw"]) for row in capture.capture.rows}
         check_grant()
-        visit = budget.reserve(ledger, grant, before)
+        visit = budget.reserve(ledger, grant, before, journaled=True)
 
         program = before_restore = None
+        journal = {}
 
-        def check():
+        def check(entry=None):
+            nonlocal journal
             check_grant()
-            budget.check_reservation(ledger, grant, visit, before, program=program, before_restore=before_restore)
+            update = None if entry is None else {**journal, phase: entry}
+            budget.check_reservation(ledger, grant, visit, before, program=program, before_restore=before_restore,
+                                     journal=journal, update=update)
+            if update is not None:
+                journal = update
+                check_grant()
 
         evidence = dict(source="compiled-fixture", physical="NOT RUN", physical_unit=args.physical_unit,
                         visit=visit, closed=False, preimage=asdict(capture))
@@ -455,12 +525,17 @@ async def run_fixture(args, verify, *, short_at=None):
             replace_json(args.output / "result.json", evidence)
             finish = {}
             evidence[phase + "_finish"] = finish
-            after = await session._bounded(_finish, session, job, check, finish)
+            after = await session._bounded(_finish, session, job, check, finish, journal[phase])
             if after is None:
                 break
-            check()
+            # These are witnessed session boundaries shared by each issued word.
+            # Never insert shadow reads between unlock and the timed idle proof.
+            post = budget.trace_words(args.model, after)
+            entry = journal[phase]
+            check(dict(entry, writes=[dict(w, after=post) if w["kind"] == "location" else w
+                                      for w in entry["writes"]]))
             masks = {k: job["plan"][k] for k in ("issued", "skipped", "ambiguous", "failed")}
-            result = budget.reconcile(ledger, grant, visit, phase, after=after, **masks)
+            result = budget.reconcile(ledger, grant, visit, phase, after=after, journal=journal, **masks)
             if not result["verified"]:
                 break
             if phase == "restore":
@@ -475,7 +550,7 @@ async def run_fixture(args, verify, *, short_at=None):
             if original is None:
                 break
             check()
-            budget.begin_restore(ledger, grant, visit, original)
+            budget.begin_restore(ledger, grant, visit, original, journal=journal)
             before_restore = original
             initial = fresh["reads"], fresh["writes"]
     replace_json(args.output / "result.json", evidence)

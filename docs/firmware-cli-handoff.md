@@ -164,6 +164,8 @@ At `f713738`, [all six direct S3 receipts](reports/prompt_61.md#per-unit-program
 including the dedicated builds passed independent import and flash-set
 verification. At `79ef7fd` all six passed again with the
 [PROGRAM exclusion checks](reports/prompt_61.md#program-runner-rehearsal).
+At `56b4320` the [six clean S3 links](reports/prompt_61.md#host-write-journal)
+also excluded the idle, simulated power cycle and reload commands.
 Neither the [budget check](testing.md#programming-budget) nor the
 [host rehearsal](testing.md#programming-rehearsal) grants image permissions.
 The [accepted inventory](accepted-images.json) still contains only v1.

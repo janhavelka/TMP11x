@@ -133,11 +133,13 @@ def _completed_charges(visit, scope):
     if history["physical_unit"] != scope["physical_unit"] or history["model"] != scope["model"]:
         raise ValueError("programming history belongs to another unit")
     program, restore, _ = check_plan(history)
+    _check_images(scope["model"], restore, visit)
     counts = dict.fromkeys(program, 0)
     for phase, preimage, targets in (("program", "before", program), ("restore", "before_restore", restore)):
         result = visit[phase]
         if result["verified"] is not True or not _verified(scope["model"], visit[preimage], targets, result):
             raise ValueError("inconsistent completed programming visit")
+        _check_journal(visit, phase, targets, result)
         for ptr in counts:
             counts[ptr] += bool(result["issued"] & (1 << int(ptr)))
     if encoded(counts) != encoded(visit["charged"]):
@@ -184,75 +186,94 @@ def _capture(model, words):
     return {p: words[p] if p != "1" else words[p] & 0x07fc for p in LOCATIONS}
 
 
-def reserve(path, grant, before):
+def _check_images(model, restore, visit):
+    """Selected targets must not hide a changed preimage under the result overlay."""
+    original = _capture(model, visit["before"])
+    if any(original[p] != word for p, word in restore.items()):
+        raise ValueError("restoration differs from captured stored words")
+    fresh = visit["before_restore"]
+    if fresh is not None:
+        if not visit["program"]:
+            raise ValueError("missing first session")
+        previous = visit["program"]["after"]
+        if _capture(model, fresh) != _capture(model, previous) or previous["15"] != fresh["15"]:
+            raise ValueError("changed preimage before restoration")
+
+
+def reserve(path, grant, before, *, journaled=False):
     """Publish both possible debits before unlocking. Never reopen an unfinished visit."""
     scope = grant["scope"]
     with _locked(path):
         units = _load(path)
         _, restore, limits = check_plan(scope)
         cost = _budget(units, scope, limits)
-        original = _capture(scope["model"], before)
-        if any(original[p] != word for p, word in restore.items()):
-            raise ValueError("restoration differs from captured stored words")
         visit = dict(id=uuid4().hex, grant=grant, cost=cost, charged=cost["reserve"].copy(),
                      before=before, program=None, before_restore=None, restore=None, closed=False)
+        _check_images(scope["model"], restore, visit)
+        if journaled:
+            visit["journal"] = {}
         _unit(units, scope)["visits"].append(visit)
         _publish(path, units)
         return visit["id"]
 
 
-def _pending(units, grant, visit_id):
+def _pending(units, grant, visit_id, journal):
     visits = _unit(units, grant["scope"])["visits"]
     if not visits or visits[-1]["id"] != visit_id or encoded(visits[-1]["grant"]) != encoded(grant):
         raise ValueError("programming reservation or grant changed")
     visit = visits[-1]
+    if encoded(visit.get("journal")) != encoded(journal):
+        raise ValueError("programming journal changed")
     if visit["closed"] or visit["restore"] is not None:
         raise ValueError("programming visit already ended")
     # Rebuild the reserved cost from all earlier charges while holding the
     # same lock as the pending record. A valid file digest cannot prove it.
-    _, _, limits = check_plan(grant["scope"])
+    targets, restore, limits = check_plan(grant["scope"])
     cost = _budget(units, grant["scope"], limits, pending=True)
     if encoded(cost) != encoded(visit.get("cost")):
         raise ValueError("programming reservation cost changed")
+    model = grant["scope"]["model"]
+    _check_images(model, restore, visit)
+    charges = cost["reserve"].copy()
+    program = visit["program"]
+    if program is not None:
+        if program["verified"] is not True or not _verified(model, visit["before"], targets, program):
+            raise ValueError("restoration requires a verified program")
+        _check_journal(visit, "program", targets, program)
+        for ptr in charges:
+            charges[ptr] -= bool(program["skipped"] & (1 << int(ptr)))
+    if encoded(visit["charged"]) != encoded(charges):
+        raise ValueError("programming reservation charges changed")
     return visit
 
 
-def check_reservation(path, grant, visit_id, before, *, program=None, before_restore=None):
-    """Recheck the live session against its original capture and any verified first result."""
-    with _locked(path):
-        visit = _pending(_load(path), grant, visit_id)
-        targets, _, limits = check_plan(grant["scope"])
-        charges = dict.fromkeys(limits, 2)
-        if program is not None:
-            model = grant["scope"]["model"]
-            if program["verified"] is not True or not _verified(model, before, targets, program):
-                raise ValueError("restoration requires a verified program")
-            if before_restore is not None and (_capture(model, before_restore) != _capture(model, program["after"])
-                                               or before_restore["15"] != before["15"]):
-                raise ValueError("restoration capture changed")
-            for ptr in charges:
-                charges[ptr] -= bool(program["skipped"] & (1 << int(ptr)))
-        elif before_restore is not None:
-            raise ValueError("missing first session")
-        if (encoded(visit["program"]) != encoded(program) or encoded(visit["before_restore"]) != encoded(before_restore)
-                or encoded(visit["before"]) != encoded(before)
-                or encoded(visit["charged"]) != encoded(charges)):
-            raise ValueError("programming reservation no longer covers this dispatch")
-
-
-def begin_restore(path, grant, visit_id, before):
-    """Consume the reserved restoration once, under the same checked grant and a new capture."""
-    model = grant["scope"]["model"]
+def check_reservation(path, grant, visit_id, before, *, program=None, before_restore=None,
+                      journal=None, update=None):
+    """Compare live evidence under lock before optionally publishing the next checkpoint."""
     with _locked(path):
         units = _load(path)
-        visit = _pending(units, grant, visit_id)
+        visit = _pending(units, grant, visit_id, journal)
+        if (encoded(visit["program"]) != encoded(program) or encoded(visit["before_restore"]) != encoded(before_restore)
+                or encoded(visit["before"]) != encoded(before)):
+            raise ValueError("programming reservation no longer covers this dispatch")
+        if update is not None:
+            if journal is None:
+                raise ValueError("reservation lacks a programming journal")
+            visit["journal"] = update
+            _publish(path, units)
+
+
+def begin_restore(path, grant, visit_id, before, *, journal=None):
+    """Consume the reserved restoration once, under the same checked grant and a new capture."""
+    with _locked(path):
+        units = _load(path)
+        visit = _pending(units, grant, visit_id, journal)
         result = visit["program"]
-        if not result or not result["verified"] or visit["before_restore"] is not None:
+        if not result or before is None or visit["before_restore"] is not None:
             raise ValueError("restoration unavailable or already started")
-        previous = result["after"]
-        if _capture(model, before) != _capture(model, previous) or previous["15"] != before["15"]:
-            raise ValueError("changed preimage before restoration")
         visit["before_restore"] = before
+        _, restore, _ = check_plan(grant["scope"])
+        _check_images(grant["scope"]["model"], restore, visit)
         _publish(path, units)
 
 
@@ -272,7 +293,42 @@ def _verified(model, before, targets, result):
             and (issued | skipped) == selected)
 
 
-def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, failed, after):
+def trace_words(model, image):
+    """ID and all model-specific data words from one qualified session boundary."""
+    return {str(p): image[str(p)] for p in (15, *shadow_pointers(model))}
+
+
+def _check_journal(visit, phase, targets, result):
+    """Require the verified image and charges to agree with every recorded location."""
+    if "journal" not in visit and "journal_sha256" not in result:
+        return
+    model = visit["grant"]["scope"]["model"]
+    before = visit["before" if phase == "program" else "before_restore"]
+    entry = visit.get("journal", {}).get(phase)
+    if not entry or digest(encoded(entry)) != result.get("journal_sha256"):
+        raise ValueError("missing or changed programming journal")
+    history = entry.get("terminal")
+    if (not history or history["status"] != "OK" or history["completed"] != result["issued"]
+            or encoded(history["words"]) != encoded(targets)
+            or any(encoded(history[k]) != encoded(result[k]) for k in ("issued", "failed", "ambiguous", "skipped"))):
+        raise ValueError("programming history disagrees with reconciliation")
+    if result["issued"]:
+        reload = entry.get("reload")
+        if (not reload or reload["status"] != "OK" or reload["checked"] != str(result["issued"])
+                or reload["token"] != str(entry["token"]) or reload["session"] != entry["session"]):
+            raise ValueError("missing matching reload evidence")
+    locations = [w for w in entry["writes"] if w["kind"] == "location"]
+    issued = [int(p) for p in targets if result["issued"] & (1 << int(p))]
+    if encoded([w["pointer"] for w in locations]) != encoded(issued):
+        raise ValueError("programming journal differs from issued locations")
+    for w in locations:
+        if (w["observed"]["transfer"] is not True or w["target"] != targets[str(w["pointer"])]
+                or encoded(w["before"]) != encoded(trace_words(model, before))
+                or encoded(w["after"]) != encoded(trace_words(model, result["after"]))):
+            raise ValueError("inconsistent programming write evidence")
+
+
+def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, failed, after, journal=None):
     """Record a terminal ProgramPlan and witnessed reload. No write can be resumed here.
 
     With no trustworthy terminal result or readback, leave the original hold intact.
@@ -282,13 +338,16 @@ def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, faile
     program, restore, _ = check_plan(scope)
     with _locked(path):
         units = _load(path)
-        visit = _pending(units, grant, visit_id)
+        visit = _pending(units, grant, visit_id, journal)
         if phase != ("program" if visit["program"] is None else "restore"):
             raise ValueError("unexpected programming result")
         before = visit["before"] if phase == "program" else visit["before_restore"]
         targets = program if phase == "program" else restore
         result = dict(issued=issued, skipped=skipped, ambiguous=ambiguous, failed=failed, after=after)
         result["verified"] = _verified(scope["model"], before, targets, result)
+        if journal is not None:
+            result["journal_sha256"] = digest(encoded(journal.get(phase)))
+        _check_journal(visit, phase, targets, result)
         visit[phase] = result
         # A matching reload can establish the image even after a lost ACK. Only a
         # proven skip can remove a debit. The dispatch failure remains in the record.

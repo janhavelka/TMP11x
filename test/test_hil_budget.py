@@ -262,6 +262,22 @@ class ProgrammingBudget(unittest.TestCase):
         with self.assertRaises(ValueError):
             self.record(token, "restore")
 
+    def test_reconcile_rechecks_charges_under_lock(self):
+        token = budget.reserve(self.ledger, self.grant, BEFORE)
+        for phase in ("program", "restore"):
+            units = budget._load(self.ledger)
+            visit = units[UNIT]["visits"][0]
+            visit["charged"]["8"] = 1
+            budget._publish(self.ledger, units)
+            with self.assertRaisesRegex(ValueError, "reservation"):
+                self.record(token, phase)
+            self.assertIsNone(self.visit()[phase])
+            visit["charged"]["8"] = 2
+            budget._publish(self.ledger, units)
+            self.record(token, phase)
+            if phase == "program":
+                budget.begin_restore(self.ledger, self.grant, token, AFTER)
+
     def test_partial_or_mismatched_program_holds(self):
         for i, bad in enumerate((dict(issued=4, failed=256), dict(after={**AFTER, "15": 0x2117}),
                                  dict(after={**AFTER, "5": 1}))):
@@ -300,11 +316,12 @@ class ProgrammingBudget(unittest.TestCase):
         self.record(token, "restore")
         original = self.ledger.read_bytes()
         expanded = self.checked(cycle_budget="2:4,8:4")
-        for field, key in (("charged", "8"), ("program", "issued"), ("restore", "verified")):
+        for field, key in (("charged", "8"), ("program", "issued"), ("restore", "verified"),
+                           ("before", "2"), ("before_restore", "2")):
             units = json.loads(original)["units"]
             units[UNIT]["visits"][0][field][key] = 0
             budget._publish(self.ledger, units)
-            with self.assertRaises(ValueError):
+            with self.subTest(field=field), self.assertRaises(ValueError):
                 budget.reserve(self.ledger, expanded, BEFORE)
 
     def test_failed_result_publication_retains_both_charges(self):

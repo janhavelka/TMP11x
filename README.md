@@ -259,7 +259,8 @@ The [offline budget check](https://github.com/janhavelka/TMP11x/blob/main/docs/t
 compares a proposed visit with the owner's per-unit history. It opens no
 port and reserves no cycles. The [PROGRAM rehearsal](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#programming-rehearsal)
 checks both reservations, manual steps and partial results on a new fake
-device with its own simulated ledger. Add `--restore-after-reload` to
+device. Its simulated ledger records each possible write before dispatch
+and keeps interrupted visits open. Add `--restore-after-reload` to
 verify the simulated power cycle, restore the original words and verify
 them again. MCU images and the serial runner still exclude programming.
 

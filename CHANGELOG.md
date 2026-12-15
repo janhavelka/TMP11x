@@ -31,6 +31,9 @@ before admission and checks each step against the transfer counters.
 By default the visit remains open. With `--restore-after-reload` the
 runner checks a simulated power cycle and readback after each session
 that issued writes. It closes the visit only after verified restoration.
+The simulated ledger records each possible write before its poll, keeps
+typed terminal results and links issued locations to ID and data images
+across reload. Lost replies leave the reservation open.
 
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1

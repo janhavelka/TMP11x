@@ -988,11 +988,97 @@ disposable evidence are under `build/p61/finish`.
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, six model maps, 35 ledger regressions and nine package regressions passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages and 40 regressions passed. Checked Python 3.10 syntax, tracked whitespace and the new partial-read golden file. |
 
+## Host write journal
+
+Continued on main from `56b43209c8511e7ecc30f8307fb7c00fc5bbbcc7`.
+The subject and 36 paths matched the request over `f71feff`. Wrapper
+receipt `20261215-043254-native-28108` passed 63/63 before commit.
+The run log recorded the commit at 04:34:30 and main equal to
+origin/main at 04:34:34 Prague time on 2026-12-15.
+
+### Clean firmware evidence
+
+Repeated the [S3 builds](#program-checks) from clean `56b4320` with
+`.\build\p61\journal\arduino.ps1` and `.\build\p61\journal\idf.ps1`.
+Managed PlatformIO 6.2.0 used installed esptool 5.3.0 after the offline
+refresh lacked access to the shared uv cache. Arduino 3.3.11 and IDF
+5.5.5 linked the address, retained and dedicated profiles.
+
+`python -B build/p61/journal/clean_links.py` checked 17 workflow selectors,
+verified all six ELF/BIN declarations and excluded the PROGRAM step,
+confirmation and three finish commands. Independent receipt import and
+`python -B tools/check_fixture_flash.py <dir> <backend> <profile> <sha>`
+with `--record`, then without it, passed for each set. See
+`build/p61/journal/clean-links.log` and the separate `clean-56b4320.json`
+with SHA-256 `990a0a3cf1f1bf1bffb131436dd0908437eb27d2624ce57a8644c92b25f049ac`.
+All 52 [accepted v1 records](../accepted-images.json) remain unchanged,
+including the four with trace. No fixture access.
+
+### Evidence across interruption
+
+Rechecked the [TI pages and sibling restart behavior](#host-dispatch-and-review)
+and the [commissioning contract](../api-contracts.md#commissioning-job-evidence).
+The [runner](../../tools/hil_tmp11x_program.py) uses the known transfer
+order only on the manual fixed-clock fake. It publishes the possible
+write under the [ledger lock](../../tools/hil_tmp11x_budget.py) before
+sending the confirmed poll. The phase, session, token, request, step,
+pointer, target and starting counters identify a possible location write.
+Shutdown and unlock have separate entries. The runner records a reply
+only after checking the counter delta.
+
+The [example](../testing.md#programming-rehearsal) used requests 31 and
+47 for pointers 2 and 8, then 97 and 113 to restore them. Both locations
+reference the same qualified ID and shadow captures within each session.
+Word 8 went from 17476 to 42330 and back. The two jobs and their checks
+still used 66 reads and eight writes. No intermediate shadow reads were
+added. The postimage stays unknown until a complete capture after reload.
+
+The terminal record keeps typed targets, original observations and ticks,
+identity group and revision validity, guard, unlock status, write tick,
+operation outcome and all masks. A checked reload prefix survives loss
+of the following full capture. A missing terminal cannot establish
+complete history. The runner cannot import a prior visit or resume writes.
+Digests detect inconsistencies and confer no authority or unit continuity.
+
+### Journal review
+
+Two independent read-only reviewers examined the accounting and dispatch
+diffs in parallel. I reproduced all three findings before fixing them.
+
+- A changed charge between the last check and reconciliation could close
+  an understated visit. The [budget regression](../../test/test_hil_budget.py)
+  failed before the fix. Every pending transition now checks the current
+  charges under the same lock as publication.
+- Applying selected targets could hide a changed preimage. Both altered
+  THIGH cases failed the initial tests in `ctest-before-fixes.log`.
+  The ledger now compares restoration targets with the original and the
+  fresh restoration capture with the first verified postimage.
+- Stale counters at steps 10 and 18 allowed the next location poll
+  without its intent. At steps 11 and 19 they hid a write until the
+  following poll. See `stale.log`. The runner now accepts a zero-transfer
+  poll in progress only during the same established programming wait.
+
+### Journal checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10. Logs below
+are in `build/p61/journal`. The two [PROGRAM suites](../../test/test_hil_program.py)
+share the fixture and retain the standard 120 s timeout per CTest.
+
+| Check | Result |
+| --- | --- |
+| [Dispatch commands](#dispatch-checks) with `hil_runner_program_pair` added to the CTest filter | Release configuration, 22 targets and headers passed. Final run passed 32/32 in 111.22 s. See `ctest-final.log`. |
+| `python -B test/test_hil_program.py build/p61/host/tmp11x_cli_program_fixture.exe` with `Program` and `ProgramPair` separately through CTest | 13 single-job and nine paired tests passed. Eight child exits immediately before send or after reply at both locations in both phases left the intent unresolved and both charges held. Swapping journals between two sessions with identical ID and shadows failed validation. All six models passed. |
+| `python -B build/p61/journal/example.py` | Ran the documented example with `--restore-after-reload` and the synthetic grant on stdin. Checked the ledger, both phase images and counters, the inventory and Python 3.10 syntax. See `example.log` and `example/`. |
+| `python -B build/p61/finish/reads.py` and `python -B build/p61/dispatch/matrix.py` | All 57 paired short reads retained both charges. The 112 single jobs returned 68 deadline expiries, 26 cancellations, ten short reads and eight successes. See `reads.log` and `matrix.log`. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | 70, 50, 16 and 16 tests passed. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned PDFs, six register maps, 35 ledger and nine package regressions passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages, 40 regressions and whitespace passed. |
+
 ## Remaining work
 
-Both `hil-runner-v2` and `cli-full-features` remain open. The runner
-records session images. Add durable per-write ID and shadow evidence,
-interrupted typed history and [restart verification](prompt_60.md#stage-61-integration-handoff).
+Both `hil-runner-v2` and `cli-full-features` remain open. Add a witnessed
+same-unit [restart verification](prompt_60.md#stage-61-integration-handoff)
+using `restoreProgrammingSession`. Keep incomplete history blocked.
 Serial and MCU programming remain disabled
 pending grant and image checks before each mutation and dedicated receipts.
 Segment routes, grants, transcripts and forbidden-transfer checks remain.
