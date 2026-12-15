@@ -185,7 +185,7 @@ class ProgramRestart(ProgramFixture):
         entry["restart"]["restart_req"] = entry["reload"]["token"] = "1"
         visit["program"]["journal_sha256"] = budget.digest(budget.encoded(entry))
         with self.assertRaisesRegex(ValueError, "restart"):
-            budget._completed_charges(visit, visit["grant"]["scope"])
+            budget._completed_charges(visit, visit["grant"]["scope"], budget._load(self.ledger)["fake1"])
 
     def test_short_reads_after_restart(self):
         for read in (20, 21, 22, 23, 24, 33):

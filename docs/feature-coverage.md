@@ -89,8 +89,10 @@ six models. [Operator tests](testing.md#program-operator-commands) check
 the paired and pending-only commands, independent witness files and
 interrupted summaries. A [native reset fixture](testing.md#native-program-general-call-reload)
 checks the power-cycle veto, a single general-call attempt and separate
-locked readback. Serial support for this combination and physical
-qualification remain open.
+locked readback. The [protected owner test](testing.md#protected-program-reset-rehearsal)
+records each attempted reset and checks the same-unit witness for each
+job. Combined firmware, operator support and physical qualification
+remain open.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)
 check passive startup, EEPROM and READY evidence and the service hint on

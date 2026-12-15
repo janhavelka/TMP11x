@@ -14,7 +14,7 @@ from test_hil_program_serial import (
 
 
 class PairedFixture(SerialFixture):
-    def prepare(self, *, high=1200, data=42330):
+    def prepare(self, *, high=1200, data=42330, reset=False):
         self.seed(self.clean)
         self.reset_port()
         self.args.mode = "program-dispatch"
@@ -27,7 +27,7 @@ class PairedFixture(SerialFixture):
                     "confirm-nonvolatile acknowledge-traceability-loss")
 
         self.requests = self.paired_frames(260, (profile(high, data), profile(0, 17476)),
-                                           skip=self.args.program_words == self.args.restore_words)
+                                           skip=self.args.program_words == self.args.restore_words, reset=reset)
         self.images = [i for i, req in enumerate(self.requests, 1) if b" power-on-image " in req]
         self.assertEqual(len(self.images), 4)
         self.start = self.images[2] + 2

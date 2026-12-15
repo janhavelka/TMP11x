@@ -287,8 +287,9 @@ stream. Both charges stay open until verified restoration.
 The [operator commands](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#program-operator-commands)
 separate paired dispatch from verification of a saved pending result.
 A [native test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#native-program-general-call-reload)
-checks general-call reload on an isolated fake. The aggregate ACK
-still requires a separate witness and locked readback.
+checks general-call reload on an isolated fake. The [offline owner test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#protected-program-reset-rehearsal)
+keeps both charges through programming and restoration. Each reset
+requires an independent witness and locked readback.
 Ordinary serial campaigns reject PROGRAM profiles. The inventory has
 no admitted PROGRAM image and physical programming remains unqualified.
 

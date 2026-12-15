@@ -246,7 +246,12 @@ The [native reset fixture](testing.md#native-program-general-call-reload)
 selects `TMP11X_CLI_PROGRAM_RESET=1` separately. It cannot satisfy
 the current S3 PROGRAM profile check. Neither the PROGRAM receipts
 nor the standalone broadcast receipts authorize a combined route.
-Keep the native executable out of the firmware inventory.
+The [protected host rehearsal](testing.md#protected-program-reset-rehearsal)
+expects a separate protocol 2 `program-reset` profile with the PROGRAM
+classes plus `general-call-reset`. The test substitutes an in-memory
+descriptor for archive verification. No build or accepted receipt
+supplies that profile yet.
+Keep the native executable and its pairing option out of firmware.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker

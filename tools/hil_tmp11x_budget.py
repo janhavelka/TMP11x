@@ -36,17 +36,17 @@ def _pairs(text, maximum):
     return result
 
 
-def check_plan(scope, *, preview=False):
-    """Validate both sessions. General-call reload is limited to read-only estimates."""
+def check_plan(scope, *, allow_reset=False):
+    """Validate both sessions. Only previews and protected owners may select reset."""
     check_unit(scope.get("physical_unit"))
     model = scope.get("model")
     reload = scope.get("reload")
     if model not in MODELS:
         raise ValueError("programming budget requires a supported model")
-    if preview and reload == "general-call-reset":
+    if allow_reset and reload == "general-call-reset":
         if (scope.get("address") != 75 or scope.get("route") != "direct" or scope.get("peers") != "none"
                 or scope.get("participants") != "75" or "capacity" in scope):
-            raise ValueError("reset preview requires sole direct participant 75")
+            raise ValueError("PROGRAM reset requires sole direct participant 75")
     elif reload != "power-cycle" or "participants" in scope or "capacity" in scope:
         raise ValueError("programming requires power-cycle reload without segment scope")
     if scope.get("exclusive") is not True and scope.get("exclusive") != "yes":
@@ -55,7 +55,7 @@ def check_plan(scope, *, preview=False):
     if not isinstance(campaigns, list) or not {"observe", "nonvolatile", reload}.issubset(campaigns):
         raise ValueError("missing observation, nonvolatile or reload authority")
     if reload == "general-call-reset" and set(campaigns) - {"observe", "nonvolatile", reload, "traceability-loss"}:
-        raise ValueError("reset preview cannot combine reload methods or unrelated campaigns")
+        raise ValueError("PROGRAM reset cannot combine reload methods or unrelated campaigns")
     program = _pairs(scope.get("program_words"), 65535)
     restore = _pairs(scope.get("restore_words"), 65535)
     limits = _pairs(scope.get("cycle_budget"), U32_MAX)
@@ -140,12 +140,18 @@ def _unit(units, scope):
     return record
 
 
-def _completed_charges(visit, scope):
+def _visit_plan(visit, record):
+    protected = (record.get("protected") is True and "controller" in record
+                 and {"flash_sha256", "session", "log", "journal"} <= visit.keys())
+    return check_plan(visit["grant"]["scope"], allow_reset=protected)
+
+
+def _completed_charges(visit, scope, record):
     """Reconstruct both debits before trusting the cost of a completed visit."""
     history = visit["grant"]["scope"]
     if history["physical_unit"] != scope["physical_unit"] or history["model"] != scope["model"]:
         raise ValueError("programming history belongs to another unit")
-    program, restore, _ = check_plan(history)
+    program, restore, _ = _visit_plan(visit, record)
     _check_images(scope["model"], restore, visit)
     counts = dict.fromkeys(program, 0)
     for phase, preimage, targets in (("program", "before", program), ("restore", "before_restore", restore)):
@@ -172,7 +178,7 @@ def _budget(units, scope, limits, *, pending=False):
         if not isinstance(visit, dict) or visit.get("closed") is not True:
             raise ValueError("outstanding programming reservation for this unit")
         try:
-            counts = _completed_charges(visit, scope)
+            counts = _completed_charges(visit, scope, record)
         except (KeyError, TypeError, AttributeError) as exc:
             raise ValueError("incomplete programming history") from exc
         for ptr, count in counts.items():
@@ -188,7 +194,7 @@ def preview(path, scope):
     """Read-only estimate. A concurrent reservation can invalidate it immediately."""
     if path.with_name(path.name + ".lock").exists():
         raise ValueError("programming ledger is locked")
-    _, _, limits = check_plan(scope, preview=True)
+    _, _, limits = check_plan(scope, allow_reset=True)
     return _budget(_load(path), scope, limits)
 
 
@@ -240,7 +246,7 @@ def reserve(path, grant, before, *, journaled=False, owner=None):
     """Publish both possible debits before unlocking. Never reopen an unfinished visit."""
     scope = grant["scope"]
     with _transaction(path, grant, owner) as (units, save):
-        _, restore, limits = check_plan(scope)
+        _, restore, limits = check_plan(scope, allow_reset=owner is not None and owner.reset)
         cost = _budget(units, scope, limits)
         visit = dict(id=uuid4().hex, grant=grant, cost=cost, charged=cost["reserve"].copy(),
                      before=before, program=None, before_restore=None, restore=None, closed=False)
@@ -261,7 +267,8 @@ def reserve(path, grant, before, *, journaled=False, owner=None):
 
 
 def _pending(units, grant, visit_id, journal):
-    visits = _unit(units, grant["scope"])["visits"]
+    record = _unit(units, grant["scope"])
+    visits = record["visits"]
     if not visits or visits[-1]["id"] != visit_id or encoded(visits[-1]["grant"]) != encoded(grant):
         raise ValueError("programming reservation or grant changed")
     visit = visits[-1]
@@ -271,7 +278,7 @@ def _pending(units, grant, visit_id, journal):
         raise ValueError("programming visit already ended")
     # Rebuild the reserved cost from all earlier charges while holding the
     # same lock as the pending record. A valid file digest cannot prove it.
-    targets, restore, limits = check_plan(grant["scope"])
+    targets, restore, limits = _visit_plan(visit, record)
     cost = _budget(units, grant["scope"], limits, pending=True)
     if encoded(cost) != encoded(visit.get("cost")):
         raise ValueError("programming reservation cost changed")
@@ -283,7 +290,7 @@ def _pending(units, grant, visit_id, journal):
         if program["verified"] is not True or not _verified(model, visit["before"], targets, program):
             raise ValueError("restoration requires a verified program")
         _check_journal(visit, "program", targets, program)
-        if "protected" not in _unit(units, grant["scope"]):
+        if "protected" not in record:
             for ptr in charges:
                 charges[ptr] -= bool(program["skipped"] & (1 << int(ptr)))
     if encoded(visit["charged"]) != encoded(charges):
@@ -323,7 +330,7 @@ def begin_restore(path, grant, visit_id, before, *, journal=None, owner=None):
         if not result or before is None or visit["before_restore"] is not None:
             raise ValueError("restoration unavailable or already started")
         visit["before_restore"] = before
-        _, restore, _ = check_plan(grant["scope"])
+        _, restore, _ = check_plan(grant["scope"], allow_reset=owner is not None and owner.reset)
         _check_images(grant["scope"]["model"], restore, visit)
         save()
 
@@ -353,10 +360,10 @@ def trace_words(model, image):
     return {str(p): image[str(p)] for p in (15, *shadow_pointers(model))}
 
 
-def _check_writes(visit, phase, entry):
+def _check_writes(visit, phase, entry, *, allow_reset=False):
     """Check each intent before publication and again when rebuilding history."""
     scope = visit["grant"]["scope"]
-    targets = check_plan(scope)[0 if phase == "program" else 1]
+    targets = check_plan(scope, allow_reset=allow_reset)[0 if phase == "program" else 1]
     before = visit["before" if phase == "program" else "before_restore"]
     model = scope["model"]
     history = entry["terminal"]
@@ -427,6 +434,13 @@ def _check_journal(visit, phase, targets, result):
             or encoded(history["words"]) != encoded(targets)
             or any(encoded(history[k]) != encoded(result[k]) for k in ("issued", "failed", "ambiguous", "skipped"))):
         raise ValueError("programming history disagrees with reconciliation")
+    if visit["grant"]["scope"]["reload"] == "general-call-reset":
+        steps = visit["log"][phase]
+        if (len(steps) != (3 if result["issued"] else 2) or steps[-1]["state"] != "CLEAN"
+                or any(step["session"] != visit["session"] for step in steps)
+                or result["issued"] and (encoded(steps[-1]) != encoded(entry["release"])
+                                         or not {"reset", "witness"} <= steps[-1].keys())):
+            raise ValueError("missing protected PROGRAM reset history")
     if result["issued"]:
         session, token = entry["session"], str(entry["token"])
         if "log" in visit:
@@ -477,7 +491,7 @@ def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, faile
     An issued bit always counts, including failed writes and matching ambiguous readback.
     """
     scope = grant["scope"]
-    program, restore, _ = check_plan(scope)
+    program, restore, _ = check_plan(scope, allow_reset=owner is not None and owner.reset)
     with _transaction(path, grant, owner) as (units, save):
         visit = _pending(units, grant, visit_id, journal)
         if phase != ("program" if visit["program"] is None else "restore"):
@@ -511,6 +525,6 @@ def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, faile
                 for ptr in targets:
                     visit["charged"][ptr] = sum(bool(visit[p]["issued"] & (1 << int(ptr)))
                                                 for p in ("program", "restore"))
-                _completed_charges(visit, scope)
+                _completed_charges(visit, scope, record)
         save(closing=visit["closed"])
         return result

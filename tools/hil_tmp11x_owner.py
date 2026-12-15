@@ -35,17 +35,109 @@ def check_cycle(unit, idle, witness):
         raise ValueError("missing or unrelated external PROGRAM power-cycle witness")
 
 
-def _check_release(reply, step, entry, visit, *, protected):
+def reset_request(unit, reset):
+    """Bind the independent observation to this unit and this confirmed attempt."""
+    return dict(cycle_request(unit, reset["idle"]), reset_req=reset["reply"]["req"], participants="75")
+
+
+def _retrieval_counts(visit, phase):
+    """Check cumulative counters against durable intents and required reads."""
+    entry = visit["journal"][phase]
+    history = entry["terminal"]
+    transfers = 0
+    minimum = len(visit["before"])
+    if phase == "restore":
+        # The first release was checked before admitting restoration. Include
+        # idle, ID, locked guard, issued words, postimage and fresh preimage.
+        first = visit["journal"]["program"]["terminal"]
+        transfers = first["result_writes"]
+        minimum = (first["result_reads"] + 3 + first["issued"].bit_count()
+                   + len(visit["program"]["after"]) + len(visit["before_restore"]))
+    minimum += len(history["originals"])
+    for i, intent in enumerate(entry["writes"]):
+        if (type(intent["writes"]) is not int or intent["writes"] != transfers
+                or type(intent["reads"]) is not int or intent["reads"] < minimum):
+            raise ValueError("inconsistent PROGRAM intent counters")
+        transfers += int(intent["observed"]["transfer"])
+        minimum = intent["reads"]
+        # CONFIG and guard precede unlock. Each subsequent write needs
+        # an idle read, as does a final location reported complete.
+        if i + 1 < len(entry["writes"]):
+            minimum += 2 if intent["kind"] == "shutdown" else 1
+        elif (intent["kind"] == "location" and intent["observed"]["transfer"]
+              and history["completed"] & (1 << intent["pointer"])):
+            minimum += 1
+    reads, writes = history["result_reads"], history["result_writes"]
+    if type(reads) is not int or reads < minimum or type(writes) is not int or writes != transfers:
+        raise ValueError("inconsistent PROGRAM retrieval counters")
+    return reads, writes
+
+
+def _check_reset(visit, phase, reset, generation, *, pending=False):
+    """Verify the same-boot idle proof and the two snapshots surrounding one broadcast."""
+    scope = visit["grant"]["scope"]
+    entry = visit["journal"][phase]
+    history = entry["terminal"]
+    result = visit["log"][phase][1]
+    request = reset["request"]
+    if (scope["reload"] != "general-call-reset" or scope["participants"] != "75"
+            or entry["session"] != visit["session"] or result["state"] != "PENDING"
+            or result["generation"] != generation or history["power_cycle_required"] is not False
+            or history["ambiguous"] or type(request) is not int or request != history["result_request"] + 4
+            or request > U32_MAX - 5):
+        raise ValueError("ineligible PROGRAM reset")
+    binding = dict(session=entry["session"], model=scope["model"], addr=75, id=visit["before"]["15"],
+                   type="end", status="OK", detail=0, rows=0, index=0)
+    idle = reset["idle"]
+    expect(idle, **binding, cmd="program-idle", req=request - 2, token=entry["token"], idle_verified=1)
+    reads, writes = _retrieval_counts(visit, phase)
+    reads += 1
+    calls = int(phase == "restore" and "release" in visit["journal"]["program"])
+    if not 0 < reads < U32_MAX - 256 or not 0 < writes < U32_MAX - calls - 1:
+        raise ValueError("insufficient PROGRAM counter capacity")
+    counts = dict(binding, cmd="xfer", reads=reads, pointer_writes=reads, data_writes=writes,
+                  retained_reads=0, mux_writes=0, alert_responses=0, saturated=0)
+    expect(reset["before"], **counts, req=request - 1, general_calls=calls)
+    if pending:
+        return
+    expect(reset["reply"], **binding, cmd="program-reset", req=request, token=entry["token"],
+           participants=75, idle_req=request - 2, attempted=1, aggregate_ack=1,
+           transfer_status="OK", transfer_detail=0, log_generation=generation, log_state="PENDING")
+    expect(reset["after"], **counts, req=request + 1, general_calls=calls + 1)
+
+
+def _check_reset_witness(unit, reset, witness):
+    expected = dict(reset_request(unit, reset), witnessed_general_call=True, same_target=True,
+                    stable_power=True, exclusive=True, no_writes=True)
+    if encoded(witness) != encoded(expected):
+        raise ValueError("missing or unrelated PROGRAM reset witness")
+
+
+def _check_release(reply, step, phase, visit, *, protected):
+    entry = visit["journal"][phase]
     history = entry["terminal"]
     issued = history["issued"]
     target = visit["before"]["15"]
     token = entry["token"] if step["session"] == entry["session"] else history["result_request"]
-    idle = step["idle"]
     scope = visit["grant"]["scope"]
+    if scope["reload"] == "general-call-reset":
+        reset = step["reset"]
+        if (not protected or step["session"] != entry["session"] or step["request"] != reset["request"] + 2
+                or "cycle" in step or "idle" in step or "idle_req" in reply):
+            raise ValueError("wrong PROGRAM reset release")
+        _check_reset(visit, phase, reset, step["generation"] - 1)
+        _check_reset_witness(scope["physical_unit"], reset, step["witness"])
+        idle = reset["idle"]
+        expect(reply, reset_req=reset["request"])
+    else:
+        if "reset" in step or "witness" in step or "reset_req" in reply:
+            raise ValueError("unexpected PROGRAM reset")
+        idle = step["idle"]
+        expect(reply, idle_req=idle["req"])
+        if protected:
+            check_cycle(scope["physical_unit"], idle, step.get("cycle"))
     expect(idle, cmd="program-idle", type="end", status="OK", token=token, session=step["session"],
            model=scope["model"], addr=75, idle_verified=1)
-    if protected:
-        check_cycle(scope["physical_unit"], idle, step.get("cycle"))
     previous = integer(idle, "req", 1, U32_MAX)
     if (step["token"] != token or previous >= step["request"]
             or (step["session"] == entry["session"] and previous <= history["result_request"])):
@@ -62,7 +154,7 @@ def _check_release(reply, step, entry, visit, *, protected):
             mismatch |= 1 << p
     integer(reply, "guard_at", 0, U32_MAX)
     expect(reply, cmd="program-reload", type="end", req=step["request"], session=step["session"],
-           model=scope["model"], addr=75, token=token, idle_req=previous, checked=issued, id=target,
+           model=scope["model"], addr=75, token=token, checked=issued, id=target,
            raw=target, compatible=1, guard_raw=0, failed_ptr="null", mismatched=mismatch, detail=mismatch,
            reloaded_locked=1, eeprom_unsafe=0, status="CONFIG_MISMATCH" if mismatch else "OK",
            log_generation=step["generation"], log_state="CLEAN")
@@ -132,7 +224,7 @@ def _check_history(record):
                 elif index == 1:
                     terminal = entry["terminal"]
                     if "protected" in record:
-                        budget._check_writes(visit, phase, entry)
+                        budget._check_writes(visit, phase, entry, allow_reset=record["protected"] is True)
                     state = "PENDING" if _pending(terminal) else "CLEAN"
                     if (type(terminal["result_request"]) is not int
                             or step["request"] != terminal["result_request"] or step["request"] <= steps[0]["request"]
@@ -142,7 +234,7 @@ def _check_history(record):
                     if (state != "PENDING" or encoded(step) != encoded(entry["release"])
                             or step["reload_sha256"] != digest(encoded(entry["reload"]))):
                         raise ValueError("invalid release")
-                    _check_release(entry["reload"], step, entry, visit, protected="protected" in record)
+                    _check_release(entry["reload"], step, phase, visit, protected="protected" in record)
                     state = "CLEAN"
                 if (step["generation"] != generation or step["state"] != state
                         or (index < 2 and (step["session"] != entry["session"] or step["token"] != entry["token"]))):
@@ -164,7 +256,7 @@ def _history(record):
 class Owner:
     """One exclusive direct boot. Select its fresh session before opening the controller."""
 
-    def __init__(self, path, grant, *, provision=False, checkpoint=None, verify=None):
+    def __init__(self, path, grant, *, provision=False, checkpoint=None, verify=None, reset=False):
         self.path, self.grant = path, grant
         self.grant_bytes = encoded(grant)
         self.checkpoint, self.verify = checkpoint, verify
@@ -176,7 +268,11 @@ class Owner:
                 raise ValueError("missing protected authority check")
             self.flash_sha256 = verify()
         scope = grant["scope"]
-        budget.check_plan(scope)
+        if reset and (checkpoint is None or scope["reload"] != "general-call-reset"):
+            raise ValueError("PROGRAM reset requires a protected unit and a matching grant")
+        self.reset = reset
+        self.general_calls = 0 if reset else None
+        _, _, limits = budget.check_plan(scope, allow_reset=reset)
         if scope["address"] != 75 or scope["route"] != "direct" or scope["peers"] != "none":
             raise ValueError("direct controller requires a single isolated target")
         self.unit, self.model = scope["physical_unit"], scope["model"]
@@ -198,13 +294,15 @@ class Owner:
                     raise ValueError("missing controller history")
                 _history(record)
                 if record["visits"] and not record["visits"][-1]["closed"]:
+                    if reset:
+                        raise ValueError("cannot resume PROGRAM reset across boots")
                     visit = record["visits"][-1]
                     budget._pending(units, grant, visit["id"], visit["journal"])
                     if checkpoint is not None and (record["controller"]["state"] != "PENDING"
                                                    or visit.get("flash_sha256") != self.flash_sha256):
                         raise ValueError("unfinished visit needs owner reconciliation")
                 elif checkpoint is not None:
-                    budget._budget(units, scope, budget.check_plan(scope)[2])
+                    budget._budget(units, scope, limits)
             head = record["controller"]
             if (head["unit"] != self.unit or head["model"] != self.model
                     or any(s == self.session for _, s in head["boots"])):
@@ -295,7 +393,8 @@ class Owner:
             if not self.ready:
                 raise ValueError("no live controller")
             self._load()
-            self.verify()
+            if self.verify() != self.flash_sha256:
+                raise ValueError("protected flash archive changed")
 
     def check_boot_claim(self):
         """Check the live issuer's durable intent before transmitting any A2 bytes."""
@@ -425,7 +524,7 @@ class Owner:
                 or encoded(dict(old, writes=entry["writes"], terminal=entry["terminal"])) != encoded(entry)
                 or not 0 <= len(entry["writes"]) - len(old["writes"]) <= 1):
             raise ValueError("protected journal history changed")
-        budget._check_writes(visit, phase, entry)
+        budget._check_writes(visit, phase, entry, allow_reset=self.reset)
         if intent or entry["terminal"] is not None:
             if (not intent or intent["action"] != "result" or not entry["terminal"]
                     or entry["terminal"]["result_request"] != intent["request"]
@@ -439,6 +538,58 @@ class Owner:
                 saved = dict(saved, observed=new["observed"])
             if encoded(saved) != encoded(new):
                 raise ValueError("protected write history changed")
+
+    def prepare_reset(self, visit_id, phase, journal, request, idle, before):
+        """Publish the one possible reset before sending it. No flash append occurs."""
+        with self._locked():
+            units, record = self._load()
+            visit = self._visit(units, visit_id, phase, journal)
+            _history(record)
+            if (not self.reset or self.state != "PENDING" or visit["session"] != str(self.session)
+                    or len(visit["log"][phase]) != 2):
+                raise ValueError("reset requires the original protected retrieval")
+            reset = dict(request=request, idle=idle, before=before)
+            _check_reset(visit, phase, reset, self.generation, pending=True)
+            head = record["controller"]
+            head["intent"] = dict(action="reset", visit=visit_id, phase=phase, token=journal[phase]["token"],
+                                  generation=self.generation, reset=reset)
+            self._save(units, head)
+
+    def confirm_reset(self, reply, after, journal):
+        """Keep the unresolved intent and the aggregate ACK through the witness wait."""
+        with self._locked():
+            units, record = self._load()
+            head = record["controller"]
+            intent = head["intent"]
+            if not self.reset or not intent or intent["action"] != "reset" or "reply" in intent["reset"]:
+                raise ValueError("no live PROGRAM reset intent")
+            phase = intent["phase"]
+            visit = self._visit(units, intent["visit"], phase, journal)
+            self.ready = False
+            reset = intent["reset"]
+            reset.update(reply=reply, after=after)
+            _check_reset(visit, phase, reset, self.generation)
+            self._save(units, head)
+            self.general_calls += 1
+            self.ready = True
+            return reset
+
+    def prepare_reset_release(self, journal, request, witness):
+        """Replace the live reset intent with a witnessed, single-use readback intent."""
+        with self._locked():
+            units, record = self._load()
+            head = record["controller"]
+            intent = head["intent"]
+            if not self.reset or not intent or intent["action"] != "reset" or "reply" not in intent["reset"]:
+                raise ValueError("no confirmed PROGRAM reset")
+            phase, reset = intent["phase"], intent["reset"]
+            visit = self._visit(units, intent["visit"], phase, journal)
+            if type(request) is not int or request != reset["request"] + 2:
+                raise ValueError("stale PROGRAM reset")
+            _check_reset(visit, phase, reset, self.generation)
+            _check_reset_witness(self.unit, reset, witness)
+            intent.update(action="release", generation=self.generation + 1, request=request, witness=witness)
+            self._save(units, head)
 
     def prepare(self, visit_id, phase, journal, action, request, *, idle=None, witnessed=False):
         """Publish before sending the first poll, result request or witnessed reload."""
@@ -462,7 +613,7 @@ class Owner:
                 previous = entry["admission_request"]
             elif action == "result" and self.state == "DISPATCH" and len(steps) == 1:
                 previous = steps[0]["request"]
-            elif action == "release" and self.state == "PENDING" and len(steps) == 2:
+            elif action == "release" and not self.reset and self.state == "PENDING" and len(steps) == 2:
                 _history(record)
                 if entry["session"] != str(self.session):
                     token = entry["terminal"]["result_request"]
@@ -493,7 +644,7 @@ class Owner:
             units, record = self._load()
             head = record["controller"]
             intent = head["intent"]
-            if not intent or not self.ready:
+            if not intent or not self.ready or intent["action"] == "reset":
                 raise ValueError("no live controller intent")
             phase, action = intent["phase"], intent["action"]
             visit = self._visit(units, intent["visit"], phase, journal)
@@ -522,10 +673,13 @@ class Owner:
                 step["terminal_sha256"] = digest(encoded(terminal))
             visit["log"].setdefault(phase, []).append(step)
             if action == "release":
-                step["idle"] = intent["idle"]
-                if self.checkpoint is not None:
-                    step["cycle"] = intent["cycle"]
-                _check_release(reply, step, entry, visit, protected=self.checkpoint is not None)
+                if self.reset:
+                    step.update(reset=intent["reset"], witness=intent["witness"])
+                else:
+                    step["idle"] = intent["idle"]
+                    if self.checkpoint is not None:
+                        step["cycle"] = intent["cycle"]
+                _check_release(reply, step, phase, visit, protected=self.checkpoint is not None)
                 step["reload_sha256"] = digest(encoded(reply))
                 entry = dict(entry, release=step, reload=reply)
                 if step["session"] != entry["session"]:

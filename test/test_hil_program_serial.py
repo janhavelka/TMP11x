@@ -328,7 +328,7 @@ class SerialFixture(unittest.TestCase):
             self.responses[i] = b"".join(frame(ticks.sub(shift, line.decode().split(" *")[0]))
                                          for line in reply.splitlines())
 
-    def paired_frames(self, mask, profiles, *, skip=False):
+    def paired_frames(self, mask, profiles, *, skip=False, reset=False):
         # Record actual Q2/R2 bytes on private fixture pipes. Keep the
         # fixture's first-use exchange completely outside the serial double.
         self.responses = [self.port.reply]
@@ -337,15 +337,18 @@ class SerialFixture(unittest.TestCase):
 
         async def record():
             async with native.runner.compiled_fixture(native.EXE, self.args.model, self.args.library, protocol=2,
-                                                      direct_program=True, program_mask=mask, program_pair=True) as session:
+                                                      direct_program=True, program_mask=mask, program_pair=True,
+                                                      reset_pair=reset) as session:
                 challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
-                await session._send(frame("A2 " + challenge[3:] + " 12 provision 1 CLEAN"))
-                await session.connect()
-                # The bench accepts a power event only on its second boot.
-                # Start it CLEAN before recording any of the serial requests.
-                session = await native.program._bench_restart(session)
-                challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
-                await session._send(frame("A2 " + challenge[3:] + " 37 open 1 CLEAN"))
+                if reset:
+                    await session._send(frame("A2 " + challenge[3:] + " 37 provision 1 CLEAN"))
+                else:
+                    await session._send(frame("A2 " + challenge[3:] + " 12 provision 1 CLEAN"))
+                    await session.connect()
+                    # The bench accepts a power event only on its second boot.
+                    session = await native.program._bench_restart(session)
+                    challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
+                    await session._send(frame("A2 " + challenge[3:] + " 37 open 1 CLEAN"))
                 await session.connect()
 
                 async def request(cmd):
@@ -382,9 +385,17 @@ class SerialFixture(unittest.TestCase):
                     idle = len(self.responses)
                     self.assertEqual(await request(f"program-idle {token} same-target exclusive sole-alias"), "OK")
                     self.assertEqual(await request("xfer"), "OK")
-                    await session._send(b"\x02")
-                    self.assertEqual(await session.reader.read(1), b"\x02")
-                    reload = f"program-reload {token} {idle} witnessed-power-cycle same-target stable-power exclusive no-writes"
+                    if reset:
+                        correlation = len(self.responses)
+                        cmd = f"program-reset {token} {idle} 75 same-target exclusive sole-alias confirm-general-call-reset"
+                        self.assertEqual(await request(cmd), "OK")
+                        assertion = "witnessed-general-call"
+                    else:
+                        await session._send(b"\x02")
+                        self.assertEqual(await session.reader.read(1), b"\x02")
+                        correlation = idle
+                        assertion = "witnessed-power-cycle"
+                    reload = f"program-reload {token} {correlation} {assertion} same-target stable-power exclusive no-writes"
                     for cmd in ("xfer", reload, "xfer", image, "xfer"):
                         self.assertEqual(await request(cmd), "OK")
 
@@ -394,8 +405,12 @@ class SerialFixture(unittest.TestCase):
         asyncio.run(capture())
         return requests
 
+    def resume(self, cycle):
+        with patch("secrets.randbelow", return_value=56):
+            return asyncio.run(finish_pending(self.args, self.log, power_cycle=cycle))
 
-class SerialBoot(SerialFixture):
+
+class SerialReload(SerialFixture):
     def test_witnessed_reload(self):
         self.finish_script(extra=3)
         self.port.chunk = 49
@@ -468,10 +483,6 @@ class SerialBoot(SerialFixture):
                     self.assertEqual(self.record()["controller"]["intent"]["action"],
                                      "result" if last == 149 else "release")
                     self.held()
-
-    def resume(self, cycle):
-        with patch("secrets.randbelow", return_value=56):
-            return asyncio.run(finish_pending(self.args, self.log, power_cycle=cycle))
 
     def test_finish_saved_result(self):
         self.job_script()
@@ -778,6 +789,8 @@ class SerialBoot(SerialFixture):
             self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
             self.held()
 
+
+class SerialDispatch(SerialFixture):
     def test_manual_program(self):
         # Repeated CONFIG/guard reads, then repeated BUSY after unlock
         # and both locations. A wait can elapse before the first reply.
@@ -1000,6 +1013,8 @@ class SerialBoot(SerialFixture):
             with self.subTest(request=request), self.assertRaises(ValueError):
                 budget._check_writes(visit, "program", entry)
 
+
+class SerialBoot(SerialFixture):
     def test_compiled_pointer_seven(self):
         cases = [(m, 128) for m in sorted(budget.MODELS)] + [("TMP117", 2)]
         for model, mask in cases:

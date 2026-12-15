@@ -545,9 +545,13 @@ program-reload TOKEN ID witnessed-general-call same-target stable-power exclusiv
    locked mismatch releases the controller with `CONFIG_MISMATCH` and
    cannot establish successful programming or restoration.
 
-Neither the reset permission nor the ACK survives reboot. This fixture
-has no power-cycle command or alternative witness. Preserve open charges
-on any uncertain outcome.
+The controller loses reset permission and ACK correlation on reboot.
+The [protected host rehearsal](testing.md#protected-program-reset-rehearsal)
+saves the reset intent before dispatch and requires counter snapshots
+on both sides of the reset. It reserves two additional request IDs for
+a full postimage and counters after locked readback. The host retains
+the evidence and blocks restart of any open reset visit. This fixture
+has no power-cycle command or alternative witness.
 
 ### Host controller restart
 

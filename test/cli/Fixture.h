@@ -105,6 +105,13 @@ struct Fixture {
       auto& f = *static_cast<Fixture*>(user);
       const auto status = TMP11x::test::FakeTmp11xBus::generalCall(addr, tx, length, timeout, &f.bus);
       if (!status.is(TMP11x::Err::I2C_NOT_STARTED)) f.increment(f.counts.generalCalls);
+#if TMP11X_CLI_PROGRAM_RESET
+      if (status.ok() && f.armRestoration) {
+        f.chip.armSession(f.programMask);
+        f.armRestoration = false;
+        f.shutdownArmed = true;
+      }
+#endif
       return status;
     };
   }
@@ -185,8 +192,10 @@ struct Fixture {
 #if TMP11X_CLI_DIRECT_PROGRAM
   ProgramMedium medium{};
 #endif
-#if TMP11X_CLI_PROGRAM_FIXTURE
+#if TMP11X_CLI_PROGRAM_FIXTURE || TMP11X_CLI_PROGRAM_RESET
   bool armRestoration{};
+#endif
+#if TMP11X_CLI_PROGRAM_FIXTURE
   tmp11x_cli::FixtureRestart restart{};
 #endif
   std::optional<TMP11x::TMP11x> successor;

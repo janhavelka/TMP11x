@@ -178,11 +178,13 @@ def check_grant(raw, args, review=None):
         if not isinstance(campaigns, list) or not all(isinstance(name, str) for name in campaigns):
             raise ValueError("invalid campaign list")
         programming = getattr(args, "program_words", None) is not None
-        reset_preview = programming and args.mode == "program-budget" and args.reload == "general-call-reset"
+        program_reset = programming and args.reload == "general-call-reset" and (
+            args.mode == "program-budget" or
+            (args.mode == "program-dispatch" and getattr(args, "confirm_general_call_reset", False) is True))
         host_segment = getattr(args, "mode", None) == "segment-fixture"
         segment = host_segment or bool(getattr(args, "segment_action", None))
         allowed = set(SEGMENT_ACTIONS) | {"observe"} if segment else GRANT_CLASSES
-        if reset_preview:
+        if program_reset:
             allowed = allowed | {"general-call-reset"}
         if provisioning:
             if (args.mode != "program-fixture" or not programming
@@ -219,9 +221,11 @@ def check_grant(raw, args, review=None):
                     raise Blocked("grant must match the selected alert-response capacity")
             elif args.capacity is not None or "capacity" in fields:
                 raise Blocked("general-call-reset takes no capacity")
-        elif reset_preview:
-            if args.bus_hz != 100000 or args.participants != "75":
-                raise Blocked("reset preview requires --participants 75 and --bus-hz 100000")
+        elif program_reset:
+            if getattr(args, "capacity", None) is not None or "capacity" in fields:
+                raise Blocked("general-call-reset takes no capacity")
+            if args.bus_hz != 100000 or getattr(args, "participants", None) != "75":
+                raise Blocked("PROGRAM reset requires --participants 75 and --bus-hz 100000")
         elif {"participants", "capacity"} & fields.keys() or getattr(args, "participants", None) is not None:
             raise Blocked("segment scope requires a segment selection")
         scratch = getattr(args, "scratch_write", None)
@@ -235,7 +239,7 @@ def check_grant(raw, args, review=None):
             for name in cycles.PROGRAM_FIELDS:
                 if fields.get(name) != getattr(args, name):
                     raise Blocked(f"grant and selected {name} differ")
-            cycles.check_plan({**fields, "address": address, "campaigns": campaigns}, preview=reset_preview)
+            cycles.check_plan({**fields, "address": address, "campaigns": campaigns}, allow_reset=program_reset)
         elif set(cycles.PROGRAM_FIELDS).intersection(fields):
             raise Blocked("programming fields require a programming selection")
         if programming or segment:

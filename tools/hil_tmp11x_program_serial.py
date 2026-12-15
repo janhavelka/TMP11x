@@ -7,12 +7,12 @@ import math
 
 from check_fixture_flash import check_program_files
 import hil_tmp11x_budget as budget
-from hil_tmp11x_images import _verified_application
+from hil_tmp11x_images import PROGRAM_CLASSES, _verified_application
 from hil_tmp11x_observations import (
     TRANSPORT_ERRORS, check_alert_history, check_captured_flags, expect, identity_fields,
     nullable_integer, shadow_pointers,
 )
-from hil_tmp11x_owner import Owner, check_cycle, cycle_request
+from hil_tmp11x_owner import Owner, check_cycle, cycle_request, reset_request
 from hil_tmp11x_power_on import WITNESS, check_power_on, validate_power_on
 from hil_tmp11x_program import _check_result, _order, _selection, _terminal_history, _write_intent
 from hil_tmp11x_protocol import ENVELOPE, ProtocolError, U32_MAX, integer
@@ -23,7 +23,10 @@ import hil_tmp11x_serial as serial
 
 def _image(args):
     row, image, inventory_sha = _verified_application(args, serial.INVENTORY)
-    if row["profile"] != "program" or row["protocol"] != 2:
+    reset = args.reload == "general-call-reset"
+    profile = "program-reset" if reset else "program"
+    classes = (*PROGRAM_CLASSES, "general-call-reset") if reset else PROGRAM_CLASSES
+    if row["profile"] != profile or row["protocol"] != 2 or sorted(row["route_classes"]) != sorted(classes):
         raise serial.Blocked("expected a direct S3 PROGRAM receipt")
     flash_sha = check_program_files(args.image, image, row, importing=True)
     if flash_sha != args.flash_sha256:
@@ -84,12 +87,15 @@ async def _admitted(args, transcript, *, mode="program-boot", record=None):
             or not math.isfinite(args.timeout) or not 0 < args.timeout <= 5):
         raise serial.Blocked("expected a bounded exclusive open on the enrolled S3 PROGRAM route")
     grant = _grant(args)
-    targets, restore, _ = budget.check_plan(grant["scope"])
+    reset = grant["scope"]["reload"] == "general-call-reset"
+    if reset != (getattr(args, "confirm_general_call_reset", False) is True) or (reset and mode != "program-dispatch"):
+        raise serial.Blocked("PROGRAM reset requires separate same-boot confirmation")
+    targets, restore, _ = budget.check_plan(grant["scope"], allow_reset=reset)
     for words in (targets, restore):
         _selection(args.model, words, args.acknowledge_traceability_loss)
     image = _image(args)
     expected = ExpectedTarget(args.library, image["source"], image["elf_sha256"],
-                              image["target"], args.model, args.address, protocol=2)
+                              image["target"], args.model, args.address, protocol=2, program_reset=reset)
 
     wire = None
     authority = encoded(grant)
@@ -101,7 +107,7 @@ async def _admitted(args, transcript, *, mode="program-boot", record=None):
             _quiet(wire)
         return image["flash_sha256"]
 
-    owner = Owner(args.ledger, grant, checkpoint=args.checkpoint, verify=verify)
+    owner = Owner(args.ledger, grant, checkpoint=args.checkpoint, verify=verify, reset=reset)
     if mode == "program-finish":
         if not owner.finish_only:
             raise serial.Blocked("expected a pending result for verification")
@@ -164,7 +170,10 @@ async def _reservation(args, transcript, *, witness, dispatch=False, record=None
     async with _admitted(args, transcript, mode=mode, record=record) as (session, owner, evidence):
         caps = (await session.observe("caps")).terminal
         size = len(shadow_pointers(owner.model))
-        _fields(caps, "offset addressed_reset eeprom_words trace clock_us retained_temp program")
+        _fields(caps, "offset addressed_reset eeprom_words trace clock_us retained_temp program" +
+                (" program_reset" if owner.reset else ""))
+        if owner.reset:
+            expect(caps, program_reset=1)
         expect(caps, status="OK", detail=0, id="null", program=1, retained_temp=0, trace=1, clock_us=1, eeprom_words=size,
                offset=int(size == 3), addressed_reset=int(size == 3))
         manual = await session._bounded(session._request, "job", "auto", "0")
@@ -189,13 +198,23 @@ def _fields(end, names):
         raise ProtocolError("unexpected PROGRAM terminal fields")
 
 
-async def _counts(session, target):
+async def _snapshot(session, target, calls):
     reply = await session._bounded(session._request, "xfer")
     end = reply.terminal
-    _fields(end, "pointer_writes data_writes reads retained_reads mux_writes saturated")
+    _fields(end, "pointer_writes data_writes reads retained_reads mux_writes saturated" +
+            (" general_calls alert_responses" if session.expected.program_reset else ""))
     expect(end, status="OK", detail=0, id=target, mux_writes=0, retained_reads=0)
     if session._counter_error:
         raise ProtocolError(session._counter_error)
+    if session.expected.program_reset:
+        expect(end, general_calls=calls, alert_responses=0)
+        if int(end["data_writes"]) + calls >= U32_MAX:
+            raise ProtocolError("aggregate PROGRAM write counter saturated")
+    return end
+
+
+async def _counts(session, target, calls=None):
+    end = await _snapshot(session, target, calls)
     return int(end["reads"]), int(end["data_writes"])
 
 
@@ -273,7 +292,7 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
     """Take one result. Never restart, release a charge or infer a reload here."""
     restoring = finish is not None
     phase = "restore" if restoring else "program"
-    targets = budget.check_plan(owner.grant["scope"])[1 if restoring else 0]
+    targets = budget.check_plan(owner.grant["scope"], allow_reset=owner.reset)[1 if restoring else 0]
     before = {row["ptr"]: int(row["raw"]) for row in capture.rows} if restoring else original
     target = before["15"]
     order, pending = _order(owner.model, targets, before)
@@ -299,7 +318,7 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
     expect(admission, req=int(capture.terminal["req"]) + 2, status="OK", detail=0, id=target,
            kind="PROGRAM", read_kind="null", token=2 if restoring else 1)
     token = admission["token"]
-    reads, writes = await _counts(session, target)
+    reads, writes = await _counts(session, target, owner.general_calls)
     if (reads, writes) != initial:
         raise ProtocolError("PROGRAM admission caused traffic")
     entry = dict(session=admission["session"], token=int(token), admission_request=int(admission["req"]),
@@ -343,7 +362,7 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
         active = status == "IN_PROGRESS"
         if not active and next_due is not None:
             raise ProtocolError("terminal PROGRAM poll still parked")
-        counts = await _counts(session, target)
+        counts = await _counts(session, target, owner.general_calls)
         delta = counts[0] - reads, counts[1] - writes
         if delta == (0, 1):
             if not eligible or (index < 2 and next_due is not None):
@@ -378,7 +397,7 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
 
     owner.prepare(visit, phase, journal, "result", session.last_request + 1)
     taken = await session._bounded(_take, session, token)
-    if await _counts(session, target) != (reads, writes):
+    if await _counts(session, target, owner.general_calls) != (reads, writes):
         raise ProtocolError("PROGRAM retrieval caused traffic")
     end = taken.terminal
     _result_fields(taken, targets)
@@ -397,6 +416,8 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
         if sum((b - a) & U32_MAX for a, b in zip(ticks, ticks[1:])) >= timeout_ms:
             raise ProtocolError("successful PROGRAM observations exceed job deadline")
     history = _terminal_history(taken, targets, plan)
+    if owner.reset:
+        history.update(result_reads=reads, result_writes=writes)
     if history["issued"]:
         _check_write_wait(history, history["originals"][-1]["at_ms"])
     history["last_read_ms"] = int(op["last_at"]) if "last_at" in op else None
@@ -443,7 +464,7 @@ def _preserved_alerts(previous, current):
         expect(current, **{k: previous[k] for k in ("first_source", "first_mode", "first_generation", "first_at")})
 
 
-def _check_reload(reply, model, target, history, reads, restarted):
+def _check_reload(reply, model, target, history, reads, restarted, *, reset=False):
     """Check the wire evidence before Owner checks the release, masks and stored words."""
     end = reply.terminal
     if len(reply.rows) != 2 or end["status"] not in ("OK", "CONFIG_MISMATCH"):
@@ -463,7 +484,8 @@ def _check_reload(reply, model, target, history, reads, restarted):
     expect(plan, **expected)
     issued = history["issued"]
     pointers = [p for p in range(1, 9) if issued & (1 << p)]
-    _fields(end, "token idle_req raw group compatible revision guard_raw guard_at failed_ptr checked mismatched "
+    correlation = "reset_req" if reset else "idle_req"
+    _fields(end, f"token {correlation} raw group compatible revision guard_raw guard_at failed_ptr checked mismatched "
             "reloaded_locked eeprom_unsafe route_may_clear log_generation log_state " +
             " ".join(f"readback_{p}" for p in pointers))
     expect(end, id=target, raw=target, route_may_clear=0xe000 if issued & 2 else 0)
@@ -549,40 +571,66 @@ def _check_new_flags(previous, current, raw, *, shutdown=None):
     _check_write_wait(shutdown, first)
 
 
-async def _reload(session, owner, visit, phase, counts, power_cycle, proof):
+async def _broadcast_reload(session, owner, visit, phase, idle, before, observe, proof):
+    """Keep the original boot and one unresolved intent until witnessed readback."""
+    journal = visit["journal"]
+    token = idle["token"]
+    owner.prepare_reset(visit["id"], phase, journal, session.last_request + 1, idle, before)
+    reply = (await session._bounded(session._request, "program-reset", token, idle["req"], "75",
+                                    "same-target", "exclusive", "sole-alias", "confirm-general-call-reset")).terminal
+    _fields(reply, "token participants idle_req attempted aggregate_ack transfer_status transfer_detail "
+            "log_generation log_state")
+    after = await _snapshot(session, idle["id"], owner.general_calls + 1)
+    reset = owner.confirm_reset(reply, after, journal)
+    with owner._locked():
+        owner._load()
+        owner.verify()
+        witness = await session._bounded(observe, reset_request(owner.unit, reset))
+    owner.prepare_reset_release(journal, session.last_request + 1, witness)
+    proof.update(reset=reset, witness=witness)
+    return reply["req"], "witnessed-general-call"
+
+
+async def _reload(session, owner, visit, phase, counts, observe, proof):
     journal = visit["journal"]
     entry = journal[phase]
     history = entry["terminal"]
     target = visit["before"]["15"]
     token = str(history["result_request"] if owner.finish_only else entry["token"])
     cached = "null" if owner.finish_only else target
+    if owner.reset and (owner.finish_only or history["power_cycle_required"]):
+        raise serial.Blocked("PROGRAM result cannot use general-call reload")
     idle = (await session._bounded(session._request, "program-idle", token,
                                    "same-target", "exclusive", "sole-alias")).terminal
     _fields(idle, "token idle_verified")
     expect(idle, token=token, id=cached, status="OK", detail=0, idle_verified=1)
     baseline = counts[0] + 1, counts[1]
-    if await _counts(session, cached) != baseline:
+    before = await _snapshot(session, cached, owner.general_calls)
+    if (int(before["reads"]), int(before["data_writes"])) != baseline:
         raise ProtocolError("unexpected PROGRAM idle traffic")
 
-    # A separate owner observes sensor power. Never put a power control
-    # on this port. Exclude another boot claim during the bounded callback.
-    with owner._locked():
-        owner._load()
-        owner.verify()
-        cycle = await session._bounded(power_cycle, cycle_request(owner.unit, idle))
-        check_cycle(owner.unit, idle, cycle)
-    owner.check_live()
-    if await _counts(session, cached) != baseline:
-        raise ProtocolError("traffic during external PROGRAM power cycle")
-    owner.prepare(visit["id"], phase, journal, "release", session.last_request + 1, idle=idle, witnessed=cycle)
-    reply = await session._bounded(session._request, "program-reload", token, idle["req"],
-                                   "witnessed-power-cycle", *WITNESS[1:])
-    after = await _counts(session, target)
+    if owner.reset:
+        request, assertion = await _broadcast_reload(session, owner, visit, phase, idle, before, observe, proof)
+    else:
+        # Exclude another boot claim during the external power-cycle observation.
+        with owner._locked():
+            owner._load()
+            owner.verify()
+            cycle = await session._bounded(observe, cycle_request(owner.unit, idle))
+            check_cycle(owner.unit, idle, cycle)
+        owner.check_live()
+        if await _counts(session, cached) != baseline:
+            raise ProtocolError("traffic during external PROGRAM power cycle")
+        owner.prepare(visit["id"], phase, journal, "release", session.last_request + 1, idle=idle, witnessed=cycle)
+        proof["cycle"] = cycle
+        request, assertion = idle["req"], "witnessed-power-cycle"
+    reply = await session._bounded(session._request, "program-reload", token, request, assertion, *WITNESS[1:])
+    after = await _counts(session, target, owner.general_calls)
     if after[1] != baseline[1]:
         raise ProtocolError("write during PROGRAM reload")
-    tick = _check_reload(reply, owner.model, target, history, after[0] - baseline[0], owner.finish_only)
+    tick = _check_reload(reply, owner.model, target, history, after[0] - baseline[0], owner.finish_only, reset=owner.reset)
     owner.acknowledge(reply.terminal, journal)
-    proof.update(idle=idle, cycle=cycle, reload=asdict(reply), reads=after[0], writes=after[1])
+    proof.update(idle=idle, reload=asdict(reply), reads=after[0], writes=after[1])
     return after, tick
 
 
@@ -608,10 +656,10 @@ def _scan_words(capture, previous):
     return words
 
 
-async def _capture_image(session, target, counts, tick, previous):
+async def _capture_image(session, target, counts, tick, previous, calls):
     """Capture on a live boot, carrying forward counters, time and retained flags."""
     capture = await session._bounded(session._request, "power-on-image", *WITNESS)
-    reads, writes = await _counts(session, target)
+    reads, writes = await _counts(session, target, calls)
     if writes != counts[1]:
         raise ProtocolError("write during PROGRAM image capture")
     check_power_on(capture, str(target), session.expected.model, reads - counts[0], programming=True)
@@ -623,7 +671,7 @@ async def _capture_image(session, target, counts, tick, previous):
     return words, capture, (reads, writes)
 
 
-async def _finish(session, owner, *, power_cycle, record=None):
+async def _finish(session, owner, *, power_cycle, reset_witness=None, record=None):
     """Finish only the current retrieval. A release alone never establishes the postimage."""
     visit, phase = owner.finish_visit()
     journal = visit["journal"]
@@ -640,9 +688,10 @@ async def _finish(session, owner, *, power_cycle, record=None):
             raise ProtocolError("expected the original PROGRAM retrieval counters")
         counts = session._last_counts["reads"], session._last_counts["data_writes"]
     if owner.state == "PENDING":
-        if not callable(power_cycle):
-            raise serial.Blocked("external PROGRAM power-cycle witness required")
-        counts, tick = await _reload(session, owner, visit, phase, counts, power_cycle, proof)
+        observe = reset_witness if owner.reset else power_cycle
+        if not callable(observe):
+            raise serial.Blocked("external PROGRAM reload witness required")
+        counts, tick = await _reload(session, owner, visit, phase, counts, observe, proof)
         if record:
             key = "finish" if phase == "program" or owner.finish_only else "restore_finish"
             record(log_generation=owner.generation, log_state=owner.state, **{key: proof})
@@ -655,7 +704,8 @@ async def _finish(session, owner, *, power_cycle, record=None):
         return proof
 
     previous = proof["reload"]["rows"][1] if "reload" in proof else history["preimage_alerts"]
-    after, capture, counts = await _capture_image(session, visit["before"]["15"], counts, tick, previous)
+    after, capture, counts = await _capture_image(session, visit["before"]["15"], counts, tick, previous,
+                                                 owner.general_calls)
     proof.update(capture=asdict(capture), reads=counts[0], writes=counts[1])
     args = owner.path, owner.grant, visit["id"]
     if history["issued"]:
@@ -674,17 +724,20 @@ async def _finish(session, owner, *, power_cycle, record=None):
     return proof
 
 
-async def program_and_restore(args, transcript, *, witness, power_cycle, record=None):
+async def program_and_restore(args, transcript, *, witness, power_cycle, reset_witness=None, record=None):
     """Run both reserved jobs on one exclusive boot. Only verified restoration closes the visit."""
     args = deepcopy(args)
     # Equal selections can only skip, since reservation checks the original
     # stored values against every restoration target before admitting a job.
-    if not callable(power_cycle) and args.program_words != args.restore_words:
+    if args.reload == "general-call-reset":
+        if power_cycle is not None or not callable(reset_witness):
+            raise serial.Blocked("PROGRAM reset requires an independent general-call witness only")
+    elif reset_witness is not None or (not callable(power_cycle) and args.program_words != args.restore_words):
         raise serial.Blocked("external PROGRAM power-cycle witness required")
     async with _program(args, transcript, witness=witness, record=record) as (session, owner, evidence):
         if record:
             record(**evidence)
-        finish = await _finish(session, owner, power_cycle=power_cycle, record=record)
+        finish = await _finish(session, owner, power_cycle=power_cycle, reset_witness=reset_witness, record=record)
         evidence.update(finish=finish, closed=False, log_generation=owner.generation, log_state=owner.state)
         if record:
             record(**evidence)
@@ -700,7 +753,7 @@ async def program_and_restore(args, transcript, *, witness, power_cycle, record=
                                  journal=journal, owner=owner)
         last = finish["capture"]
         fresh, capture, counts = await _capture_image(session, original["15"], (finish["reads"], finish["writes"]),
-                                                       int(last["rows"][-1]["at"]), last["terminal"])
+                                                       int(last["rows"][-1]["at"]), last["terminal"], owner.general_calls)
         budget.begin_restore(owner.path, owner.grant, visit, fresh, journal=journal, owner=owner)
         evidence["restore_preimage"] = dict(capture=asdict(capture), reads=counts[0], writes=counts[1])
         if record:
@@ -709,7 +762,7 @@ async def program_and_restore(args, transcript, *, witness, power_cycle, record=
                                   finish=finish, record=record)
         if record:
             record(restoration=restore, log_generation=owner.generation, log_state=owner.state)
-        restored = await _finish(session, owner, power_cycle=power_cycle, record=record)
+        restored = await _finish(session, owner, power_cycle=power_cycle, reset_witness=reset_witness, record=record)
         evidence.update(restoration=restore, restore_finish=restored, closed=restored["verified"],
                         log_generation=owner.generation, log_state=owner.state)
         return evidence

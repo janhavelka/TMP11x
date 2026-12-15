@@ -69,7 +69,10 @@ below before running them.
 | `hil_runner_owner` | [Rehearse direct dispatch](#direct-owner-rehearsal) on all six models. Check first enrollment, lost replies, stale history, reboot correlation, release and held charges. |
 | `hil_runner_boot` | [Replace the controller](../test/test_hil_boot.py) on the same powered fake, reopen the S3 partition and verify programming and restoration on all six models. Interrupt boot, power evidence and readback. |
 | `hil_runner_program_serial` | [Verify boot and reservation](#serial-program-boot) on a port double. Check the archive, grant, unit checkpoint, interrupted writes, pending history and paired closure. |
+| `hil_runner_program_dispatch` | [Check manual PROGRAM polls](#serial-program-dispatch), write order, lost replies and changes in authority. |
+| `hil_runner_program_reload` | [Verify witnessed reload](#serial-program-reload), readback, alert history and postimage after retrieval. |
 | `hil_runner_program_restore` | [Restore on the original stream](#serial-program-restoration). Check fresh capture, separate witnesses, interruption, held charges and closure. |
+| `hil_runner_program_reset` | [Rehearse paired resets](#protected-program-reset-rehearsal) on the protected port double. Check durable intent, physical attempt counters, external evidence, restart refusal and both holds. |
 | `hil_runner_program_cli` | Exercise both [PROGRAM operator commands](#program-operator-commands) on a port double. Check witness files, interrupted evidence and the review archive. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
@@ -392,9 +395,31 @@ Expect 24 reads, no further writes and generation 4 CLEAN. The
 [protocol](cli-protocol.md#native-program-general-call-reload) requires
 independent evidence for a real unit. No serial profile admits this test.
 
+### Protected PROGRAM reset rehearsal
+
+Run `python -B test/test_hil_program_reset.py build/p61/host/tmp11x_cli_program_reset_fixture.exe -v`
+after building the native reset target on Windows. The [test](../test/test_hil_program_reset.py)
+selects `--reset-pair 1` on the native process to rearm the fake for
+restoration. It replays the compiled Q2/R2 exchange on a port double.
+It substitutes the archive verifier and uses temporary owner files.
+It never adds a combined receipt to the inventory or opens a device.
+
+Expect a fresh idle check, one reset intent and one external observation
+for each possible unlock without a power-cycle veto. The TMP117 example
+changes THIGH and the data at pointer 8. The ACKs leave generations 3
+and 6 PENDING. Each independent witness names the same unit, boot,
+participant, token, idle request and reset request. Require locked
+readback and verify both full images. Expect two general calls, 66
+combined reads, eight data writes and generation 7 CLEAN after restoration.
+Complete skips use neither a reset nor its witness. Missing replies,
+changed authority and stale witnesses must preserve both charges and
+block resumption. Never substitute a power cycle for an uncertain reset.
+
 ### Serial PROGRAM boot
 
-Run `hil_runner_program_serial` under CTest or pass the compiled
+Run `hil_runner_program_serial`, `hil_runner_program_dispatch` and
+`hil_runner_program_reload` under CTest. To run all three groups
+together, pass the compiled
 `tmp11x_cli_direct_program_fixture` to
 [`test/test_hil_program_serial.py`](../test/test_hil_program_serial.py).
 This test replaces the serial driver, original grant, inventory,
@@ -782,8 +807,9 @@ device at 0x4B, no peers and 100000 Hz. Require `exclusive=yes` and
 `reload=general-call-reset` and `participants=75`. Omit ARA capacity and
 other campaigns. Each option may appear once. The result echoes the
 selected reset and participant. This estimate cannot reserve cycles or
-send a reset. The [native reset test](#native-program-general-call-reload)
-exercises the command separately.
+send a reset. The [protected rehearsal](#protected-program-reset-rehearsal)
+tests the paired reservation offline. The operator commands continue to
+require power cycles.
 
 | Grant field | Meaning |
 | --- | --- |

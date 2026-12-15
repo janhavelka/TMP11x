@@ -205,6 +205,7 @@ int main(int argc, char** argv) {
     if (key == "--segment-action" && !reset && value == "general-call-reset") { reset = true; continue; }
     if (key == "--participants" && !listed && value == tmp11x_cli::participants) { listed = true; continue; }
     if (key == "--exclusive" && !exclusive && value == "1") { exclusive = true; continue; }
+    if (key == "--reset-pair" && !pair && value == "1") { pair = true; continue; }
 #endif
     if (i + 1 < argc && std::string_view(argv[i + 1]) == "1") {
       if (key == "--first-use" && !firstUse) { firstUse = true; continue; }
@@ -335,7 +336,11 @@ int main(int argc, char** argv) {
   fixture.enableReset(fixture.config);
 #endif
   if (!fixture.enableProgram(programMask)) return 2;
-#if TMP11X_CLI_PROGRAM_FIXTURE
+#if TMP11X_CLI_PROGRAM_RESET
+  // Match S3 startup invalidation for the paired port replay only.
+  if (pair && !fixture.device.invalidateDeviceState().ok()) return 2;
+#endif
+#if TMP11X_CLI_PROGRAM_FIXTURE || TMP11X_CLI_PROGRAM_RESET
   fixture.armRestoration = pair;
 #endif
   fixture.advanceClock = true;

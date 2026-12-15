@@ -72,7 +72,10 @@ blocks hardware admission.
 Added a native PROGRAM test profile for a separately confirmed
 general-call reset. Verify the same unit after a fresh idle check
 and an independent reload witness. The offline `program-budget` command
-checks the separate reset grant. Serial profiles are unchanged.
+checks the separate reset grant. The protected owner now rehearses
+both resets on a port double. It records each intent before sending,
+checks the witness against that request and blocks interrupted visits.
+Serial profiles are unchanged.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.
 

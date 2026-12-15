@@ -118,8 +118,9 @@ The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
 It keys each visit by an owner-assigned physical unit and charges register
 pointers. A changed fixture, address or raw shadow cannot reset the count.
 The [offline check](testing.md#programming-budget) reads the ledger.
-Only the preview admits a general-call reload plan for participant 75.
-Reservation and history validation still require a power-cycle plan.
+The [protected reset rehearsal](testing.md#protected-program-reset-rehearsal)
+also reserves a general-call plan for participant 75. Ordinary reservations
+and the existing S3 PROGRAM profiles require a power-cycle plan.
 Writers hold an exclusive file lock through the budget check, file flush,
 sync and atomic replacement. A pending visit prevents a second reservation
 after the file lock is released. Ownership, reload and power-on capture
@@ -296,7 +297,7 @@ Before accepting a pending boot, reconstruct both debits and check the
 issued locations against that phase's grant, original words and ordered
 write intents. Even with zero issued locations, a possible unlock
 requires recorded shutdown and unlock transfers. Never append a write
-after retrieval. A fresh boot may
+after retrieval. On a power-cycle plan a fresh boot may
 finish the pending result with a witnessed release and supply missing
 post-reload trace words. It cannot start a restoration job. A visit
 interrupted before restoration stays open for owner reconciliation.
@@ -335,7 +336,8 @@ Start the write order again with the restoration targets while retaining
 cumulative adapter counts. Validate the second token and request order
 at admission and when rebuilding the protected history, even if both
 jobs skipped every word. Only verified restoration closes the visit.
-A fresh PENDING boot may finish the saved job but cannot start another.
+A fresh PENDING boot on a power-cycle plan may finish the saved job
+but cannot start another.
 
 The [operator commands](testing.md#program-operator-commands) check
 outstanding volatile restoration records before and after exclusive
@@ -354,9 +356,21 @@ boot arms a single reset. The CLI consumes permission before calling
 `generalCallReset` with the sole bound participant. The driver enforces
 the power-cycle veto and invalidates device state on any physical attempt.
 An on-time aggregate ACK with consistent counters leaves a request ID
-for a separate witnessed verification. Neither correlation is durable.
-The journal remains PENDING until complete locked readback. No reset
-or write is replayed from the journal.
+for a separate witnessed verification. The controller discards both
+correlations on reboot. Its journal remains PENDING until complete
+locked readback. No reset or write is replayed from the journal.
+
+The [host owner](../tools/hil_tmp11x_owner.py) records a reset intent
+in the protected unit ledger before the first request fragment. It
+binds the original retrieval, idle check and counter snapshot to that
+job. A matching ACK and a single new general call update the open
+intent without consuming a flash slot. Both locks cover the separate
+observer callback. The owner saves the witness and reset evidence
+in the release intent before requesting readback. It checks them
+again on release and when reconstructing history. Compare cumulative
+writes with the observed transfers in both jobs. Require the complete
+postimage before reconciliation. An interrupted reset visit blocks
+another boot even if the last controller record was CLEAN.
 
 ## Which code decides each register action
 

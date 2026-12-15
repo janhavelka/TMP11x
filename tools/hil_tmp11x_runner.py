@@ -43,6 +43,7 @@ class ExpectedTarget:
     model: str
     address: int
     protocol: int = 1
+    program_reset: bool = False
 
     def check_route(self, record):
         if (record["model"], record["addr"]) != (self.model, str(self.address)):
@@ -560,8 +561,12 @@ class ObservationSession:
         before = self._direct_observation_counts(initial)
         if fresh:
             # Refuse contradictory traffic before CONFIG can consume flags.
+            expect(initial, detail=0)
             fields = {*ENVELOPE, "status", "detail", "rows", "pointer_writes", "data_writes",
                       "reads", "retained_reads", "mux_writes", "saturated"}
+            if self.expected.program_reset:
+                fields.update(("general_calls", "alert_responses"))
+                expect(initial, general_calls=0, alert_responses=0)
             if set(initial) != fields or prior != "null" or any(before.values()) or self._retained_reads:
                 raise ProtocolError("expected untouched direct counters")
         if verify_scope:
@@ -571,6 +576,9 @@ class ObservationSession:
         expect(after, id=capture.terminal["id"])
         counts = self._direct_observation_counts(after)
         if fresh:
+            expect(after, detail=0)
+            if self.expected.program_reset:
+                expect(after, general_calls=0, alert_responses=0)
             if set(after) != fields:
                 raise ProtocolError("unexpected direct counters")
             if capture.rows:
@@ -948,9 +956,11 @@ class _ClockedFixtureInput:
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
                            stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
                            scratch_word=None, program_mask=None, program_pair=False, segment_action=None,
-                           direct_program=False):
+                           direct_program=False, reset_pair=False):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
+    if reset_pair and not (direct_program and program_pair):
+        raise ValueError("reset pair requires the dedicated direct PROGRAM fixture")
     if protocol != 1:
         options += ["--protocol", str(protocol)]
     if segment_action is not None:
@@ -963,7 +973,10 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
         if program_mask is None or live_clock or absent:
             raise ValueError("direct fixture requires an isolated PROGRAM dispatch")
         options += ["--first-use", "1"]
-        if program_pair:
+        if reset_pair:
+            options += ["--reset-pair", "1", "--segment-action", "general-call-reset",
+                        "--participants", "75", "--exclusive", "1"]
+        elif program_pair:
             options += ["--bench", "1"]
     elif program_pair:
         if program_mask is None:
