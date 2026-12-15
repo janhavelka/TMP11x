@@ -13,9 +13,12 @@ template<class SerialPort>
 std::size_t readBytes(SerialPort& port, std::uint8_t* out, std::size_t capacity) {
   std::size_t used = 0;
   if (!out) return used;
-  while (used < std::min(capacity, consoleChunk) && port.available() > 0) {
+  while (used < std::min(capacity, consoleChunk)) {
+    const int available = port.available();
+    if (available < 0) return SIZE_MAX;
+    if (!available) break;
     const int value = port.read();
-    if (value < 0) break;
+    if (value < 0) return SIZE_MAX;
     out[used++] = static_cast<std::uint8_t>(value);
   }
   return used;
@@ -25,7 +28,7 @@ template<class SerialPort>
 std::size_t writeBytes(SerialPort& port, const std::uint8_t* data, std::size_t size) {
   if (!data || !size) return 0;
   const int room = port.availableForWrite();
-  if (room <= 0) return 0;
+  if (room <= 0) return room < 0 ? SIZE_MAX : 0;
   return port.write(data, std::min({size, consoleChunk, static_cast<std::size_t>(room)}));
 }
 

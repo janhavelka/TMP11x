@@ -8,22 +8,36 @@ namespace tmp11x_cli {
 // and service the owner even when the host stops receiving.
 class CliConsole {
  public:
+  /// Zero progress is normal backpressure. A count beyond the offered
+  /// packet (including SIZE_MAX on transport failure) retires this stream.
+  /// On false, stop servicing this session and retain any pending history.
   template<class Port>
-  void turn(Cli& cli, Port& port) {
+  bool turn(Cli& cli, Port& port) {
+    if (failed_) return false;
     if (offset_ == size_ && !cli.pending()) {
       size_ = port.readBytes(input_, sizeof(input_));
+      if (size_ > sizeof(input_)) {
+        failed_ = true;
+        return false;
+      }
       offset_ = 0;
     }
     offset_ += cli.feed(input_ + offset_, size_ - offset_);
     cli.service();
-    cli.drain(&port, [](void* user, const std::uint8_t* bytes, std::size_t count) {
-      return static_cast<Port*>(user)->writeBytes(reinterpret_cast<const char*>(bytes), count);
+    struct Sink { Port& port; bool& failed; } sink{port, failed_};
+    cli.drain(&sink, [](void* user, const std::uint8_t* bytes, std::size_t count) {
+      auto& out = *static_cast<Sink*>(user);
+      const std::size_t n = out.port.writeBytes(reinterpret_cast<const char*>(bytes), count);
+      out.failed = n > count;
+      return out.failed ? std::size_t{0} : n;
     });
+    return !failed_;
   }
 
  private:
   std::uint8_t input_[64]{};
   std::size_t offset_{}, size_{};
+  bool failed_{};
 };
 
 inline void formatImageDigest(const std::uint8_t (&digest)[32], char (&imageId)[65]) {

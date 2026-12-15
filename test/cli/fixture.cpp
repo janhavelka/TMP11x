@@ -1,6 +1,6 @@
 #include "Fixture.h"
 #if TMP11X_CLI_DIRECT_PROGRAM
-#include "S3ProgramBoot.h"
+#include "S3ProgramExchange.h"
 #include "esp/PartitionDouble.h"
 #endif
 
@@ -130,36 +130,38 @@ int receive(std::uint8_t* bytes, unsigned capacity, bool& eof, bool waitForInput
 }
 
 #if TMP11X_CLI_DIRECT_PROGRAM
-// The pipe client cannot submit a CLI frame until it has answered this boot's
-// challenge. Read exactly one bounded line without consuming subsequent input.
-bool admit(std::optional<tmp11x_cli::S3ProgramBoot>& owner, tmp11x_cli::Platform& platform,
+struct BootPipe {
+  std::size_t writeBytes(const char* bytes, std::size_t size) {
+    bool failed = false;
+    const auto n = send(&failed, reinterpret_cast<const std::uint8_t*>(bytes), size);
+    return failed ? SIZE_MAX : n;
+  }
+  std::size_t readBytes(std::uint8_t* bytes, std::size_t size) {
+    bool eof = false;
+    const int n = receive(bytes, static_cast<unsigned>(size), eof, false);
+    return eof || n < 0 ? SIZE_MAX : static_cast<std::size_t>(n);
+  }
+};
+
+bool admit(std::optional<tmp11x_cli::S3ProgramExchange>& owner, tmp11x_cli::Platform& platform,
            bool firstUse) {
-  using Boot = tmp11x_cli::S3ProgramBoot;
+  using Boot = tmp11x_cli::S3ProgramExchange;
+  const auto now = [] {
+    const auto elapsed = std::chrono::steady_clock::now().time_since_epoch();
+    return static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+  };
+  BootPipe pipe;
   std::random_device random;
   const auto nonce = (std::uint64_t{random()} << 32) | random();
-  owner.emplace(nonce, cli_test::ProgramMedium::unit, platform.discoveryBinding->model,
+  owner.emplace(now(), nonce, cli_test::ProgramMedium::unit, platform.discoveryBinding->model,
                 firstUse ? Boot::Enrollment::VERIFIED_CLEAN_FIRST_USE : Boot::Enrollment::UNKNOWN);
-  const auto challenge = owner->challenge();
-  bool failed = false;
-  if (challenge.empty() || send(&failed, reinterpret_cast<const std::uint8_t*>(challenge.data()),
-                                challenge.size()) != challenge.size()) return false;
-  const auto deadline = std::chrono::steady_clock::now() + std::chrono::seconds(5);
-  char line[257];
-  std::size_t used{};
-  while (used < sizeof(line) && std::chrono::steady_clock::now() < deadline) {
-    bool eof = false;
-    std::uint8_t byte{};
-    const auto n = receive(&byte, 1, eof, true);
-    if (eof || n < 0) return false;
-    if (!n) continue;
-    line[used++] = static_cast<char>(byte);
-    if (byte == '\n') {
-      const auto previous = platform.session;
-      platform.programStorage = owner->accept({line, used}, platform.session);
-      return platform.programStorage.read && platform.session != previous;
-    }
+  while (owner->turn(pipe, now) == Boot::State::WAITING) {
+    std::this_thread::sleep_for(std::chrono::milliseconds(1));
   }
-  return false;
+  if (!owner->session() || owner->session() == platform.session) return false;
+  platform.session = owner->session();
+  platform.programStorage = owner->storage();
+  return true;
 }
 #endif
 }  // namespace
@@ -255,6 +257,11 @@ int main(int argc, char** argv) {
 #endif
 #if TMP11X_CLI_DIRECT_PROGRAM
   if (session || live || absent) return 2;
+#ifdef _WIN32
+  // Only the pipe branch of receive() can avoid a blocking CRT console read.
+  if (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) != FILE_TYPE_PIPE ||
+      GetFileType(GetStdHandle(STD_OUTPUT_HANDLE)) != FILE_TYPE_PIPE) return 1;
+#endif
 #else
   if (!session) {
     std::random_device random;
@@ -335,7 +342,7 @@ int main(int argc, char** argv) {
   // Blank partition at process creation only. A controller reset below keeps
   // the same powered sensor and partition and cannot authorize enrollment.
   resetS3Flash();
-  std::optional<tmp11x_cli::S3ProgramBoot> owner;
+  std::optional<tmp11x_cli::S3ProgramExchange> owner;
   if (!admit(owner, platform, firstUse)) return 1;
   unsigned cycles = 0;
   bool boundary = true;

@@ -139,6 +139,12 @@ class Transport {
   bool retired() const { return retired_; }
   tmp11x_example::BusFrames frames() const { return enabled_; }
 
+  bool freshSession(std::uint32_t hz, std::uint64_t session) const {
+    return chip_ == timing::Chip::s3 && enabled_.sessionOnly() && hz_ == hz && !retired_ &&
+           counts_.session == session && !counts_.dataWrites && !counts_.pointerWrites &&
+           !counts_.reads && !counts_.muxWrites;
+  }
+
   static void configure(TMP11x::Config& binding) {
     auto* bus = static_cast<Transport*>(binding.i2cUser);
     tmp11x_example::bindFrames<Transport>(binding, bus ? bus->enabled_ : tmp11x_example::BusFrames{});

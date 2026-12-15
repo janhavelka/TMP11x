@@ -178,9 +178,28 @@ The [native owner rehearsal](testing.md#direct-owner-rehearsal) uses a
 fresh boot session and saves possible advances outside the fixture.
 The [S3 boot gate](../examples/esp32/S3ProgramBoot.h) now checks the
 [challenge and response](cli-protocol.md#direct-program-boot) with
-the real storage backend on a native partition double. Firmware still
-needs a bounded transport, a trusted local binding and independent
-first-use permission. Keep the console closed on timeout or rejection.
+the real storage backend on a native partition double. The
+[S3 startup path](../examples/esp32/S3ProgramConsole.h) has native
+coverage through both adapters. No board entry point selects it.
+The observation path rejects the reserved `program` name even with
+all optional commands disabled.
+
+For integration, start a fresh exchange on an exclusive port with a
+fresh nonce, an independently trusted local unit label and exact BOM,
+and separate first-use permission. No ID read can supply these.
+Service one packet of up to 64 bytes per turn. Return zero for
+backpressure and `SIZE_MAX` for known loss or failure. Keep the
+console closed on timeout or rejection. Stop on a failed
+[`CliConsole::turn`](../examples/common/CliConsole.h) after admission.
+A fresh session must recheck the independent generation.
+
+Allow room for a full 257-byte request including LF before the first
+packet. The ordinary 256-byte S3 queues do not meet that bound. Both
+pinned USB receive paths can discard bytes on overflow without a
+read error. Require one outstanding frame, verified queue capacity
+and exclusive ownership. A port reporting no bytes cannot prove
+continuity. Recheck disconnect and reset handling before enabling USB.
+
 Never include the native bench controls. The host-only
 `provision-log` permission grants no board or upload access.
 Do not select the simulator flag on a board.

@@ -734,7 +734,9 @@ physically qualified. Retained TEMP reads, segment reset, SMBus alert
 response and locked scratch writes have host tests only. Example adapters
 gate these four operations independently. A fifth permission, `sessionWrite`,
 enables commissioning writes and defaults to off. EEPROM programming has
-host tests only. The [session recovery API](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#commissioning-job-evidence)
+host tests only. The [direct console tests](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#direct-program-test)
+cover owner admission and reload through both example adapters.
+The [session recovery API](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#commissioning-job-evidence)
 can restore a pending record, check idle and verify a witnessed reload.
 These operations never unlock the device or resume writes.
 

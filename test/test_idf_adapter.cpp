@@ -10,6 +10,8 @@
 #include <vector>
 
 namespace {
+constexpr tmp11x_cli::ObservationProfile reserved{"IDF", "esp32s3", "program", 8, 100000};
+static_assert(!reserved.validFrames() && !reserved.frames.sessionWrite);
 namespace demo = tmp11x_idf;
 namespace timing = demo::timing;
 using TMP11x::Err;
@@ -416,7 +418,8 @@ void consolePackets() {
   port.result = 0;
   CHECK(console.writeBytes(out, 8) == 0 && port.requested == 8);
   port.result = -1;
-  CHECK(console.readBytes(bytes.data(), 3) == 0 && port.requested == 3);
+  CHECK(console.readBytes(bytes.data(), 3) == SIZE_MAX && port.requested == 3);
+  CHECK(console.writeBytes(out, 3) == SIZE_MAX && port.requested == 3);
   CHECK(console.writeBytes(nullptr, 90) == 0 && port.requested == 3);
 }
 }  // namespace

@@ -326,6 +326,13 @@ For a separate application, set only the fields needed for an
 authorized operation before constructing the transport. Enabling a hook
 issues no traffic and grants no fixture access.
 
+The [direct PROGRAM startup test](testing.md#direct-program-test)
+checks the separate session-only adapter after owner admission.
+Its single direct target uses address `0x4B` at 100 kHz. Open the bus
+without discovery or initialization transfers. Keep ordinary register
+writes on their original allowlist. No current board profile enables
+this path. See the [firmware gates](firmware-cli-handoff.md#protocol-2-receipts).
+
 | Field | Frame and ownership |
 | --- | --- |
 | `generalCallReset` | One `06` byte to `00`. Account for all responders, including root devices reachable with a mux branch selected. Supply the complete instance list to `generalCallReset`. |

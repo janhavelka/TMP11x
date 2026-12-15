@@ -60,9 +60,10 @@ struct Port {
   int remaining = 100;
   int room = 100;
   std::size_t writeLimit = 64;
+  bool lost{};
   std::size_t accepted = 0;
   int available() const { return remaining; }
-  int read() { return --remaining; }
+  int read() { return lost ? -1 : --remaining; }
   int availableForWrite() const { return room; }
   std::size_t write(const std::uint8_t*, std::size_t size) {
     const auto count = std::min(size, writeLimit);
@@ -88,6 +89,12 @@ void boundedConsole() {
   CHECK(writeBytes(port, bytes.data(), bytes.size()) == 2 && port.accepted == 69);
   port.writeLimit = 0;
   CHECK(writeBytes(port, bytes.data(), bytes.size()) == 0 && port.accepted == 69);
+  port.room = port.remaining = -1;
+  CHECK(writeBytes(port, bytes.data(), 2) == SIZE_MAX);
+  CHECK(readBytes(port, bytes.data(), 2) == SIZE_MAX);
+  port.remaining = 1;
+  port.lost = true;
+  CHECK(readBytes(port, bytes.data(), 2) == SIZE_MAX);
 }
 
 }  // namespace

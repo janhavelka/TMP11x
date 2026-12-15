@@ -9,6 +9,8 @@
 #include <vector>
 
 namespace {
+constexpr tmp11x_cli::ObservationProfile reserved{"Arduino", "esp32s3", "program", 8, 100000};
+static_assert(!reserved.validFrames() && !reserved.frames.sessionWrite);
 using namespace tmp11x_arduino;
 using TMP11x::Err;
 using TMP11x::Status;

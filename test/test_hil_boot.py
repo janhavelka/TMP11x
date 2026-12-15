@@ -116,6 +116,20 @@ class Boot(unittest.TestCase):
         self.assertEqual(run.returncode, 2)
         self.assertFalse(run.stdout)
 
+    def test_pipelined_command_blocks_provisioning(self):
+        send = runner.FixtureSession._send
+
+        async def pipeline(session, data):
+            self.assertTrue(data.startswith(b"A2 "))
+            await send(session, data + frame("Q2 0 1 version"))
+
+        with patch.object(runner.FixtureSession, "_send", pipeline), self.assertRaisesRegex(
+                runner.ProtocolError, "EOF"):
+            self.execute()
+        self.assertEqual(self.record()["controller"]["intent"]["action"], "provision")
+        with self.assertRaises(ValueError):
+            Owner(self.path, self.grant())
+
     def test_stale_or_partial_challenge(self):
         budget.enroll(self.root / "ledger", UNIT, "TMP117", dict.fromkeys(budget.LOCATIONS, 0))
         owner = Owner(self.root / "ledger", self.grant(), provision=True)

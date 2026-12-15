@@ -24,6 +24,9 @@ struct ObservationProfile {
     static_assert(T <= sizeof target && B + T + P <= 36, "Observation image names too long");
     frames.retainedTemperature = std::string_view(profile) == "retained";
     frames.scratchWrite = std::string_view(profile) == "dedicated";
+    // Reserve the name even in ordinary builds. No observation startup
+    // path performs the independent PROGRAM owner exchange.
+    if (std::string_view(profile) == "program") return;
     frames.generalCallReset = std::string_view(profile) == "broadcast";
     frames.alertResponse = std::string_view(profile) == "ara";
     for (std::size_t i = 0; i < T; ++i) target[i] = chip[i];
@@ -60,7 +63,7 @@ struct ObservationProfile {
   }
 
   constexpr bool validFrames() const {
-    if (TMP11X_CLI_PROGRAM || TMP11X_CLI_SEGMENT) return false;
+    if (!target[0] || TMP11X_CLI_PROGRAM || TMP11X_CLI_SEGMENT) return false;
     if (frames.generalCallReset != TMP11X_CLI_BROADCAST || frames.alertResponse != TMP11X_CLI_ARA ||
         frames.sessionWrite || frames.scratchWrite != TMP11X_CLI_SCRATCH) return false;
     return (!frames.retainedTemperature && !TMP11X_CLI_DEDICATED) ||

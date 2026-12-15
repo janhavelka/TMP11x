@@ -299,7 +299,8 @@ Use the native `tmp11x_cli_direct_program_fixture` with
 `--protocol 2 --program-mask 260 --first-use 1 --clock fixed`.
 Answer the [boot challenge](cli-protocol.md#direct-program-boot)
 with session 37 and `provision 1 CLEAN` as in the
-[golden test](../test/cli/test_golden.py). Then send
+[golden test](../test/cli/test_golden.py). Wait for the matching unblocked
+R2 session before sending
 [these requests](../test/cli/program-direct.in) on stdin. The fresh
 fake is at address 75. Expect a refused start before capture, nine
 preimage reads, four data writes and one idle proof. The fake stays
@@ -322,6 +323,20 @@ dispatch records and the final usable pages. The [direct harness](../test/cli/di
 reopens the partition with a new controller on each model, rejects stale
 generations before bus use and verifies reload from the pending plan.
 These checks do not establish physical flash durability.
+
+The [S3 console tests](../test/cli/s3_console.cpp) in that target run
+the owner exchange, bind, preimage, confirmed polls and result through
+Wire and IDF transports backed by the powered fake. Both restore
+PENDING with fresh controllers on all six models. A separate lost
+unlock ACK retires each adapter with zero issued locations. Require
+fresh idle proof and a witnessed locked reload even in that case.
+
+Exercise one-byte fragments, backpressure, timeout across clock wrap,
+queued input, oversized frames and port loss. Require no controller
+open before admission. A failed open, mixed permissions or wrong
+rate cannot start the console. After a read or write error, repeated
+turns must leave the port and sensor untouched. Run `hil_runner_boot`
+to check that a command sent alongside A2 leaves enrollment unresolved.
 
 ### Direct owner rehearsal
 

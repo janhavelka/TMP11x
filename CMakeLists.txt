@@ -323,7 +323,7 @@ if(TMP11X_BUILD_TESTS)
     endforeach()
     add_test(NAME cli_${profile}_cpp COMMAND tmp11x_cli_${profile}_test)
   endforeach()
-  target_sources(tmp11x_cli_direct_program_test PRIVATE test/cli/s3_storage.cpp)
+  target_sources(tmp11x_cli_direct_program_test PRIVATE test/cli/s3_storage.cpp test/cli/s3_console.cpp)
   foreach(target tmp11x_cli_direct_program_test tmp11x_cli_direct_program_fixture)
     target_sources(${target} PRIVATE test/cli/esp/PartitionDouble.cpp examples/esp32/S3ProgramStorage.cpp
                                       examples/esp32/S3ProgramBoot.cpp)

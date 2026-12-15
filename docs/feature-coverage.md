@@ -66,6 +66,9 @@ The [external owner tests](testing.md#direct-owner-rehearsal) check
 the independent generation across lost replies and process exits.
 The [boot tests](../test/test_hil_boot.py) use the S3 backend on a
 partition double to verify both reloads after controller replacement.
+The [adapter tests](../test/cli/s3_console.cpp) also drive the direct
+console through Wire and IDF doubles from enrollment to verified
+reload, including loss of the unlock acknowledgement.
 Missing readback leaves the visit open.
 Programming remains disabled in firmware.
 

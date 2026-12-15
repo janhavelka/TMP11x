@@ -40,6 +40,9 @@ and checks the original result request on a restored session.
 The direct fixture now requires a fresh owner exchange before accepting
 commands. The native runner can reopen the S3 partition double after
 controller replacement and verify both reloads on the same fake.
+Added bounded direct startup tests through Wire and IDF doubles.
+A reported port error now retires the CLI stream, including when
+a second command is already buffered.
 
 Added `program-fixture` to rehearse one PROGRAM job over native pipes.
 The runner checks a simulated grant, reserves programming and restoration

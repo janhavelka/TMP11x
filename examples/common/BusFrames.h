@@ -12,6 +12,10 @@ struct BusFrames {
   bool scratchWrite{};
   bool sessionWrite{};
 
+  constexpr bool sessionOnly() const {
+    return sessionWrite && !scratchWrite && !retainedTemperature && !generalCallReset && !alertResponse;
+  }
+
   bool allowsWrite(WriteClass kind) const {
     return kind == WriteClass::ORDINARY || (kind == WriteClass::SCRATCH && scratchWrite) ||
            (kind == WriteClass::SESSION && sessionWrite);

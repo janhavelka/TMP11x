@@ -265,6 +265,8 @@ Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_
   const auto* binding = platform_.discoveryBinding;
   programBlocked_ = platform_.protocol != Protocol::V2 || platform_.bindMask != 8 || platform_.discoverMask != 8 ||
                     platform_.busHz != 100000 || !binding || binding->i2cAddress != 0x4B ||
+                    !binding->i2cSessionWrite || binding->i2cScratchWrite || binding->i2cReceive ||
+                    binding->i2cGeneralCall ||
                     !device_.isBound() || device_.identityInfo().i2cAddress != 0x4B ||
                     device_.identityInfo().model != binding->model;
   TMP11x::ProgramPlan plan{};

@@ -103,6 +103,12 @@ class WireTransport {
 
   TransferCounts snapshot() const { return counts_; }
 
+  // A direct commissioning owner starts with an unused controller.
+  bool freshSession(std::uint32_t hz, std::uint64_t) const {
+    return enabled_.sessionOnly() && sclHz_ == hz && !retired_ &&
+           !counts_.dataWrites && !counts_.pointerWrites && !counts_.reads && !counts_.otherTransfers;
+  }
+
   static void configure(TMP11x::Config& binding) {
     auto* bus = static_cast<WireTransport*>(binding.i2cUser);
     tmp11x_example::bindFrames<WireTransport>(binding, bus ? bus->enabled_ : tmp11x_example::BusFrames{});

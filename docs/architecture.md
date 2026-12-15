@@ -181,6 +181,16 @@ Flash cannot detect rollback of the complete log together with the owner's
 generation. The [native runner](#external-program-owner) exercises this
 exchange over pipes. The serial boot path is still outstanding.
 
+The [S3 startup code](../examples/esp32/S3ProgramConsole.h) first drives
+a [bounded exchange](../examples/esp32/S3ProgramExchange.h) with no I2C
+controller. Only an admitted session can request an unused adapter at
+100 kHz. The application opens one direct address without a probe.
+Binding uses the original BOM and address 75. Rebinding retains those
+same callbacks. The console owns the device, binding and storage until
+teardown. Keep the adapter, handles, time source and exclusive port
+alive throughout. After transport loss discard the whole console.
+Never construct another parser over the same boot or clear the log.
+
 The [backend](../examples/esp32/S3ProgramStorage.cpp) scans 4096 slots
 once on open. Generation N belongs in slot N − 1. Every preceding record
 must be intact, the transitions must be legal and the remaining space

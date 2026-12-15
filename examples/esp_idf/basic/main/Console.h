@@ -22,7 +22,7 @@ class Console {
   }
  private:
   static constexpr std::size_t packet = 64;
-  static std::size_t progress(int count) { return count > 0 ? static_cast<std::size_t>(count) : 0; }
+  static std::size_t progress(int count) { return count < 0 ? SIZE_MAX : static_cast<std::size_t>(count); }
   Port& port_;
 };
 

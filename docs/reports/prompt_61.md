@@ -1744,6 +1744,82 @@ the installed esptool 5.3.0.
 | Reference, register, ledger and package commands in [Storage checks](#storage-checks) | Passed 14 pinned PDFs, six maps, 35 ledger tests and nine package regressions. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, local links, 70 stages, 40 promptset regressions and whitespace. |
 
+## S3 PROGRAM startup
+
+Phase b continues from `c7621654cf49ce510f96ff24fcf25ccb42a26f48`.
+Checked all 34 paths, parent `2211c96` and subject of the preceding
+request. The wrapper passed 74 native tests on those edits before
+commit. Its log confirmed commit at 08:24:56 and main equality with
+origin/main at 08:25:00 Prague time on 2026-12-15.
+
+Reused the [entry evidence](#input-evidence) for `cli-full-features`
+and `hil-runner-v2`. Rechecked the clean local TMP1x2 runner at
+`0d5b1ab0858db48cb7ce5210097498e2b95461ca`. Its firmware check gives
+no authority to open a programming session. Rechecked the EEPROM
+unlock sequences and EUN tables in SBOS740A pp. 17-18 and 29,
+SNOSD82D pp. 18-19 and 30 and SNIS236 pp. 20-21 and 37. The existing
+[register rules](../../examples/common/RegisterPolicy.h) still separate
+ordinary writes, locked scratch and commissioning. No driver change.
+
+The [pipe fixture](../../test/cli/fixture.cpp) now uses the same
+[pre-console exchange](../../examples/esp32/S3ProgramExchange.h)
+as the [S3 startup code](../../examples/esp32/S3ProgramConsole.h).
+The five-second deadline covers partial transmission, a single reply
+and storage validation. The owner must wait for the unblocked session
+before Q2. Corrected the [golden client](../../test/cli/test_golden.py)
+which previously sent requests with A2. A [runner regression](../../test/test_hil_boot.py)
+checks that a queued bootstrap leaves provisioning unresolved.
+
+Only a matching owner exchange can call the controller opener. The
+binding uses the copied unit label, exact BOM, one address at 100 kHz,
+a fresh transport and only the session option. The [direct CLI](../../examples/common/Tmp11xCli.cpp)
+blocks a missing session callback or conflicting optional callbacks.
+The observation startup rejects the reserved `program` name.
+[Native tests](../../test/cli/s3_console.cpp) exercise both real adapter
+templates on SDK doubles, the partition double and the fake device.
+On all six models, two issued words survive controller replacement
+and verify after fresh idle proof and a witnessed power cycle. A lost
+unlock ACK retires each adapter and still requires verification even
+with no issued location.
+
+Two independent read-only reviews identified the same failure.
+[`CliConsole`](../../examples/common/CliConsole.h) trusted a read count
+of `SIZE_MAX` after admission. The next turn could parse stale bytes
+and advance beyond the receive buffer. Verified the path and changed
+the console to retire on an invalid read or write count. Both port
+helpers preserve negative errors. Regression tests repeat turns after
+failure with another request queued and check zero sensor traffic.
+
+The pinned Arduino 3.3.11 `cores/esp32/HWCDC.cpp` lines 226-239,
+415-418 and 528-623 and IDF 5.5.5
+`components/esp_driver_usb_serial_jtag/src/usb_serial_jtag.c` lines
+146-151 and 242-290 show why USB remains a separate gate. RX queue
+exhaustion can silently lose data. HWCDC can replace output on
+disconnect. See the [capacity and continuity requirements](../firmware-cli-handoff.md#protocol-2-receipts).
+No firmware entry point, serial permission or accepted image changed.
+
+### Startup checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0, Python 3.12.10 and managed
+PlatformIO 6.2.0. Artifacts are under `build/p61/gate`. The first
+test needed a seeded fake cell image and the actual first confirmed
+poll ID for reopening. The cross-builds caught an Arduino `cli()`
+macro collision and a possibly uninitialized packet in the silent
+IDF probe. Renamed the accessor to `processor()`, initialized the
+buffer and repeated both builds. Managed PlatformIO reported the uv
+cache access warning and used installed esptool 5.3.0.
+
+| Check | Result |
+| --- | --- |
+| `python -B build/p61/gate/focused.py configure build headers`, then `python -B build/p61/gate/focused.py ctest` | Same Release selection as [Boot checks](#boot-checks) in `build/p61/host`. Built 30 targets and header checks. Passed 44/44 tests in 152.68 s after review. Exact commands start `configure.log`, `build.log`, `headers.log` and `ctest.log`. |
+| `python -B test/test_hil_boot.py build/p61/host/tmp11x_cli_direct_program_fixture.exe`, `.\build\p61\gate\trap.ps1` | 11 boot tests passed. Release with `-fsanitize=undefined -fsanitize-undefined-trap-on-error` in `build/p61/gate/trap` passed both adapters, PROGRAM, direct PROGRAM, PROGRAM golden, owner and boot, 7/7 in 44.30 s. |
+| `.\build\p61\gate\arduino.ps1`, `.\build\p61\gate\idf.ps1`, `python -B build/p61/gate/check_links.py` | Repeated after the console fix. All 21 workflow selections and ten existing S3 CLI links passed. No PROGRAM grammar in BIN or ELF. All ten dirty receipts rejected. |
+| `.\build\p61\gate\final\final-arduino.ps1`, `.\build\p61\gate\final\target-idf.ps1`, `python -B build/p61/gate/final/layout.py` | Both compilers instantiated startup against the actual transport types. `xtensa-esp32s3-elf-nm -C` showed `checkStartup` in both link objects. The isolated probes discarded that function and the command processor. Boot and storage symbols, one app, table MD5, full Arduino merged image and IDF flash list passed. Last sectors end at 0x61000 and 0x40000, both below 0x290000. |
+| `python -B build/p61/gate/probe.py`, `python -B build/p61/gate/example.py`, `python -B build/p61/gate/bench.py 2`, `python -B build/p61/gate/cancel.py` | Twelve fresh opens across six models, PENDING 3, CLEAN 7 and eight cancellation boundaries passed. |
+| Runner, serial, serial segment, budget and firmware image checks in [Storage checks](#storage-checks) | Passed 70, 50, eight, 16 and 18 tests. Replayed `python -B build/p61/serial/examples.py` against ten clean flash sets and all 52 accepted v1 rows including four with trace. |
+| Reference, register, ledger and package commands in [Storage checks](#storage-checks) | Passed 14 pinned PDFs, six maps, 35 ledger tests and nine package regressions. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.

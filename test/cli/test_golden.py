@@ -54,9 +54,13 @@ def trial(executable, name, args, *, protocol=1, requests=None):
                 body = b"B2 " + identity
                 assert challenge == body + b" *" + checksum(body) + b"\n"
                 authority = b"A2 " + identity + b" 37 provision 1 CLEAN"
-                out, err = process.communicate(authority + b" *" + checksum(authority) + b"\n" + wire)
+                process.stdin.write(authority + b" *" + checksum(authority) + b"\n")
+                process.stdin.flush()
+                banner = process.stdout.readline(1025)
+                assert fields(banner, 2)["program_blocked"] == "0"
+                out, err = process.communicate(wire)
                 assert process.returncode == 0
-                completed = subprocess.CompletedProcess(process.args, process.returncode, out, err)
+                completed = subprocess.CompletedProcess(process.args, process.returncode, banner + out, err)
             finally:
                 timer.cancel()
                 if process.poll() is None:

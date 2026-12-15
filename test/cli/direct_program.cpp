@@ -3,6 +3,7 @@
 #include "S3ProgramStorage.h"
 
 void checkS3Storage(const TMP11x::ProgramPlan& plan);
+void checkS3Console();
 void resetS3Flash();
 
 namespace {
@@ -37,7 +38,7 @@ tmp11x_cli::Platform setup(Fixture& f) {
 
 void admission() {
   static_assert(!tmp11x_cli::ObservationProfile{"IDF", "esp32s3", "dedicated", 8, 100000}.validFrames());
-  for (int fault = 0; fault < 6; ++fault) {
+  for (int fault = 0; fault < 10; ++fault) {
     Harness h(Model::TMP117, [fault](Fixture& f) {
       auto p = setup(f);
       if (fault == 0) p.programStorage = {};
@@ -45,6 +46,10 @@ void admission() {
       if (fault == 2) p.busHz = 400000;
       if (fault == 3) p.discoverMask |= 1;
       if (fault == 4) p.bindMask |= 1;
+      if (fault == 6) f.config.i2cSessionWrite = nullptr;
+      if (fault == 7) f.config.i2cScratchWrite = f.config.i2cWrite;
+      if (fault == 8) f.config.i2cGeneralCall = f.config.i2cWrite;
+      if (fault == 9) f.config.i2cReceive = Fixture::receive;
       return p;
     }, fault == 5 ? 0x48 : 0x4B);
     CHECK(field(h.banner, "program_blocked", "1"));
@@ -542,6 +547,7 @@ void noUnlock() {
 }  // namespace
 
 int main() {
+  checkS3Console();
   admission();
   verify();
   failures();

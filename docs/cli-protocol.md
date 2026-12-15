@@ -361,8 +361,11 @@ would lose the owner's programming lockout.
 Only the native direct PROGRAM fixture performs this exchange before
 starting the command processor. It uses private pipes to the exclusive
 owner. Existing firmware and ordinary v1/v2 sessions have no such prefix.
-The [boot gate](../examples/esp32/S3ProgramBoot.cpp) sends B2 once and
-accepts one A2 line within the fixture's five-second deadline.
+The [exchange](../examples/esp32/S3ProgramExchange.h) sends B2 once.
+One five-second deadline covers partial writes, one A2 line and the
+[boot gate's](../examples/esp32/S3ProgramBoot.cpp) storage validation.
+Expiry at the boundary fails. A late storage call may already have
+provisioned flash. Keep the owner intent until reconciled.
 
 ```text
 B2 NONCE UNIT MODEL 75 100000 *hhhhhhhh
@@ -386,8 +389,11 @@ PENDING also requires the original session, token, first poll request
 and result request in that order. Never send an open reply for DISPATCH
 or an unresolved intent. A partial, invalid or unexpected first line
 ends the attempt. A Q2 bootstrap cannot substitute for A2. Require the
-matching R2 session before issuing any command. The checksum detects
-corruption and supplies no authentication.
+matching R2 session before issuing any command. A suffix in the same
+packet or queued at the next read after LF ends the exchange before
+storage access. That check cannot exclude later arrivals. Use an
+exclusive stream and send only one request at a time. The checksum
+detects corruption and supplies no authentication.
 
 ### Direct PROGRAM verification
 
