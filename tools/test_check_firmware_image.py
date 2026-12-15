@@ -47,7 +47,8 @@ def fixture_check(image):
             "--target", "esp32s3", "--revision", revision, "--cli"]
 
 
-def fixture_v2(image, tag=V2_TAG, *, profile="retained", elf_tag=None, omit=None, scratch=False, segment=b""):
+def fixture_v2(image, tag=V2_TAG, *, profile="retained", backend="IDF", elf_tag=None, omit=None,
+               scratch=False, segment=b""):
     """Keep the shared route table even for a missing or narrower board declaration."""
     check = fixture_check(image)
     elf = b"\x7fELFcli" + (tag if elf_tag is None else elf_tag) + segment
@@ -62,7 +63,7 @@ def fixture_v2(image, tag=V2_TAG, *, profile="retained", elf_tag=None, omit=None
     payload.extend(tag)
     image.with_suffix(".elf").write_bytes(elf)
     image.write_bytes(payload + hashlib.sha256(payload).digest())
-    return [*check, "--backend", "IDF", "--profile", profile]
+    return [*check, "--backend", backend, "--profile", profile]
 
 
 def fixture_table(entries, readonly=()):
@@ -331,7 +332,7 @@ class FirmwareImageTests(unittest.TestCase):
             self.assertIn(b"retained-temp permission", result.stderr)
             self.assertFalse(receipt.exists())
 
-    def test_host_grammar_has_no_firmware_profile(self):
+    def test_other_profiles_exclude_program_and_fixture_controls(self):
         build = ROOT / "build"
         build.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=build) as directory:
@@ -568,6 +569,94 @@ class FirmwareImageTests(unittest.TestCase):
             table = fixture_table(entries, (b"tmp11x_unit",))
             self.assertEqual(table, program_table(backend == "Arduino"))
             self.assertEqual(hashlib.sha256(table).hexdigest(), PROGRAM_TABLE_DIGEST[backend])
+
+    def test_program_receipts_need_owner_grammar_and_flash_set(self):
+        routes = [*V2_ROUTES[:-1], "nonvolatile", "traceability-loss"]
+        grammar = (b"start program MS MASK MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET "
+                   b"DATA DATA DATA DATA confirm-nonvolatile LOSS\0program-step TOKEN confirm-nonvolatile\0"
+                   b"acknowledge-traceability-loss\0program-idle\0TOKEN same-target exclusive sole-alias\0"
+                   b"program-reload\0TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes\0"
+                   b"B2 %llu %s %s 75 100000\0tmp11x_unit\0tmp11x_log\0tmp11x_first\0"
+                   b"physical_unit\0program_blocked\0log_state\0log_generation\0")
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        for backend in ("IDF", "Arduino"):
+            with self.subTest(backend=backend), tempfile.TemporaryDirectory(dir=build) as directory:
+                out = Path(directory)
+                arduino = backend == "Arduino"
+                image = out / ("firmware.bin" if arduino else "tmp11x_observation.bin")
+                receipt = out / "image-receipt.json"
+                inventory = out / "inventory.json"
+                record = ["--record", receipt, "--address-mask", "8", "--bus-hz", "100000"]
+                table = program_table(arduino)
+                if not arduino:
+                    (out / "bootloader").mkdir()
+                    (out / "partition_table").mkdir()
+                    (out / "flasher_args.json").write_text(json.dumps(fixture_idf_args()))
+                partitions = out / ("partitions.bin" if arduino else "partition_table/partition-table.bin")
+
+                def create(classes=routes, extra=b"", **kw):
+                    tag = f"TMP11X-CLI:2:{backend}:esp32s3:program:8:100000:" + ",".join(sorted(classes))
+                    redirect = b"__wrap_esp_vfs_register_fs\0/dev/secondary\0" if arduino else b""
+                    cmd = fixture_v2(image, tag.encode() + b"\0", profile="program", backend=backend,
+                                     segment=grammar + extra + redirect, **kw)
+                    app = image.read_bytes()
+                    header = app[:24] + b"fixture bootloader"
+                    loader = header + hashlib.sha256(header).digest()
+                    (out / ("bootloader.bin" if arduino else "bootloader/bootloader.bin")).write_bytes(loader)
+                    partitions.write_bytes(table)
+                    if arduino:
+                        ota = fixture_ota()
+                        (out / "boot_app0.bin").write_bytes(ota)
+                        merged = loader.ljust(0x8000, b"\xff") + table.ljust(0x6000, b"\xff") + ota + app
+                        (out / "firmware.factory.bin").write_bytes(merged)
+                    return [*cmd, "--protocol", "2", *route_options(classes)]
+
+                for change in (dict(classes=routes[:-1]), dict(classes=routes[:-2]), dict(classes=routes + ["scratch-write"]),
+                               dict(omit=b"tmp11x_first"), dict(omit=b"program-step TOKEN confirm-nonvolatile"),
+                               dict(omit=b"program-idle"), dict(omit=b"log_generation"), dict(scratch=True),
+                               dict(extra=b"fixture-power-cycle"), dict(extra=b"fixture-restart"),
+                               dict(extra=b"general-call-reset"), dict(extra=b"alert-response")):
+                    with self.subTest(change=change):
+                        failed = subprocess.run([*create(**change), *record], capture_output=True)
+                        self.assertEqual(failed.returncode, 1, failed.stderr)
+                        self.assertFalse(receipt.exists())
+                if arduino:
+                    failed = subprocess.run([*create(omit=b"/dev/secondary"), *record], capture_output=True)
+                    self.assertIn(b"USB console redirect", failed.stderr)
+                cmd = create()
+                partitions.write_bytes(program_table(not arduino))
+                failed = subprocess.run([*cmd, *record], capture_output=True)
+                self.assertIn(b"partition table", failed.stderr)
+                self.assertFalse(receipt.exists())
+                partitions.write_bytes(table)
+                bypass = subprocess.run([*cmd, "--record", inventory, *record[2:]], capture_output=True)
+                self.assertIn(b"image-receipt.json", bypass.stderr)
+                self.assertFalse(inventory.exists())
+                subprocess.run([*cmd, *record], capture_output=True, check=True)
+                self.assertIn(b"fresh", subprocess.run([*cmd, *record], capture_output=True).stderr)
+                load = [*cmd, "--from-receipt", receipt, "--record", inventory]
+                self.assertNotEqual(subprocess.run(load, capture_output=True).returncode, 0)
+                self.assertFalse(inventory.exists())
+                subprocess.run([sys.executable, "-B", ROOT / "tools/check_fixture_flash.py", out, backend,
+                                "program", "a" * 40, "--record"], capture_output=True, check=True)
+                manifest = out / "flash-set.json"
+                saved = manifest.read_bytes()
+                manifest.write_bytes(b"{}")
+                self.assertIn(b"manifest", subprocess.run(load, capture_output=True).stderr)
+                self.assertFalse(inventory.exists())
+                manifest.write_bytes(saved)
+                subprocess.run(load, capture_output=True, check=True)
+                row, = load_inventory(inventory)
+                self.assertEqual(row["route_classes"], routes)
+                for key, value in (("address_mask", 1), ("bus_hz", 400000), ("profile", "dedicated"),
+                                   ("target", "esp32s2"), ("protocol", 1)):
+                    with self.assertRaises(ValueError):
+                        verify_build_profile({**row, key: value}, backend, "program", 2)
+                serial = SimpleNamespace(build=row["elf_sha256"], firmware=row["source"], target=row["target"],
+                                         image=image, address=75, bus_hz=100000, route="direct")
+                with self.assertRaisesRegex(ValueError, "owner exchange"):
+                    accepted_image(serial, inventory)
 
     def test_program_layout_only(self):
         from check_fixture_flash import _layout

@@ -8,6 +8,7 @@ import re
 import sys
 
 from hil_tmp11x_images import CHIP_IDS, CLI_CLASSES, append_record, load_inventory, verify_bin, verify_build_profile
+from check_fixture_flash import check_program_files
 
 
 def main():
@@ -70,7 +71,13 @@ def main():
         verify_bin(image, args.target, args.revision, elf_sha256, args.cli, record=row, elf=elf)
         if args.record:
             verify_build_profile(row, args.backend, args.profile, protocol)
-            append_record(args.record, row)
+            creating_program = args.profile == "program" and not args.from_receipt
+            if args.profile == "program":
+                receipt = args.image.parent / "image-receipt.json"
+                if (args.from_receipt or args.record) != receipt or receipt.is_symlink():
+                    raise ValueError("PROGRAM requires image-receipt.json beside the application")
+                check_program_files(args.image, image, row, args.from_receipt is not None)
+            append_record(args.record, row, fresh=creating_program)
     except (OSError, ValueError) as error:
         print(f"{args.image}: {error}", file=sys.stderr)
         return 1

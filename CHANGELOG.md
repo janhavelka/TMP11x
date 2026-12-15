@@ -23,7 +23,7 @@ across unit moves and lost acknowledgements.
 Added a host-only protocol 2 PROGRAM fixture for settings and persistent
 data words. Each manual poll requires a matching token and nonvolatile
 confirmation. Results retain original words, skipped and issued locations,
-failures and reload requirements. Current firmware profiles reject this grammar.
+failures and reload requirements. Ordinary firmware profiles reject this grammar.
 
 Separated simulated power and restart controls from the common PROGRAM
 commands. A native test checks the direct owner's preimage, boot history
@@ -33,7 +33,7 @@ restores complete plans from an owner journal and blocks interrupted
 jobs on restart. Native storage tests cover missing and stale records.
 Added an append-only S3 storage example with explicit first enrollment.
 Native tests interrupt each update and check the stored dispatch against
-the pending result. No firmware profile enables it yet.
+the pending result.
 The native direct runner now stores the controller generation in the
 per-unit budget ledger. It blocks reboot after a lost transition reply
 and checks the original result request on a restored session.
@@ -46,7 +46,10 @@ a second command is already buffered.
 The S3 startup example reads a local unit assignment and consumes
 separate enrollment permission before writing generation one.
 Its exclusive USB adapter rejects observed resets, disconnects and
-overlapping requests. Board images still exclude programming.
+overlapping requests. The Arduino and IDF S3 PROGRAM profiles now
+require that exchange before opening I2C. Their receipts require a
+single-app layout and import checks the complete flash manifest.
+The serial runner keeps these images blocked.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.
 

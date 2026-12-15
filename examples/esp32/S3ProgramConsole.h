@@ -19,7 +19,7 @@ class S3ProgramConsole {
   static constexpr std::uint8_t address = 0x4B;
   static constexpr std::uint32_t hz = 100000;
 
-  /// Metadata supplies the firmware, build and optional microsecond clock.
+  /// Metadata supplies the S3 profile target, firmware, build and optional microsecond clock.
   /// Both clocks use metadata.user. Only the local assignment can select
   /// the unit, exact BOM and whether first use is permitted on this boot.
   S3ProgramConsole(Platform metadata, TMP11x::NowMsFn nowMs, std::uint64_t nonce)
@@ -33,7 +33,7 @@ class S3ProgramConsole {
     if (port_ && port_ != &port) return state_ = State::FAILED;
     if (state_ != State::WAITING) return state_;
     port_ = &port;
-    if (!nowMs_) return state_ = State::FAILED;
+    if (!nowMs_ || !metadata_.target || std::string_view(metadata_.target) != "esp32s3") return state_ = State::FAILED;
     const auto now = [this] { return nowMs_(metadata_.user); };
     const auto state = exchange_.turn(port, now);
     if (state != State::ADMITTED) return state_ = state;
@@ -55,7 +55,7 @@ class S3ProgramConsole {
 
     Platform platform{};
     platform.protocol = Protocol::V2;
-    platform.target = "esp32s3";
+    platform.target = metadata_.target;
     platform.firmware = metadata_.firmware;
     platform.build = metadata_.build;
     platform.busHz = hz;

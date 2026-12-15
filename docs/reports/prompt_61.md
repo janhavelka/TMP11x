@@ -1973,14 +1973,98 @@ at `0d5b1ab` and reused the same silicon evidence. No sensor rules changed.
 | Runner, serial, serial segment, budget, reference, register, ledger and package commands from [storage checks](#storage-checks) | Passed 70, 50, eight and 16 offline tests, 14 pinned PDF hashes, six register maps, 35 ledger tests and nine package regressions. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. The wrapper owns the new full native run and commit. |
 
+## S3 PROGRAM firmware
+
+Phase b continues on `7b51221a5620430f24b20ab536e25b5e4b8e2124`.
+History confirms all 35 paths over `286f19d`, including the deferred
+edits. The wrapper's `20261215-094553-native-56208` receipt covers
+74 passing tests on those edits before commit. The 2026-12-15 Prague
+log records the commit at 09:49:15 and main equal to origin/main at
+09:49:18. This evidence predates the following changes.
+
+The [Arduino](../../examples/arduino/main.cpp) and
+[IDF](../../examples/esp_idf/basic/main/main.cpp) S3 PROGRAM builds
+share [one boot path](../../examples/esp32/S3ProgramFirmware.h).
+They allow two seconds for USB enumeration and require a nonzero
+challenge, local unit, exact model, separate enrollment state and
+the owner's session and independent generation. Only a successful
+exchange opens I2C at 100 kHz for the single direct target at `0x4B`.
+The board starts no ordinary parser on failure. Port loss retires
+this boot. An external owner must witness power changes. The builds
+have no power, restart, scratch, general call or alert response command.
+An application image supplies neither authentication nor a fixture grant.
+
+The two [new link jobs](../firmware-cli-handoff.md#program-flash-layout)
+use fresh directories and the dedicated single-app tables. Creation
+requires the exact seven classes and checks the physical layout and
+linked grammar. Import checks the archived application, ELF, map,
+singleton receipt and all flash payloads against the complete manifest.
+The serial runner rejects the profile before port open.
+
+Two independent read-only reviews found gaps. Both were reproduced.
+
+- Arduino's prebuilt SDK mirrors the primary VFS console to USB
+  even with HWCDC disabled. IDF 5.5.5 `vfs_console.c` writes to
+  both descriptors and `usb_serial_jtag_vfs.c` registers the secondary
+  output before setup. Redirect only that registration to nullfs in
+  the PROGRAM link. Refuse startup if the redirect failed. In the
+  reviewed ELF, `xtensa-esp32s3-elf-objdump -d --disassemble=__esp_system_init_fn_init_vfs_usj_sec`
+  shows a call to `__wrap_esp_vfs_register_fs`. The matching `nm -C`
+  shows nullfs and the USB driver with no HWCDC methods. Native IDF
+  selects UART and no secondary console.
+- Explicit settings could write straight to an inventory without
+  verifying an archive. The new regression first failed for both
+  backends. Receipt creation now requires a fresh adjacent
+  `image-receipt.json` under the writer lock. Other destinations
+  require a verified import. The temporary receipt tests also reject
+  altered manifests and a missing Arduino redirect.
+
+### S3 firmware checks
+
+Logs and local command scripts are in `build/p61/mcu`. The managed
+PlatformIO wrapper used the local `build/p34-cache` packages and a
+copy of `platformio.ini` with the installed Xtensa toolchain selected
+by symlink. The offline package refresh failed on uv cache access.
+The links used installed esptool 5.3.0.
+The first IDF build failed on `esp_partition.h`. IDF collects dependencies
+before the profile setting is available, so the app always declares its
+private storage dependencies. Fresh builds passed with Arduino 3.3.11
+and native IDF 5.5.5. Both use Xtensa GCC 14.2.0.
+IDF again reported SDK directory ownership during configuration.
+Verified SDK HEAD `b774170` with a command-local safe directory.
+The [source audit](#input-evidence) and previous silicon evidence still
+apply. No register mask, timing or EEPROM rule changed.
+
+The initial focused Release run passed 43/44 in 221.26 s. In
+`ctest-overlap.log`, `hil_runner_program_pair` overlapped the campaign,
+trace sweep and fixture tests. Two restoration dispatches expired in
+`_send` before a confirmed poll and a CLI child reached its 20-second
+timeout. The existing ledger lock excluded other PROGRAM suites,
+but allowed unrelated campaigns to run concurrently. The elapsed time
+cannot identify the exact source of the host delay. Windows CTest now
+runs the paired sweep alone. It passed in 88.14 s. Transport deadlines,
+process limits, ledger durability and in-test concurrency are unchanged.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B build/p61/mcu/focused.py configure build headers`, then `python -B build/p61/mcu/focused.py ctest` | Repeated [deferred checkpoint checks](#deferred-checkpoint-checks) with the Windows scheduling change. Passed all 30 Release targets, headers and 44/44 tests in `build/p61/host` with CTest `-j 4` in 204.40 s. Exact commands start the four corresponding logs. |
+| `.\build\p61\mcu\trap.ps1` | Seven focused UBSan trap tests passed in 45.56 s in `build/p61/unit/trap`, including both adapters, direct PROGRAM, PROGRAM transcripts, owner and boot. |
+| `.\build\p61\mcu\arduino.ps1 review` and `.\build\p61\mcu\idf.ps1 review` in separate shells | Both PROGRAM applications linked. The inputs match the [build instructions](../firmware-cli-handoff.md#program-flash-layout). Both passed `python -B tools/check_fixture_flash.py <directory> <backend> --program-layout-only` in `review-arduino/esp32s3program` and `review-idf`. |
+| `.\build\p61\mcu\other-arduino.ps1`, `.\build\p61\mcu\other-idf.ps1`, `python -B build/p61/mcu/check_links.py` | Matched all 23 workflow CLI selections and checked twelve S3 application BIN, ELF and map sets including address, retained, dedicated, broadcast and ARA. Only the two PROGRAM applications contain the direct commands. All twelve dirty receipt attempts failed as required. Digests in `check_links.log`. |
+| `python -B tools/test_check_firmware_image.py` and runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 offline tests respectively. Inventory creation and import tests use temporary artifacts. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Passed 14 pinned PDF hashes, six model maps, 35 ledger tests and nine package regressions. |
+| `python -B build/p61/mcu/receipts.py review dirty`, `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Both documented creation commands rejected the dirty source stamp. Ten archived `c0ef83d` flash manifests matched byte for byte. All 52 accepted v1 rows including four with trace still parse. Both segment examples passed offline. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. The wrapper owns the new full native run and commit. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
-stay blocked before port open. Board and serial programming still need
-MCU integration of the boot exchange before bus access, separate
-owner installation of the local records, dedicated image and command
-gates, a protected physical ledger, owner grants,
+stay blocked before port open. Rebuild both PROGRAM jobs from the
+clean checkpoint and verify receipt import into a separate inventory.
+Serial programming still needs separate owner installation of local
+records, an exclusive boot exchange, image and grant checks before
+every mutation, a protected physical ledger with paired reservations,
 interrupted-session handling and verified reload and restoration.
 General-call reload during PROGRAM requires its own segment authority,
 idle checks and the power-cycle veto.

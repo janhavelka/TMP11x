@@ -332,8 +332,9 @@ Its single direct target uses address `0x4B` at 100 kHz. Keep the
 [local assignment and enrollment records](firmware-cli-handoff.md#program-flash-layout)
 outside application updates. Reserve USB Serial/JTAG for one owner.
 Open the bus without discovery or initialization transfers. Keep ordinary register
-writes on their original allowlist. No current board profile enables
-this path. See the [firmware gates](firmware-cli-handoff.md#protocol-2-receipts).
+writes on their original allowlist. Only the Arduino and IDF S3
+`program` builds enable this path. Follow the [firmware gates](firmware-cli-handoff.md#protocol-2-receipts).
+The runner refuses these builds before serial access.
 
 | Field | Frame and ownership |
 | --- | --- |

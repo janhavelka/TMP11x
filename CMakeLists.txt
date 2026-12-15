@@ -382,8 +382,11 @@ if(TMP11X_BUILD_TESTS)
     # Each PROGRAM poll checks a real ledger on disk. Avoid competing
     # flushes across suites under parallel CTest without relaxing deadlines
     # or serializing the competing owners exercised inside a test.
-    set_tests_properties(hil_runner_program hil_runner_program_pair hil_runner_program_restart
+    set_tests_properties(hil_runner_program hil_runner_program_restart
                          hil_runner_owner hil_runner_boot PROPERTIES RESOURCE_LOCK program_ledger_io)
+    # The paired six-model sweep also hits its per-dispatch deadline
+    # alongside the non-ledger campaigns. Give it a separate CTest slot.
+    set_tests_properties(hil_runner_program_pair PROPERTIES RUN_SERIAL TRUE)
   endif()
   add_test(NAME hil_runner_trial COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_trial.py" "$<TARGET_FILE:tmp11x_cli_fixture>")

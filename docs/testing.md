@@ -91,7 +91,7 @@ below before running them.
 | `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
 | `package_consumers` | Build and run the native example from a source snapshot, an extracted archive and a moved installation. Check the installed headers, static library, license, CMake files and dependency-free imported target. |
 | `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths, extra reference, CLI or test files, and README links to files absent from the archive. |
-| `firmware_image_regressions` | Check historical profile exceptions, [link job selection](firmware-cli-handoff.md#accepted-firmware-builds), [protocol 2 declarations](firmware-cli-handoff.md#protocol-2-receipts) in both ELF and BIN, altered first imports, mixed inventories, flash sets and image route restrictions. Check both [PROGRAM partition tables](firmware-cli-handoff.md#program-flash-layout) against SDK digests without admitting a PROGRAM image. |
+| `firmware_image_regressions` | Check historical profile exceptions, [link job selection](firmware-cli-handoff.md#accepted-firmware-builds), [protocol 2 declarations](firmware-cli-handoff.md#protocol-2-receipts) in both ELF and BIN, altered first imports, mixed inventories, flash sets and image route restrictions. Check both [PROGRAM partition tables](firmware-cli-handoff.md#program-flash-layout) against SDK digests and exercise PROGRAM receipt creation and import in temporary inventories. |
 | `doxygen_public` | Generate a fresh public reference with fatal documentation warnings. Verify every published member description and anchor, all local links and the input inventory. |
 | `doxygen_regressions` | Reject an undocumented member in a real Doxygen build, missing HTML targets or anchors, empty API descriptions and out-of-scope inputs. |
 | `version_generator_check` | Compare `Version.h`, the ESP-IDF version and the Doxygen project number with `library.json` using the generator's check command. |
@@ -351,16 +351,21 @@ rate cannot start the console. After a read or write error, repeated
 turns must leave the port and sensor untouched. Run `hil_runner_boot`
 to check that a command sent alongside A2 leaves enrollment unresolved.
 
-On Windows, CTest schedules the PROGRAM, pair, restart, owner and boot
-suites one at a time under `program_ledger_io`. Each uses real file
-locks and durable writes. The concurrent runner cases within those
-suites and all transport and process deadlines still apply.
+On Windows, CTest schedules PROGRAM, restart, owner and boot one at a
+time under `program_ledger_io`. It runs the paired six-model sweep
+alone to prevent other fixture campaigns from competing during its
+durable writes. The concurrent runner cases within those suites and
+all transport and process deadlines still apply.
 
 `firmware_image_regressions` checks the [offline PROGRAM layouts](firmware-cli-handoff.md#program-flash-layout)
 separately from receipt admission. Reject ordinary tables, a stale
 merged table, padded full-chip images, extra IDF writes, erase options
-and conflicting or duplicate flash arguments. Neither probe can issue
-a flash manifest.
+and conflicting or duplicate flash arguments. Layout-only mode produces
+no flash manifest. Test each [PROGRAM job](firmware-cli-handoff.md#protocol-2-receipts)
+with temporary artifacts. Require the exact route classes and linked
+grammar, a fresh adjacent receipt and the matching complete manifest
+on import. Reject direct inventory creation, altered manifests and
+ordinary serial use even after a successful import.
 
 ### Direct owner rehearsal
 
@@ -515,8 +520,8 @@ ledger from a different fixture process.
 Use the [runner](../tools/hil_tmp11x_runner.py) to check a proposed pair
 of programming and restoration sessions offline. The following example
 checks THIGH and TLOW with power-cycle reloads. The command opens no port,
-makes no reservation and issues no writes. No firmware profile currently
-admits programming.
+makes no reservation and issues no writes. The serial runner refuses PROGRAM images
+before opening a port.
 
 ```text
 python -B tools/hil_tmp11x_runner.py program-budget --ledger <owner-ledger> --grant <original-grant-path> --physical-unit <label> --fixture <board> --port <port> --model TMP117 --address 0x4B --route direct --peers none --bus-hz 100000 --program-words 2:1200,3:500 --restore-words 2:1000,3:400 --cycle-budget 2:4,3:4 --reload power-cycle

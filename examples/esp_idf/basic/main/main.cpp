@@ -13,7 +13,9 @@
 #if !CONFIG_VFS_SUPPORT_IO
 #error "The observation console requires IDF VFS I/O at startup"
 #endif
-#if CONFIG_IDF_TARGET_ESP32S2 && CONFIG_ESP_CONSOLE_USB_CDC
+#if TMP11X_CLI_DIRECT_PROGRAM
+#include "../../../esp32/S3ProgramFirmware.h"
+#elif CONFIG_IDF_TARGET_ESP32S2 && CONFIG_ESP_CONSOLE_USB_CDC
 #include <esp32s2/rom/usb/usb_device.h>
 #include <esp_private/usb_console.h>
 #elif CONFIG_IDF_TARGET_ESP32S3 && CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
@@ -62,7 +64,11 @@ constexpr std::size_t deviceCount = sizeof(addresses) / sizeof(addresses[0]);
 // Bind and discovery bit i selects 0x48 + i.
 constexpr std::uint8_t addressMask = (1U << (TMP11X_ADDRESS - 0x48)) | (TMP11X_SECOND_SENSOR ? 2U : 0U);
 constexpr tmp11x_cli::ObservationProfile profile{"IDF", CONFIG_IDF_TARGET, TMP11X_CLI_PROFILE, addressMask, sclHz};
+#if TMP11X_CLI_DIRECT_PROGRAM
+static_assert(profile.validProgram(), "Select the single S3 PROGRAM target at 0x4B and 100 kHz");
+#else
 static_assert(profile.validFrames(), "Check dedicated CLI flag and direct S3 0x4B 100 kHz profile");
+#endif
 
 struct Bus : demo::MasterTransfers {
   i2c_master_bus_handle_t bus{};
@@ -113,6 +119,7 @@ struct Bus : demo::MasterTransfers {
   }
 };
 
+#if !TMP11X_CLI_DIRECT_PROGRAM
 struct UsbPort {
 #if CONFIG_ESP_CONSOLE_USB_CDC
   portMUX_TYPE txLock = portMUX_INITIALIZER_UNLOCKED;
@@ -146,12 +153,21 @@ struct UsbPort {
   }
 #endif
 };
+#endif
 
 Bus backend;
 using Transport = demo::Transport<Bus>;
 }  // namespace
 
 extern "C" void app_main() {
+#if TMP11X_CLI_DIRECT_PROGRAM
+  tmp11x_cli::runProgram(profile, TMP11X_SOURCE_REVISION,
+      [](std::uint8_t address, std::uint32_t hz, std::uint64_t session, tmp11x_example::BusFrames frames) -> Transport* {
+        if (address != addresses[0] || hz != sclHz || backend.open() != ESP_OK) return nullptr;
+        static Transport bus(backend, chip, hz, session, frames);
+        return &bus;
+      });
+#else
   std::uint64_t session{};
   do { esp_fill_random(&session, sizeof(session)); } while (!session);
   static Transport bus(backend, chip, profile.hz, session, profile.frames);
@@ -206,4 +222,5 @@ extern "C" void app_main() {
       else vTaskDelay(1);
     }
   }
+#endif
 }

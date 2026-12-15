@@ -64,8 +64,9 @@ They bind a separate session write callback to the register fake and
 exclude the scratch and segment commands. Only the admitting CLI instance
 can advance the job with a confirmed token.
 The [driver](../src/Programming.cpp) owns the phase, deadline, shutdown
-verification and programming history. Current board profiles reject
-`TMP11X_CLI_PROGRAM` at compile time.
+verification and programming history. The [S3 PROGRAM builds](firmware-cli-handoff.md#protocol-2-receipts)
+use the same flags and install the adapter's session write callback
+only after the boot exchange. Ordinary profiles exclude PROGRAM.
 
 Only the [host simulator](testing.md#programming-fixture) sets
 `TMP11X_CLI_PROGRAM_FIXTURE`. This selects the simulated power and restart
@@ -158,7 +159,7 @@ a complete readback reports a mismatch.
 
 The [S3 owner](../examples/esp32/S3ProgramStorage.h) uses three
 [dedicated partitions](firmware-cli-handoff.md#program-flash-layout).
-No current board profile selects it. Keep the instance alive for the
+Only the S3 PROGRAM entry points select it. Keep the instance alive for the
 whole console lifetime. One instance claims the journal. The caller
 must serialize every call and exclude other flash writers and uploaders.
 
@@ -188,7 +189,8 @@ the confirmed outcome and withhold the generation on uncertainty. A saved
 previous acknowledgement alone cannot rule out a later lost reply.
 Flash cannot detect rollback of the complete log together with the owner's
 generation. The [native runner](#external-program-owner) exercises this
-exchange over pipes. The serial boot path is still outstanding.
+exchange over pipes. Both [board entry points](../examples/esp32/S3ProgramFirmware.h)
+run it over exclusive USB Serial/JTAG. A physical serial owner is still outstanding.
 
 The [S3 startup code](../examples/esp32/S3ProgramConsole.h) first drives
 a [bounded exchange](../examples/esp32/S3ProgramExchange.h) with no I2C

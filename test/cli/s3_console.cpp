@@ -169,6 +169,7 @@ struct Board {
 
   static Platform metadata(Backend& backend) {
     Platform p{};
+    p.target = "esp32s3";
     p.user = &backend;
     p.firmware = "fw";
     p.build = "build";
@@ -226,6 +227,16 @@ struct Board {
 };
 
 void usbStartup() {
+  for (const char* target : {"esp32s2", "", "esp32s3-other"}) {
+    resetS3Flash();
+    Backend b(Model::TMP117);
+    auto metadata = Board<Wire>::metadata(b);
+    metadata.target = target;
+    S3ProgramConsole owner(metadata, Backend::clock, 42);
+    Port port;
+    CHECK(owner.start(port, [](auto...) -> Wire* { std::abort(); }) == State::FAILED);
+    CHECK(!port.calls && !partition_double::permitWrites && b.bus.trace.empty());
+  }
   for (int fault = 0; fault <= 7; ++fault) {
     const std::string unit(64, 'x');
     resetS3Flash(unit, Model::TMP117N);

@@ -24,9 +24,10 @@ struct ObservationProfile {
     static_assert(T <= sizeof target && B + T + P <= 36, "Observation image names too long");
     frames.retainedTemperature = std::string_view(profile) == "retained";
     frames.scratchWrite = std::string_view(profile) == "dedicated";
-    // Reserve the name even in ordinary builds. No observation startup
-    // path performs the independent PROGRAM owner exchange.
-    if (std::string_view(profile) == "program") return;
+    if (std::string_view(profile) == "program") {
+      if (!TMP11X_CLI_DIRECT_PROGRAM) return;
+      frames.sessionWrite = true;
+    }
     frames.generalCallReset = std::string_view(profile) == "broadcast";
     frames.alertResponse = std::string_view(profile) == "ara";
     for (std::size_t i = 0; i < T; ++i) target[i] = chip[i];
@@ -54,12 +55,20 @@ struct ObservationProfile {
     append(":addressed-reset");
     if (frames.alertResponse) append(",alert-response");
     if (frames.generalCallReset) append(",general-call-reset");
+    if (frames.sessionWrite) append(",nonvolatile");
     append(",observe");
     if (frames.retainedTemperature) append(",retained-temp");
     if (frames.scratchWrite) append(",scratch-write");
     append(",trace");
-    if (frames.scratchWrite) append(",traceability-loss");
+    if (frames.scratchWrite || frames.sessionWrite) append(",traceability-loss");
     append(",trigger-only,volatile-cycle");
+  }
+
+  // Only the owner exchange can start a PROGRAM image. Never let it
+  // through the observation entry point, even with matching settings.
+  constexpr bool validProgram() const {
+    return TMP11X_CLI_DIRECT_PROGRAM && frames.sessionOnly() &&
+           std::string_view(target) == "esp32s3" && mask == 8 && hz == 100000;
   }
 
   constexpr bool validFrames() const {

@@ -111,7 +111,7 @@ jobs:
         if: matrix.profile != 'package'
         run: |
           variants=(default boundary bench)
-          if [[ "$PROFILE" == esp32s3 ]]; then variants+=(address retained dedicated broadcast ara); fi
+          if [[ "$PROFILE" == esp32s3 ]]; then variants+=(address retained dedicated broadcast ara program); fi
           for variant in "${variants[@]}"; do
             export PLATFORMIO_BUILD_DIR="$PWD/build/ci-arduino/$variant"
             bus_hz=100000
@@ -121,11 +121,18 @@ jobs:
             dedicated=0
             broadcast=0
             ara=0
+            program=0
             environment="${PROFILE}dev"
             if [[ "$variant" == bench ]]; then
               # The owner's main rate for direct 0x4B sensor heads.
               bus_hz=400000
               address=0x4B
+            elif [[ "$variant" == program ]]; then
+              test ! -e "$PLATFORMIO_BUILD_DIR"
+              address=0x4B
+              dedicated=1
+              program=1
+              extra_routes=(--route-class nonvolatile --route-class traceability-loss)
             elif [[ "$variant" == broadcast ]]; then
               address=0x4B
               dedicated=1
@@ -152,19 +159,23 @@ jobs:
                 second=1
               fi
             fi
-            if [[ "$PROFILE" == esp32s3 && "$address" == 0x4B ]]; then
+            if [[ "$variant" == program ]]; then
+              environment=esp32s3program
+            elif [[ "$PROFILE" == esp32s3 && "$address" == 0x4B ]]; then
               environment=esp32s3fixture
             fi
-            export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_CLI_DEDICATED=$dedicated -DTMP11X_CLI_BROADCAST=$broadcast -DTMP11X_CLI_ARA=$ara -DTMP11X_CLI_PROFILE=$variant -DTMP11X_SCL_HZ=$bus_hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
+            export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_CLI_DEDICATED=$dedicated -DTMP11X_CLI_PROGRAM=$program -DTMP11X_CLI_BROADCAST=$broadcast -DTMP11X_CLI_ARA=$ara -DTMP11X_CLI_PROFILE=$variant -DTMP11X_SCL_HZ=$bus_hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
             pio run -e "$environment" -j 4
             out="$PLATFORMIO_BUILD_DIR/$environment"
+            if [[ "$environment" == esp32s3fixture || "$environment" == esp32s3program ]]; then
+              cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$out/"
+            fi
             python tools/check_firmware_image.py "$out/firmware.bin" --cli --protocol 2 --target "$PROFILE" --revision "$GITHUB_SHA" \
               --backend Arduino --profile "$variant" --bus-hz "$bus_hz" --address-mask "$((1 << (address - 0x48) | second << 1))" \
               --route-class observe --route-class volatile-cycle --route-class trace \
               --route-class trigger-only --route-class addressed-reset \
               "${extra_routes[@]}" --record "$out/image-receipt.json"
-            if [[ "$environment" == esp32s3fixture ]]; then
-              cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$out/"
+            if [[ "$environment" == esp32s3fixture || "$environment" == esp32s3program ]]; then
               python tools/check_fixture_flash.py "$out" Arduino "$variant" "$GITHUB_SHA" --record
             fi
           done
@@ -180,6 +191,8 @@ jobs:
             build/ci-arduino/*/*/image-receipt.json
             build/ci-arduino/*/esp32s3fixture/*.bin
             build/ci-arduino/*/esp32s3fixture/flash-set.json
+            build/ci-arduino/program/esp32s3program/*.bin
+            build/ci-arduino/program/esp32s3program/flash-set.json
           retention-days: 7
           if-no-files-found: error
       - name: Qualify the packed source and relocated installation
@@ -242,6 +255,9 @@ jobs:
             build/ci-idf/esp32s3-ara/bootloader/bootloader.bin
             build/ci-idf/esp32s3-ara/partition_table/partition-table.bin
             build/ci-idf/esp32s3-ara/flasher_args.json
+            build/ci-idf/esp32s3-program/bootloader/bootloader.bin
+            build/ci-idf/esp32s3-program/partition_table/partition-table.bin
+            build/ci-idf/esp32s3-program/flasher_args.json
             build/ci-idf/esp32s3-bench/bootloader/bootloader.bin
             build/ci-idf/esp32s3-bench/partition_table/partition-table.bin
             build/ci-idf/esp32s3-bench/flasher_args.json

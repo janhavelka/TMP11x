@@ -93,6 +93,7 @@ Changing the name alone does not configure the addresses or rate.
 | Both | S3 only | `dedicated` adds [locked scratch](cli-protocol.md#locked-scratch-write) at `0x4B`, 100 kHz. It keeps retained TEMP, programming and bus-wide transfers disabled. |
 | Both | S3 only | `broadcast` adds only `general-call-reset` to the ordinary classes. Use one direct sensor at `0x4B`, 100 kHz. |
 | Both | S3 only | `ara` adds only `alert-response` to the ordinary classes at that same address and rate. |
+| Both | S3 only | `program` adds `nonvolatile` and `traceability-loss` at that same address and rate. It requires the [single-app layout](#program-flash-layout) and an external boot owner. |
 
 All 13 ordinary jobs declare the same five classes. For an IDF S3
 `address` build from clean source, produce and then independently
@@ -155,18 +156,19 @@ The fields after the prefix are protocol, backend, target, profile, mask,
 rate and comma-separated classes. Every image needs `observe`. The current
 v2 checker also accepts `volatile-cycle`, `trace`, `trigger-only`,
 `addressed-reset`, `retained-temp`, the segment classes above,
-`scratch-write` and `traceability-loss`.
-Only the `retained` profile declares `retained-temp`. Only the `dedicated`
-profile declares the last two classes and both are required. The checker
+`scratch-write`, `nonvolatile` and `traceability-loss`.
+Only the `retained` profile declares `retained-temp`. The `dedicated`
+profile requires both `scratch-write` and `traceability-loss`. The checker
 also verifies that the scratch command, consent grammar and capability
 strings are present only in dedicated v2 applications.
 
-The [PROGRAM fixture](testing.md#programming-fixture) is host-only.
-All current board profiles reject `TMP11X_CLI_PROGRAM=1`. The checker
-rejects the PROGRAM step grammar, nonvolatile confirmation string,
-[controller restart](cli-protocol.md#host-controller-restart) and
-[host finish commands](cli-protocol.md#host-program-verification) in
-the BIN or accompanying ELF, including for dedicated scratch builds.
+The [PROGRAM simulator](testing.md#programming-fixture) is host-only.
+Every firmware job excludes its power and restart controls. Only
+`program` selects `TMP11X_CLI_DEDICATED=1` with `TMP11X_CLI_PROGRAM=1`.
+The checker requires the step and consent grammar, idle and reload,
+boot challenge, storage labels and correlation fields in both ELF and
+BIN. It rejects scratch and segment commands in this job. Other jobs
+must exclude the PROGRAM commands.
 
 The [direct PROGRAM test](testing.md#direct-program-test) compiles the
 common commands without either simulation hook. It supplies
@@ -180,15 +182,19 @@ The [S3 boot gate](../examples/esp32/S3ProgramBoot.h) now checks the
 [challenge and response](cli-protocol.md#direct-program-boot) with
 the real storage backend on a native partition double. The
 [S3 startup path](../examples/esp32/S3ProgramConsole.h) has native
-coverage through both adapters. No board entry point selects it.
+coverage through both adapters. Both PROGRAM entry points run the
+[same startup](../examples/esp32/S3ProgramFirmware.h) once.
 The observation path rejects the reserved `program` name even with
 all optional commands disabled.
 
 The [direct USB port](../examples/esp32/S3ProgramUsb.h) uses the IDF
 USB Serial/JTAG driver on both frameworks. Reserve the entire stream.
-Disable HWCDC startup and ROM output to USB on Arduino. Keep IDF
-primary and secondary console output off this port. Wait for enumeration
-and an exclusive host reader before opening once. Supply a fresh
+Arduino disables HWCDC startup and ROM output to USB. The pinned SDK
+also opens a secondary mirror before setup. The PROGRAM linker wraps
+`esp_vfs_register_fs` to route only `/dev/secondary` to nullfs. A failed
+redirect stops startup. IDF selects UART with no secondary console.
+Both allow two seconds for enumeration before one open attempt.
+Arrange an exclusive host reader in advance. Supply a fresh
 nonzero nonce to the console and keep the same port object alive for
 every `start` and `turn`. On rejection, timeout or a false return from
 `turn`, stop. Reopening requires a fresh boot and owner decision.
@@ -212,7 +218,8 @@ Physical enumeration, resets and sustained transfer remain untested.
 Never include the native bench controls. The host-only
 `provision-log` permission grants no board or upload access.
 Do not select the simulator flag on a board.
-No PROGRAM receipt or serial grant is admitted.
+The tracked inventory contains no PROGRAM image. Ordinary serial
+campaigns refuse this profile before port open even with a valid receipt.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker
@@ -258,7 +265,7 @@ the default 4 MiB S3 flash at `[0x290000, 0x390000)`, type `0x40`,
 subtype zero. The [owner](../examples/esp32/S3ProgramStorage.cpp)
 also requires the two following 4 KiB sectors. All three partitions
 must be unique, unencrypted and nonoverlapping with 4 KiB erase size.
-Only the log and first-use sector are writable. The current CLI jobs
+Only the log and first-use sector are writable. The other CLI jobs
 and their receipt checks still require their original tables.
 
 | Partition | Address | Type and subtype | Owner record at byte zero |
@@ -289,7 +296,20 @@ Exclude whole-chip erase, padded full-flash writes and any image or
 upload that could erase the log or bypass the boot check. This includes
 switching an enrolled unit to an ordinary CLI while a session may be open.
 
-Check a fresh probe build offline with the [flash checker](../tools/check_fixture_flash.py).
+Build offline from a clean checkout into **new directories**. Leave
+`PLATFORMIO_BUILD_SRC_FLAGS` unset for the standalone Arduino command.
+Use separate shells for managed PlatformIO and activated IDF 5.5.5.
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR="$PWD/build/program-arduino"
+.\scripts\pio.cmd run -e esp32s3program -j 4
+```
+
+```text
+python "$env:IDF_PATH/tools/idf.py" -C examples/esp_idf/basic -B "$PWD/build/program-idf" -D IDF_TARGET=esp32s3 -D TMP11X_CLI_PROFILE=program -D TMP11X_ADDRESS=0x4B -D TMP11X_SCL_HZ=100000 -D TMP11X_SECOND_SENSOR=0 build
+```
+
+Check the result offline with the [flash checker](../tools/check_fixture_flash.py).
 For Arduino, place the pinned framework's `tools/partitions/boot_app0.bin`
 beside `firmware.bin`. For IDF, keep the generated directory structure,
 `tmp11x_observation.bin` and `flasher_args.json`.
@@ -309,6 +329,22 @@ The check reads only the named artifacts. It cannot certify a separate
 upload command, an existing board or the application's route permissions.
 It produces no receipt or manifest. Preserve the log and independent
 generation across updates. Require separate authority for upload and first enrollment.
+
+For a clean PROGRAM job, use `build/program-arduino/esp32s3program`
+or `build/program-idf` as DIR. APP is the application BIN in DIR.
+Use the full source SHA and the same backend (`Arduino` or `IDF`)
+throughout. Retain all files hashed by the flash manifest together.
+
+```text
+python -B tools/check_firmware_image.py <APP> --cli --protocol 2 --target esp32s3 --revision <SHA> --backend <BACKEND> --profile program --address-mask 8 --bus-hz 100000 --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --route-class nonvolatile --route-class traceability-loss --record <DIR>/image-receipt.json
+python -B tools/check_fixture_flash.py <DIR> <BACKEND> program <SHA> --record
+python -B tools/check_firmware_image.py <APP> --cli --protocol 2 --target esp32s3 --revision <SHA> --backend <BACKEND> --profile program --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --route-class nonvolatile --route-class traceability-loss --from-receipt <DIR>/image-receipt.json --record build/reviewed-program.json
+```
+
+Creation checks the layout before writing a fresh singleton receipt
+beside the application. Import recomputes the complete flash manifest
+and requires the same adjacent receipt. The example uses a separate
+review inventory. It grants no serial, provisioning or upload access.
 
 An interrupted dispatch requires owner reconciliation even if the
 sensor still reports the expected ID. See [opening and enrollment](architecture.md#s3-program-storage).

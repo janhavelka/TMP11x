@@ -18,7 +18,7 @@ TABLE_DIGEST = {
 }
 
 # Generated from examples/esp32/program-*.csv. These tables reserve the
-# journal, unit and first-use sectors. No PROGRAM receipt is admitted.
+# journal, unit and first-use sectors.
 PROGRAM_TABLE_DIGEST = {
     "Arduino": "28934361211426b034e5effcb0b2967c3b32b8c4924b23cc3568c6cc94e53870",
     "IDF": "7d693553e61fd62fc508123e682d2c851224a0e74ed11880026c05ebd8784593",
@@ -26,7 +26,7 @@ PROGRAM_TABLE_DIGEST = {
 
 
 FIXTURE_HZ = {"address": 100000, "retained": 100000, "dedicated": 100000,
-              "broadcast": 100000, "ara": 100000, "bench": 400000}
+              "broadcast": 100000, "ara": 100000, "program": 100000, "bench": 400000}
 
 
 def _idf_arguments(data, offsets, program):
@@ -108,7 +108,7 @@ def describe(directory, backend, profile, revision):
             or not {"trace", "volatile-cycle"}.issubset(rows[0]["route_classes"])):
         raise ValueError("receipt does not qualify this direct 0x4B trace profile")
 
-    name, offsets, payloads = _layout(directory, backend, program=False)
+    name, offsets, payloads = _layout(directory, backend, program=profile == "program")
     # Preserve the archived manifest order and hash exactly the bytes checked.
     files = {}
     for path in offsets:
@@ -132,6 +132,24 @@ def describe(directory, backend, profile, revision):
 
     return {**required, "flash_size_bytes": 4 << 20, "flash_mode": "dio",
             "flash_frequency_hz": 80000000, "files": records}
+
+
+def check_program_files(path, image, row, importing):
+    """Bind the PROGRAM receipt to its actual app slot and the complete flash set."""
+    directory = path.parent
+    if path.name != ("firmware.bin" if row["backend"] == "Arduino" else "tmp11x_observation.bin"):
+        raise ValueError("unexpected PROGRAM application filename")
+    if not importing:
+        _, _, payloads = _layout(directory, row["backend"], program=True)
+        if payloads[path.name] != image:
+            raise ValueError("PROGRAM application changed during verification")
+        return
+    if _parse_inventory((directory / "image-receipt.json").read_bytes()) != [row]:
+        raise ValueError("PROGRAM import differs from the archived receipt")
+    expected = describe(directory, row["backend"], "program", row["source"])
+    manifest = json.loads((directory / "flash-set.json").read_bytes(), object_pairs_hook=_unique_fields)
+    if manifest != expected or expected["files"][path.name]["sha256"] != row["bin_sha256"]:
+        raise ValueError("PROGRAM flash set differs from its manifest")
 
 
 def main():

@@ -22,8 +22,11 @@ def main():
         out = build / f"{args.target}-{profile}"
         command = [sys.executable, idf, "-C", project, "-B", out, "-D", f"IDF_TARGET={args.target}"]
         fixture = args.target == "esp32s3" and app == "basic" and profile in (
-            "address", "bench", "retained", "dedicated", "broadcast", "ara")
-        if fixture:
+            "address", "bench", "retained", "dedicated", "broadcast", "ara", "program")
+        if profile == "program":
+            if out.exists():
+                raise ValueError("PROGRAM needs a fresh IDF build directory")
+        elif fixture:
             defaults = f"{project.as_posix()}/sdkconfig.defaults;{project.as_posix()}/sdkconfig.fixture"
             definitions = (*definitions, f"SDKCONFIG_DEFAULTS={defaults}")
         if app == "basic":
@@ -43,6 +46,8 @@ def main():
                 check.extend(["--route-class", "retained-temp"])
             if profile == "dedicated":
                 check.extend(["--route-class", "scratch-write", "--route-class", "traceability-loss"])
+            if profile == "program":
+                check.extend(["--route-class", "nonvolatile", "--route-class", "traceability-loss"])
             if profile == "broadcast":
                 check.extend(["--route-class", "general-call-reset"])
             if profile == "ara":
@@ -66,6 +71,7 @@ def main():
             link("basic", "dedicated", "tmp11x_observation", address=0x4B)
             link("basic", "broadcast", "tmp11x_observation", address=0x4B)
             link("basic", "ara", "tmp11x_observation", address=0x4B)
+            link("basic", "program", "tmp11x_observation", address=0x4B)
             link("basic", "bench", "tmp11x_observation", address=0x4B, scl_hz=400000)
         return
 

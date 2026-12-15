@@ -23,6 +23,32 @@ static_assert(!ARDUINO_USB_CDC_ON_BOOT, "The CLI owns the S2 CDC receive FIFO");
 #include "FirmwareRevision.h"
 #include "WireTransport.h"
 
+#if TMP11X_PROGRAM_LAYOUT && !TMP11X_CLI_DIRECT_PROGRAM
+#error "Never run an observation console on the PROGRAM layout"
+#endif
+#if TMP11X_CLI_DIRECT_PROGRAM
+#include "../esp32/S3ProgramFirmware.h"
+#include <esp_private/nullfs.h>
+#include <cstring>
+#if !ARDUINO_USB_MODE || ARDUINO_USB_CDC_ON_BOOT || !TMP11X_PROGRAM_LAYOUT || !CONFIG_ESP_CONSOLE_UART
+#error "PROGRAM requires the S3 PROGRAM partition layout and exclusive USB Serial/JTAG"
+#endif
+SET_LOOP_TASK_STACK_SIZE(16384);
+
+// The pinned Arduino SDK registers a USB mirror before setup(), even with
+// HWCDC off. Redirect that registration before the console opens its FDs.
+static bool secondaryRedirected;
+extern "C" esp_err_t __real_esp_vfs_register_fs(const char*, const esp_vfs_fs_ops_t*, int, void*);
+extern "C" esp_err_t __wrap_esp_vfs_register_fs(const char* path, const esp_vfs_fs_ops_t* ops,
+                                                int flags, void* context) {
+  if (!path || std::strcmp(path, "/dev/secondary") != 0)
+    return __real_esp_vfs_register_fs(path, ops, flags, context);
+  const auto status = __real_esp_vfs_register_fs(path, esp_vfs_null_get_vfs(), ESP_VFS_FLAG_STATIC, nullptr);
+  secondaryRedirected = status == ESP_OK;
+  return status;
+}
+#endif
+
 #include <optional>
 
 // Example wiring on an otherwise unused I2C controller. See board-integration.md.
@@ -67,7 +93,11 @@ static_assert(!TMP11X_SECOND_SENSOR || TMP11X_ADDRESS == 0x48, "The second senso
 constexpr std::uint8_t addressMask = (1U << (TMP11X_ADDRESS - 0x48)) | (TMP11X_SECOND_SENSOR ? 2U : 0U);
 constexpr tmp11x_cli::ObservationProfile profile{"Arduino", CONFIG_IDF_TARGET, TMP11X_STRINGIFY(TMP11X_CLI_PROFILE),
                                                addressMask, TMP11X_SCL_HZ};
+#if TMP11X_CLI_DIRECT_PROGRAM
+static_assert(profile.validProgram(), "Select the single S3 PROGRAM target at 0x4B and 100 kHz");
+#else
 static_assert(profile.validFrames(), "Check dedicated CLI flag and direct S3 0x4B 100 kHz profile");
+#endif
 
 struct Clock {
   std::uint32_t operator()() const { return millis(); }
@@ -75,6 +105,7 @@ struct Clock {
 
 Clock clockMs;
 using Transport = demo::WireTransport<TwoWire, Clock>;
+#if !TMP11X_CLI_DIRECT_PROGRAM
 // Wire 3.3.11 requestFrom hides timeouts and can inherit nonStop after
 // cancelled staging. Use its own I2C0 HAL directly for receive-only frames.
 TMP11x::Status receiveOnly(TwoWire&, std::uint8_t address, std::uint8_t* rx,
@@ -116,6 +147,7 @@ struct SerialPort {
 #endif
   }
 } port;
+#endif
 
 }  // namespace
 
@@ -130,6 +162,15 @@ void setup() {
   esp_rom_install_channel_putc(2, nullptr);
   g_usb_print = false;
 #endif
+#if TMP11X_CLI_DIRECT_PROGRAM
+  if (!secondaryRedirected) return;
+  tmp11x_cli::runProgram(profile, TMP11X_SOURCE_REVISION,
+      [](std::uint8_t, std::uint32_t hz, std::uint64_t, tmp11x_example::BusFrames frames) -> Transport* {
+        if (i2cIsInit(0) || !Wire.begin(TMP11X_SDA, TMP11X_SCL, hz)) return nullptr;
+        static Transport bus(Wire, clockMs, hz, frames);
+        return &bus;
+      });
+#else
 #if ARDUINO_USB_MODE
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
@@ -166,8 +207,14 @@ void setup() {
     }
   }
   cli.emplace(sensor, platform);
+#endif
 }
 
 void loop() {
+#if TMP11X_CLI_DIRECT_PROGRAM
+  // runProgram returned. Never reopen the controller or fall back to Serial.
+  delay(1000);
+#else
   console.turn(*cli, port);
+#endif
 }

@@ -27,7 +27,7 @@ commands below. V2 also offers
 [unverified addressed reset](#unverified-addressed-reset) and
 [witnessed power-on capture](#witnessed-power-on-capture). The dedicated
 scratch profile adds [locked scratch](#locked-scratch-write). Only the
-two native PROGRAM builds support [programming](#host-program-job).
+native and S3 PROGRAM builds support [programming](#host-program-job).
 A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
@@ -121,8 +121,8 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `reset-unverified` (v2) | Issue one addressed reset on a bound, uninitialized TMP117/M/N or TMP119 with UNKNOWN trust and no unresolved dirty fields. No arguments. |
 | `trigger-only` (v2) | Issue one guarded one-shot in verified shutdown. No arguments, automatic mode change, wait for conversion or sample transfer. |
 | `scratch-write SHADOW RAW acknowledge-traceability-loss` (v2 scratch profile only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
-| `job start program`, `job program-step` (native v2 PROGRAM builds) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
-| `program-idle`, `program-reload` (native v2 PROGRAM builds) | Check idle and verify readback. Correlate the [simulated cycle](#host-program-verification) or the [direct owner's idle request](#direct-program-verification). |
+| `job start program`, `job program-step` (v2 PROGRAM builds) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
+| `program-idle`, `program-reload` (v2 PROGRAM builds) | Check idle and verify readback. Correlate the [simulated cycle](#host-program-verification) or the [direct owner's idle request](#direct-program-verification). |
 | `fixture-power-cycle` (PROGRAM simulator only) | After idle, simulate power loss and reload on the same fake. |
 | `fixture-restart` (fixed-clock PROGRAM fixture only) | [Replace the controller](#host-controller-restart) while the same fake stays powered. Supply the selected history and both correlations. |
 | `general-call-reset`, `alert-response` (v2 segment profiles) | Name every participant on the [host fixture](#host-segment-commands) or [direct S3](#direct-s3-segment-commands) and confirm the armed command. Give a receive limit for alert response. |
@@ -260,11 +260,12 @@ See the [successful exchange](../test/cli/scratch.golden) and
 ### Host PROGRAM job
 
 **Programming a data word can permanently erase factory traceability.**
-The [host fixture](testing.md#programming-fixture) and the [direct native test](#direct-program-verification)
-share the job commands. Neither includes scratch or segment commands.
+The [host fixture](testing.md#programming-fixture) and [direct builds](#direct-program-verification)
+share the job commands. They exclude scratch and segment commands.
 Use the [runner rehearsal](testing.md#programming-rehearsal) to check a
 complete preimage and simulated reservations before admission.
-The commands exercise a fake device. No current MCU profile admits them.
+The rehearsal exercises a fake device. On an enrolled S3 these commands
+can change real EEPROM. They require separate programming authority.
 
 ```text
 job auto 0
@@ -358,9 +359,10 @@ would lose the owner's programming lockout.
 
 ### Direct PROGRAM boot
 
-Only the native direct PROGRAM fixture performs this exchange before
-starting the command processor. It uses private pipes to the exclusive
-owner. Existing firmware and ordinary v1/v2 sessions have no such prefix.
+The native direct PROGRAM fixture uses private pipes to the exclusive
+owner. Both [S3 PROGRAM builds](firmware-cli-handoff.md#protocol-2-receipts)
+use one USB Serial/JTAG stream. The reader must be ready at startup.
+Ordinary v1/v2 sessions have no such prefix.
 The [exchange](../examples/esp32/S3ProgramExchange.h) sends B2 once.
 One five-second deadline covers partial writes, one A2 line and the
 [boot gate's](../examples/esp32/S3ProgramBoot.cpp) storage validation.
@@ -401,10 +403,10 @@ detects corruption and supplies no authentication.
 
 ### Direct PROGRAM verification
 
-The [native direct test](testing.md#direct-program-test) uses one target at
-address 75 and 100 kHz. Its model must match the owner's binding.
-It has no power control, controller restart command or general-call route.
-Current firmware and serial campaigns exclude PROGRAM.
+The [native direct test](testing.md#direct-program-test) and S3 PROGRAM
+firmware use one target at address 75 and 100 kHz. Its model must match
+the owner's binding. Neither offers a power control, controller restart
+command or general-call route. The serial runner excludes PROGRAM.
 
 Before any transfer the CLI opens the owner's [PROGRAM journal](architecture.md#direct-program-journal).
 It requires a clean record or a complete

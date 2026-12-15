@@ -12,9 +12,10 @@ INVENTORY = Path(__file__).resolve().parents[1] / "docs/accepted-images.json"
 CHIP_IDS = {"esp32s2": 2, "esp32s3": 9, "esp32p4": 18}
 V1_CLASSES = ("observe", "volatile-cycle", "trace")
 SCRATCH_CLASSES = ("scratch-write", "traceability-loss")
+PROGRAM_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "nonvolatile", "traceability-loss")
 SEGMENT_PROFILES = {"broadcast": "general-call-reset", "ara": "alert-response"}
 CLI_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "retained-temp", *SCRATCH_CLASSES,
-               *SEGMENT_PROFILES.values())
+               "nonvolatile", *SEGMENT_PROFILES.values())
 PROFILE_TAG = b"TMP11X-CLI:"
 FIELDS = {"source", "protocol", "backend", "target", "profile", "address_mask", "bus_hz",
           "route_classes", "elf_sha256", "bin_sha256"}
@@ -33,6 +34,7 @@ CLI_PROFILES = {
     ("Arduino", "esp32s3", "address"): (8, 100000),
     ("Arduino", "esp32s3", "retained"): (8, 100000),
     ("Arduino", "esp32s3", "dedicated"): (8, 100000),
+    ("Arduino", "esp32s3", "program"): (8, 100000),
     ("Arduino", "esp32s3", "broadcast"): (8, 100000),
     ("Arduino", "esp32s3", "ara"): (8, 100000),
     ("Arduino", "esp32s3", "bench"): (8, 400000),
@@ -43,6 +45,7 @@ CLI_PROFILES = {
     ("IDF", "esp32s3", "address"): (8, 100000),
     ("IDF", "esp32s3", "retained"): (8, 100000),
     ("IDF", "esp32s3", "dedicated"): (8, 100000),
+    ("IDF", "esp32s3", "program"): (8, 100000),
     ("IDF", "esp32s3", "broadcast"): (8, 100000),
     ("IDF", "esp32s3", "ara"): (8, 100000),
     ("IDF", "esp32s3", "bench"): (8, 400000),
@@ -75,6 +78,12 @@ def verify_build_profile(row, backend, profile, protocol=1):
     retained = profile == "retained"
     if retained != ("retained-temp" in row["route_classes"]) or (retained and protocol != 2):
         raise ValueError("retained-temp permission differs from build definitions")
+    if profile == "program":
+        if protocol != 2 or sorted(row["route_classes"]) != sorted(PROGRAM_CLASSES):
+            raise ValueError("PROGRAM requires the exact direct programming classes")
+        return
+    if "nonvolatile" in row["route_classes"]:
+        raise ValueError("nonvolatile permission requires the PROGRAM profile")
     dedicated = profile == "dedicated"
     if (dedicated and protocol != 2) or any((name in row["route_classes"]) != dedicated for name in SCRATCH_CLASSES):
         raise ValueError("scratch permissions differ from build definitions")
@@ -87,11 +96,29 @@ def verify_build_profile(row, backend, profile, protocol=1):
 
 def _check_linked_profile(image, row, elf):
     """Only the board configuration can attest to the selected protocol and adapter permissions."""
-    # PROGRAM and the two-chip fixture's participant list never belong on a board.
-    for marker in (b"program-step TOKEN", b"confirm-nonvolatile", b"program-idle",
-                   b"fixture-power-cycle", b"program-reload", b"fixture-restart", b"72,72,73"):
+    # Power and restart controls are exclusive to the synthetic fixture.
+    program = row["protocol"] == 2 and row["profile"] == "program"
+    forbidden = (b"fixture-power-cycle", b"fixture-restart", b"72,72,73")
+    if not program:
+        forbidden += (b"program-step", b"confirm-nonvolatile", b"program-idle", b"program-reload")
+    for marker in forbidden:
         if marker in image or (elf is not None and marker in elf):
-            raise ValueError("firmware profile contains host-only CLI grammar")
+            raise ValueError("firmware profile contains host-only CLI grammar or unselected PROGRAM commands")
+    if program:
+        if row["backend"] == "Arduino" and (b"/dev/secondary\0" not in image or
+                (elf is not None and b"__wrap_esp_vfs_register_fs\0" not in elf)):
+            raise ValueError("PROGRAM requires the Arduino secondary USB console redirect")
+        required = (b"start program MS MASK MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET "
+                    b"DATA DATA DATA DATA confirm-nonvolatile LOSS", b"program-step TOKEN confirm-nonvolatile",
+                    b"acknowledge-traceability-loss", b"program-idle", b"TOKEN same-target exclusive sole-alias",
+                    b"program-reload", b"TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes",
+                    b"B2 %llu %s %s 75 100000", b"tmp11x_unit", b"tmp11x_first", b"tmp11x_log",
+                    b"physical_unit", b"program_blocked", b"log_state", b"log_generation")
+        for data in (image,) if elf is None else (image, elf):
+            if any(marker + b"\0" not in data for marker in required):
+                raise ValueError("missing direct PROGRAM boot, storage or command grammar")
+            if b"scratch-write" in data or b"SHADOW RAW acknowledge-traceability-loss" in data:
+                raise ValueError("PROGRAM cannot include scratch commands")
     selected = SEGMENT_PROFILES.get(row["profile"]) if row["protocol"] == 2 else None
     for action in SEGMENT_PROFILES.values():
         confirm = b"confirm-" + action.encode("ascii")
@@ -184,7 +211,7 @@ def _check_record(row):
     if (not isinstance(classes, list) or "observe" not in classes
             or any(name not in supported for name in classes) or len(set(classes)) != len(classes)):
         raise ValueError("invalid image route classes")
-    if row["protocol"] == 2 or row["profile"] in ("retained", "dedicated", *SEGMENT_PROFILES):
+    if row["protocol"] == 2 or row["profile"] in ("retained", "dedicated", "program", *SEGMENT_PROFILES):
         verify_build_profile(row, row["backend"], row["profile"], row["protocol"])
 
 
@@ -209,13 +236,15 @@ def load_inventory(path):
     return _parse_inventory(path.read_bytes())
 
 
-def append_record(path, row):
+def append_record(path, row, *, fresh=False):
     """Serialize writers and publish a complete inventory via same-directory replacement."""
     _check_record(row)
     lock = path.with_suffix(path.suffix + ".lock")
     with lock.open("x"):
         pass
     try:
+        if fresh and (path.exists() or path.is_symlink()):
+            raise ValueError("PROGRAM receipt creation requires a fresh output directory")
         rows = load_inventory(path) if path.exists() else []
         if row in rows:
             return
@@ -257,6 +286,8 @@ def selects_reset(args):
 
 def check_image_routes(args, image):
     """Enforce image scope before port open and before the first session request."""
+    if image.get("profile") == "program" or "nonvolatile" in image["route_classes"]:
+        raise ValueError("PROGRAM requires a separate owner exchange before serial access")
     action = getattr(args, "segment_action", None)
     if action:
         if (getattr(args, "mode", None) != "serial" or image["protocol"] != 2

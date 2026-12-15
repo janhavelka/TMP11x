@@ -74,7 +74,9 @@ cover a spent enrollment permission, USB reset and stream loss.
 Both [PROGRAM flash layouts](firmware-cli-handoff.md#program-flash-layout)
 have offline checks for the single application and reserved sectors.
 Missing readback leaves the visit open.
-Programming remains disabled in firmware.
+The [S3 PROGRAM builds](reports/prompt_61.md#s3-program-firmware)
+link the owner exchange and session writer. Serial programming and
+physical qualification remain open.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)
 check passive startup, EEPROM and READY evidence and the service hint on

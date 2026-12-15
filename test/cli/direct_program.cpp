@@ -37,7 +37,18 @@ tmp11x_cli::Platform setup(Fixture& f) {
 }
 
 void admission() {
-  static_assert(!tmp11x_cli::ObservationProfile{"IDF", "esp32s3", "dedicated", 8, 100000}.validFrames());
+  using Profile = tmp11x_cli::ObservationProfile;
+  constexpr Profile direct{"Arduino", "esp32s3", "program", 8, 100000};
+  static_assert(direct.validProgram() && !direct.validFrames() && direct.frames.sessionOnly());
+  static_assert(std::string_view(direct.declaration) ==
+                "TMP11X-CLI:2:Arduino:esp32s3:program:8:100000:addressed-reset,nonvolatile,observe,"
+                "trace,traceability-loss,trigger-only,volatile-cycle");
+  static_assert(Profile{"IDF", "esp32s3", "program", 8, 100000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s2", "program", 8, 100000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s3", "program", 9, 100000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s3", "program", 8, 400000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s3", "dedicated", 8, 100000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s3", "dedicated", 8, 100000}.validFrames());
   for (int fault = 0; fault < 10; ++fault) {
     Harness h(Model::TMP117, [fault](Fixture& f) {
       auto p = setup(f);
