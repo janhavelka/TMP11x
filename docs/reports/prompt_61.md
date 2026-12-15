@@ -1150,11 +1150,89 @@ Logs and disposable transcripts are under `build/p61/restart`.
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned PDFs, six register maps, 35 ledger and nine package regressions passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages, 40 regressions and whitespace passed. |
 
+## Host segment actions
+
+Input `88403e18305f9db0d897636f44c96c450bb24236` matched all 30 paths
+and the requested restart subject over `f4a55fd`. The wrapper recorded
+65/65 native tests before commit in `20261215-050942-native-34940`.
+The run log confirmed commit at 05:11:52 and equality of main and
+origin/main at 05:11:55 Prague time on 2026-12-15.
+
+Rechecked the [stage 59 sources](prompt_59.md#pinned-ti-evidence),
+including SBOS740A p. 21, SNOSD82D pp. 21–22 and SNIS236 p. 24.
+General call sends `06` to `00`. ARA receives one byte at `0C`. Keep
+the low bit and the lowest address arbitration result separate from
+CONFIG flag history. The [stage 59 contract](../api-contracts.md#stage-59-bus-operations)
+governs alias effects, refusal and ambiguous completion. Clean TMP1x2
+`0d5b1ab` separates bus operations in `src/BusOperations.cpp`. Retain
+that separation and preserve even an unlisted response byte here.
+No sibling code or direction decoding copied.
+
+### Isolated callbacks and grants
+
+The [new v2 fixture](../../test/cli/Fixture.h) arms one action on a
+fresh two-chip fake. Both instances at 72 and the peer at 73 must
+match the selected model. The [shared CLI](../../examples/common/CliOperations.cpp)
+passes all three to the existing driver. An occupied slot or unresolved
+programming hazard vetoes dispatch. The [commands](../cli-protocol.md#host-segment-commands)
+retain late and failed observations and separate transfer and operation
+status. Both [reset](../../test/cli/general-call-reset.golden) and
+[alert response](../../test/cli/alert-response.golden) include a missing
+confirmation, the unarmed action, a live job, a cancelled result and
+the counters around the confirmed operation.
+
+The [runner](../../tools/hil_tmp11x_segment.py) checks a fresh boot,
+the one enabled callback and zero initial counts. It rechecks the
+[grant](../../tools/hil_tmp11x_serial.py) just before dispatch. Both
+actions need exclusive observation, the exact list and their own name
+and confirmation. ARA also binds the callback limit. The fake supplies
+two known directions and a terminating address NACK. WORK_LIMIT retains
+the responses and returns an incomplete verdict. This fixture has no
+PROGRAM session or reload authority. No hardware grant was used.
+
+### Segment review
+
+Two independent read-only reviewers checked the C++ segment and Python
+permissions in parallel. I reproduced and corrected three findings.
+
+- Splitting the original help row on commas broke both forms into three
+  entries. The grammar now uses a PARTICIPANTS domain with the same exact
+  wire token. The [C++ tests](../../test/cli/segment.cpp) check both forms
+  and that a CONFIG read leaves only the peer responding in this scenario.
+- A digest-matched interpretation could override a conflicting
+  `segment_action=` line in prose in either direction. That key now
+  marks structured input. The [runner tests](../../test/test_hil_segment.py)
+  reject both cases.
+- Injecting ID 4374 in the TMP117 boot record allowed the following
+  version reply to hide it. The runner now rejects a non-null boot ID
+  before sending a request. A regression checks zero requests.
+
+During implementation a test expected a diagnostic CONFIG read to add
+a health success. Diagnostics are health-neutral. The corrected test checks
+zero successes and failures before and after the broadcast.
+
+### Segment checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10 over `88403e1`.
+Logs are under `build/p61/segment` and `build/p61/segment-edit`.
+
+| Check | Result |
+| --- | --- |
+| [Dispatch commands](#dispatch-checks) with targets `tmp11x_general_call_test tmp11x_alert_response_test tmp11x_cli_segment_fixture tmp11x_cli_segment_test` appended to the build and `hil_runner_program_pair`, `hil_runner_program_restart`, `general_call_cpp`, `alert_response_cpp`, `cli_segment_cpp`, `cli_segment_golden`, `hil_runner_segment` added to the CTest filter | Release configuration, 26 targets and headers passed. Final post-review run passed 38/38 in 117.29 s. See `ctest-final.log`. |
+| `python -B build/p61/segment/examples.py` | Ran the [documented fixture](../testing.md#segment-rehearsal) over pipes with both synthetic scopes. One general call or three alert receives and zero register traffic. Rechecked six clean flash sets, 52 unchanged v1 records including four with trace, Python 3.10 syntax and whitespace including new files. |
+| `.\build\p61\segment\arduino.ps1`, `.\build\p61\segment\idf.ps1`, `python -B build/p61/segment/clean_links.py` | Clean source at `88403e1`. Repeated [S3 settings](#program-checks) for address, retained and dedicated. All 17 job selectors checked. Six receipts imported independently and six flash sets verified. See `clean-links.log` and `clean-88403e1.json` with SHA-256 `294a72c77939955c918e6fd57f7c7c62702a12c34c660e1b06e43665879e5677`. |
+| `.\build\p61\segment-edit\arduino.ps1`, `.\build\p61\segment-edit\idf.ps1`, `python -B build/p61/segment-edit/check_links.py` | Repeated after the help fix. All six ELF/BIN checks passed with PROGRAM and segment grammar absent. Dirty receipts rejected. See `check-links.log`. Managed PlatformIO 6.2.0 used installed esptool 5.3.0 after offline refresh lacked access to the shared uv cache. Arduino 3.3.11 and IDF 5.5.5 linked successfully. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | Passed 70, 50, 16 and 16 tests. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Passed 14 pinned PDFs, six register maps, 35 ledger and nine package regressions. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed Doxygen and local links, all 70 stages, 40 promptset regressions and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
-Serial and MCU programming remain disabled
-pending grant and image checks before each mutation and dedicated receipts.
-Segment routes, grants, transcripts and forbidden-transfer checks remain.
+Serial and MCU programming and segment commands remain disabled pending
+dedicated image profiles, verified receipts and grant and image checks
+before each mutation. Keep the synthetic participant list and response
+order confined to the native fixture. General-call reload during PROGRAM
+still requires its own segment authority and idle checks.
 Independent review, full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

@@ -55,8 +55,8 @@ struct ObservationProfile {
   }
 
   constexpr bool validFrames() const {
-    // PROGRAM is currently exercised only by the separately built host fixture.
-    if (TMP11X_CLI_PROGRAM) return false;
+    // Both routes currently require separate native fixtures.
+    if (TMP11X_CLI_PROGRAM || TMP11X_CLI_SEGMENT) return false;
     if (frames.generalCallReset || frames.alertResponse || frames.sessionWrite) return false;
     if (frames.scratchWrite != TMP11X_CLI_DEDICATED || (frames.scratchWrite && frames.retainedTemperature)) return false;
     return (!frames.retainedTemperature && !frames.scratchWrite) ||

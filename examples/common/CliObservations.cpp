@@ -334,7 +334,7 @@ void discovery(Device& device, const Platform& platform, Reply& out) {
 }
 }  // namespace
 
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_SCRATCH
 ::TMP11x::Status Cli::scratchWrite(std::uint8_t index, std::uint16_t value) {
   ScratchResult result{};
   // Only the grammar with the literal loss acknowledgement reaches this call.
@@ -541,6 +541,10 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
       // Adapter totals include receives. Keep the two wire counters disjoint.
       fields.number("reads", std::int64_t{counts.reads} - counts.retainedReads);
       fields.number("retained_reads", counts.retainedReads);
+#if TMP11X_CLI_SEGMENT
+      fields.number("general_calls", counts.generalCalls);
+      fields.number("alert_responses", counts.alertResponses);
+#endif
     } else fields.number("reads", counts.reads);
     fields.number("mux_writes", counts.muxWrites);
     fields.flag("saturated", counts.saturated);

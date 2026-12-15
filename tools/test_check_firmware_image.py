@@ -299,7 +299,7 @@ class FirmwareImageTests(unittest.TestCase):
             self.assertIn(b"retained-temp permission", result.stderr)
             self.assertFalse(receipt.exists())
 
-    def test_program_grammar_has_no_firmware_profile(self):
+    def test_host_grammar_has_no_firmware_profile(self):
         build = ROOT / "build"
         build.mkdir(exist_ok=True)
         with tempfile.TemporaryDirectory(dir=build) as directory:
@@ -309,13 +309,14 @@ class FirmwareImageTests(unittest.TestCase):
                                      ("dedicated", [*V2_ROUTES[:-1], "scratch-write", "traceability-loss"])):
                 tag = f"TMP11X-CLI:2:IDF:esp32s3:{profile}:8:100000:" + ",".join(sorted(classes))
                 for marker in (b"program-step TOKEN", b"confirm-nonvolatile", b"program-idle",
-                               b"fixture-power-cycle", b"program-reload", b"fixture-restart"):
+                               b"fixture-power-cycle", b"program-reload", b"fixture-restart",
+                               b"confirm-general-call-reset", b"confirm-alert-response"):
                     cmd = fixture_v2(image, tag.encode() + b"\0", profile=profile, scratch=profile == "dedicated")
                     payload = image.read_bytes()[:-32] + marker + b"\0"
                     image.write_bytes(payload + hashlib.sha256(payload).digest())
                     result = subprocess.run([*cmd, "--protocol", "2", *route_options(classes), "--record", receipt,
                                              "--address-mask", "8", "--bus-hz", "100000"], capture_output=True)
-                    self.assertIn(b"host-only programming grammar", result.stderr)
+                    self.assertIn(b"host-only CLI grammar", result.stderr)
                     self.assertFalse(receipt.exists())
 
     def test_scratch_isolated_to_dedicated_job(self):

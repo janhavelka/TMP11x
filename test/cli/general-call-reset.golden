@@ -1,0 +1,14 @@
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12
+R2 session=37 seq=2 req=1 cmd=caps type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 offset=1 addressed_reset=1 eeprom_words=3 trace=1 clock_us=1 retained_temp=0 general_call_reset=1 alert_response=0 *efbbe372
+R2 session=37 seq=3 req=2 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 auto=0 *2cda38c0
+R2 session=37 seq=4 req=3 cmd=general-call-reset type=end index=0 model=TMP117 addr=72 id=null status=INVALID_PARAM detail=0 rows=0 *d436614b
+R2 session=37 seq=5 req=4 cmd=alert-response type=end index=0 model=TMP117 addr=72 id=null status=UNSUPPORTED detail=0 rows=0 participants=72,72,73 capacity=3 callbacks=0 stop=REFUSED last_received=0 transfer_status=null transfer_detail=null reason=Alert_response_receive_unavailable *b6b66997
+R2 session=37 seq=6 req=5 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 token=1 kind=INITIALIZE read_kind=null *115e3e5b
+R2 session=37 seq=7 req=6 cmd=general-call-reset type=end index=0 model=TMP117 addr=72 id=null status=BUSY detail=0 rows=0 reason=Device_is_owned *0041ef2f
+R2 session=37 seq=8 req=7 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=CANCELLED detail=0 rows=0 token=1 write_possible=0 reason=Operation_cancelled *c94a675c
+R2 session=37 seq=9 req=8 cmd=general-call-reset type=end index=0 model=TMP117 addr=72 id=null status=BUSY detail=0 rows=0 reason=Device_is_owned *99173d0f
+R2 session=37 seq=10 req=9 cmd=job type=operation index=0 model=TMP117 addr=72 id=null token=1 kind=INITIALIZE read_kind=null op_status=CANCELLED op_detail=0 write_possible=0 callbacks=0 last_physical_status=null cleared=0 possible_cleared=0 observed_flags=0 last_raw=null valid=0 *552b3080
+R2 session=37 seq=11 req=9 cmd=job type=end index=1 model=TMP117 addr=72 id=null status=OK detail=0 rows=1 *831ef962
+R2 session=37 seq=12 req=10 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 general_calls=0 alert_responses=0 mux_writes=0 saturated=0 *4d35d604
+R2 session=37 seq=13 req=11 cmd=general-call-reset type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 participants=72,72,73 transfer_status=OK transfer_detail=0 attempted=1 aggregate_ack=1 *151f1050
+R2 session=37 seq=14 req=12 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 general_calls=1 alert_responses=0 mux_writes=0 saturated=0 *6324a869

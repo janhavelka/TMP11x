@@ -103,6 +103,71 @@ void operationFields(Fields& fields, const OperationResult& result) {
   if (result.sample) sampleFields(fields, *result.sample);
 }
 
+#if TMP11X_CLI_SEGMENT
+const char* stopName(AlertScanStop stop) {
+  switch (stop) {
+    case AlertScanStop::ADDRESS_NACK: return "ADDRESS_NACK";
+    case AlertScanStop::REPEATED_ADDRESS: return "REPEATED_ADDRESS";
+    case AlertScanStop::WORK_LIMIT: return "WORK_LIMIT";
+    case AlertScanStop::DEADLINE: return "DEADLINE";
+    case AlertScanStop::INDETERMINATE: return "INDETERMINATE";
+    case AlertScanStop::REFUSED: return "REFUSED";
+  }
+  return "UNKNOWN";
+}
+
+Status runSegment(const FixtureSegment* segment, ::TMP11x::TMP11x& primary,
+                  Word name, const Word* args, Reply& reply) {
+  if (!segment) return Status::Error(Err::UNSUPPORTED, "No exclusive segment");
+  auto& transport = segment->transport;
+  ::TMP11x::TMP11x* list[] = {&primary, segment->alias, segment->peer};
+  // Match every slot of the literal 72,72,73 request to the owner's bindings.
+  // The driver then checks ownership and programming hazards on all three.
+  for (unsigned i = 0; i < 3; ++i) {
+    if (!list[i] || !list[i]->isBound()) return Status::Error(Err::NOT_BOUND, "Missing participant");
+    const auto target = list[i]->identityInfo();
+    if ((i == 1 && list[i] == &primary) || target.i2cAddress != (i == 2 ? 0x49 : 0x48) ||
+        target.model != transport.model || (target.rawValid && !target.compatible)) {
+      return Status::Error(Err::IDENTITY_MISMATCH, "Changed segment participant");
+    }
+  }
+  auto& end = reply.terminal;
+  end.add("participants", "72,72,73");
+  const auto transfer = [&](const std::optional<Status>& result) {
+    end.add("transfer_status", result ? errorName(result->code) : "null");
+    if (result) end.number("transfer_detail", result->detail);
+    else end.add("transfer_detail", "null");
+  };
+  if (name == "general-call-reset") {
+    const auto result = generalCallReset(transport, list, 3);
+    transfer(result.transferStatus);
+    end.flag("attempted", result.attempted());
+    end.flag("aggregate_ack", result.aggregateAck());
+    return result.status;
+  }
+  AlertResponse responses[FixtureSegment::capacity]{};
+  const auto capacity = number<std::size_t>(args[1]);
+  const auto scan = scanAlertResponses(transport, list, 3, responses, capacity);
+  for (std::size_t i = 0; i < scan.responseCount; ++i) {
+    const auto& item = responses[i];
+    auto& row = reply.addRow();
+    row.number("raw", item.raw);
+    row.number("responder", item.address());
+    row.flag("high", item.high());
+    row.flag("listed", item.listed);
+    row.flag("transfer_ok", item.transferOk);
+    row.add("pin_effect", item.pinEffect == AlertPinEffect::MAY_DEASSERT ? "MAY_DEASSERT" :
+                          item.pinEffect == AlertPinEffect::THERM_HELD ? "THERM_HELD" : "UNSPECIFIED");
+  }
+  end.number("capacity", capacity);
+  end.number("callbacks", scan.callbackCount);
+  end.add("stop", stopName(scan.stop));
+  end.number("last_received", scan.lastReceived);
+  transfer(scan.lastTransferStatus);
+  return scan.status;
+}
+#endif
+
 }  // namespace
 
 Config Cli::currentBinding() const {
@@ -134,6 +199,11 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   if (name == "job") return job(args, count);
   if (name == "watch") return startWatch(args, count);
   if (device_.getOperationSnapshot().state != OperationState::FREE) return busy;
+#if TMP11X_CLI_SEGMENT
+  if (name == "general-call-reset" || name == "alert-response") {
+    return runSegment(platform_.segment, device_, name, args, reply_);
+  }
+#endif
 #if TMP11X_CLI_PROGRAM
   if (name == "fixture-restart") {
     auto* saved = platform_.restart;
@@ -208,7 +278,7 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   Status status{};
   bool mayClear = true;
   if (name == "begin") status = device_.begin();
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_SCRATCH
   else if (name == "scratch-write") {
     mayClear = false;
     status = scratchWrite(number<std::uint8_t>(args[0]), number<std::uint16_t>(args[1]));

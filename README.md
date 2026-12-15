@@ -389,6 +389,11 @@ leave live state invalid on every participant. `result.aggregateAck()` cannot
 identify which devices reloaded. Re-establish startup, lock and settings on
 each device before using it again.
 
+To rehearse a general call or SMBus alert response without hardware, use
+the [native segment fixture](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#segment-rehearsal).
+It checks separate action grants and counts bus-wide transfers across two
+simulated chips and an alias. Current board images exclude both commands.
+
 ## Inspect the last sample
 
 `getLastSample(sample)` copies the last successful acquisition without any

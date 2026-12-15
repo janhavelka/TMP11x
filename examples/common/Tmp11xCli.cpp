@@ -55,7 +55,11 @@ bool argument(Word term, Word word) {
   if (term == "CYCLE") return inRange(word, 0, 7);
   if (term == "AVG") return word == "1" || word == "8" || word == "32" || word == "64";
   if (term == "COUNT") return inRange(word, -32768, 32767);
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_SEGMENT
+  if (term == "PARTICIPANTS") return word == "72,72,73";
+  if (term == "CAPACITY") return inRange(word, 1, FixtureSegment::capacity);
+#endif
+#if TMP11X_CLI_SCRATCH
   if (term == "SHADOW") return inRange(word, 1, 4);
   if (term == "RAW") return inRange(word, 0, UINT16_MAX);
 #endif
@@ -97,7 +101,11 @@ constexpr Route routes[] = {
     {"read", "--fresh", true}, {"identity", "", true}, {"config", "", true},
     {"status", "", true}, {"dump", "", true}, {"eeprom", "", true}, {"discover", "", true},
     {"unique-id", "", true, Protocol::V2},
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_SEGMENT
+    {"general-call-reset", "PARTICIPANTS exclusive confirm-general-call-reset", false, Protocol::V2},
+    {"alert-response", "PARTICIPANTS CAPACITY exclusive confirm-alert-response", false, Protocol::V2},
+#endif
+#if TMP11X_CLI_SCRATCH
     {"scratch-write", "SHADOW RAW acknowledge-traceability-loss", false, Protocol::V2},
 #endif
 #if TMP11X_CLI_PROGRAM
@@ -392,7 +400,12 @@ void Cli::completeLine() {
           const auto binding = currentBinding();
           reply_.terminal.flag("retained_temp", device_.isBound() && binding.i2cReceive &&
               binding.receiveScope != TMP11x::ReceiveScope::ALERT_RESPONSE_ONLY);
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_SEGMENT
+          const auto* segment = platform_.segment;
+          reply_.terminal.flag("general_call_reset", segment && segment->transport.i2cGeneralCall);
+          reply_.terminal.flag("alert_response", segment && segment->transport.i2cReceive);
+#endif
+#if TMP11X_CLI_SCRATCH
           reply_.terminal.flag("scratch_write", device_.isBound() && binding.i2cScratchWrite);
 #endif
 #if TMP11X_CLI_PROGRAM

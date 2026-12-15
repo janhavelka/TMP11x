@@ -66,6 +66,9 @@ below before running them.
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
+| `cli_segment_cpp` | Exercise [segment admission and transfers](../test/cli/segment.cpp) across six models, including alias and EEPROM vetoes, pre-START refusal, late ACK and uncertain replies. |
+| `cli_segment_golden` | [Replay both commands](../test/cli/test_segment.py) around job cancellation and retrieval. Check isolation from ordinary, retained, scratch and PROGRAM fixtures. |
+| `hil_runner_segment` | [Verify grants and fixture evidence](../test/test_hil_segment.py) for each action, including incomplete scans and a changed original before dispatch. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
 | `hil_runner_budget` | Run [host ledger tests](../test/test_hil_budget.py) with two competing processes, runner loss, failed storage, moved units, changed ID words, ambiguous writes, verified skips and restoration holds. Also check offline estimates against all three grant formats. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
@@ -171,6 +174,46 @@ must match the preimage. A failed transfer remains a failure even on
 matching readback. Keep the transcript and any partial result if the
 session breaks. Do not retry or infer unit continuity from the words.
 The selection requests no restoration or programming cycles.
+
+### Segment rehearsal
+
+Build `tmp11x_cli_segment_fixture` and use the [host commands](cli-protocol.md#host-segment-commands)
+on a fresh two-chip simulation. The runner opens pipes only. This example
+uses synthetic input on stdin and grants no physical authority.
+
+```text
+fixture=host-fixture
+port=pipe
+model=TMP117
+address=72
+route=direct
+peers=73
+exclusive=yes
+participants=72,72,73
+campaigns=observe,alert-response
+capacity=3
+```
+
+```text
+python -B tools/hil_tmp11x_runner.py segment-fixture --executable <tmp11x_cli_segment_fixture> --library 1.0.0 --model TMP117 --grant - --participants 72,72,73 --segment-action alert-response --capacity 3 --confirm-alert-response
+```
+
+The first chip and its alias share address 72. The peer uses 73.
+The fake returns raw bytes 145 and 146, then an address NACK. A capacity
+of 1 or 2 preserves the prefix and exits 1 with WORK_LIMIT. Capacities
+3–5 allow the terminating receive. For one reset, change the campaigns
+to `observe,general-call-reset`, omit the capacity from both inputs and
+use `--segment-action general-call-reset --confirm-general-call-reset`.
+Expect one broadcast and zero reads. This grants no PROGRAM reload.
+
+Flat JSON uses the same keys, a string for `participants` and an integer
+for scan `capacity`. A [reviewed interpretation](#serial-acquisition-and-dry-run)
+uses those fields in `scope` and repeats `participants` and any `capacity`
+alongside the selected `segment_action` at the top level. Use `bus_hz=100000`,
+`poll_ready=false` and `trial_cycle=null`. The runner reads the original
+and interpretation again before dispatch and compares both digests.
+Stdin is fixed for the invocation. No serial or board image accepts these
+actions. The JSON result reports `physical` as `NOT RUN`.
 
 ### Programming fixture
 

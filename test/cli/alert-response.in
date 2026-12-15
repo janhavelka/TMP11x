@@ -1,0 +1,12 @@
+Q2 37 1 caps *3fd59cec
+Q2 37 2 job auto 0 *e56950cc
+Q2 37 3 alert-response 72,72,73 3 exclusive *2cfff2a2
+Q2 37 4 general-call-reset 72,72,73 exclusive confirm-general-call-reset *f96bbc4b
+Q2 37 5 job start init 100 *719b897d
+Q2 37 6 alert-response 72,72,73 3 exclusive confirm-alert-response *4941dfee
+Q2 37 7 job cancel *5df90130
+Q2 37 8 alert-response 72,72,73 3 exclusive confirm-alert-response *d73ecc24
+Q2 37 9 job result 1 *aa9422c6
+Q2 37 10 xfer *cc31d3ae
+Q2 37 11 alert-response 72,72,73 3 exclusive confirm-alert-response *7c8c0e42
+Q2 37 12 xfer *a3451584

@@ -56,7 +56,55 @@ struct Fixture {
     if (!device.bind(config).ok()) std::abort();
   }
 
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_SEGMENT
+  TMP11x::TMP11x alias, peer;
+  std::optional<TMP11x::test::FakeTmp11xDevice> second;
+  tmp11x_cli::FixtureSegment segment{};
+
+  bool enableSegment(std::string_view action) {
+    const bool reset = action == "general-call-reset";
+    if ((!reset && action != "alert-response") || second || config.i2cAddress != 0x48) return false;
+    second.emplace(config.model);
+    second->words = chip.words;
+    if (!bus.attach(0x49, *second)) return false;
+    // Keep bus-wide hooks outside the ordinary binding. No data writes.
+    config.i2cWrite = [](std::uint8_t, const std::uint8_t*, std::size_t, std::uint32_t, void*) {
+      return TMP11x::Status::Error(TMP11x::Err::I2C_NOT_STARTED, "Segment fixture only");
+    };
+    auto other = config;
+    other.i2cAddress = 0x49;
+    if (!device.bind(config).ok() || !alias.bind(config).ok() || !peer.bind(other).ok()) return false;
+    segment = {config, &alias, &peer};
+    if (reset) {
+      bus.allowGeneralCall = true;
+      chip.generalCallImage = chip.words;
+      second->generalCallImage = second->words;
+      segment.transport.i2cGeneralCall = [](std::uint8_t addr, const std::uint8_t* tx, std::size_t length,
+                                            std::uint32_t timeout, void* user) {
+        auto& f = *static_cast<Fixture*>(user);
+        const auto status = TMP11x::test::FakeTmp11xBus::generalCall(addr, tx, length, timeout, &f.bus);
+        if (!status.is(TMP11x::Err::I2C_NOT_STARTED)) f.increment(f.counts.generalCalls);
+        return status;
+      };
+    } else {
+      bus.allowAlertResponse = true;
+      chip.words[1] = 0x8000;
+      second->words[1] = 0x4000;
+      chip.activeAlertHigh = true;
+      second->activeAlertHigh = false;
+      segment.transport.receiveScope = TMP11x::ReceiveScope::ALERT_RESPONSE_ONLY;
+      segment.transport.i2cReceive = [](std::uint8_t addr, std::uint8_t* rx, std::size_t length,
+                                        std::size_t& received, std::uint32_t timeout, void* user) {
+        auto& f = *static_cast<Fixture*>(user);
+        f.increment(f.counts.alertResponses);
+        return TMP11x::test::FakeTmp11xBus::receive(addr, rx, length, received, timeout, &f.bus);
+      };
+    }
+    return true;
+  }
+#endif
+
+#if TMP11X_CLI_SCRATCH
   // The fake independently permits exactly one selected data word after a guard.
   std::uint8_t scratchPointer{};
   bool enableScratch(unsigned index) {
@@ -142,6 +190,9 @@ struct Fixture {
     p.bindMask = p.discoverMask = 1u << (config.i2cAddress - 0x48);
     p.user = this;
     p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
+#if TMP11X_CLI_SEGMENT
+    if (second) p.segment = &segment;
+#endif
 #if TMP11X_CLI_PROGRAM
     if (programMask && !liveClock) p.restart = &restart;
     if (programMask) p.cycleFixture = [](void* user) {
@@ -240,7 +291,7 @@ struct Fixture {
     if (f.absent) return TMP11x::Status::Error(TMP11x::Err::I2C_NACK_ADDR, "No device at address");
     f.injectShortRead();
     const auto status = TMP11x::test::FakeTmp11xBus::writeRead(addr, tx, length, rx, capacity, timeout, &f.bus);
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_SCRATCH
     if (!status.ok()) f.scratchPointer = 0;  // A read fault stops the fake's commissioning scenario.
 #endif
 #if TMP11X_CLI_PROGRAM

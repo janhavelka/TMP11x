@@ -143,7 +143,9 @@ int main(int argc, char** argv) {
 #if TMP11X_CLI_PROGRAM
   std::uint16_t programMask = 0;
   bool pair = false;
-#elif TMP11X_CLI_DEDICATED
+#elif TMP11X_CLI_SEGMENT
+  std::string_view segmentAction;
+#elif TMP11X_CLI_SCRATCH
   unsigned scratchWord = 0;
 #endif
   for (int i = 1; i < argc; i += 2) {
@@ -154,7 +156,13 @@ int main(int argc, char** argv) {
       pair = true;
       continue;
     }
-#elif TMP11X_CLI_DEDICATED
+#elif TMP11X_CLI_SEGMENT
+    if (key == "--segment-action" && segmentAction.empty() && i + 1 < argc) {
+      segmentAction = argv[i + 1];
+      if (segmentAction != "general-call-reset" && segmentAction != "alert-response") return 2;
+      continue;
+    }
+#elif TMP11X_CLI_SCRATCH
     if (key == "--scratch-word" && !scratchWord && i + 1 < argc && positiveDecimal(argv[i + 1], scratchWord)) continue;
 #endif
     if (key == "--protocol" && protocol.empty() && i + 1 < argc) {
@@ -191,7 +199,10 @@ int main(int argc, char** argv) {
   if (retainedTemp && protocol != "2") return 2;
 #if TMP11X_CLI_PROGRAM
   if (protocol != "2" || retainedTemp || closureProfile || !programMask || !stimulus.empty() || defaultsOnReset) return 2;
-#elif TMP11X_CLI_DEDICATED
+#elif TMP11X_CLI_SEGMENT
+  if (protocol != "2" || segmentAction.empty() || retainedTemp || closureProfile || !stimulus.empty() ||
+      defaultsOnReset || absent || shortAt) return 2;
+#elif TMP11X_CLI_SCRATCH
   if (protocol != "2" || retainedTemp || closureProfile || !scratchWord) return 2;
 #endif
   if (!session) {
@@ -251,7 +262,10 @@ int main(int argc, char** argv) {
   if (!fixture.enableProgram(programMask)) return 2;
   fixture.armRestoration = pair;
   fixture.advanceClock = true;
-#elif TMP11X_CLI_DEDICATED
+#elif TMP11X_CLI_SEGMENT
+  if (!fixture.enableSegment(segmentAction)) return 2;
+  fixture.advanceClock = true;
+#elif TMP11X_CLI_SCRATCH
   if (!fixture.enableScratch(scratchWord)) return 2;
   fixture.advanceClock = true;
 #endif

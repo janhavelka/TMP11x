@@ -38,6 +38,12 @@ With `--restart-before-reload` and `--restore-after-reload` the host
 fixture restores typed history on a fresh controller before verifying
 the same powered fake. Interrupted jobs retain both charges.
 
+Added a native `segment-fixture` rehearsal for general-call reset and
+SMBus alert response. Each action requires its own grant and confirmation
+with the complete participant list. The v2 fixture reports separate
+transfer counts and retains incomplete scans. Both routes remain disabled
+in firmware and serial campaigns.
+
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1
 images retain their existing classes, including four with trace support.

@@ -824,6 +824,9 @@ class ObservationSession:
             elif command == "program-reload" and self.expected.protocol == 2:
                 if record["type"] != "row" or len(rows) >= 2:
                     raise ProtocolError("unexpected PROGRAM reload evidence row")
+            elif command == "alert-response" and self.expected.protocol == 2:
+                if record["type"] != "row" or len(rows) >= 5:
+                    raise ProtocolError("unexpected alert response row")
             elif record["type"] != "row" or command not in SCAN_COMMANDS | {"trace-page", "reset-unverified", "scratch-write"}:
                 raise ProtocolError("unexpected record while waiting for request terminal")
             rows.append(record)
@@ -927,11 +930,17 @@ class _ClockedFixtureInput:
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
                            stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
-                           scratch_word=None, program_mask=None, program_pair=False):
+                           scratch_word=None, program_mask=None, program_pair=False, segment_action=None):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if protocol != 1:
         options += ["--protocol", str(protocol)]
+    if segment_action is not None:
+        if (protocol != 2 or segment_action not in ("general-call-reset", "alert-response")
+                or scratch_word is not None or program_mask is not None or retained_temp or stimulus
+                or reset_image or absent or short_at is not None):
+            raise ValueError("segment actions need an isolated protocol 2 fixture")
+        options += ["--segment-action", segment_action]
     if program_pair:
         if program_mask is None:
             raise ValueError("restoration requires an armed PROGRAM fixture")
@@ -1046,11 +1055,11 @@ async def _fixture_command(args):
 
 
 def main():
-    if sys.argv[1:2] in (["dry-run"], ["serial"], ["program-budget"], ["program-fixture"]):
+    if sys.argv[1:2] in (["dry-run"], ["serial"], ["program-budget"], ["program-fixture"], ["segment-fixture"]):
         from hil_tmp11x_serial import main as serial_main
         return serial_main(sys.argv[1:])
     parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation, watch or job.",
-                                     epilog="See dry-run, serial, program-budget or program-fixture with --help.")
+                                     epilog="See dry-run, serial, program-budget, program-fixture or segment-fixture with --help.")
     parser.add_argument("--fixture", required=True, help="path to the tmp11x_cli_fixture executable")
     parser.add_argument("--library", required=True, help="expected linked library version")
     parser.add_argument("--model", choices=sorted(MODELS), default="TMP117")

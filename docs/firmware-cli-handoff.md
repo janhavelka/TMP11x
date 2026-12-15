@@ -154,6 +154,11 @@ rejects the PROGRAM step grammar, nonvolatile confirmation string,
 [host finish commands](cli-protocol.md#host-program-verification) in
 the BIN or accompanying ELF, including for dedicated scratch builds.
 
+The [segment fixture](testing.md#segment-rehearsal) has its own native
+target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. Receipt
+admission also rejects either bus-wide confirmation string in the BIN
+or ELF. Firmware and serial grants for those actions remain unavailable.
+
 The checker compares the declaration across both files. The serial runner
 checks the selected BIN again before port open and checks the requested
 classes again before bootstrap. Live capability and fixture grant checks
@@ -167,6 +172,9 @@ verification. At `79ef7fd` all six passed again with the
 [PROGRAM exclusion checks](reports/prompt_61.md#program-runner-rehearsal).
 At `56b4320` the [six clean S3 links](reports/prompt_61.md#host-write-journal)
 also excluded the idle, simulated power cycle and reload commands.
+At `88403e1` the [six clean S3 receipts](reports/prompt_61.md#host-segment-actions)
+passed import and flash-set verification with the restart and segment
+confirmation strings absent.
 Neither the [budget check](testing.md#programming-budget) nor the
 [host rehearsal](testing.md#programming-rehearsal) grants image permissions.
 The [accepted inventory](accepted-images.json) still contains only v1.

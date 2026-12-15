@@ -123,6 +123,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `job start program`, `job program-step` (dedicated v2 host fixture only) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
 | `program-idle`, `fixture-power-cycle`, `program-reload` (PROGRAM fixture only) | [Finish the retrieved session](#host-program-verification) with a timed idle check, separately confirmed simulated power cycle and witnessed readback. |
 | `fixture-restart` (fixed-clock PROGRAM fixture only) | [Replace the controller](#host-controller-restart) while the same fake stays powered. Supply the selected history and both correlations. |
+| `general-call-reset`, `alert-response` (v2 segment fixture only) | [Name every participant](#host-segment-commands) and confirm the armed command. Give a receive limit for alert response. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
 | `power-on-image witnessed-reload same-target stable-power exclusive no-writes` (v2) | Capture the reloaded words before initialization. All five assertions are required literally. |
@@ -379,6 +380,44 @@ rejects an early cycle and the old token. It repeats the timed idle check
 before the confirmed cycle. The old write tick remains reportable only
 in its original epoch. Alert history starts over. A reload without a CONFIG
 read has no current CONFIG source or timestamp.
+
+### Host segment commands
+
+The [native segment fixture](testing.md#segment-rehearsal) arms one
+callback at launch. Check `caps` for `general_call_reset` and
+`alert_response`. Each command also requires its own confirmation.
+
+```text
+general-call-reset 72,72,73 exclusive confirm-general-call-reset
+alert-response 72,72,73 CAPACITY exclusive confirm-alert-response
+```
+
+In `help`, PARTICIPANTS stands for the single token `72,72,73`.
+It identifies the primary at 0x48, a second instance bound to that
+chip and the peer at 0x49. All three must match the selected model.
+Active jobs and unconsumed results on any instance block both commands.
+The [driver](api-contracts.md#stage-59-bus-operations) checks programming
+hazards. Neither command starts an idle check, retry or recovery.
+
+- [Reset](../test/cli/general-call-reset.golden) writes one byte `06`
+  to address `00`. Inspect `attempted`, `aggregate_ack` and the callback's
+  `transfer_status` and `transfer_detail` separately from the terminal
+  status. A late ACK can accompany OPERATION_TIMEOUT. Even a failed
+  attempt invalidates live state across the list. An ACK identifies
+  no individual responder and proves no reload.
+- [Alert response](../test/cli/alert-response.golden) takes a CAPACITY
+  of 1–5 one-byte receives at address `0C`, including termination.
+  Each delivered byte has a row with `raw`, `responder`, `high`, `listed`,
+  `transfer_ok` and `pin_effect`. Keep late, repeated, unknown and failed
+  observations. Direction supplies no CONFIG flags. The terminal reports
+  `capacity`, `callbacks`, `stop`, `last_received` and the last callback
+  status and detail. Only ADDRESS_NACK with zero bytes terminates normally.
+  REFUSED, INDETERMINATE, DEADLINE, REPEATED_ADDRESS and WORK_LIMIT leave
+  the scan incomplete.
+
+On this fixture `xfer` counts attempted broadcasts in `general_calls` and
+receives in `alert_responses`, including the final NACK. A proven
+pre-START write refusal adds zero. Both totals exclude register traffic.
 
 ### Retained TEMP
 

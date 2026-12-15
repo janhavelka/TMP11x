@@ -88,6 +88,14 @@ I2C. No operation issuer or idle permission crosses boots. The runner
 checks the exact journal before requesting the restart and opens a new
 decoder only on the same pipes after the correlated reply.
 
+The [native segment fixture](testing.md#segment-rehearsal) combines
+`TMP11X_CLI_DEDICATED` and `TMP11X_CLI_SEGMENT`. This variant excludes
+scratch and PROGRAM. The fixture supplies one bus-wide callback on a
+separate transport. The CLI checks the primary, alias and peer bindings
+before passing all three to the driver. The [runner](../tools/hil_tmp11x_segment.py)
+rechecks the named action and participant scope before a single command.
+It matches the response and transfer counts to the simulated scenario.
+
 The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
 It keys each visit by an owner-assigned physical unit and charges register
 pointers. A changed fixture, address or raw shadow cannot reset the count.
@@ -355,10 +363,10 @@ before the callback. [Source pages and test owners](feature-coverage.md),
 | F06 | `setMode`/`setCycle`/`setAveraging` cover 32 CC combinations. Managed OS from desired SD uses one trigger and AVG-dependent timing. `triggerOneShot` records issuance only. Aborted partial blocks supply no result. | CONFIGURE, READ one-shot. `mode`, `cycle`, `avg`, `oneshot`. V2 separates `trigger-only` from `trigger_ready` on a later `config` or `status` read. |
 | F07 | Apply establishes SD, an observed baseline and a verified mode for every profile change, including limit-only. Same-value CONFIG writes have undocumented conversion effects. | CONFIGURE/RECOVER. `mode`, `cycle`, `avg`, `recover`. |
 | F08 | A single combined TEMP transfer preserves framing. Byte coherence at a concurrent CC update is unresolved. Completed owned OS under exclusive ownership yields stable TEMP. | All READ kinds. `read`, `read --fresh`, `oneshot`. |
-| F09 | Alert-mode thresholds are strict excursions. CONFIG acknowledges the flags, and a later excursion can reassert. Therm HIGH holds at equality and in the band, LOW is zero. GPIO, CONFIG flags and SMBus response evidence are separate. TMP116 block-end comparison is inferred. | CONFIGURE, retained status local. `limits`, `alert`, `status`. Stage 61 owns ARA commands. |
+| F09 | Alert-mode thresholds are strict excursions. CONFIG acknowledges the flags, and a later excursion can reassert. Therm HIGH holds at equality and in the band, LOW is zero. GPIO, CONFIG flags and SMBus response evidence are separate. TMP116 block-end comparison is inferred. | CONFIGURE, retained status local. `limits`, `alert`, `status`. [Host ARA](cli-protocol.md#host-segment-commands) preserves partial replies. |
 | F10 | Supported chips saturate TEMP after offset. Observe raw counts without double correction. Offset/comparator ordering remains open. TMP116/N lacks hardware offset. | CONFIGURE and READ. `offset`, `limits`, `read`. |
 | F11 | Desired, observed, verified and dirty settings cover CONFIG, both limits and opt-in supported offset. Recover verifies every owned field and observes supported unmanaged calibration. | INITIALIZE/CONFIGURE/RECOVER. `settings`, `config`, `recover`. |
-| F12 | After power loss or outside reset/write/ARA, invalidate affected assumptions and preserve historical evidence. An attempted segment reset invalidates live proof across the list. Addressed reset has its own device gate, encoding, wait and observations. | Invalidation local, reset synchronous, RECOVER for explicit replay. Stage 61 owns the general-call CLI route. |
+| F12 | After power loss or outside reset/write/ARA, invalidate affected assumptions and preserve historical evidence. An attempted segment reset invalidates live proof across the list. Addressed reset has its own device gate, encoding, wait and observations. | Invalidation local, reset synchronous, RECOVER for explicit replay. [Host general call](cli-protocol.md#host-segment-commands) requires a separate grant. |
 | F13 | Read current EEPROM shadows in index and byte order, accepting zero or arbitrary words. Owner retains the shipment lot and independently establishes provenance. | Sync bounded snapshot. `eeprom`, `dump`, v2 `unique-id`. |
 | F14 | One slot for INITIALIZE, CONFIGURE, RECOVER, READ and ADOPT. Each accepted start returns a token. `getOperationSnapshot()` exposes stored slot state for the passive `jobs` query. A request acknowledgement and a terminal job result have separate records. Observation firmware starts with bind only. | `job start init/configure/recover/read/tryfresh/oneshot`, `job step`, `job auto`, `jobs`, `job result`. V2 adds `job start adopt`. |
 | F15 | ID-first dumps record order, incomplete prefixes and destructive read effects. A TMP116/N or TMP117-family mismatch stops after one ID callback. | Explicit bounded diagnostics sync. `identity`, `status`, `config`, `dump`. |

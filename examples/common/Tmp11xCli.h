@@ -12,6 +12,13 @@
 #ifndef TMP11X_CLI_PROGRAM
 #define TMP11X_CLI_PROGRAM 0
 #endif
+#ifndef TMP11X_CLI_SEGMENT
+#define TMP11X_CLI_SEGMENT 0
+#endif
+#if TMP11X_CLI_SEGMENT && (!TMP11X_CLI_DEDICATED || TMP11X_CLI_PROGRAM)
+#error "Segment commands require a separate dedicated CLI"
+#endif
+#define TMP11X_CLI_SCRATCH (TMP11X_CLI_DEDICATED && !TMP11X_CLI_SEGMENT)
 #if TMP11X_CLI_PROGRAM && !TMP11X_CLI_DEDICATED
 #error "PROGRAM requires the dedicated CLI"
 #endif
@@ -23,10 +30,24 @@ struct Counters {
   std::uint32_t pointerWrites{}, dataWrites{}, reads{}, muxWrites{};
   bool saturated{};
   std::uint32_t retainedReads{};  ///< Two-byte TEMP receives included in reads.
+#if TMP11X_CLI_SEGMENT
+  std::uint32_t generalCalls{}, alertResponses{};  ///< Separate from register traffic.
+#endif
 };
 
 /// Wire format fixed before boot. Selecting a format grants no device permissions.
 enum class Protocol : std::uint8_t { V1 = 1, V2 = 2 };
+
+#if TMP11X_CLI_SEGMENT
+/// Isolated native segment. The owner supplies a second binding of the primary
+/// at 0x48 and a distinct peer at 0x49, all of the same selected BOM model.
+struct FixtureSegment {
+  TMP11x::Config transport{};
+  TMP11x::TMP11x* alias{};
+  TMP11x::TMP11x* peer{};
+  static constexpr std::size_t capacity = 5;  ///< Includes the terminating receive.
+};
+#endif
 
 #if TMP11X_CLI_PROGRAM
 /// Native supervisor's single-use handoff between owners of the same powered fake.
@@ -62,6 +83,9 @@ struct Platform {
   void (*configureTransport)(TMP11x::Config&){};
   /// Framing for the session, including bootstrap and unsolicited records.
   Protocol protocol{Protocol::V1};
+#if TMP11X_CLI_SEGMENT
+  const FixtureSegment* segment{};  ///< Borrowed complete list and separate bus hook.
+#endif
 #if TMP11X_CLI_PROGRAM
   /// Native fixture only. Reload the isolated fake without a bus command.
   TMP11x::Status (*cycleFixture)(void*){};
@@ -147,7 +171,7 @@ class Cli {
   void metadata();
   TMP11x::Status operate(std::string_view command, const std::string_view* args, std::size_t count);
   TMP11x::Status capturePowerOnImage();
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_SCRATCH
   TMP11x::Status scratchWrite(std::uint8_t index, std::uint16_t value);
 #endif
 #if TMP11X_CLI_PROGRAM

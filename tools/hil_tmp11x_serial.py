@@ -38,7 +38,9 @@ ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
 FIXTURE_FIELDS = ("fixture", "port", "model", "address", "route", "peers")
 GRANT_FIELDS = (*FIXTURE_FIELDS, "campaigns")
-SCOPE_FIELDS = {*GRANT_FIELDS, "exclusive", "scratch_write", "physical_unit", *cycles.PROGRAM_FIELDS}
+SEGMENT_ACTIONS = ("general-call-reset", "alert-response")
+SCOPE_FIELDS = {*GRANT_FIELDS, "exclusive", "scratch_write", "physical_unit", *cycles.PROGRAM_FIELDS,
+                "participants", "capacity"}
 # Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
 # volatile (stage 41 campaigns, the one-shot soak and trigger-only), upload and power-cycle.
 CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
@@ -46,7 +48,7 @@ CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # token can appear in existing grants but cannot supply either permission.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  "addressed-reset", "traceability-loss", *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("physical_unit", *cycles.PROGRAM_FIELDS,
+SELECTIONS = ("physical_unit", *cycles.PROGRAM_FIELDS, "segment_action", "participants", "capacity",
               "adopt", "retained_temp", "trigger_only", "reset_unverified", "scratch_write", "power_on_image", "compare_defaults",
               "soak_ready", "campaign", "soak_oneshot", "soak_watch",
               "expect_absent", "repeat", "reboot_recovery", "reboot_command", "restore_baseline", "restore_witness")
@@ -76,7 +78,7 @@ def _unique_pairs(pairs):
 
 
 def reviewed_prose_scope(raw, source, review, args):
-    scope_keys = {*SCOPE_FIELDS, "trace_plan"}
+    scope_keys = {*SCOPE_FIELDS, "trace_plan", "segment_action"}
     structured = False
     for line in source.splitlines():
         key, separator, _ = line.partition("=")
@@ -174,7 +176,9 @@ def check_grant(raw, args, review=None):
         if not isinstance(campaigns, list) or not all(isinstance(name, str) for name in campaigns):
             raise ValueError("invalid campaign list")
         programming = getattr(args, "program_words", None) is not None
-        if set(campaigns) - GRANT_CLASSES - ({"nonvolatile"} if programming else set()):
+        segment = getattr(args, "mode", None) == "segment-fixture"
+        allowed = set(SEGMENT_ACTIONS) | {"observe"} if segment else GRANT_CLASSES
+        if set(campaigns) - allowed - ({"nonvolatile"} if programming else set()):
             raise Blocked("unsupported campaign qualification or restriction in grant")
         if "observe" not in campaigns:
             raise Blocked("observation is outside the grant")
@@ -184,6 +188,24 @@ def check_grant(raw, args, review=None):
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        if segment:
+            action = args.segment_action
+            if (action not in SEGMENT_ACTIONS or action not in campaigns or not exclusive or programming
+                    or {"scratch_write", "physical_unit"} & fields.keys()):
+                raise Blocked("segment fixture requires exclusive scope and the named action")
+            if args.participants != "72,72,73" or fields.get("participants") != args.participants:
+                raise Blocked("segment participants must include the primary, alias and peer in order")
+            if action == "alert-response":
+                capacity = fields.get("capacity")
+                if evidence["method"] == "key-value" and capacity in ("1", "2", "3", "4", "5"):
+                    capacity = int(capacity)
+                if (type(capacity) is not int or type(args.capacity) is not int
+                        or not 1 <= capacity <= 5 or capacity != args.capacity):
+                    raise Blocked("grant must match the selected alert-response capacity")
+            elif args.capacity is not None or "capacity" in fields:
+                raise Blocked("general-call-reset takes no capacity")
+        elif {"participants", "capacity"} & fields.keys() or getattr(args, "segment_action", None):
+            raise Blocked("segment scope requires the dedicated segment fixture")
         scratch = getattr(args, "scratch_write", None)
         if programming or scratch or "physical_unit" in fields or getattr(args, "physical_unit", None) is not None:
             cycles.check_unit(fields.get("physical_unit"))
@@ -196,10 +218,11 @@ def check_grant(raw, args, review=None):
                 if fields.get(name) != getattr(args, name):
                     raise Blocked(f"grant and selected {name} differ")
             cycles.check_plan({**fields, "campaigns": campaigns})
-            evidence["grant_sha256"] = hashlib.sha256(raw).hexdigest()
-            evidence["interpretation_sha256"] = hashlib.sha256(review).hexdigest() if review else None
         elif set(cycles.PROGRAM_FIELDS).intersection(fields):
             raise Blocked("programming fields require a programming selection")
+        if programming or segment:
+            evidence["grant_sha256"] = hashlib.sha256(raw).hexdigest()
+            evidence["interpretation_sha256"] = hashlib.sha256(review).hexdigest() if review else None
         if scratch:
             index, raw_word = validate_scratch(args.model, scratch)
             if not exclusive or not {"volatile", "traceability-loss"}.issubset(campaigns):
@@ -944,15 +967,30 @@ CAMPAIGN_PLAN = {
 }
 
 
-def parser(*, budget_only=False, program_fixture=False):
-    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=not program_fixture)
+def parser(*, budget_only=False, program_fixture=False, segment_fixture=False):
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=not (program_fixture or segment_fixture))
     modes = ("program-budget",) if budget_only else ("dry-run", "serial")
+    if segment_fixture:
+        modes = ("segment-fixture",)
     p.add_argument("mode", choices=("program-fixture",) if program_fixture else modes)
     p.add_argument("--grant", help="original user-written grant path, or - for the visible original message")
     p.add_argument("--grant-interpretation", type=Path,
                    help="reviewed prose scope and original digest in a separate JSON file (see docs/testing.md)")
-    p.add_argument("--physical-unit", help="stable owner label for this device across fixture moves")
+    if not segment_fixture:
+        p.add_argument("--physical-unit", help="stable owner label for this device across fixture moves")
     p.add_argument("--model", choices=sorted(MODELS))
+    if segment_fixture:
+        p.set_defaults(fixture="host-fixture", port="pipe", address=0x48, route="direct", peers="73",
+                       bus_hz=100000, poll_ready=False, trial_cycle=None)
+        p.add_argument("--executable", type=Path, required=True, help="compiled tmp11x_cli_segment_fixture")
+        p.add_argument("--library", required=True, help="expected linked library version")
+        p.add_argument("--segment-action", choices=SEGMENT_ACTIONS, required=True)
+        p.add_argument("--participants", choices=("72,72,73",), required=True)
+        p.add_argument("--capacity", type=int, choices=range(1, 6), help="alert-response callback limit")
+        confirmation = p.add_mutually_exclusive_group(required=True)
+        for action in SEGMENT_ACTIONS:
+            confirmation.add_argument("--confirm-" + action, dest="confirmed", action="store_const", const=action)
+        return p
     if program_fixture:
         p.set_defaults(fixture="host-fixture", port="pipe", address=0x48, route="direct", peers="none", bus_hz=100000)
         p.add_argument("--executable", type=Path, required=True, help="compiled tmp11x_cli_program_fixture")
@@ -1075,10 +1113,15 @@ def observation_commands(protocol, adopt=None, retained=False):
 
 
 def execute(args):
-    if args.mode == "program-fixture":
-        from hil_tmp11x_program import run_fixture
-        if not args.grant or not args.physical_unit or not args.model:
-            raise Blocked("program-fixture requires --grant, --physical-unit and --model")
+    if args.mode in ("program-fixture", "segment-fixture"):
+        if not args.grant or not args.model:
+            raise Blocked(f"{args.mode} requires --grant and --model")
+        if args.mode == "program-fixture":
+            from hil_tmp11x_program import run_fixture
+            if not args.physical_unit:
+                raise Blocked("program-fixture requires --physical-unit")
+        else:
+            from hil_tmp11x_segment import run_fixture
         # A visible stdin grant is immutable for this invocation. Read file
         # grants and any interpretation again before every possible mutation.
         original = grant_bytes("-") if args.grant == "-" else None
@@ -1449,7 +1492,8 @@ def execute(args):
 
 
 def main(argv):
-    args = parser(budget_only=argv[:1] == ["program-budget"], program_fixture=argv[:1] == ["program-fixture"]).parse_args(argv)
+    args = parser(budget_only=argv[:1] == ["program-budget"], program_fixture=argv[:1] == ["program-fixture"],
+                  segment_fixture=argv[:1] == ["segment-fixture"]).parse_args(argv)
     try:
         return execute(args)
     except (ValueError, OSError, asyncio.TimeoutError, subprocess.SubprocessError) as error:
