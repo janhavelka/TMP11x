@@ -256,6 +256,8 @@ See the [successful exchange](../test/cli/scratch.golden) and
 
 **Programming a data word can permanently erase factory traceability.**
 Only [the host fixture](testing.md#programming-fixture) provides this route.
+Use the [runner rehearsal](testing.md#programming-rehearsal) to check a
+complete preimage and simulated reservations before admission.
 The commands exercise a fake device. No current MCU profile admits them.
 
 ```text

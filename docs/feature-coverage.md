@@ -53,7 +53,9 @@ program and restoration reservations across process loss, target moves
 and changed shadow contents. [Clean S3 receipts](reports/prompt_61.md#per-unit-programming-budget)
 cover the dedicated scratch profile. The [PROGRAM fixture](testing.md#programming-fixture)
 checks settings and data selections, consent, single-transfer polls and
-interrupted writes. Programming remains disabled in firmware.
+interrupted writes. The [runner rehearsal](testing.md#programming-rehearsal)
+checks simulated grants and paired reservations before dispatch.
+Programming remains disabled in firmware.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)
 check passive startup, EEPROM and READY evidence and the service hint on

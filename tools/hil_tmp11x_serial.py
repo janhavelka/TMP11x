@@ -944,23 +944,35 @@ CAMPAIGN_PLAN = {
 }
 
 
-def parser(*, budget_only=False):
-    p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("program-budget",) if budget_only else ("dry-run", "serial"))
+def parser(*, budget_only=False, program_fixture=False):
+    p = argparse.ArgumentParser(description=__doc__, allow_abbrev=not program_fixture)
+    modes = ("program-budget",) if budget_only else ("dry-run", "serial")
+    p.add_argument("mode", choices=("program-fixture",) if program_fixture else modes)
     p.add_argument("--grant", help="original user-written grant path, or - for the visible original message")
     p.add_argument("--grant-interpretation", type=Path,
                    help="reviewed prose scope and original digest in a separate JSON file (see docs/testing.md)")
-    p.add_argument("--fixture", help="board/fixture identifier in the grant")
     p.add_argument("--physical-unit", help="stable owner label for this device across fixture moves")
-    p.add_argument("--port", help="explicit physical USB serial port")
     p.add_argument("--model", choices=sorted(MODELS))
-    p.add_argument("--address", type=lambda s: int(s, 0), choices=range(72, 76))
-    p.add_argument("--route", choices=("direct",))
-    p.add_argument("--peers", help="exact bus participants from the grant; use none for an isolated device")
-    p.add_argument("--bus-hz", type=int)
-    if budget_only:
+    if program_fixture:
+        p.set_defaults(fixture="host-fixture", port="pipe", address=0x48, route="direct", peers="none", bus_hz=100000)
+        p.add_argument("--executable", type=Path, required=True, help="compiled tmp11x_cli_program_fixture")
+        p.add_argument("--library", required=True, help="expected linked library version")
+        p.add_argument("--output", type=Path, required=True, help="new directory for simulated evidence only")
+        p.add_argument("--confirm-nonvolatile", action="store_true", required=True)
+        p.add_argument("--acknowledge-traceability-loss", action="store_true")
+        p.add_argument("--job-timeout-ms", type=int, default=1000)
+        p.add_argument("--cancel-after-steps", type=int)
+    else:
+        p.add_argument("--fixture", help="board/fixture identifier in the grant")
+        p.add_argument("--port", help="explicit physical USB serial port")
+        p.add_argument("--address", type=lambda s: int(s, 0), choices=range(72, 76))
+        p.add_argument("--route", choices=("direct",))
+        p.add_argument("--peers", help="exact bus participants from the grant; use none for an isolated device")
+        p.add_argument("--bus-hz", type=int)
+    if budget_only or program_fixture:
         p.set_defaults(poll_ready=False, trial_cycle=None)
-        p.add_argument("--ledger", type=Path, required=True, help="existing owner ledger, read only")
+        if budget_only:
+            p.add_argument("--ledger", type=Path, required=True, help="existing owner ledger, read only")
         p.add_argument("--program-words", required=True, help="ordered pointer:raw pairs separated by commas")
         p.add_argument("--restore-words", required=True, help="original stored words in the same format")
         p.add_argument("--cycle-budget", required=True, help="cumulative pointer:ceiling pairs")
@@ -1059,6 +1071,21 @@ def observation_commands(protocol, adopt=None, retained=False):
 
 
 def execute(args):
+    if args.mode == "program-fixture":
+        from hil_tmp11x_program import run_fixture
+        if not args.grant or not args.physical_unit or not args.model:
+            raise Blocked("program-fixture requires --grant, --physical-unit and --model")
+        # A visible stdin grant is immutable for this invocation. Read file
+        # grants and any interpretation again before every possible mutation.
+        original = grant_bytes("-") if args.grant == "-" else None
+
+        def verify():
+            review = grant_bytes(args.grant_interpretation, label="grant interpretation") if args.grant_interpretation else None
+            return check_grant(original or grant_bytes(args.grant), args, review)
+
+        evidence = asyncio.run(run_fixture(args, verify))
+        print(json.dumps(evidence))
+        return 0 if evidence["ok"] else 1
     if args.mode == "program-budget":
         required = (*FIXTURE_FIELDS, "grant", "physical_unit", "bus_hz")
         if not all(getattr(args, name) for name in required) or args.bus_hz <= 0:
@@ -1418,9 +1445,9 @@ def execute(args):
 
 
 def main(argv):
-    args = parser(budget_only=argv[:1] == ["program-budget"]).parse_args(argv)
+    args = parser(budget_only=argv[:1] == ["program-budget"], program_fixture=argv[:1] == ["program-fixture"]).parse_args(argv)
     try:
         return execute(args)
-    except (ValueError, OSError, subprocess.SubprocessError) as error:
+    except (ValueError, OSError, asyncio.TimeoutError, subprocess.SubprocessError) as error:
         print(json.dumps({"physical": "BLOCKED", "reason": str(error)}))
         return 2

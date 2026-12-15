@@ -67,6 +67,12 @@ The [driver](../src/Programming.cpp) owns the phase, deadline, shutdown
 verification and programming history. Current board profiles reject
 `TMP11X_CLI_PROGRAM` at compile time.
 
+The [fixture runner](../tools/hil_tmp11x_program.py) translates granted
+register words into this typed command. It derives expected skips from a
+fresh boot capture and checks the read and write counts after each step.
+Its transfer order assumes the fixed-clock fake. It stores both charges
+in a new simulated ledger before admission and never reopens a visit.
+
 The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
 It keys each visit by an owner-assigned physical unit and charges register
 pointers. A changed fixture, address or raw shadow cannot reset the count.

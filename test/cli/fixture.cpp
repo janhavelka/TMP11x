@@ -241,6 +241,8 @@ int main(int argc, char** argv) {
     fixture.chip.words[3] = 0x8000;
   }
 #if TMP11X_CLI_PROGRAM
+  // Both the requested and restored stored CONFIG must start in shutdown.
+  fixture.chip.words[1] |= 0x0400;
   if (!fixture.enableProgram(programMask)) return 2;
   fixture.advanceClock = true;
 #elif TMP11X_CLI_DEDICATED

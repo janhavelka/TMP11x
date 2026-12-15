@@ -210,6 +210,17 @@ def _pending(units, grant, visit_id):
     return visit
 
 
+def check_reservation(path, grant, visit_id, before):
+    """Recheck the live first-session hold without changing or reopening it."""
+    with _locked(path):
+        visit = _pending(_load(path), grant, visit_id)
+        _, _, limits = check_plan(grant["scope"])
+        if (visit["program"] is not None or visit["before_restore"] is not None
+                or encoded(visit["before"]) != encoded(before)
+                or encoded(visit["charged"]) != encoded(dict.fromkeys(limits, 2))):
+            raise ValueError("programming reservation no longer covers this dispatch")
+
+
 def begin_restore(path, grant, visit_id, before):
     """Consume the reserved restoration once, under the same checked grant and a new capture."""
     model = grant["scope"]["model"]

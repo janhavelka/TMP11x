@@ -1,0 +1,301 @@
+"""PROGRAM rehearsal over the compiled fixture. No serial device or owner ledger."""
+
+import asyncio
+from copy import deepcopy
+from hashlib import sha256
+import json
+from pathlib import Path
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "tools"))
+import hil_tmp11x_budget as budget
+import hil_tmp11x_program as program
+import hil_tmp11x_runner as runner
+import hil_tmp11x_serial as hil
+
+
+SCOPE = dict(fixture="host-fixture", port="pipe", address="0x48", route="direct", peers="none",
+             model="TMP117", exclusive="yes", physical_unit="fake1", reload="power-cycle",
+             campaigns="observe,nonvolatile,traceability-loss,power-cycle",
+             program_words="2:1200,8:42330", restore_words="2:0,8:17476", cycle_budget="2:2,8:2")
+
+
+class Program(unittest.TestCase):
+    def setUp(self):
+        work = tempfile.TemporaryDirectory()
+        self.addCleanup(work.cleanup)
+        self.root = Path(work.name)
+        self.source = self.root / "scope"
+        self.n = 0
+
+    def prepare(self, *, consent=True, **changes):
+        self.n += 1
+        self.output = self.root / str(self.n)
+        self.ledger = self.output / "simulated-ledger.json"
+        scope = {**SCOPE, **changes}
+        self.source.write_bytes(json.dumps(scope).encode())
+        self.argv = ["program-fixture", "--executable", str(EXE), "--library", "1.0.0",
+                     "--output", str(self.output), "--grant", str(self.source), "--confirm-nonvolatile"]
+        if consent:
+            self.argv.append("--acknowledge-traceability-loss")
+        for key in ("model", "physical_unit", *budget.PROGRAM_FIELDS):
+            self.argv.extend(("--" + key.replace("_", "-"), scope[key]))
+        self.args = hil.parser(program_fixture=True).parse_args(self.argv)
+
+    def verify(self):
+        return hil.check_grant(self.source.read_bytes(), self.args)
+
+    def visit(self):
+        visit, = json.loads(self.ledger.read_bytes())["units"]["fake1"]["visits"]
+        self.assertFalse(visit["closed"])
+        self.assertIsNone(visit["program"])
+        self.assertEqual(visit["charged"], visit["cost"]["reserve"])
+        with self.assertRaisesRegex(ValueError, "outstanding"):
+            budget.preview(self.ledger, visit["grant"]["scope"])
+        return visit
+
+    def execute(self, **kw):
+        result = asyncio.run(program.run_fixture(self.args, self.verify, **kw))
+        self.assertEqual(result, json.loads((self.output / "result.json").read_bytes()))
+        self.assertEqual(result["physical"], "NOT RUN")
+        self.assertEqual(result["visit"], self.visit()["id"])
+        return result
+
+    def command(self, *extra):
+        return subprocess.run([sys.executable, "-B", ROOT / "tools/hil_tmp11x_runner.py", *self.argv, *extra],
+                              capture_output=True, timeout=20)
+
+    def validate(self, result, events):
+        return program._check_result(runner.Reply(**result["result"]), result["steps"][-1]["reply"],
+                                     "TMP117", {"2": 1200, "8": 42330}, self.visit()["before"], events)
+
+    def test_cli_and_grant_formats(self):
+        for fmt in ("json", "key-value", "prose"):
+            self.prepare()
+            if fmt == "key-value":
+                self.source.write_text("\n".join(f"{key}={value}" for key, value in SCOPE.items()))
+            if fmt == "prose":
+                self.source.write_bytes(b"Rehearse both fake1 locations and their restoration over native pipes.")
+                review = dict(grant_sha256=sha256(self.source.read_bytes()).hexdigest(), scope=SCOPE,
+                              note="Native fixture only", bus_hz=100000, poll_ready=False, trial_cycle=None)
+                review.update({key: SCOPE[key] for key in ("physical_unit", *budget.PROGRAM_FIELDS)})
+                path = self.root / "review"
+                path.write_bytes(json.dumps(review).encode())
+                self.argv.extend(("--grant-interpretation", str(path)))
+            completed = self.command()
+            self.assertEqual(completed.returncode, 0, (completed.stdout, completed.stderr))
+            result = json.loads(completed.stdout)
+            self.assertEqual(result["plan"], dict(selected=260, skipped=0, issued=260, failed=0, completed=260,
+                                                  ambiguous=0, awaiting_reload=True, power_cycle_required=False))
+            self.assertEqual(self.visit()["charged"], {"2": 2, "8": 2})
+            self.assertEqual(self.command().returncode, 2)  # Cannot reopen a previous output directory.
+
+    def test_all_models_and_full_selection(self):
+        for model in sorted(hil.MODELS):
+            self.prepare(model=model, program_words="1:2044,2:32767,3:32768,5:0,6:65535,7:65534,8:123",
+                         restore_words="1:1024,2:0,3:0,5:4369,6:8738,7:13107,8:17476",
+                         cycle_budget="1:2,2:2,3:2,5:2,6:2,7:2,8:2")
+            result = self.execute()
+            self.assertTrue(result["ok"])
+            self.assertEqual(result["plan"]["completed"], 494)
+            self.assertEqual(result["result"]["terminal"]["shadows"], "4" if model.startswith("TMP116") else "3")
+            self.assertEqual(result["steps"][-1]["writes"], 9)
+
+    def test_skips_and_offset(self):
+        self.prepare(consent=False, campaigns="observe,nonvolatile,power-cycle", program_words="2:0,7:65535",
+                     restore_words="2:0,7:13107", cycle_budget="2:2,7:2")
+        result = self.execute()
+        self.assertEqual((result["plan"]["skipped"], result["plan"]["issued"]), (4, 128))
+        self.prepare(program_words="8:17476", restore_words="8:17476", cycle_budget="8:2")
+        result = self.execute()
+        self.assertEqual(result["plan"]["skipped"], 256)
+        self.assertEqual(result["steps"][-1]["writes"], 0)
+        self.assertFalse(result["plan"]["awaiting_reload"])
+
+    def test_preflight_refusals(self):
+        self.prepare()
+        self.argv.remove("--confirm-nonvolatile")
+        self.assertEqual(self.command().returncode, 2)
+        self.assertEqual(self.command("--confirm-non").returncode, 2)
+        self.assertFalse(self.output.exists())
+        for change in (dict(consent=False), dict(campaigns="observe,nonvolatile,power-cycle"),
+                       dict(cycle_budget="2:1,8:2"), dict(exclusive="no"), dict(port="COM1")):
+            self.prepare(**change)
+            with patch.object(program, "compiled_fixture") as launch, self.assertRaises(ValueError):
+                self.execute()
+            launch.assert_not_called()
+        self.prepare(restore_words="2:1,8:17476")
+        with self.assertRaisesRegex(ValueError, "restoration differs"):
+            self.execute()
+        self.assertFalse(json.loads(self.ledger.read_bytes())["units"]["fake1"]["visits"])
+        self.prepare()
+        with self.assertRaisesRegex(ValueError, "incomplete PROGRAM preimage"):
+            self.execute(short_at=5)
+
+    def test_inverted_therm_profile_precedes_reservation(self):
+        for program_words, restore_words in (("1:1040,2:0,3:1", "1:1024,2:0,3:0"),
+                                             ("1:1024,2:0,3:0", "1:1040,2:0,3:1")):
+            self.prepare(consent=False, program_words=program_words, restore_words=restore_words,
+                         cycle_budget="1:2,2:2,3:2")
+            with self.assertRaisesRegex(ValueError, "THERM"):
+                self.execute()
+            self.assertFalse(self.output.exists())
+
+    def test_partial_originals_and_idle_failure(self):
+        self.prepare()
+        result = self.execute(short_at=12)
+        self.assertEqual(result["result"]["terminal"]["failed_ptr"], "6")
+        self.assertEqual(result["steps"][-1]["writes"], 0)
+        self.prepare()
+        result = self.execute(short_at=15)
+        op = result["result"]["rows"][0]
+        self.assertEqual(op["possible_cleared"], "57344")
+        op["possible_cleared"] = "0"
+        with self.assertRaisesRegex(runner.ProtocolError, "possible_cleared"):
+            self.validate(result, "RRRRRWR")
+        self.prepare()
+        result = self.execute(short_at=19)
+        self.assertEqual(result["result"]["rows"][0]["op_status"], "I2C_SHORT_TRANSFER")
+        self.assertEqual((result["plan"]["completed"], result["plan"]["failed"]), (4, 256))
+        self.assertFalse(result["plan"]["awaiting_reload"])
+
+    def test_deadlines_preserve_timed_idle(self):
+        for ms, issued, completed, power, idle in ((2, 0, 0, False, False), (53, 4, 0, True, False),
+                                                   (54, 4, 4, False, False), (67, 260, 4, True, False),
+                                                   (68, 260, 260, False, True)):
+            self.prepare()
+            self.args.job_timeout_ms = ms
+            result = self.execute()
+            self.assertEqual(result["result"]["rows"][0]["op_status"], "OPERATION_TIMEOUT")
+            plan = result["plan"]
+            self.assertEqual((plan["issued"], plan["completed"], plan["power_cycle_required"],
+                              plan["awaiting_reload"]), (issued, completed, power, idle))
+            if ms == 54:
+                taken = result["result"]
+                taken["rows"][0]["last_at"] = taken["terminal"]["last_possible_write_ms"]
+                with self.assertRaisesRegex(runner.ProtocolError, "programming wait"):
+                    self.validate(result, "RRRRRWRRWRWR")
+
+    def test_refused_next_write_requires_completed_prefix(self):
+        self.prepare()
+        self.args.cancel_after_steps = 18
+        result = self.execute()
+        # Replace cancellation after the first idle proof with a callback
+        # refusing the next word. No new physical transfer can be reported.
+        op = result["result"]["rows"][0]
+        result["steps"][-1]["reply"].update(status="I2C_NOT_STARTED")
+        op.update(op_status="I2C_NOT_STARTED", callbacks="13", target_attempts="12",
+                  write_refused_detail="0", last_raw="null")
+        for key in ("last_ptr", "last_at", "last_cleared", "last_trust", "last_generation", "last_startup_proven"):
+            del op[key]
+        terminal = result["result"]["terminal"]
+        terminal.update(failed="256")
+        self.assertEqual(self.validate(result, "RRRRRWRRWRWR")["completed"], 4)
+        terminal.update(completed="0", failed="260")
+        with self.assertRaisesRegex(runner.ProtocolError, "location masks"):
+            self.validate(result, "RRRRRWRRWRWR")
+
+    def test_lost_location_acknowledgement(self):
+        self.prepare()
+        self.args.cancel_after_steps = 11
+        result = self.execute()
+        result["steps"][-1]["reply"].update(status="I2C_TIMEOUT", detail="-17")
+        result["result"]["rows"][0].update(op_status="I2C_TIMEOUT", op_detail="-17",
+                                          last_physical_status="I2C_TIMEOUT", last_detail="-17")
+        terminal = result["result"]["terminal"]
+        terminal.update(ambiguous="4", power_cycle_required="1")
+        self.assertEqual(self.validate(result, "RRRRRWRRWRW")["ambiguous"], 4)
+        for key in ("ambiguous", "power_cycle_required"):
+            old = terminal[key]
+            terminal[key] = "0"
+            with self.assertRaises(runner.ProtocolError):
+                self.validate(result, "RRRRRWRRWRW")
+            terminal[key] = old
+
+    def test_changed_scope_or_reservation_stops_before_next_step(self):
+        send = runner.FixtureSession._send
+        for change in ("grant", "reservation", "loss"):
+            self.prepare()
+            steps = 0
+
+            async def intercept(session, frame):
+                nonlocal steps
+                if b" job start program " in frame:
+                    self.assertEqual(self.visit()["before"]["8"], 17476)
+                if b" job program-step " in frame:
+                    steps += 1
+                    if steps == 11:
+                        if change == "grant":
+                            self.source.write_bytes(self.source.read_bytes() + b"\n")
+                        elif change == "reservation":
+                            self.ledger.with_name(self.ledger.name + ".lock").touch()
+                        else:
+                            await send(session, frame)
+                            raise ConnectionError("lost reply")
+                await send(session, frame)
+
+            with patch.object(runner.FixtureSession, "_send", intercept):
+                if change == "loss":
+                    with self.assertRaises(ConnectionError):
+                        self.execute()
+                    self.assertFalse((self.output / "result.json").exists())
+                    self.visit()
+                else:
+                    result = asyncio.run(program.run_fixture(self.args, self.verify))
+                    self.assertTrue(result["stopped"])
+                    self.assertEqual(result["result"]["rows"][0]["op_status"], "CANCELLED")
+                    self.assertEqual(result["plan"]["failed"], 4)
+            self.assertEqual(steps, 11)
+
+    def test_bad_step_stops_dispatch_and_holds_both_charges(self):
+        receive = runner.FixtureSession._receive
+        for fault in ("token", "extra_read", "early_write"):
+            self.prepare()
+            polls = 0
+
+            async def altered(session):
+                nonlocal polls
+                row = await receive(session)
+                if row["cmd"] == "job" and row.get("status") == "IN_PROGRESS":
+                    polls += 1
+                    if fault == "token":
+                        row["token"] = "2"
+                if row["cmd"] == "xfer" and polls:
+                    if fault == "extra_read":
+                        row.update(reads="11", pointer_writes="11")
+                    elif fault == "early_write":
+                        row.update(reads="9", pointer_writes="9", data_writes="1")
+                return row
+
+            with patch.object(runner.FixtureSession, "_receive", altered), self.assertRaises(runner.ProtocolError):
+                self.execute()
+            self.assertEqual(polls, 1)
+            self.assertFalse((self.output / "result.json").exists())
+            self.assertEqual(self.visit()["charged"], {"2": 2, "8": 2})
+
+    def test_corrupted_success_never_establishes_completion(self):
+        self.prepare()
+        result = self.execute()
+        for index, key, value in ((0, "token", "2"), (0, "callbacks", "13"), (0, "last_raw", "0"),
+                                  (0, "last_cleared", "57344"),
+                                  (0, "last_at", "181"), (1, "raw", "4375"), (2, "ptr", "7"),
+                                  (3, "raw", "0"), (5, "unlocked", "1"), (-1, "target_8", "0"),
+                                  (-1, "target_7", "0"), (-1, "selected", "4"), (-1, "issued", "4"),
+                                  (-1, "completed", "4"), (-1, "ambiguous", "4"), (-1, "failed", "4"),
+                                  (-1, "skipped", "4"), (-1, "unlock_status", "null"),
+                                  (-1, "power_cycle_required", "1"), (-1, "awaiting_reload", "0")):
+            altered = deepcopy(result)
+            reply = altered["result"]
+            (reply["terminal"] if index == -1 else reply["rows"][index])[key] = value
+            with self.subTest(key=key), self.assertRaises(runner.ProtocolError):
+                self.validate(altered, "RRRRRWRRWRWRWR")
+
+
+if __name__ == "__main__":
+    EXE = Path(sys.argv.pop(1)).resolve()
+    unittest.main()

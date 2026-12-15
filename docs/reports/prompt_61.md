@@ -835,15 +835,93 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, six model maps, 35 ledger regressions and nine package regressions passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages and 40 regressions passed. Checked whitespace on tracked edits and the five new test files. |
 
+## PROGRAM runner rehearsal
+
+Continued from `79ef7fda562c915d29ff661d3db89dba44489ee4` over
+`2c07633`. The previous subject and 29 paths matched the request.
+Wrapper receipt `20261215-034100-native-40600` passed 62/62 before commit.
+The run log recorded the commit at 03:42:29 and main equal to origin/main
+at 03:42:32 Prague time on 2026-12-15.
+
+### Clean S3 links
+
+Saved 26 logs under `build/p61/program/dirty-2c07633`. Repeated
+`.\build\p61\program\arduino.ps1` and `.\build\p61\program\idf.ps1`
+in separate shells at clean `79ef7fd` with the [same settings](#program-checks).
+All six builds linked. The managed PlatformIO 6.2.0 offline refresh lacked
+access to the shared uv cache. Installed esptool 5.3.0 produced the images.
+
+`python -B build/p61/program/clean_links.py` checked 17 CLI job selectors
+and six linked declarations. Each S3 `address`, `retained` and `dedicated`
+ELF/BIN pair excluded PROGRAM. Both backends passed [independent receipt
+import](../firmware-cli-handoff.md#protocol-2-receipts) and
+`python -B tools/check_fixture_flash.py <dir> <backend> <profile> <sha>`
+with `--record`, then without it. See `build/p61/program/clean-links.log`.
+The separate `clean-79ef7fd.json` there has SHA-256
+`012a1a21aaea3d55093a112440f9d111f11af04151ae5d0c95f6e9a5df1e876a`.
+The [accepted inventory](../accepted-images.json) retains 52 v1 records
+including four with trace. No fixture access.
+
+### Host dispatch and review
+
+Rechecked SBOS740A pp. 6, 17–18, 24, 29, SNOSD82D pp. 7, 18–19, 25, 30
+and SNIS236 pp. 8, 20–21, 32, 37. The 7 ms programming time is typical,
+BUSY must clear, and only TMP116/N maps data at pointer 7. The 1,000-write
+minimum gives no per-location scope. The owner's grant supplies ceilings.
+The clean TMP1x2 checkout at `0d5b1ab` still treats a restart as lost
+session state. The runner retains the hold on transport loss.
+
+The [native rehearsal](../testing.md#programming-rehearsal) uses a new
+fake in shutdown so the captured CONFIG can be restored. It checks the
+selected unit, route, model, protocol, callbacks and original words.
+The [runner](../../tools/hil_tmp11x_program.py) translates both raw word
+lists to typed selections and reserves both sessions before admission.
+Each confirmed poll checks the grant and reservation again. Counter
+deltas must match the prefix of the fixed-clock fake's transfer sequence.
+The original scan, operation status, location masks and idle evidence
+are checked separately. Neither simulated success nor a late reply
+closes the visit. There is no serial dispatch or ledger resumption.
+
+Two parallel read-only reviews examined the edits over `79ef7fd`.
+I reproduced the safety review's inverted THERM pair at pointers 2
+and 3. It had passed the grant check and reached reservation before
+driver rejection. Both profiles now pass through `candidate_settings`
+before enrollment. I checked the evidence review's three findings
+against [PROGRAM dispatch](../../src/Programming.cpp), [operation tracking](../../src/Operations.cpp)
+and the compiled fixture. The checker now verifies the idle interval
+even after partial completion, verifies CONFIG flag loss on a short
+shutdown read and rejects a refusal at the next location without prior
+idle proof. The [regressions](../../test/test_hil_program.py) cover all
+four cases. These reviews cover this slice only.
+
+### Dispatch checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10. Logs are under
+`build/p61/dispatch`.
+
+```powershell
+cmake -S . -B build/p61/host -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_sync_api_test tmp11x_register_transport_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_trigger_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_reset_test tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_programming_test tmp11x_power_on_image_test tmp11x_scratch_test tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test tmp11x_cli_program_fixture tmp11x_cli_program_test
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_header_checks
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep|sync_api_cpp|register_transport_cpp|arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp|trigger_cpp|unverified_reset_cpp|reset_outcomes_cpp|reset_cpp|configuration_jobs_cpp|adoption_cpp|programming_cpp|power_on_image_cpp|firmware_image_regressions|scratch_cpp|cli_scratch_cpp|hil_runner_scratch|hil_runner_budget|cli_program_cpp|cli_program_golden|hil_runner_program)$' --output-on-failure --no-tests=error
+```
+
+| Check | Result |
+| --- | --- |
+| Release commands above | 22 targets and header checks passed. 31/31 passed in 105.44 s in `ctest-final.log`. The registered `hil_runner_program` suite ran 12 tests including all six models, three grant formats, changed scope, lost reply, counter and result corruption. |
+| [Documented rehearsal](../testing.md#programming-rehearsal) | Used the synthetic scope on stdin with `build/p61/host/tmp11x_cli_program_fixture.exe`. The run under `example-complete` had 19 reads, four writes and mask 260 completed. At `--cancel-after-steps 11`, `example-cancel` retained issued and failed mask 4 with no completion. Both visits remain open. |
+| `python -B build/p61/dispatch/matrix.py` | Exercised 75 deadlines (1–75 ms), cancellation after 0–26 steps and short reads 10–19. The first run exposed six false rejections. An expiry can name the next original before a callback, and expiry during publication can preserve timely idle. After correction all 112 histories validated in `matrix-final.log`, including 68 timeouts, 26 cancellations and ten short transfers. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | 70, 50, 14 and 16 passed. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, six model maps, 35 ledger regressions and nine package regressions passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages and 40 regressions passed. Checked Python 3.10 syntax with `ast.parse` and whitespace on tracked edits and both new files. |
+
 ## Remaining work
 
-Both `hil-runner-v2` and `cli-full-features` remain open. The ledger tests
-call the write-side API directly. Only the read-only preview is exposed
-by the runner. Connect the host PROGRAM route to runner reservations,
-per-write evidence, fresh grant and image checks, interrupted history
-and [witnessed reload verification](prompt_60.md#stage-61-integration-handoff).
-Firmware programming remains disabled pending independent image classes,
-admission checks and dedicated receipts.
+Both `hil-runner-v2` and `cli-full-features` remain open. The runner
+exercises a single simulated session. Add durable per-write ID and shadow
+evidence, interrupted history, [witnessed reload verification](prompt_60.md#stage-61-integration-handoff)
+and the reserved restoration. Serial and MCU programming remain disabled
+pending grant and image checks before each mutation and dedicated receipts.
 Segment routes, grants, transcripts and forbidden-transfer checks remain.
 Independent review, full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

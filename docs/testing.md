@@ -63,6 +63,7 @@ below before running them.
 | `cli_scratch_cpp` | Check all 20 model and shadow combinations, guard order, consent, ownership, refusal before START, late ACK and ambiguous write effects. |
 | `cli_program_cpp` | Exercise [PROGRAM](../test/cli/program.cpp) on six models, including full masks, skipped words, shutdown mismatch, ownership, cancellation, timeout, lost ACK and partial evidence. |
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed settings and data request with successful and short final idle reads. Reject PROGRAM in ordinary, retained and scratch-only fixtures. |
+| `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check reservations, grants, step traffic, partial results and interrupted sessions. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
 | `hil_runner_budget` | Run [host ledger tests](../test/test_hil_budget.py) with two competing processes, runner loss, failed storage, moved units, changed ID words, ambiguous writes, verified skips and restoration holds. Also check offline estimates against all three grant formats. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
@@ -183,6 +184,57 @@ Repeat with `--short-at 10` to interrupt the idle proof for pointer 8.
 Both words remain issued. Only pointer 2 has completed. The
 [terminal operation](../test/cli/program-fault.golden) reports the short
 read even though result retrieval succeeds.
+
+### Programming rehearsal
+
+Use `program-fixture` to run a single manual PROGRAM job on a new fake.
+Use a fresh output directory under `build/`. The runner creates it.
+This command accepts no serial port, physical image or owner ledger.
+The fake starts in shutdown with stored CONFIG 1024, limits zero and
+raw words 4369, 8738, 13107 and 17476 at pointers 5 through 8.
+Pointer 7 is OFFSET except on TMP116/N.
+
+The following example uses a synthetic scope for the compiled fixture.
+Supply the block on stdin with `--grant -`, or give the path to the
+same text. It authorizes no physical action.
+
+```text
+fixture=host-fixture
+port=pipe
+model=TMP117
+address=0x48
+route=direct
+peers=none
+physical_unit=fake1
+exclusive=yes
+campaigns=observe,nonvolatile,traceability-loss,power-cycle
+program_words=2:1200,8:42330
+restore_words=2:0,8:17476
+cycle_budget=2:2,8:2
+reload=power-cycle
+```
+
+```text
+python -B tools/hil_tmp11x_runner.py program-fixture --executable <tmp11x_cli_program_fixture> --library 1.0.0 --output build/program-example --grant - --physical-unit fake1 --model TMP117 --program-words 2:1200,8:42330 --restore-words 2:0,8:17476 --cycle-budget 2:2,8:2 --reload power-cycle --confirm-nonvolatile --acknowledge-traceability-loss
+```
+
+Use the [budget fields](#programming-budget) and a 100000 Hz bus for
+reviewed prose. Always confirm nonvolatile intent. Include the
+traceability acknowledgement exactly when selecting data. The runner
+checks the grant and the complete simulated power-on image before saving
+both charges in `simulated-ledger.json`. It rechecks file grants and the
+reservation before admission and each step. A changed grant stops polling
+and requests bus-silent cancellation. The default job timeout is 1000 ms
+on the fixture clock. Use `--cancel-after-steps 11` with this example
+to stop just after issuing THIGH.
+
+Expect nine preimage reads, then ten reads and four writes for the full
+example. Inspect `result.json` for step counters, original words, masks
+and the operation status. A successful job has `issued=completed=260`
+and awaits reload. The runner leaves the reservation open even on
+success. A lost reply can leave only the ledger. The rehearsal never
+replays a write, performs a reload or verifies restoration. Never use
+fixture results or a simulated ledger as physical evidence.
 
 ### Programming budget
 

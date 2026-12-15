@@ -161,8 +161,10 @@ imported all 13 clean ordinary receipts into a separate test inventory.
 also passed local import at `3954ae7`, including the retained profiles.
 At `f713738`, [all six direct S3 receipts](reports/prompt_61.md#per-unit-programming-budget)
 including the dedicated builds passed independent import and flash-set
-verification. The [budget check](testing.md#programming-budget) runs
-offline and adds no image permissions.
+verification. At `79ef7fd` all six passed again with the
+[PROGRAM exclusion checks](reports/prompt_61.md#program-runner-rehearsal).
+Neither the [budget check](testing.md#programming-budget) nor the
+[host rehearsal](testing.md#programming-rehearsal) grants image permissions.
 The [accepted inventory](accepted-images.json) still contains only v1.
 
 ### Earlier builds

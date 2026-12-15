@@ -25,6 +25,11 @@ data words. Each manual poll requires a matching token and nonvolatile
 confirmation. Results retain original words, skipped and issued locations,
 failures and reload requirements. Current firmware profiles reject this grammar.
 
+Added `program-fixture` to rehearse one PROGRAM job over native pipes.
+The runner checks a simulated grant, reserves programming and restoration
+before admission and checks each step against the transfer counters.
+The simulated visit remains open pending reload evidence.
+
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1
 images retain their existing classes, including four with trace support.

@@ -787,7 +787,9 @@ class ObservationSession:
                 result.accept_stop(await self._request("stop", watch=result))
         return result
 
-    async def _request(self, command, *args, watch=None, allow_retained=False):
+    async def _request(self, command, *args, watch=None, allow_retained=False, program_result=False):
+        if program_result and (self.expected.protocol != 2 or command != "job" or len(args) != 2 or args[0] != "result"):
+            raise ValueError("PROGRAM evidence requires a v2 job result")
         request = self.last_request + 1
         await self._send(encode_request(self.session, request, command, *args, protocol=self.expected.protocol))
         self.last_request = request
@@ -813,7 +815,10 @@ class ObservationSession:
                     if record["last_req"] != str(request) or rows:
                         raise ProtocolError("unexpected version watermark or rows")
                 return Reply(rows, record)
-            if command == "stop" or (command == "job" and args[0] == "result"):
+            if program_result and rows:
+                if record["type"] != "row" or rows[0].get("kind") != "PROGRAM" or len(rows) >= 7:
+                    raise ProtocolError("unexpected PROGRAM evidence row")
+            elif command == "stop" or (command == "job" and args[0] == "result"):
                 if record["type"] != "operation" or rows:
                     raise ProtocolError("unexpected record while waiting for operation terminal")
             elif record["type"] != "row" or command not in SCAN_COMMANDS | {"trace-page", "reset-unverified", "scratch-write"}:
@@ -822,7 +827,7 @@ class ObservationSession:
 
 
 class FixtureSession(ObservationSession):
-    """Explicit volatile trials in a disposable compiled fixture."""
+    """Explicit trials in a disposable compiled fixture."""
 
     async def run_oneshot_watch(self, count, interval_ms, timeout_ms, *, stop_after_samples=None) -> WatchReply:
         """Watch on an explicitly prepared shutdown profile, retaining partial stop effects."""
@@ -919,11 +924,16 @@ class _ClockedFixtureInput:
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
                            stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
-                           scratch_word=None):
+                           scratch_word=None, program_mask=None):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if protocol != 1:
         options += ["--protocol", str(protocol)]
+    if program_mask is not None:
+        if (protocol != 2 or scratch_word is not None or retained_temp or stimulus or reset_image
+                or type(program_mask) is not int or not program_mask or program_mask & ~0x1ee):
+            raise ValueError("PROGRAM needs an isolated v2 fixture and mapped locations")
+        options += ["--program-mask", str(program_mask)]
     if scratch_word is not None:
         if protocol != 2 or retained_temp:
             raise ValueError("scratch requires the dedicated protocol 2 fixture")
@@ -1029,11 +1039,11 @@ async def _fixture_command(args):
 
 
 def main():
-    if sys.argv[1:2] in (["dry-run"], ["serial"], ["program-budget"]):
+    if sys.argv[1:2] in (["dry-run"], ["serial"], ["program-budget"], ["program-fixture"]):
         from hil_tmp11x_serial import main as serial_main
         return serial_main(sys.argv[1:])
     parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation, watch or job.",
-                                     epilog="See 'dry-run --help', 'serial --help' or 'program-budget --help'.")
+                                     epilog="See dry-run, serial, program-budget or program-fixture with --help.")
     parser.add_argument("--fixture", required=True, help="path to the tmp11x_cli_fixture executable")
     parser.add_argument("--library", required=True, help="expected linked library version")
     parser.add_argument("--model", choices=sorted(MODELS), default="TMP117")
