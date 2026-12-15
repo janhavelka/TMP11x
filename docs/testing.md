@@ -61,6 +61,8 @@ below before running them.
 | `hil_runner_trace_sweep` | Run the stock serial entry point over pipes for the READY trace sweeps. See [READY trace evidence](#ready-trace-and-restoration-evidence). |
 | `cli_trace_cpp` | Exercise the firmware-timed CONFIG trace through the shared CLI on six BOM selections, including contention, `stop`, transfer faults and argument bounds. |
 | `cli_scratch_cpp` | Check all 20 model and shadow combinations, guard order, consent, ownership, refusal before START, late ACK and ambiguous write effects. |
+| `cli_program_cpp` | Exercise [PROGRAM](../test/cli/program.cpp) on six models, including full masks, skipped words, shutdown mismatch, ownership, cancellation, timeout, lost ACK and partial evidence. |
+| `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed settings and data request with successful and short final idle reads. Reject PROGRAM in ordinary, retained and scratch-only fixtures. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
 | `hil_runner_budget` | Run [host ledger tests](../test/test_hil_budget.py) with two competing processes, runner loss, failed storage, moved units, changed ID words, ambiguous writes, verified skips and restoration holds. Also check offline estimates against all three grant formats. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
@@ -166,6 +168,21 @@ must match the preimage. A failed transfer remains a failure even on
 matching readback. Keep the transcript and any partial result if the
 session breaks. Do not retry or infer unit continuity from the words.
 The selection requests no restoration or programming cycles.
+
+### Programming fixture
+
+Use the separately compiled `tmp11x_cli_program_fixture` with
+`--protocol 2 --program-mask 260 --session 37 --clock fixed` and feed
+[these requests](../test/cli/program.in) on stdin. The [wire contract](cli-protocol.md#host-program-job)
+requires explicit consent and token-bound polls. The fake independently
+arms pointers 2 and 8 (decimal mask 260). The mask constrains simulated
+session writes. It grants no hardware access and reserves no cycles.
+
+Expect 10 reads and four data writes, including shutdown and unlock.
+Repeat with `--short-at 10` to interrupt the idle proof for pointer 8.
+Both words remain issued. Only pointer 2 has completed. The
+[terminal operation](../test/cli/program-fault.golden) reports the short
+read even though result retrieval succeeds.
 
 ### Programming budget
 

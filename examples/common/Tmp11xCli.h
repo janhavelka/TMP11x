@@ -9,6 +9,12 @@
 #ifndef TMP11X_CLI_DEDICATED
 #define TMP11X_CLI_DEDICATED 0
 #endif
+#ifndef TMP11X_CLI_PROGRAM
+#define TMP11X_CLI_PROGRAM 0
+#endif
+#if TMP11X_CLI_PROGRAM && !TMP11X_CLI_DEDICATED
+#error "PROGRAM requires the dedicated CLI"
+#endif
 
 namespace tmp11x_cli {
 
@@ -125,6 +131,9 @@ class Cli {
 #if TMP11X_CLI_DEDICATED
   TMP11x::Status scratchWrite(std::uint8_t index, std::uint16_t value);
 #endif
+#if TMP11X_CLI_PROGRAM
+  void programFields(const TMP11x::ProgramPlan& plan);
+#endif
   TMP11x::Status resetUnverified();
   TMP11x::Status job(const std::string_view* args, std::size_t count);
   TMP11x::Status startWatch(const std::string_view* args, std::size_t count);
@@ -146,6 +155,9 @@ class Cli {
   const char* command_{"null"};
   std::uint32_t request_{}, lastRequest_{};
   std::uint32_t imageRequest_{};  // Correlation only. The driver owns the image and its validity.
+#if TMP11X_CLI_PROGRAM
+  TMP11x::OperationToken programToken_{};
+#endif
   std::uint64_t sequence_{};
   std::size_t nextRow_{};
   bool moreRecords_{};

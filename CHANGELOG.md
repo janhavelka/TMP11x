@@ -18,8 +18,12 @@ and in `--physical-unit`.
 
 Added an offline `program-budget` check and a host ledger for paired
 programming and restoration reservations. The ledger keeps charges
-across unit moves and lost acknowledgements. Firmware programming
-commands remain unavailable.
+across unit moves and lost acknowledgements.
+
+Added a host-only protocol 2 PROGRAM fixture for settings and persistent
+data words. Each manual poll requires a matching token and nonvolatile
+confirmation. Results retain original words, skipped and issued locations,
+failures and reload requirements. Current firmware profiles reject this grammar.
 
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1

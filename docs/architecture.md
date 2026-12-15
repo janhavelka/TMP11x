@@ -59,6 +59,14 @@ The driver captures originals and checks the lock immediately before the
 write. The [runner](../tools/hil_tmp11x_scratch.py) also captures its own
 preimage before dispatch and compares a separate readback in the same session.
 
+The [host PROGRAM fixture](testing.md#programming-fixture) builds a third
+CLI variant with `TMP11X_CLI_DEDICATED` and `TMP11X_CLI_PROGRAM`. It
+binds a separate session write callback to the register fake. Only the
+admitting CLI instance can advance the job with a confirmed token.
+The [driver](../src/Programming.cpp) owns the phase, deadline, shutdown
+verification and programming history. Current board profiles reject
+`TMP11X_CLI_PROGRAM` at compile time.
+
 The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
 It keys each visit by an owner-assigned physical unit and charges register
 pointers. A changed fixture, address or raw shadow cannot reset the count.

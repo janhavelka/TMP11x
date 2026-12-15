@@ -31,16 +31,20 @@ struct Fixture {
     config.timeUser = this;
     config.nowMs = [](void* user) {
       auto& f = *static_cast<Fixture*>(user);
+      auto now = f.tick;
       if (f.liveClock) {
         const auto elapsed = std::chrono::steady_clock::now() - f.boot;
-        return f.tick + static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
-      }
-      if (f.advanceClock && !f.traceReadUs) {
-        ++f.tick;
+        now += static_cast<std::uint32_t>(std::chrono::duration_cast<std::chrono::milliseconds>(elapsed).count());
+      } else if (f.advanceClock && !f.traceReadUs) {
+        now = ++f.tick;
         ++f.advanced;
       }
-      f.stimulate();
-      return f.tick;
+#if TMP11X_CLI_PROGRAM
+      f.chip.advanceMs(now - f.programTick);
+      f.programTick = now;
+#endif
+      if (!f.liveClock) f.stimulate();
+      return now;
     };
     if (!bus.attach(address, chip) || !device.bind(config).ok()) std::abort();
   }
@@ -77,6 +81,36 @@ struct Fixture {
       return status;
     };
     return device.bind(config).ok();
+  }
+#endif
+
+#if TMP11X_CLI_PROGRAM
+  std::uint32_t programTick{};
+  std::uint16_t programMask{};
+
+  bool enableProgram(std::uint16_t locations) {
+    if (!locations || (locations & ~0x01EE)) return false;
+    programMask = locations;
+    chip.generalCallImage = chip.words;
+    chip.armSession(locations);
+    config.i2cWrite = programWrite<false>;
+    config.i2cSessionWrite = programWrite<true>;
+    return device.bind(config).ok();
+  }
+
+  template<bool session>
+  static TMP11x::Status programWrite(std::uint8_t addr, const std::uint8_t* tx, std::size_t length,
+                                     std::uint32_t timeout, void* user) {
+    auto& f = *static_cast<Fixture*>(user);
+    // The ordinary callback may prepare shutdown once. Only the session
+    // callback may unlock or visit an independently armed location.
+    const bool allowed = length == 3 && (session
+        ? tx[0] == 4 || (tx[0] <= 8 && (f.programMask & (1u << tx[0])))
+        : !f.counts.dataWrites && tx[0] == 1 && (tx[1] & 0xFC) == 4 && !(tx[2] & 3));
+    if (!allowed) return TMP11x::Status::Error(TMP11x::Err::I2C_NOT_STARTED, "Fixture write not armed");
+    const auto status = TMP11x::test::FakeTmp11xBus::write(addr, tx, length, timeout, &f.bus);
+    if (!status.is(TMP11x::Err::I2C_NOT_STARTED)) f.increment(f.counts.dataWrites);
+    return status;
   }
 #endif
 

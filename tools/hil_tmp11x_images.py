@@ -78,6 +78,11 @@ def verify_build_profile(row, backend, profile, protocol=1):
 
 def _check_linked_profile(image, row, elf):
     """Only the board configuration can attest to the selected protocol and adapter permissions."""
+    # PROGRAM is host-only. Even a dedicated scratch receipt grants no
+    # programming route. The runner also checks this with just the BIN.
+    for marker in (b"program-step TOKEN", b"confirm-nonvolatile"):
+        if marker in image or (elf is not None and marker in elf):
+            raise ValueError("firmware profile contains host-only programming grammar")
     if row["protocol"] == 1:
         if PROFILE_TAG in image or (elf is not None and PROFILE_TAG in elf):
             raise ValueError("linked CLI profile cannot be admitted as protocol 1")

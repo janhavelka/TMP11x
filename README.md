@@ -257,7 +257,9 @@ only for shutdown startup. A qualified image lets the driver skip matches.
 Without that image every selected word can consume endurance.
 The [offline budget check](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#programming-budget)
 compares a proposed visit with the owner's per-unit history. It opens no
-port and reserves no cycles.
+port and reserves no cycles. The separate [PROGRAM host fixture](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#programming-fixture)
+exercises manual job steps and partial results on a fake device. MCU
+images and the serial runner still exclude programming.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to
 `startProgram(request, nowMs, timeoutMs, token)`, poll and take the result.

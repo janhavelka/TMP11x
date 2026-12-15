@@ -778,13 +778,72 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, managed PlatformIO 6.2.0, six models, 35 ledger regressions and nine package regressions passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages, 40 regressions and whitespace passed. |
 
+## Host PROGRAM jobs
+
+Continued from `2c07633834cd8958670efafd39d90a8b21f7b458` over
+`f713738`. The subject and all 18 paths matched the prior budget request.
+Wrapper receipt `20261215-032213-native-14440` passed 60/60 before commit.
+The run log recorded the commit at 03:23:33 and main equal to origin/main
+at 03:23:37 Prague time on 2026-12-15.
+
+Rechecked SBOS740A pp. 17–18, 24, 29, SNOSD82D pp. 18–19, 25, 30 and
+SNIS236 pp. 20–21, 32, 37 against the pinned PDFs. The [driver](../../src/Programming.cpp)
+owns shutdown verification, EUN, the initial wait and BUSY polling.
+Seven milliseconds is typical. An idle observation cannot verify the
+stored value. Retained the [model maps](../feature-coverage.md) for
+pointer 7 and unknown factory contents. The read-only TMP1x2 checkout
+at `0d5b1ab` also loses live state across restart. Neither raw ID nor
+a saved status pointer establishes continuity.
+
+Only `tmp11x_cli_program_fixture` exposes the [host PROGRAM commands](../cli-protocol.md#host-program-job)
+on v2. The CLI passes a typed request to `startProgram`. Admission requires
+manual mode and nonvolatile consent. Mapped data also requires explicit
+traceability-loss consent. Each confirmed step checks the active token
+from this CLI and polls at most one transfer. Automatic service and generic
+steps cannot advance PROGRAM. Cancellation and result retrieval remain
+bus-silent.
+
+The result includes the operation row, the observed prefix of original
+ID, data and guard words, all selected targets, the six location masks,
+unlock outcome and idle and reload evidence. The [successful exchange](../../test/cli/program.golden)
+and [short idle read](../../test/cli/program-fault.golden) both issued
+pointers 2 and 8. The latter completed only pointer 2. Neither establishes
+stored contents. The host arming mask constrains fake callbacks only.
+
+### PROGRAM checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10. Logs are under
+`build/p61/program`. Corrected an optional fake image access in the first
+test build. The data-only TMP116 offset case then exposed an incorrect
+test expectation. The existing model gate returns UNSUPPORTED. Checked
+the source, corrected the assertion and repeated the focused suite.
+
+```powershell
+cmake -S . -B build/p61/host -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_sync_api_test tmp11x_register_transport_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_trigger_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_reset_test tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_programming_test tmp11x_power_on_image_test tmp11x_scratch_test tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test tmp11x_cli_program_fixture tmp11x_cli_program_test
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_header_checks
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep|sync_api_cpp|register_transport_cpp|arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp|trigger_cpp|unverified_reset_cpp|reset_outcomes_cpp|reset_cpp|configuration_jobs_cpp|adoption_cpp|programming_cpp|power_on_image_cpp|firmware_image_regressions|scratch_cpp|cli_scratch_cpp|hil_runner_scratch|hil_runner_budget|cli_program_cpp|cli_program_golden)$' --output-on-failure --no-tests=error
+```
+
+| Check | Result |
+| --- | --- |
+| Release commands above | 22 targets and header checks passed. 30/30 tests passed in 77.43 s in `ctest-final.log`. |
+| [Six-model CLI tests](../../test/cli/program.cpp) and [fixture replay](../../test/cli/test_program.py) | Both registered tests passed. Checked confirmation, mask and offset refusals, external jobs, full plans, qualified skips, short originals, failed shutdown verification, refusal before START, lost ACK, cancellation and timeout. Ordinary, retained and scratch-only fixtures refused PROGRAM with zero transfers. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | 70, 50, 14 and 16 tests passed. The image checker rejects PROGRAM grammar even with a dedicated scratch declaration. |
+| `.\build\p61\program\arduino.ps1`, `.\build\p61\program\idf.ps1` | Repeated the [board commands](#edited-source-links) in this directory for S3 `address`, `retained` and `dedicated`, address 0x4B, second 0 and 100000 Hz. Arduino sets `TMP11X_CLI_DEDICATED` to 1 only for dedicated. IDF selects it in CMake. Six links passed on Arduino 3.3.11 and IDF 5.5.5. Managed PlatformIO 6.2.0 used installed esptool 5.3.0 after offline refresh lacked access to the shared uv cache. |
+| `python -B build/p61/program/check_links.py` | Checked Bash syntax and selectors for 17 CLI jobs. All six S3 ELF/BIN pairs matched the declared classes and lacked PROGRAM step and confirmation strings. Wrong profile, protocol and retained class failed. Production refused all six dirty images. Digests in `links.log`. No new receipts or changes to the 52 accepted v1 rows. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, six model maps, 35 ledger regressions and nine package regressions passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages and 40 regressions passed. Checked whitespace on tracked edits and the five new test files. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open. The ledger tests
 call the write-side API directly. Only the read-only preview is exposed
-by the runner. Connect the [stage 60 programming job](prompt_60.md#stage-61-integration-handoff)
-to dedicated CLI dispatch, reservations, per-write evidence, fresh grant
-and image checks, interrupted history and witnessed reload verification.
+by the runner. Connect the host PROGRAM route to runner reservations,
+per-write evidence, fresh grant and image checks, interrupted history
+and [witnessed reload verification](prompt_60.md#stage-61-integration-handoff).
+Firmware programming remains disabled pending independent image classes,
+admission checks and dedicated receipts.
 Segment routes, grants, transcripts and forbidden-transfer checks remain.
 Independent review, full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

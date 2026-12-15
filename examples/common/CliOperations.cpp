@@ -244,6 +244,33 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
 }
 
 Status Cli::job(const Word* args, std::size_t count) {
+  const auto current = device_.getOperationSnapshot();
+  const bool programming = current.kind == OperationKind::PROGRAM;
+#if TMP11X_CLI_PROGRAM
+  if (programming && current.token != programToken_) return busy;
+  if (args[0] == "program-step") {
+    if (!programming || current.state != OperationState::ACTIVE) {
+      return Status::Error(Err::RESULT_NOT_AVAILABLE, "No active programming job");
+    }
+    if (current.token.serial != number<std::uint32_t>(args[1])) {
+      return Status::Error(Err::TOKEN_MISMATCH, "Wrong programming token");
+    }
+    stepped_ = true;
+    const auto status = device_.poll(0, 1);
+    const auto after = device_.getOperationSnapshot();
+    reply_.terminal.number("token", current.token.serial);
+    reply_.terminal.flag("write_possible", after.writePossible);
+    if (after.nextPollAtMs) reply_.terminal.number("next_poll_at", *after.nextPollAtMs);
+    else reply_.terminal.add("next_poll_at", "null");
+    return status;
+  }
+#else
+  // Never consume an externally admitted PROGRAM result without its plan.
+  if (programming && args[0] == "result") return busy;
+#endif
+  if (programming && (args[0] == "step" || (args[0] == "auto" && count == 2 && args[1] == "1"))) {
+    return busy;
+  }
   if (args[0] == "auto") {
     if (count == 2) automatic_ = args[1] == "1";
     reply_.terminal.flag("auto", automatic_);
@@ -268,6 +295,9 @@ Status Cli::job(const Word* args, std::size_t count) {
     if (status.ok()) {
       operationFields(reply_.addOperation(), result);
       if (platform_.protocol == Protocol::V2 && result.adoption) adoptionFields(reply_.terminal, *result.adoption);
+#if TMP11X_CLI_PROGRAM
+      if (result.program) programFields(*result.program);
+#endif
     }
     return status;
   }
@@ -277,6 +307,32 @@ Status Cli::job(const Word* args, std::size_t count) {
   const auto kind = args[1];
   Status status{};
   if (kind == "init") status = device_.startInitialize(0, timeout, token);
+#if TMP11X_CLI_PROGRAM
+  else if (kind == "program") {
+    if (automatic_) return Status::Error(Err::INVALID_CONFIG, "Disable automatic polling for PROGRAM");
+    ProgramRequest request{};
+    request.fields = number<std::uint8_t>(args[3]);
+    request.settings = profile(args + 4);
+    bool data = false;
+    for (std::size_t i = 0; i < request.data.size(); ++i) {
+      if (args[13 + i] == "keep") continue;
+      request.data[i] = number<std::uint16_t>(args[13 + i]);
+      data = true;
+    }
+    if (data != (args[18] == "acknowledge-traceability-loss")) {
+      return Status::Error(Err::INVALID_PARAM, "Traceability consent differs from selected data");
+    }
+    if (data) request.consent = TraceabilityLoss::ACKNOWLEDGE;
+    if (!request.fields && device_.isBound()) {
+      // The driver ignores settings for data-only requests. The wire still
+      // supplies a complete profile, so reject impossible model settings.
+      status = validateSettings(device_.identityInfo().model, request.settings);
+      if (!status.ok()) return status;
+    }
+    status = device_.startProgram(request, 0, timeout, token);
+    if (status.inProgress()) programToken_ = token;
+  }
+#endif
   else if (kind == "adopt") status = device_.startAdopt(profile(args + 3), 0, timeout, token);
   else if (kind == "recover") status = device_.startRecover(0, timeout, token);
   else if (kind == "configure") {
@@ -344,7 +400,9 @@ void Cli::service() {
   }
   if (trace_.token) serviceTrace();
   else if (watch_.remaining) serviceWatch();
-  else if (automatic_ && device_.operationActive()) device_.poll(0, 1);
+  else if (automatic_ && device_.operationActive() && device_.getOperationSnapshot().kind != OperationKind::PROGRAM) {
+    device_.poll(0, 1);
+  }
 }
 
 void Cli::serviceWatch() {

@@ -352,6 +352,34 @@ void discovery(Device& device, const Platform& platform, Reply& out) {
 }
 #endif
 
+#if TMP11X_CLI_PROGRAM
+void Cli::programFields(const ProgramPlan& plan) {
+  // The operation row carries callback and read-effect evidence. Append only
+  // originals the driver actually observed, including a failed scan's prefix.
+  eepromFields(plan.original, reply_, true);
+  auto& end = reply_.terminal;
+  end.add("provenance", "UNKNOWN");
+  end.number("selected", plan.selected);
+  end.number("skipped", plan.skipped);
+  end.number("issued", plan.issued);
+  end.number("ambiguous", plan.ambiguous);
+  end.number("completed", plan.completed);
+  end.number("failed", plan.failed);
+  end.flag("awaiting_reload", plan.awaitingReload);
+  end.flag("power_cycle_required", plan.powerCycleRequired);
+  end.add("unlock_status", plan.unlockStatus ? errorName(plan.unlockStatus->code) : "null");
+  if (plan.unlockStatus) end.number("unlock_detail", plan.unlockStatus->detail);
+  else end.add("unlock_detail", "null");
+  optionalNumber(end, "last_possible_write_ms", plan.lastPossibleWriteMs);
+  for (std::size_t p = 1; p < plan.words.size(); ++p) {
+    if (!(plan.selected & (1u << p))) continue;
+    char name[] = "target_0";
+    name[7] = static_cast<char>('0' + p);
+    end.number(name, plan.words[p]);
+  }
+}
+#endif
+
 ::TMP11x::Status Cli::resetUnverified() {
   ResetEvidence result{};
   const auto status = device_.resetUnverified(result);

@@ -59,6 +59,11 @@ bool argument(Word term, Word word) {
   if (term == "SHADOW") return inRange(word, 1, 4);
   if (term == "RAW") return inRange(word, 0, UINT16_MAX);
 #endif
+#if TMP11X_CLI_PROGRAM
+  if (term == "MASK") return inRange(word, 0, 15);
+  if (term == "DATA") return word == "keep" || inRange(word, 0, UINT16_MAX);
+  if (term == "LOSS") return word == "preserve" || word == "acknowledge-traceability-loss";
+#endif
   if (term == "FIELDS") return inRange(word, 1, 15);
   if (term == "OFFSET") return word == "unmanaged" || inRange(word, -32768, 32767);
   if (term == "ALERT") return word == "alert" || word == "therm";
@@ -90,6 +95,11 @@ constexpr Route routes[] = {
     {"unique-id", "", true, Protocol::V2},
 #if TMP11X_CLI_DEDICATED
     {"scratch-write", "SHADOW RAW acknowledge-traceability-loss", false, Protocol::V2},
+#endif
+#if TMP11X_CLI_PROGRAM
+    {"job", "start program MS MASK MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET "
+            "DATA DATA DATA DATA confirm-nonvolatile LOSS", false, Protocol::V2},
+    {"job", "program-step TOKEN confirm-nonvolatile", false, Protocol::V2},
 #endif
     {"read-retained", "", true, Protocol::V2},
     {"trigger-only", "", false, Protocol::V2},
@@ -348,6 +358,9 @@ void Cli::completeLine() {
               binding.receiveScope != TMP11x::ReceiveScope::ALERT_RESPONSE_ONLY);
 #if TMP11X_CLI_DEDICATED
           reply_.terminal.flag("scratch_write", device_.isBound() && binding.i2cScratchWrite);
+#endif
+#if TMP11X_CLI_PROGRAM
+          reply_.terminal.flag("program", device_.isBound() && binding.i2cSessionWrite);
 #endif
         }
       }

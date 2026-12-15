@@ -26,7 +26,8 @@ commands below. V2 also offers
 [retained TEMP](#retained-temp), [trigger-only one-shot](#trigger-only-one-shot),
 [unverified addressed reset](#unverified-addressed-reset) and
 [witnessed power-on capture](#witnessed-power-on-capture). Dedicated v2
-builds add [locked scratch](#locked-scratch-write). A checksummed request with
+builds add [locked scratch](#locked-scratch-write). Only the separate
+host fixture supports [PROGRAM](#host-program-job). A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
 See the [requests](../test/cli/protocol2.in) and [expected replies](../test/cli/protocol2.golden).
@@ -119,6 +120,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `reset-unverified` (v2) | Issue one addressed reset on a bound, uninitialized TMP117/M/N or TMP119 with UNKNOWN trust and no unresolved dirty fields. No arguments. |
 | `trigger-only` (v2) | Issue one guarded one-shot in verified shutdown. No arguments, automatic mode change, wait for conversion or sample transfer. |
 | `scratch-write SHADOW RAW acknowledge-traceability-loss` (dedicated v2 only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
+| `job start program`, `job program-step` (dedicated v2 host fixture only) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
 | `power-on-image witnessed-reload same-target stable-power exclusive no-writes` (v2) | Capture the reloaded words before initialization. All five assertions are required literally. |
@@ -249,6 +251,63 @@ requests before dispatch and after a possible write. Compare all words
 and retain partial evidence. No automatic restore or endurance debit.
 See the [successful exchange](../test/cli/scratch.golden) and
 [failed guard](../test/cli/scratch-fault.golden).
+
+### Host PROGRAM job
+
+**Programming a data word can permanently erase factory traceability.**
+Only [the host fixture](testing.md#programming-fixture) provides this route.
+The commands exercise a fake device. No current MCU profile admits them.
+
+```text
+job auto 0
+job start program MS MASK MODE CYCLE AVG LOW HIGH ALERT POL PIN OFFSET DATA1 DATA2 DATA3 DATA4 confirm-nonvolatile LOSS
+job program-step TOKEN confirm-nonvolatile
+job result TOKEN
+```
+
+Use the full `job start configure` profile and its units, even for
+data-only requests. The decimal settings mask selects CONFIG (1), TLOW
+(2), THIGH (4) and OFFSET (8). CONFIG requires shutdown. OFFSET requires
+a managed value and a model with hardware offset. Zero selects no
+settings. At least one setting or data word must be selected.
+
+Each DATA slot is `keep` or an unsigned decimal raw word from 0 to 65535.
+TMP116/N slots map to pointers 5, 6, 7 and 8. On TMP117/M/N and TMP119
+use 5, 6 and 8 and leave the fourth slot at `keep`. Use the literal
+`acknowledge-traceability-loss` for LOSS if any data word is selected,
+otherwise use `preserve`.
+
+Check `caps program=1` for the bound session callback. Set manual mode
+before admission. The start reply gives the token without any transfer.
+Only a confirmed `program-step` with that token can poll PROGRAM. It permits
+at most one transfer, including shutdown, unlock or a single location
+write. Automatic service cannot advance it. The original MS deadline
+includes host delays. Check `write_possible` and nullable `next_poll_at`
+on step replies. Send another confirmed step only while IN_PROGRESS.
+Cancellation stops further steps and preserves the result.
+
+Take the result once, including on failure. The first record gives the
+operation outcome, callback count, last physical status and CONFIG read
+effects. Subsequent rows contain the observed prefix of DEVICE_ID, all
+original SHADOW words for data requests and the pre-shutdown EEPROM_UL
+guard. The terminal includes `shadows`, `failed_ptr` for this scan,
+`provenance=UNKNOWN`, and the selected raw `target_P` words by pointer P.
+The following masks use **one bit shifted by the register pointer**.
+
+| Mask | Meaning |
+| --- | --- |
+| `selected`, `skipped` | Requested locations and those matching a qualified power-on image. |
+| `issued`, `ambiguous` | Possible location writes and the subset whose callbacks failed. Charge every issued bit. |
+| `completed`, `failed` | Acknowledged words with timely idle proof, and refused or interrupted locations. Unvisited words are neither. |
+
+Keep `unlock_status`, `unlock_detail` and `last_possible_write_ms` even
+on error. Null means unavailable. Any possible unlock retains the session
+lockout. With `awaiting_reload=0` after a possible unlock, idle proof
+is still required before considering a segment reset. A set
+`power_cycle_required` forbids that reset. Even with `awaiting_reload=1`,
+verify stored contents after a witnessed reload. No command here resumes,
+retries, reloads or verifies the session. Compare the [completed polls](../test/cli/program.golden)
+with a [short final idle read](../test/cli/program-fault.golden).
 
 ### Retained TEMP
 

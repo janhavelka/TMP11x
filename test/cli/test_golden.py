@@ -62,6 +62,25 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name in ("program", "program-fault"):
+        short = name == "program-fault"
+        assert [r["status"] for r in ends[:6]] == [
+            "OK", "INVALID_PARAM", "OK", "OK", "BUSY", "TOKEN_MISMATCH"]
+        assert ends[2]["reads"] == ends[2]["data_writes"] == "0"
+        assert all(r["status"] == "IN_PROGRESS" and r["token"] == "1" for r in ends[6:-3])
+        op, = (r for r in records if r["type"] == "operation")
+        assert op["kind"] == ends[3]["kind"] == "PROGRAM"
+        assert op["op_status"] == ends[-3]["status"] == ("I2C_SHORT_TRANSFER" if short else "OK")
+        assert op["callbacks"] == "14" and op["cleared"] == "57344"
+        assert [(r["ptr"], r["raw"]) for r in records if r["type"] == "row"] == [
+            ("15", "279"), ("5", "4369"), ("6", "8738"), ("8", "17476"), ("4", "0")]
+        plan = ends[-2]
+        assert plan["status"] == "OK" and plan["selected"] == plan["issued"] == "260"
+        assert plan["skipped"] == plan["ambiguous"] == "0" and plan["unlock_status"] == "OK"
+        assert (plan["target_2"], plan["target_8"]) == ("1200", "42330")
+        assert (plan["completed"], plan["failed"], plan["awaiting_reload"]) == (
+            ("4", "256", "0") if short else ("260", "0", "1"))
+        assert ends[-1]["reads"] == "10" and ends[-1]["data_writes"] == "4"
     elif name == "scratch":
         rows = [r for r in records if r["type"] == "row"]
         assert ends[2]["scratch_write"] == "1"

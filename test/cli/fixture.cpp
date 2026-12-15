@@ -140,12 +140,16 @@ int main(int argc, char** argv) {
   const char* imageRevision = "host-fixture";
   const char* imageElf = "scripted";
   unsigned absent = 0;
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_PROGRAM
+  std::uint16_t programMask = 0;
+#elif TMP11X_CLI_DEDICATED
   unsigned scratchWord = 0;
 #endif
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_PROGRAM
+    if (key == "--program-mask" && !programMask && i + 1 < argc && positiveDecimal(argv[i + 1], programMask)) continue;
+#elif TMP11X_CLI_DEDICATED
     if (key == "--scratch-word" && !scratchWord && i + 1 < argc && positiveDecimal(argv[i + 1], scratchWord)) continue;
 #endif
     if (key == "--protocol" && protocol.empty() && i + 1 < argc) {
@@ -180,7 +184,9 @@ int main(int argc, char** argv) {
     }
   }
   if (retainedTemp && protocol != "2") return 2;
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_PROGRAM
+  if (protocol != "2" || retainedTemp || closureProfile || !programMask || !stimulus.empty() || defaultsOnReset) return 2;
+#elif TMP11X_CLI_DEDICATED
   if (protocol != "2" || retainedTemp || closureProfile || !scratchWord) return 2;
 #endif
   if (!session) {
@@ -234,7 +240,10 @@ int main(int argc, char** argv) {
     fixture.chip.words[2] = 0x6000;
     fixture.chip.words[3] = 0x8000;
   }
-#if TMP11X_CLI_DEDICATED
+#if TMP11X_CLI_PROGRAM
+  if (!fixture.enableProgram(programMask)) return 2;
+  fixture.advanceClock = true;
+#elif TMP11X_CLI_DEDICATED
   if (!fixture.enableScratch(scratchWord)) return 2;
   fixture.advanceClock = true;
 #endif
