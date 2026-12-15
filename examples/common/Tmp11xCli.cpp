@@ -40,7 +40,7 @@ bool argument(Word term, Word word) {
   if (term == "CYCLE") return inRange(word, 0, 7);
   if (term == "AVG") return word == "1" || word == "8" || word == "32" || word == "64";
   if (term == "COUNT") return inRange(word, -32768, 32767);
-#if TMP11X_CLI_HAS_SEGMENT
+#if TMP11X_CLI_HAS_SEGMENT || TMP11X_CLI_PROGRAM_RESET
   if (term == "PARTICIPANTS") return word == participants;
 #endif
 #if TMP11X_CLI_SEGMENT || TMP11X_CLI_ARA
@@ -108,7 +108,14 @@ constexpr Route routes[] = {
     {"fixture-restart", "TOKEN ID same-target exclusive sole-alias HISTORY", false, Protocol::V2, true},
     {"fixture-power-cycle", "TOKEN confirm-power-cycle", false, Protocol::V2, true},
 #endif
+#if TMP11X_CLI_PROGRAM_RESET
+    {"program-reset", "TOKEN ID PARTICIPANTS same-target exclusive sole-alias confirm-general-call-reset",
+     false, Protocol::V2, true},
+    {"program-reload", "TOKEN ID witnessed-general-call same-target stable-power exclusive no-writes",
+     false, Protocol::V2, true},
+#else
     {"program-reload", "TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes", false, Protocol::V2, true},
+#endif
 #endif
     {"read-retained", "", true, Protocol::V2},
     {"trigger-only", "", false, Protocol::V2},
@@ -266,7 +273,11 @@ Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_
   programBlocked_ = platform_.protocol != Protocol::V2 || platform_.bindMask != 8 || platform_.discoverMask != 8 ||
                     platform_.busHz != 100000 || !binding || binding->i2cAddress != 0x4B ||
                     !binding->i2cSessionWrite || binding->i2cScratchWrite || binding->i2cReceive ||
+#if TMP11X_CLI_PROGRAM_RESET
+                    !binding->i2cGeneralCall || !platform_.counters ||
+#else
                     binding->i2cGeneralCall ||
+#endif
                     !device_.isBound() || device_.identityInfo().i2cAddress != 0x4B ||
                     device_.identityInfo().model != binding->model;
   TMP11x::ProgramPlan plan{};
@@ -342,6 +353,9 @@ void Cli::endInput() {
 }
 
 void Cli::frameError(const char* reason) {
+#if TMP11X_CLI_PROGRAM_RESET
+  resetRequest_ = 0;
+#endif
 #if TMP11X_CLI_DIRECT_PROGRAM
   programPreimage_ = false;
   idleRequest_ = 0;
@@ -475,6 +489,9 @@ void Cli::completeLine() {
           reply_.terminal.flag("program", device_.isBound() && binding.i2cSessionWrite);
 #elif TMP11X_CLI_DIRECT_PROGRAM
           reply_.terminal.flag("program", !programBlocked_ && device_.isBound() && binding.i2cSessionWrite);
+#if TMP11X_CLI_PROGRAM_RESET
+          reply_.terminal.flag("program_reset", !programBlocked_ && device_.isBound() && binding.i2cGeneralCall);
+#endif
 #endif
         }
       }
@@ -483,7 +500,9 @@ void Cli::completeLine() {
 #endif
     } else {
 #if TMP11X_CLI_DIRECT_PROGRAM
+#if !TMP11X_CLI_PROGRAM_RESET
       if (name != "program-reload") idleRequest_ = 0;
+#endif
       // A storage fault cancels a live job. Allow only its bus-silent result
       // retrieval so a failed checkpoint cannot hide the original evidence.
       const bool take = programToken_.issuer && name == "job" && words[4] == "result";
@@ -514,6 +533,13 @@ void Cli::completeLine() {
     reply_.status = TMP11x::Status::Error(TMP11x::Err::WORK_LIMIT, "Output fields exceed bound");
     reply_.terminal.add("reason", "output_loss");
   }
+#if TMP11X_CLI_PROGRAM_RESET
+  // Only passive counter snapshots may separate the three finish requests.
+  if (!reply_.status.ok() || words[3] != "xfer") {
+    if (!reply_.status.ok() || words[3] != "program-idle") idleRequest_ = 0;
+    if (!reply_.status.ok() || words[3] != "program-reset") resetRequest_ = 0;
+  }
+#endif
   responseIdentity_ = device_.identityInfo();
   nextRecord();
 }

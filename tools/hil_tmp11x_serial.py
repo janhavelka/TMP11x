@@ -178,9 +178,12 @@ def check_grant(raw, args, review=None):
         if not isinstance(campaigns, list) or not all(isinstance(name, str) for name in campaigns):
             raise ValueError("invalid campaign list")
         programming = getattr(args, "program_words", None) is not None
+        reset_preview = programming and args.mode == "program-budget" and args.reload == "general-call-reset"
         host_segment = getattr(args, "mode", None) == "segment-fixture"
         segment = host_segment or bool(getattr(args, "segment_action", None))
         allowed = set(SEGMENT_ACTIONS) | {"observe"} if segment else GRANT_CLASSES
+        if reset_preview:
+            allowed = allowed | {"general-call-reset"}
         if provisioning:
             if (args.mode != "program-fixture" or not programming
                     or args.restore_after_reload != args.restart_before_reload
@@ -216,7 +219,10 @@ def check_grant(raw, args, review=None):
                     raise Blocked("grant must match the selected alert-response capacity")
             elif args.capacity is not None or "capacity" in fields:
                 raise Blocked("general-call-reset takes no capacity")
-        elif {"participants", "capacity"} & fields.keys():
+        elif reset_preview:
+            if args.bus_hz != 100000 or args.participants != "75":
+                raise Blocked("reset preview requires --participants 75 and --bus-hz 100000")
+        elif {"participants", "capacity"} & fields.keys() or getattr(args, "participants", None) is not None:
             raise Blocked("segment scope requires a segment selection")
         scratch = getattr(args, "scratch_write", None)
         if programming or scratch or "physical_unit" in fields or getattr(args, "physical_unit", None) is not None:
@@ -229,7 +235,7 @@ def check_grant(raw, args, review=None):
             for name in cycles.PROGRAM_FIELDS:
                 if fields.get(name) != getattr(args, name):
                     raise Blocked(f"grant and selected {name} differ")
-            cycles.check_plan({**fields, "campaigns": campaigns})
+            cycles.check_plan({**fields, "address": address, "campaigns": campaigns}, preview=reset_preview)
         elif set(cycles.PROGRAM_FIELDS).intersection(fields):
             raise Blocked("programming fields require a programming selection")
         if programming or segment:
@@ -1048,10 +1054,12 @@ def parser(*, budget_only=False, program_fixture=False, segment_fixture=False):
         p.set_defaults(poll_ready=False, trial_cycle=None)
         if budget_only:
             p.add_argument("--ledger", type=Path, required=True, help="existing owner ledger, read only")
+            p.add_argument("--participants", choices=("75",), help="sole participant for general-call reset preview")
         p.add_argument("--program-words", required=True, help="ordered pointer:raw pairs separated by commas")
         p.add_argument("--restore-words", required=True, help="original stored words in the same format")
         p.add_argument("--cycle-budget", required=True, help="cumulative pointer:ceiling pairs")
-        p.add_argument("--reload", required=True, choices=("power-cycle",))
+        p.add_argument("--reload", required=True, choices=("power-cycle", "general-call-reset") if budget_only
+                       else ("power-cycle",))
         return p
     p.add_argument("--baud", type=int)
     p.add_argument("--package")
@@ -1173,7 +1181,10 @@ def execute(args):
         review = grant_bytes(args.grant_interpretation, label="grant interpretation") if args.grant_interpretation else None
         grant = check_grant(grant_bytes(args.grant), args, review)
         estimate = cycles.preview(args.ledger, grant["scope"])
-        print(json.dumps(dict(mode=args.mode, physical="NOT RUN", reserved=False, estimate=estimate)))
+        result = dict(mode=args.mode, physical="NOT RUN", reserved=False, estimate=estimate)
+        if args.reload == "general-call-reset":
+            result.update(reload=args.reload, participants=args.participants)
+        print(json.dumps(result))
         return 0
     plan = {"trial_cycle": args.trial_cycle,
             "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
@@ -1539,6 +1550,10 @@ def main(argv):
     args = parser(budget_only=argv[:1] == ["program-budget"], program_fixture=argv[:1] == ["program-fixture"],
                   segment_fixture=argv[:1] == ["segment-fixture"]).parse_args(argv)
     try:
+        if args.mode == "program-budget":
+            options = [token.partition("=")[0] for token in argv if token.startswith("--")]
+            if len(options) != len(set(options)):
+                raise Blocked("duplicate programming budget option")
         return execute(args)
     except (ValueError, OSError, asyncio.TimeoutError, subprocess.SubprocessError) as error:
         print(json.dumps({"physical": "BLOCKED", "reason": str(error)}))

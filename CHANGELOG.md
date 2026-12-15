@@ -69,6 +69,10 @@ Added `program-dispatch` and `program-finish` for enrolled S3 units.
 The runner checks fresh power-cycle evidence from an independent
 observer and archives partial results. The tracked inventory still
 blocks hardware admission.
+Added a native PROGRAM test profile for a separately confirmed
+general-call reset. Verify the same unit after a fresh idle check
+and an independent reload witness. The offline `program-budget` command
+checks the separate reset grant. Serial profiles are unchanged.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.
 

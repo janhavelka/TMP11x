@@ -50,7 +50,9 @@ do not cover these changes. Physical programming remains untested.
 
 For X01 the [host ledger tests](../test/test_hil_budget.py) check
 program and restoration reservations across process loss, target moves
-and changed shadow contents. [Clean S3 receipts](reports/prompt_61.md#per-unit-programming-budget)
+and changed shadow contents. The [offline preview](testing.md#programming-budget)
+also checks general-call scope against the same charges.
+[Clean S3 receipts](reports/prompt_61.md#per-unit-programming-budget)
 cover the dedicated scratch profile. The [PROGRAM fixture](testing.md#programming-fixture)
 checks settings and data selections, consent, single-transfer polls and
 interrupted writes. The [runner rehearsal](testing.md#programming-rehearsal)
@@ -85,7 +87,10 @@ or after restoring a pending result. [Paired serial tests](testing.md#serial-pro
 restore the original words on the same stream and check closure on all
 six models. [Operator tests](testing.md#program-operator-commands) check
 the paired and pending-only commands, independent witness files and
-interrupted summaries. Physical qualification remains open.
+interrupted summaries. A [native reset fixture](testing.md#native-program-general-call-reload)
+checks the power-cycle veto, a single general-call attempt and separate
+locked readback. Serial support for this combination and physical
+qualification remain open.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)
 check passive startup, EEPROM and READY evidence and the service hint on

@@ -258,6 +258,11 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   if (name == "bind" || name == "unbind" || name == "end" || name == "invalidate") idleVerified_ = false;
 #endif
 #if TMP11X_CLI_PROGRAM
+#if TMP11X_CLI_PROGRAM_RESET
+  if (name == "program-reset") {
+    return finishProgram(name, number<std::uint32_t>(args[0]), number<std::uint32_t>(args[1]));
+  }
+#endif
   if (name == "program-idle" || name == "program-reload") {
     return finishProgram(name, number<std::uint32_t>(args[0]),
                          name == "program-reload" ? number<std::uint32_t>(args[1]) : 0);
@@ -474,6 +479,9 @@ Status Cli::job(const Word* args, std::size_t count) {
         if (plan.unlockStatus && !plan.unlockStatus->is(Err::I2C_NOT_STARTED)) {
           programTarget_ = plan.original.identity;
           finishToken_ = programToken_.serial;
+#if TMP11X_CLI_PROGRAM_RESET
+          resetAvailable_ = true;
+#endif
 #if TMP11X_CLI_PROGRAM_FIXTURE
           if (auto* saved = platform_.restart; saved && !saved->request) {
             saved->plan = plan;

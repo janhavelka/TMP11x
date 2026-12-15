@@ -97,6 +97,18 @@ struct Fixture {
     if (!device.bind(config).ok()) std::abort();
   }
 
+#if TMP11X_CLI_SEGMENT || TMP11X_CLI_PROGRAM_RESET
+  void enableReset(TMP11x::Config& transport) {
+    bus.allowGeneralCall = true;
+    transport.i2cGeneralCall = [](std::uint8_t addr, const std::uint8_t* tx, std::size_t length,
+                                  std::uint32_t timeout, void* user) {
+      auto& f = *static_cast<Fixture*>(user);
+      const auto status = TMP11x::test::FakeTmp11xBus::generalCall(addr, tx, length, timeout, &f.bus);
+      if (!status.is(TMP11x::Err::I2C_NOT_STARTED)) f.increment(f.counts.generalCalls);
+      return status;
+    };
+  }
+#endif
 #if TMP11X_CLI_SEGMENT
   TMP11x::TMP11x alias, peer;
   std::optional<TMP11x::test::FakeTmp11xDevice> second;
@@ -117,16 +129,9 @@ struct Fixture {
     if (!device.bind(config).ok() || !alias.bind(config).ok() || !peer.bind(other).ok()) return false;
     segment = {config, &alias, &peer};
     if (reset) {
-      bus.allowGeneralCall = true;
+      enableReset(segment.transport);
       chip.generalCallImage = chip.words;
       second->generalCallImage = second->words;
-      segment.transport.i2cGeneralCall = [](std::uint8_t addr, const std::uint8_t* tx, std::size_t length,
-                                            std::uint32_t timeout, void* user) {
-        auto& f = *static_cast<Fixture*>(user);
-        const auto status = TMP11x::test::FakeTmp11xBus::generalCall(addr, tx, length, timeout, &f.bus);
-        if (!status.is(TMP11x::Err::I2C_NOT_STARTED)) f.increment(f.counts.generalCalls);
-        return status;
-      };
     } else {
       bus.allowAlertResponse = true;
       chip.words[1] = 0x8000;

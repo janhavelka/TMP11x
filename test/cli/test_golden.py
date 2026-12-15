@@ -41,7 +41,7 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         # Virtual millisecond ticks allow FIRST_ACK to elapse deterministically.
         wire = b"".join(i.to_bytes(4, "little") + line
                         for i, line in enumerate(wire.splitlines(keepends=True), 1))
-    if name == "program-direct":
+    if name in ("program-direct", "program-reset"):
         with subprocess.Popen([executable, "--first-use", "1", "--clock", "fixed", *args],
                               stdin=subprocess.PIPE, stdout=subprocess.PIPE, stderr=subprocess.PIPE) as process:
             timer = Timer(15, process.kill)
@@ -87,7 +87,10 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
-    elif name == "program-direct":
+    elif name in ("program-direct", "program-reset"):
+        if name == "program-reset":
+            reset, snapshot = ends[-4:-2]
+            del ends[-4:-2]
         caps, manual, refused, image, before, start, generic, *steps, result, idle, after, reload, counts = ends
         assert records[0]["program_blocked"] == "0" and all(r["addr"] == "75" for r in records)
         assert caps["program"] == "1" and "scratch_write" not in caps and manual["auto"] == "0"
@@ -96,11 +99,26 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert start["kind"] == "PROGRAM" and generic["status"] == "BUSY"
         assert all(r["status"] == "IN_PROGRESS" and r["token"] == "1" for r in steps[:-1])
         assert steps[-1]["status"] == "OK" and result["issued"] == result["completed"] == "260"
-        assert idle["idle_verified"] == "1" and reload["idle_req"] == idle["req"]
-        # A witness argument cannot relock the fake. Verification stops at EUN.
-        assert reload["status"] == "EEPROM_UNSAFE" and reload["guard_raw"] == "32768"
-        assert reload["checked"] == reload["reloaded_locked"] == "0" and reload["eeprom_unsafe"] == "1"
-        assert counts["reads"] == counts["pointer_writes"] == str(int(after["reads"]) + 2)
+        assert idle["idle_verified"] == "1"
+        if name == "program-reset":
+            assert caps["program_reset"] == "1" and reset["participants"] == "75"
+            assert reset["idle_req"] == idle["req"] and reload["reset_req"] == reset["req"]
+            assert reset["attempted"] == reset["aggregate_ack"] == "1"
+            assert reset["status"] == reset["transfer_status"] == reload["status"] == "OK"
+            assert result["log_state"] == reset["log_state"] == "PENDING" and reload["log_state"] == "CLEAN"
+            assert after["general_calls"] == "0" and snapshot["general_calls"] == counts["general_calls"] == "1"
+            for key in ("reads", "pointer_writes", "data_writes", "mux_writes", "retained_reads", "alert_responses"):
+                assert after[key] == snapshot[key]
+            assert counts["reads"] == counts["pointer_writes"] == str(int(after["reads"]) + 4)
+            assert reload["checked"] == "260" and reload["reloaded_locked"] == "1"
+            assert reload["mismatched"] == reload["guard_raw"] == reload["eeprom_unsafe"] == "0"
+            assert (reload["readback_2"], reload["readback_8"]) == ("1200", "42330")
+        else:
+            assert reload["idle_req"] == idle["req"]
+            # A witness argument cannot relock the fake. Verification stops at EUN.
+            assert reload["status"] == "EEPROM_UNSAFE" and reload["guard_raw"] == "32768"
+            assert reload["checked"] == reload["reloaded_locked"] == "0" and reload["eeprom_unsafe"] == "1"
+            assert counts["reads"] == counts["pointer_writes"] == str(int(after["reads"]) + 2)
         assert counts["data_writes"] == after["data_writes"] == "4"
     elif requests == "program":
         idle, cycle, reload, counts = ends[-4:]

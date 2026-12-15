@@ -436,6 +436,49 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
   if (!cycleRequest_ || witness != cycleRequest_) {
     return Status::Error(Err::INVALID_CONFIG, "Missing matching power cycle");
   }
+#elif TMP11X_CLI_PROGRAM_RESET
+  if (command == "program-reset") {
+    const auto& binding = *platform_.discoveryBinding;
+    if (!resetAvailable_ || !idleRequest_ || witness != idleRequest_ ||
+        !current.rawValid || !current.compatible || binding.model != current.model ||
+        binding.i2cAddress != 0x4B || !binding.i2cGeneralCall) {
+      return Status::Error(Err::INVALID_CONFIG, "Need same-boot result and matching idle proof");
+    }
+    // Reserve the reset counter snapshot, witnessed readback and final counters.
+    if (request_ > UINT32_MAX - 3) {
+      return Status::Error(Err::WORK_LIMIT, "Insufficient requests for reload evidence");
+    }
+    const auto before = platform_.counters(platform_.user);
+    if (before.saturated || before.generalCalls >= UINT32_MAX - 1) {
+      return Status::Error(Err::WORK_LIMIT, "No reset counter capacity");
+    }
+    // Consume permission before entering the callback, including on an uncertain return.
+    resetAvailable_ = false;
+    idleRequest_ = 0;
+    Device* list[]{&device_};
+    const auto result = generalCallReset(binding, list, 1);
+    const auto after = platform_.counters(platform_.user);
+    end.add("participants", participants);
+    end.number("idle_req", witness);
+    end.flag("attempted", result.attempted());
+    end.flag("aggregate_ack", result.aggregateAck());
+    end.add("transfer_status", result.transferStatus ? errorName(result.transferStatus->code) : "null");
+    if (result.transferStatus) end.number("transfer_detail", result.transferStatus->detail);
+    else end.add("transfer_detail", "null");
+    programLogFields();
+    if (after.saturated || after.generalCalls != before.generalCalls + unsigned(result.attempted()) ||
+        after.alertResponses != before.alertResponses || after.dataWrites != before.dataWrites ||
+        after.pointerWrites != before.pointerWrites || after.reads != before.reads ||
+        after.retainedReads != before.retainedReads || after.muxWrites != before.muxWrites) {
+      return Status::Error(Err::WORK_LIMIT, "Inconsistent reset counters");
+    }
+    if (result.status.ok() && result.aggregateAck()) resetRequest_ = request_;
+    return result.status;
+  }
+  if (!resetRequest_ || witness != resetRequest_) {
+    return Status::Error(Err::INVALID_CONFIG, "Missing matching general call");
+  }
+  resetRequest_ = 0;
 #else
   // The owner witnesses an external power cycle after this idle check.
   // Correlation alone never establishes a reload. Verify through the driver.
@@ -446,13 +489,17 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
 #endif
 
   ProgramVerification out{};
-  const auto status = device_.verifyProgrammingReload(ProgramReload::SAME_UNIT_POWER_CYCLE, out);
+  constexpr auto reload = TMP11X_CLI_PROGRAM_RESET ? ProgramReload::SAME_UNIT_GENERAL_CALL
+                                                  : ProgramReload::SAME_UNIT_POWER_CYCLE;
+  const auto status = device_.verifyProgrammingReload(reload, out);
   auto& session = reply_.addRow();
   session.number("original_id", out.session.original.identity.raw);
   planFields(session, out.session);
   alertHistory(device_, reply_.addRow());
 #if TMP11X_CLI_PROGRAM_FIXTURE
   end.number("cycle_req", cycleRequest_);
+#elif TMP11X_CLI_PROGRAM_RESET
+  end.number("reset_req", witness);
 #else
   end.number("idle_req", witness);
 #endif
@@ -576,7 +623,7 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
       // Adapter totals include receives. Keep the two wire counters disjoint.
       fields.number("reads", std::int64_t{counts.reads} - counts.retainedReads);
       fields.number("retained_reads", counts.retainedReads);
-#if TMP11X_CLI_HAS_SEGMENT
+#if TMP11X_CLI_HAS_SEGMENT || TMP11X_CLI_PROGRAM_RESET
       fields.number("general_calls", counts.generalCalls);
       fields.number("alert_responses", counts.alertResponses);
 #endif

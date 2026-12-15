@@ -118,6 +118,8 @@ The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
 It keys each visit by an owner-assigned physical unit and charges register
 pointers. A changed fixture, address or raw shadow cannot reset the count.
 The [offline check](testing.md#programming-budget) reads the ledger.
+Only the preview admits a general-call reload plan for participant 75.
+Reservation and history validation still require a power-cycle plan.
 Writers hold an exclusive file lock through the budget check, file flush,
 sync and atomic replacement. A pending visit prevents a second reservation
 after the file lock is released. Ownership, reload and power-on capture
@@ -345,6 +347,16 @@ acknowledged controller transition and the retrieved jobs in the
 acquisition summary. An interruption can leave an intent ahead of
 that summary. Only the protected ledger and independent checkpoint
 can authorize another boot.
+
+The [native PROGRAM reset fixture](cli-protocol.md#native-program-general-call-reload)
+uses the same journal. Only retrieval after a possible unlock on this
+boot arms a single reset. The CLI consumes permission before calling
+`generalCallReset` with the sole bound participant. The driver enforces
+the power-cycle veto and invalidates device state on any physical attempt.
+An on-time aggregate ACK with consistent counters leaves a request ID
+for a separate witnessed verification. Neither correlation is durable.
+The journal remains PENDING until complete locked readback. No reset
+or write is replayed from the journal.
 
 ## Which code decides each register action
 

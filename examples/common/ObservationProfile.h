@@ -67,7 +67,7 @@ struct ObservationProfile {
   // Only the owner exchange can start a PROGRAM image. Never let it
   // through the observation entry point, even with matching settings.
   constexpr bool validProgram() const {
-    return TMP11X_CLI_DIRECT_PROGRAM && frames.sessionOnly() &&
+    return TMP11X_CLI_DIRECT_PROGRAM && !TMP11X_CLI_PROGRAM_RESET && frames.sessionOnly() &&
            std::string_view(target) == "esp32s3" && mask == 8 && hz == 100000;
   }
 

@@ -36,17 +36,26 @@ def _pairs(text, maximum):
     return result
 
 
-def check_plan(scope):
-    """Validate both sessions, including the cost and traceability of restoration."""
+def check_plan(scope, *, preview=False):
+    """Validate both sessions. General-call reload is limited to read-only estimates."""
     check_unit(scope.get("physical_unit"))
     model = scope.get("model")
-    if model not in MODELS or scope.get("reload") != "power-cycle":
-        raise ValueError("programming budget requires a model and power-cycle reload")
+    reload = scope.get("reload")
+    if model not in MODELS:
+        raise ValueError("programming budget requires a supported model")
+    if preview and reload == "general-call-reset":
+        if (scope.get("address") != 75 or scope.get("route") != "direct" or scope.get("peers") != "none"
+                or scope.get("participants") != "75" or "capacity" in scope):
+            raise ValueError("reset preview requires sole direct participant 75")
+    elif reload != "power-cycle" or "participants" in scope or "capacity" in scope:
+        raise ValueError("programming requires power-cycle reload without segment scope")
     if scope.get("exclusive") is not True and scope.get("exclusive") != "yes":
         raise ValueError("programming requires exclusive ownership")
     campaigns = scope.get("campaigns")
-    if not isinstance(campaigns, list) or not {"observe", "nonvolatile", "power-cycle"}.issubset(campaigns):
+    if not isinstance(campaigns, list) or not {"observe", "nonvolatile", reload}.issubset(campaigns):
         raise ValueError("missing observation, nonvolatile or reload authority")
+    if reload == "general-call-reset" and set(campaigns) - {"observe", "nonvolatile", reload, "traceability-loss"}:
+        raise ValueError("reset preview cannot combine reload methods or unrelated campaigns")
     program = _pairs(scope.get("program_words"), 65535)
     restore = _pairs(scope.get("restore_words"), 65535)
     limits = _pairs(scope.get("cycle_budget"), U32_MAX)
@@ -179,7 +188,7 @@ def preview(path, scope):
     """Read-only estimate. A concurrent reservation can invalidate it immediately."""
     if path.with_name(path.name + ".lock").exists():
         raise ValueError("programming ledger is locked")
-    _, _, limits = check_plan(scope)
+    _, _, limits = check_plan(scope, preview=True)
     return _budget(_load(path), scope, limits)
 
 

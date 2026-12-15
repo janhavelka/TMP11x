@@ -185,6 +185,9 @@ int main(int argc, char** argv) {
   bool pair = false;
 #if TMP11X_CLI_DIRECT_PROGRAM
   bool firstUse = false, bench = false;
+#if TMP11X_CLI_PROGRAM_RESET
+  bool reset = false, listed = false, exclusive = false;
+#endif
 #endif
 #elif TMP11X_CLI_SEGMENT
   std::string_view segmentAction;
@@ -196,6 +199,13 @@ int main(int argc, char** argv) {
 #if TMP11X_CLI_PROGRAM
     if (key == "--program-mask" && !programMask && i + 1 < argc && positiveDecimal(argv[i + 1], programMask)) continue;
 #if TMP11X_CLI_DIRECT_PROGRAM
+#if TMP11X_CLI_PROGRAM_RESET
+    if (i + 1 >= argc) return 2;
+    const std::string_view value = argv[i + 1];
+    if (key == "--segment-action" && !reset && value == "general-call-reset") { reset = true; continue; }
+    if (key == "--participants" && !listed && value == tmp11x_cli::participants) { listed = true; continue; }
+    if (key == "--exclusive" && !exclusive && value == "1") { exclusive = true; continue; }
+#endif
     if (i + 1 < argc && std::string_view(argv[i + 1]) == "1") {
       if (key == "--first-use" && !firstUse) { firstUse = true; continue; }
       if (key == "--bench" && !bench) { bench = true; continue; }
@@ -257,6 +267,9 @@ int main(int argc, char** argv) {
 #endif
 #if TMP11X_CLI_DIRECT_PROGRAM
   if (session || live || absent) return 2;
+#if TMP11X_CLI_PROGRAM_RESET
+  if (bench || !reset || !listed || !exclusive) return 2;
+#endif
 #ifdef _WIN32
   // Only the pipe branch of receive() can avoid a blocking CRT console read.
   if (GetFileType(GetStdHandle(STD_INPUT_HANDLE)) != FILE_TYPE_PIPE ||
@@ -318,6 +331,9 @@ int main(int argc, char** argv) {
 #if TMP11X_CLI_PROGRAM
   // Both the requested and restored stored CONFIG must start in shutdown.
   fixture.chip.words[1] |= 0x0400;
+#if TMP11X_CLI_PROGRAM_RESET
+  fixture.enableReset(fixture.config);
+#endif
   if (!fixture.enableProgram(programMask)) return 2;
 #if TMP11X_CLI_PROGRAM_FIXTURE
   fixture.armRestoration = pair;
@@ -355,8 +371,23 @@ int main(int argc, char** argv) {
   bool eof = false;
   while (!eof) {
     if (next == count) {
-      // A fixed-clock capture already has a scheduled owner turn to service.
-      const auto n = receive(input, sizeof(input), eof, fixture.liveClock || !console->traceWaitUs());
+      int n;
+#if defined(_WIN32) && TMP11X_CLI_PROGRAM
+      // Only a host request advances a manual PROGRAM job. Waiting on
+      // its pipe avoids paying a Windows timer tick for every poll and
+      // counter request. Boot, watches and automatic jobs still need turns.
+      const auto& device = fixture.successor ? *fixture.successor : fixture.device;
+      if (!fixture.liveClock && device.operationActive() &&
+          device.getOperationSnapshot().kind == TMP11x::OperationKind::PROGRAM &&
+          GetFileType(GetStdHandle(STD_INPUT_HANDLE)) == FILE_TYPE_PIPE) {
+        n = _read(_fileno(stdin), input, sizeof(input));
+        eof = n == 0;
+      } else
+#endif
+      {
+        // A fixed-clock capture already has a scheduled owner turn to service.
+        n = receive(input, sizeof(input), eof, fixture.liveClock || !console->traceWaitUs());
+      }
       if (n < 0) return 1;
       next = 0;
       count = static_cast<std::size_t>(n);

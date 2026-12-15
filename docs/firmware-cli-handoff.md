@@ -242,6 +242,12 @@ require separate host paths for the protected checkpoint and ledger.
 Keep an independent observer ready to attest each sensor power cycle
 in the local exchange directory. The inventory still blocks admission.
 
+The [native reset fixture](testing.md#native-program-general-call-reload)
+selects `TMP11X_CLI_PROGRAM_RESET=1` separately. It cannot satisfy
+the current S3 PROGRAM profile check. Neither the PROGRAM receipts
+nor the standalone broadcast receipts authorize a combined route.
+Keep the native executable out of the firmware inventory.
+
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker
 rejects the simulated participant list and any unselected segment action

@@ -2698,6 +2698,160 @@ and the commit and upstream receipts.
 | Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned hashes and six model maps. Passed 35 ledger and nine package regression tests. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
 
+## Native PROGRAM general-call reload
+
+Verified the operator checkpoint at `adac1dc` against its 20 paths
+over `912858f`. The wrapper passed 77/77 on those edits in
+`20261215-151342-native-51556` before commit and confirmed upstream
+equality at 15:19:14 Prague on 2026-12-15. Reused the entry audit
+and checked the [stage 56 contract](../prompts/56_full-feature-contract.md),
+[driver](../../src/GeneralCall.cpp), [verification](../../src/Programming.cpp)
+and current [API contract](../api-contracts.md#commissioning-job-evidence).
+
+Rechecked SBOS740A pp. 17–18, 21, 29, 35, SNOSD82D pp. 18–19, 22,
+30, 34 and SNIS236 pp. 20–21, 24, 29, 37. Address 0 with byte 6 can
+reset multiple devices. Reload time is typical, with no specified
+maximum. Preserve the driver's timed idle proof, startup checks,
+locked guard and CONFIG flag accounting. The clean TMP1x2 reference
+at `0d5b1ab` uses a bounded callback in `src/BusOperations.cpp` and
+invalidates state in `examples/common/Tmp1x2Cli.cpp`. Its reset command
+does not supply the participant list or programming journal required here.
+
+The [new native target](../testing.md#native-program-general-call-reload)
+requires the direct PROGRAM journal plus separate general-call selection,
+exclusive ownership and the sole participant at 75. It excludes ARA,
+scratch, simulation controls and the power-cycle grammar. The
+[command exchange](../cli-protocol.md#native-program-general-call-reload)
+separates three decisions.
+
+- A retrieved result with a possible unlock can arm one reset on the
+  original boot. Require a fresh idle request for this token and sole
+  alias. The driver still vetoes a session requiring a power cycle.
+- Consume permission before entering the driver. Compare passive
+  counters around the call. The [transcript](../../test/cli/program-reset.golden)
+  records one physical attempt with no change to the register counters.
+  The aggregate ACK leaves generation 3 PENDING.
+- Require a separate same-unit witness for that reset request. Check
+  identity, locked idle and each issued word. A complete locked mismatch
+  releases the controller with an error. It cannot close a reservation.
+  An incomplete check leaves PENDING and a new boot cannot resend.
+
+The launch options constrain a fake segment. They supply no owner
+grant, hardware witness or image receipt. The existing serial and
+board profiles still exclude this combination. No inventory change.
+
+### Native reset review
+
+Two fresh parallel read-only reviews covered admission, EEPROM
+safety, counter precision, destructive reads and verification
+evidence on the changes over `adac1dc`. Verified both boundary findings
+in the [CLI](../../examples/common/CliObservations.cpp) and reproduced
+them with [native tests](../../test/cli/program_reset.cpp).
+
+- A reset at the last request ID left no same-boot verification ID.
+  The regression failed in `build/p61/reset/review-red.log`.
+- An attempt starting at `UINT32_MAX - 1` general calls saturated the
+  adapter count. The CLI returned WORK_LIMIT only after dispatch.
+  The trace length assertion failed in `review-counter-red.log`.
+
+Both now refuse before transfer with PENDING unchanged. The reboot
+test now reads identity and repeats idle to isolate the same-boot
+gate. The CONFIG test checks the actual read pointer and the reported
+source. The combined test passed in `review-green.log`. The initial
+active-job assertion was corrected to expect the existing BUSY guard
+and check zero additional transfers.
+
+### Native reset checks
+
+Used Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0.
+Managed `.\scripts\pio.cmd --version` reported Core 6.2.0.
+Logs and expanded commands are in `build/p61/reset`.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B build/p61/reset/focused.py configure build headers`, then `python -B build/p61/reset/focused.py ctest` | Built 32 Release targets and isolated headers in `build/p61/host`. Passed 49/49 in 392.58 s. Added `tmp11x_cli_program_reset_fixture` and `tmp11x_cli_program_reset_test` to the [operator checks](#operator-checks) with `cli_program_reset_cpp` and `cli_program_reset_golden`. |
+| `.\build\p61\reset\trap.ps1` | Passed 12/12 focused UBSan trap tests in `build/p61/unit/trap` in 218.95 s. Both CTest runs had exclusive use of the build and test environment. |
+| Standalone commands from [restoration checks](#restoration-checks) and [operator checks](#operator-checks) | Passed 58 serial, 12 restoration and 12 operator tests. Reproduced Windows error 5 and recovered on the second rename without replay. Four delayed setup tests passed. |
+| Archive and example commands from [operator checks](#operator-checks) | Both earlier clean S3 archives on the port double matched 133 Q2, 66 reads, eight writes and generation 7 CLEAN with both charges per location. Ten other sets refused PROGRAM. Replayed both direct segment selections and checked the v1 inventory. |
+| Image, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 tests respectively. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned hashes and six model maps. Passed 35 ledger and nine package regression tests. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
+
+### Deferred Windows checkpoint
+
+The wrapper deferred all 26 paths of the native reset change over
+`adac1dc`. Receipt `20261215-155012-native-72196` passed whitespace,
+configure and build. Native tests passed 78/79. In `04.log` the
+six-model pair test timed out awaiting a confirmed PROGRAM poll.
+CTest had already isolated the suite. The trace cannot identify
+the exact delay on that run. Rechecked the entire deferred diff,
+the earlier commit and the wrapper's upstream receipt.
+
+The Windows [pipe fixture](../../test/cli/fixture.cpp) slept between
+empty input polls. Each sleep could cost a host timer tick before
+the next command, including every counter snapshot. During an active
+fixed-clock PROGRAM job only a host request can advance the job.
+Wait directly on that pipe for the original or replacement controller.
+Keep the timed turns for boot, watches, trace and automatic jobs.
+No deadline, durable publication, grant check or poll was removed.
+
+Under Python `cProfile`, `ProgramPair.test_pair_on_all_models_and_verified_skips`
+passed in 32.039 s before and 14.551 s after. Time in
+`GetQueuedCompletionStatus` fell from 19.159 s to 2.891 s. The profiles
+are `build/p61/retry/all.prof` and `after.prof`. The unprofiled case
+passed in 7.725 s. The first 49-test focused run passed in 180.52 s,
+including the whole paired suite in 24.80 s.
+
+Two fresh parallel read-only reviews checked the Windows change
+and native reset. The fixture review confirmed the passive snapshot,
+manual-only polls, EOF and cancellation behavior. The reset review
+found that a reset with only one or two request IDs left could prevent
+completion of the documented counter checks. Reproduced the transfer
+in `build/p61/retry/capacity-red.log`. The [boundary test](../../test/cli/program_reset.cpp)
+now verifies refusal with zero, one or two IDs left and successful
+readback and counters through UINT32_MAX with exactly three left.
+
+### Reset budget preview
+
+The [offline estimate](../testing.md#programming-budget) checks a
+general-call plan for both sessions on the sole direct participant
+at 75. It requires separate observation, programming, exclusive and
+general-call permissions and any applicable traceability consent.
+The [grant parser](../../tools/hil_tmp11x_serial.py) binds the
+participant to the requested reload and checks the 100000 Hz selection.
+The [ledger](../../tools/hil_tmp11x_budget.py) uses the same prior
+charges and pending holds. Only the read-only preview admits this
+combination. Reservations, controller history and serial dispatch
+still require power-cycle reload.
+
+The [budget regressions](../../test/test_hil_budget.py) initially
+failed on the unsupported reload in `build/p61/retry/grant-red.log`.
+Covered JSON, key-value and digest-bound prose, narrower reviews,
+changed originals, omitted permissions, ARA substitution, conflicting
+reloads, aliases, open visits and pointer 7 on all models. A separate
+fresh read-only review found that a duplicate option masked the
+wrong-rate check. The test now changes the sole rate, rejects duplicate
+options separately and rejects participant selection on a power-cycle
+plan. The successful preview leaves the ledger byte-identical.
+
+### Reset preview checks
+
+Tested the deferred files and preview over `adac1dc` with CMake
+4.0.1, MinGW GCC 15.1.0 and Python 3.12.10. Managed
+`.\scripts\pio.cmd --version` reported Core 6.2.0. Expanded build
+commands, profiles and logs are under `build/p61/retry`. The wrapper
+owns the new native receipt, commit and upstream verification.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B build/p61/retry/focused.py configure build headers`, then `python -B build/p61/retry/focused.py ctest` | Same 32 Release targets and isolated headers in `build/p61/host` as [native reset checks](#native-reset-checks). Passed 49/49 in 176.76 s after review, including the pair in 26.22 s. |
+| `.\build\p61\retry\trap.ps1` | Passed 15/15 focused Release UBSan trap tests in `build/p61/unit/trap` in 210.30 s. Added `hil_runner_program`, `hil_runner_program_pair` and `hil_runner_program_restart` to the earlier 12 tests. The pair took 24.53 s. No overlapping checks during CTest. |
+| `python -B test/test_hil_budget.py -v`, `python -B build/p61/retry/example.py` | Passed 18 tests. The local example driver initially lost Windows path separators during argument splitting. With forward slashes the documented preview passed in all three formats against 14 prior charges. Changed prose blocked. The ledger stayed unchanged in all four cases. |
+| Standalone [operator](#operator-checks) and [restoration](#restoration-checks) commands | Passed 58 serial, 12 restoration, 12 operator and four delayed setup tests. Windows error 5 recovered on the second rename without replay. |
+| [Operator archive and example commands](#operator-checks) | Replayed both earlier clean S3 archives on a port double. Each pair matched 133 Q2, 66 reads, eight writes, two charges per location and generation 7 CLEAN. Ten other sets refused PROGRAM. Both direct segment examples passed. The inventory still has 52 v1 rows, four with trace. |
+| Image, runner, serial, serial segment, reference, register, ledger and package commands from [storage checks](#storage-checks) | Passed 20 image, 70 runner, 50 serial, eight serial segment, 35 ledger and nine package regression tests. Verified 14 pinned hashes and six model maps. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. Checked all 29 requested files including untracked transcripts. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
@@ -2708,7 +2862,11 @@ The operator commands have offline coverage only. A new PENDING
 boot may verify only the saved result.
 Preserve both holds on interruption. Recheck grant,
 image and scope before every mutation.
-General-call reload during PROGRAM requires its own segment authority,
-idle checks and the power-cycle veto.
+General-call reload during PROGRAM has native command coverage and
+read-only budget preview. Integrate the checked scope with
+reservations and protected history. Record reset intent before dispatch.
+Correlate counters, a separate per-unit witness and the full postimage
+for both jobs. Require a dedicated combined firmware profile and
+verified receipt before any serial use. Preserve existing route isolation.
 Independent review, full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

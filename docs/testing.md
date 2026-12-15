@@ -64,6 +64,8 @@ below before running them.
 | `cli_program_cpp` | Exercise [PROGRAM](../test/cli/program.cpp) on six models, including full masks, skipped words, shutdown mismatch, ownership, cancellation, timeout, lost ACK and partial evidence. |
 | `cli_direct_program_cpp` | Exercise [direct PROGRAM](../test/cli/direct_program.cpp) on six models. Check preimage and idle correlation, interruption at every poll, torn records, stale generations, external power changes, lost ACK, cancellation and partial readback. |
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Check direct refusal while still unlocked. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
+| `cli_program_reset_cpp` | Exercise [general-call reload](../test/cli/program_reset.cpp) on six models, including lost write ACK, veto, saturation, reboot, false witness, CONFIG read and partial verification. |
+| `cli_program_reset_golden` | [Replay the reset exchange](#native-program-general-call-reload) on the dedicated native target. Check launch options, route separation, counters and journal generations. |
 | `hil_runner_owner` | [Rehearse direct dispatch](#direct-owner-rehearsal) on all six models. Check first enrollment, lost replies, stale history, reboot correlation, release and held charges. |
 | `hil_runner_boot` | [Replace the controller](../test/test_hil_boot.py) on the same powered fake, reopen the S3 partition and verify programming and restoration on all six models. Interrupt boot, power evidence and readback. |
 | `hil_runner_program_serial` | [Verify boot and reservation](#serial-program-boot) on a port double. Check the archive, grant, unit checkpoint, interrupted writes, pending history and paired closure. |
@@ -136,7 +138,7 @@ For prose, read the original grant directly and review the dry-run against every
 | `scratch_write` | Only for [locked scratch](#locked-scratch-campaign). The top-level list contains the three exact CLI strings. The separate `scope.scratch_write` names the index and raw value. |
 | `segment_action`, `participants`, `capacity` | For a [direct segment](#direct-serial-segment), name the action and repeat the participant string and any ARA capacity from `scope`. |
 | `physical_unit` | Required for serial scratch and [programming budget](#programming-budget) checks. Use the same exact owner label in the selection and scope. |
-| `program_words`, `restore_words`, `cycle_budget`, `reload` | For a programming budget check, bind all four strings at the top level and in `scope`. |
+| `program_words`, `restore_words`, `cycle_budget`, `reload` | For a programming budget check, bind all four strings at the top level and in `scope`. For general-call reload, also bind `participants` as the string `"75"` in both places. |
 | `soak_interval_ms`, `soak_window` | Required with a watch or one-shot soak: the authorized interval and samples per counter window. |
 | `note` | Explain how the selected fixture and actions satisfy the original restrictions. If the planned sequence exceeds them, stop. |
 
@@ -370,6 +372,26 @@ grammar, a fresh adjacent receipt and the matching complete manifest
 on import. Reject direct inventory creation, altered manifests and
 ordinary serial use even after a successful import.
 
+### Native PROGRAM general-call reload
+
+Run `ctest --test-dir build/p61/host -C Release -R '^cli_program_reset_(cpp|golden)$' --output-on-failure --no-tests=error`
+after a Release build in that directory. The [replay](../test/cli/test_program_reset.py)
+launches `tmp11x_cli_program_reset_fixture` with the
+[direct test](#direct-program-test) options and
+`--segment-action general-call-reset --participants 75 --exclusive 1`.
+Missing, repeated or conflicting segment selections must fail before
+the boot challenge. The test uses pipes and a fresh fake only.
+
+The [requests](../test/cli/program-reset.in) and
+[replies](../test/cli/program-reset.golden) cover 40 commands. Request
+35 establishes idle. Request 37 sends the confirmed reset. The next
+`xfer` shows one general call, 20 combined reads and four data writes.
+Generation 3 remains PENDING. Request 39 supplies a separate witness
+for this fake and reads ID, EEPROM_UL, THIGH and the data at pointer 8.
+Expect 24 reads, no further writes and generation 4 CLEAN. The
+[protocol](cli-protocol.md#native-program-general-call-reload) requires
+independent evidence for a real unit. No serial profile admits this test.
+
 ### Serial PROGRAM boot
 
 Run `hil_runner_program_serial` under CTest or pass the compiled
@@ -525,6 +547,7 @@ grant, witness, protected records, inventory and evidence archive.
 
 Use `program-dispatch` for one complete pair on a fresh CLEAN boot.
 Use `program-finish` only for the saved result on a fresh PENDING boot.
+Both require power-cycle reload.
 Neither command provisions a unit or controls power. Check the
 [budget and grant fields](#programming-budget) and
 [protected history](architecture.md#serial-boot-checkpoint) first.
@@ -746,17 +769,28 @@ before opening a port.
 python -B tools/hil_tmp11x_runner.py program-budget --ledger <owner-ledger> --grant <original-grant-path> --physical-unit <label> --fixture <board> --port <port> --model TMP117 --address 0x4B --route direct --peers none --bus-hz 100000 --program-words 2:1200,3:500 --restore-words 2:1000,3:400 --cycle-budget 2:4,3:4 --reload power-cycle
 ```
 
-In addition to the direct fixture fields, require `exclusive=yes`,
+For this example, in addition to the direct fixture fields, require `exclusive=yes`,
 `observe`, `nonvolatile` and `power-cycle`. The selection must match the
 grant in JSON, key-value or [reviewed prose](#serial-acquisition-and-dry-run).
 For reviewed prose also set `poll_ready` to false and `trial_cycle` to null.
+
+To preview general-call reload for both jobs, replace `--reload power-cycle`
+with `--reload general-call-reset --participants 75`. Keep the sole direct
+device at 0x4B, no peers and 100000 Hz. Require `exclusive=yes` and
+`campaigns=observe,nonvolatile,general-call-reset`. Include
+`traceability-loss` when selecting a data word. The grant must also give
+`reload=general-call-reset` and `participants=75`. Omit ARA capacity and
+other campaigns. Each option may appear once. The result echoes the
+selected reset and participant. This estimate cannot reserve cycles or
+send a reset. The [native reset test](#native-program-general-call-reload)
+exercises the command separately.
 
 | Grant field | Meaning |
 | --- | --- |
 | `physical_unit` | Stable, case-sensitive inventory label assigned by the owner. Start with an ASCII letter or digit and use at most 64 letters, digits, dots, underscores or hyphens. Keep it across fixture and port changes. Never derive it from a device ID or shadow word. |
 | `program_words`, `restore_words` | Two strings with the same register pointers, each in increasing order. Separate decimal pointer and unsigned 16-bit value with a colon. Use commas between pairs, no spaces or leading zeros. Restoration must match the captured stored values before reservation. |
 | `cycle_budget` | Same pointers, each paired with its cumulative write ceiling. The example allows at most four writes at each pointer including recorded history. Both sessions must fit before unlock. A new fixture or grant file does not reset spent cycles. |
-| `reload` | Only `power-cycle` for this preview. The grant must cover both reloads. |
+| `reload` | Select `power-cycle` or preview `general-call-reset` under its own grant. The grant must cover both reloads. |
 
 Use pointers 1 for stored CONFIG, 2 for THIGH, 3 for TLOW and 5–8 for
 the remaining words. CONFIG must encode shutdown start in both sessions.

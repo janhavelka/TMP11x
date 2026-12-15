@@ -28,6 +28,8 @@ SCOPE = dict(fixture="bench", port="COM17", model="TMP117", address="0x48", rout
              campaigns="observe,nonvolatile,power-cycle,traceability-loss", exclusive="yes", physical_unit=UNIT,
              program_words="2:1200,8:0", restore_words="2:1000,8:103", cycle_budget="2:2,8:2", reload="power-cycle")
 MASK = (1 << 2) | (1 << 8)
+RESET = dict(SCOPE, address="0x4B", participants="75", reload="general-call-reset",
+             campaigns="observe,nonvolatile,general-call-reset,traceability-loss")
 
 
 def selection(scope):
@@ -35,6 +37,8 @@ def selection(scope):
     for key in ("fixture", "port", "model", "address", "route", "peers", "physical_unit",
                 "program_words", "restore_words", "cycle_budget", "reload"):
         argv.extend(("--" + key.replace("_", "-"), scope[key]))
+    if "participants" in scope:
+        argv.extend(("--participants", scope["participants"]))
     return argv
 
 
@@ -108,6 +112,81 @@ class ProgrammingBudget(unittest.TestCase):
                     budget.check_reservation(self.ledger, self.grant, token, BEFORE, **context)
                 units[UNIT]["prior"][ptr] = 0
                 budget._publish(self.ledger, units)
+
+    def test_reset_preview_only(self):
+        self.source.write_bytes(json.dumps(RESET).encode())
+        old = self.ledger.read_bytes()
+        with patch.object(hil, "open_port") as opened, contextlib.redirect_stdout(io.StringIO()) as output:
+            self.assertEqual(hil.main(selection(RESET) + self.files), 0)
+            result = json.loads(output.getvalue())
+            self.assertEqual((result["physical"], result["reserved"]), ("NOT RUN", False))
+            self.assertEqual(result["estimate"]["reserve"], {"2": 2, "8": 2})
+            self.assertEqual((result["reload"], result["participants"]), ("general-call-reset", "75"))
+            for change in (dict(address="0x48"), dict(peers="73"), dict(cycle_budget="2:2,8:1")):
+                scope = dict(RESET, **change)
+                self.source.write_bytes(json.dumps(scope).encode())
+                self.assertEqual(hil.main(selection(scope) + self.files), 2)
+            self.source.write_bytes(json.dumps(RESET).encode())
+            fast = selection(RESET)
+            fast[fast.index("--bus-hz") + 1] = "400000"
+            for argv in (selection(RESET)[:-2], fast, selection(RESET) + ["--participants=75"],
+                         selection(RESET) + ["--reload", "general-call-reset"]):
+                self.assertEqual(hil.main(argv + self.files), 2)
+            self.source.write_bytes(json.dumps(SCOPE).encode())
+            self.assertEqual(hil.main(selection(SCOPE) + ["--participants", "75"] + self.files), 2)
+            opened.assert_not_called()
+        grant = self.checked(**RESET)
+        with self.assertRaises(ValueError):
+            budget.reserve(self.ledger, grant, BEFORE, journaled=True)
+        self.assertEqual(self.ledger.read_bytes(), old)
+        budget.reserve(self.ledger, self.grant, BEFORE)
+        with self.assertRaisesRegex(ValueError, "outstanding"):
+            budget.preview(self.ledger, grant["scope"])
+
+    def test_reset_grant_intersections(self):
+        args = hil.parser(budget_only=True).parse_args(selection(RESET) + self.files)
+        prose = b"Exclusive unit breakout-17 at 75. Observe, program, lose trace ID, restore, reset by general call."
+        review = dict(grant_sha256=sha256(prose).hexdigest(), note="Two writes per word, sole device and alias",
+                      poll_ready=False, trial_cycle=None, bus_hz=100000,
+                      **{key: RESET[key] for key in ("physical_unit", *budget.PROGRAM_FIELDS, "participants")})
+        classes = RESET["campaigns"].split(",")
+        denied = [dict(exclusive="no"), dict(participants="75,75"), dict(participants="74"),
+                  dict(participants="75,76"), dict(capacity=1), dict(reload="power-cycle"),
+                  dict(campaigns=RESET["campaigns"].replace("general-call-reset", "alert-response")),
+                  dict(campaigns=SCOPE["campaigns"]), dict(campaigns=RESET["campaigns"] + ",power-cycle")]
+        denied.extend(dict(campaigns=",".join(c for c in classes if c != absent)) for absent in classes)
+        for change in [{}, *denied]:
+            scope = dict(RESET, **change)
+            text = "\n".join(f"{key}={value}" for key, value in scope.items()).encode()
+            for raw, manual in ((text, None), (json.dumps(scope).encode(), None),
+                                (prose, json.dumps(dict(review, scope=scope)).encode())):
+                with self.subTest(change=change, raw=raw):
+                    if change:
+                        with self.assertRaises(hil.Blocked):
+                            hil.check_grant(raw, args, manual)
+                    else:
+                        grant = hil.check_grant(raw, args, manual)
+                        self.assertEqual(grant["scope"], dict(RESET, address=75, campaigns=classes))
+        incomplete = dict(RESET)
+        del incomplete["participants"]
+        with self.assertRaises(hil.Blocked):
+            hil.check_grant(json.dumps(incomplete).encode(), args)
+        for change in (dict(participants="74"), dict(reload="power-cycle"), {}):
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(prose if change else prose + b" Changed", args,
+                                json.dumps(dict(review, scope=RESET, **change)).encode())
+        for mode in ("program-fixture", "program-dispatch", "program-finish", "serial"):
+            with patch.object(args, "mode", mode), self.assertRaises(hil.Blocked):
+                hil.check_grant(json.dumps(RESET).encode(), args)
+        # Pointer 7 needs traceability consent only on the two TMP116 variants.
+        for model in sorted(hil.MODELS):
+            scope = dict(RESET, model=model, program_words="7:0", restore_words="7:102",
+                         cycle_budget="7:2", campaigns="observe,nonvolatile,general-call-reset")
+            if model in ("TMP116", "TMP116N"):
+                with self.assertRaises(hil.Blocked):
+                    self.checked(**scope)
+                scope["campaigns"] += ",traceability-loss"
+            self.checked(**scope)
 
     def test_grant_intersections(self):
         args = hil.parser(budget_only=True).parse_args(selection(SCOPE) + self.files)

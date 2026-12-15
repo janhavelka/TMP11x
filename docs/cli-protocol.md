@@ -122,7 +122,8 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `trigger-only` (v2) | Issue one guarded one-shot in verified shutdown. No arguments, automatic mode change, wait for conversion or sample transfer. |
 | `scratch-write SHADOW RAW acknowledge-traceability-loss` (v2 scratch profile only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
 | `job start program`, `job program-step` (v2 PROGRAM builds) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
-| `program-idle`, `program-reload` (v2 PROGRAM builds) | Check idle and verify readback. Correlate the [simulated cycle](#host-program-verification) or the [direct owner's idle request](#direct-program-verification). |
+| `program-idle`, `program-reload` (v2 PROGRAM builds) | Check idle and verify readback. Correlate the [simulated cycle](#host-program-verification), [direct owner's idle request](#direct-program-verification) or [separate reset request](#native-program-general-call-reload). |
+| `program-reset` (v2 native PROGRAM reset fixture only) | Confirm one general-call attempt on the isolated segment after a matching idle check. A separate witness and locked verification are required. |
 | `fixture-power-cycle` (PROGRAM simulator only) | After idle, simulate power loss and reload on the same fake. |
 | `fixture-restart` (fixed-clock PROGRAM fixture only) | [Replace the controller](#host-controller-restart) while the same fake stays powered. Supply the selected history and both correlations. |
 | `general-call-reset`, `alert-response` (v2 segment profiles) | Name every participant on the [host fixture](#host-segment-commands) or [direct S3](#direct-s3-segment-commands) and confirm the armed command. Give a receive limit for alert response. |
@@ -509,6 +510,44 @@ and masks. Its terminal still reports the storage failure. If storage
 fails after complete locked verification, `verification_status` reports
 the driver's outcome. `eeprom_unsafe=0` then describes the driver alone.
 Keep the owner's hold. Never retry a write to compensate for a lost reply.
+
+### Native PROGRAM general-call reload
+
+Only the [separate native fixture](testing.md#native-program-general-call-reload)
+advertises `program_reset=1` in `caps`. It uses the direct PROGRAM
+boot, journal and manual polls. The launch options select the sole
+participant at address 75 and exclusive general-call scope before
+programming. A skip without unlock needs no reset. A result requiring
+a power cycle vetoes the broadcast even after a successful idle check.
+
+Use the retrieved token on the original boot. Only successful `xfer`
+requests may intervene between these commands.
+
+```text
+program-idle TOKEN same-target exclusive sole-alias
+program-reset TOKEN ID 75 same-target exclusive sole-alias confirm-general-call-reset
+program-reload TOKEN ID witnessed-general-call same-target stable-power exclusive no-writes
+```
+
+1. Require `idle_verified=1`. Use the idle request ID for `program-reset`.
+   The reset request must leave at least three IDs for `xfer`, witnessed
+   verification and the final `xfer`. Otherwise it returns WORK_LIMIT
+   before the callback.
+2. Check `participants`, `idle_req`, `attempted`, `aggregate_ack`,
+   `transfer_status` and `transfer_detail`. A driver veto has no transfer
+   status. A late ACK can coexist with an operation timeout. Require OK,
+   one new `general_calls` attempt, no other counter change and the same
+   PENDING generation. Never resend a reset after dispatch.
+3. An aggregate ACK cannot identify a responder. Independently witness
+   reload of this unit before sending `program-reload` with the **reset**
+   request ID. Check `reset_req`, identity, locked idle guard, every issued
+   location and CONFIG effects. Partial readback leaves PENDING. A full
+   locked mismatch releases the controller with `CONFIG_MISMATCH` and
+   cannot establish successful programming or restoration.
+
+Neither the reset permission nor the ACK survives reboot. This fixture
+has no power-cycle command or alternative witness. Preserve open charges
+on any uncertain outcome.
 
 ### Host controller restart
 

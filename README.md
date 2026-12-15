@@ -256,8 +256,9 @@ Use `programPowerOnDefaults(settings, fields, result)` with a
 only for shutdown startup. A qualified image lets the driver skip matches.
 Without that image every selected word can consume endurance.
 The [offline budget check](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#programming-budget)
-compares a proposed visit with the owner's per-unit history. It opens no
-port and reserves no cycles. The [PROGRAM rehearsal](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#programming-rehearsal)
+compares a proposed visit with the owner's per-unit history. It can
+preview power cycles or separately authorized general-call resets.
+It opens no port and reserves no cycles. The [PROGRAM rehearsal](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#programming-rehearsal)
 checks both reservations, manual steps and partial results on a new fake
 device. Its simulated ledger records each possible write before dispatch
 and keeps interrupted visits open. Add `--restore-after-reload` to
@@ -285,6 +286,9 @@ checks a fresh image before starting the second job on the original
 stream. Both charges stay open until verified restoration.
 The [operator commands](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#program-operator-commands)
 separate paired dispatch from verification of a saved pending result.
+A [native test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#native-program-general-call-reload)
+checks general-call reload on an isolated fake. The aggregate ACK
+still requires a separate witness and locked readback.
 Ordinary serial campaigns reject PROGRAM profiles. The inventory has
 no admitted PROGRAM image and physical programming remains unqualified.
 

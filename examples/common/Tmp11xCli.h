@@ -20,6 +20,12 @@
 #error "Simulated power and restart require the PROGRAM fixture"
 #endif
 #define TMP11X_CLI_DIRECT_PROGRAM (TMP11X_CLI_PROGRAM && !TMP11X_CLI_PROGRAM_FIXTURE)
+#ifndef TMP11X_CLI_PROGRAM_RESET
+#define TMP11X_CLI_PROGRAM_RESET 0
+#endif
+#if TMP11X_CLI_PROGRAM_RESET && !TMP11X_CLI_DIRECT_PROGRAM
+#error "PROGRAM reset requires the direct PROGRAM journal"
+#endif
 #ifndef TMP11X_CLI_SEGMENT
 #define TMP11X_CLI_SEGMENT 0
 #endif
@@ -52,7 +58,7 @@ struct Counters {
   std::uint32_t pointerWrites{}, dataWrites{}, reads{}, muxWrites{};
   bool saturated{};
   std::uint32_t retainedReads{};  ///< Two-byte TEMP receives included in reads.
-#if TMP11X_CLI_HAS_SEGMENT
+#if TMP11X_CLI_HAS_SEGMENT || TMP11X_CLI_PROGRAM_RESET
   std::uint32_t generalCalls{}, alertResponses{};  ///< Separate from register traffic.
 #endif
 };
@@ -72,7 +78,7 @@ struct FixtureSegment {
   TMP11x::TMP11x* alias{};
   TMP11x::TMP11x* peer{};
 };
-#elif TMP11X_CLI_BROADCAST || TMP11X_CLI_ARA
+#elif TMP11X_CLI_BROADCAST || TMP11X_CLI_ARA || TMP11X_CLI_PROGRAM_RESET
 inline constexpr char participants[] = "75";  ///< Sole direct 0x4B instance.
 #endif
 
@@ -255,6 +261,10 @@ class Cli {
   bool programBlocked_{};
   bool programPreimage_{};
   std::uint32_t idleRequest_{};  // Correlates an owner witness. Never initiates a power cycle.
+#if TMP11X_CLI_PROGRAM_RESET
+  bool resetAvailable_{};  // Only a retrieval on this boot arms one reset.
+  std::uint32_t resetRequest_{};  // A timely aggregate ACK still needs a separate witness.
+#endif
 #endif
 #endif
   std::uint64_t sequence_{};
