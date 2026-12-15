@@ -550,6 +550,10 @@ program-reload TOKEN ID witnessed-general-call same-target stable-power exclusiv
    cannot establish successful programming or restoration.
 
 The controller loses reset permission and ACK correlation on reboot.
+The [operator](testing.md#independent-reset-evidence) selects
+`program-dispatch --reload general-call-reset --participants 75 --confirm-general-call-reset`.
+The observer must monitor the original boot and correlate each actual
+reload with a fresh request file. The file appears after the attempt.
 The [protected host rehearsal](testing.md#protected-program-reset-rehearsal)
 saves the reset intent before dispatch and requires counter snapshots
 on both sides of the reset. It reserves two additional request IDs for

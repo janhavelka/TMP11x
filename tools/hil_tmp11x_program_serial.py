@@ -582,12 +582,13 @@ async def _broadcast_reload(session, owner, visit, phase, idle, before, observe,
             "log_generation log_state")
     after = await _snapshot(session, idle["id"], owner.general_calls + 1)
     reset = owner.confirm_reset(reply, after, journal)
+    proof["reset"] = reset
     with owner._locked():
         owner._load()
         owner.verify()
         witness = await session._bounded(observe, reset_request(owner.unit, reset))
     owner.prepare_reset_release(journal, session.last_request + 1, witness)
-    proof.update(reset=reset, witness=witness)
+    proof["witness"] = witness
     return reply["req"], "witnessed-general-call"
 
 
@@ -691,10 +692,13 @@ async def _finish(session, owner, *, power_cycle, reset_witness=None, record=Non
         observe = reset_witness if owner.reset else power_cycle
         if not callable(observe):
             raise serial.Blocked("external PROGRAM reload witness required")
-        counts, tick = await _reload(session, owner, visit, phase, counts, observe, proof)
-        if record:
-            key = "finish" if phase == "program" or owner.finish_only else "restore_finish"
-            record(log_generation=owner.generation, log_state=owner.state, **{key: proof})
+        try:
+            counts, tick = await _reload(session, owner, visit, phase, counts, observe, proof)
+        finally:
+            # Preserve a confirmed reset even if the observer or readback fails.
+            if record and ("reset" in proof or "reload" in proof):
+                key = "finish" if phase == "program" or owner.finish_only else "restore_finish"
+                record(log_generation=owner.generation, log_state=owner.state, **{key: proof})
         if proof["reload"]["terminal"]["status"] != "OK":
             return proof
     elif history["status"] == "OK" and history["skipped"] == history["selected"]:
@@ -730,7 +734,7 @@ async def program_and_restore(args, transcript, *, witness, power_cycle, reset_w
     # Equal selections can only skip, since reservation checks the original
     # stored values against every restoration target before admitting a job.
     if args.reload == "general-call-reset":
-        if power_cycle is not None or not callable(reset_witness):
+        if power_cycle is not None or (not callable(reset_witness) and args.program_words != args.restore_words):
             raise serial.Blocked("PROGRAM reset requires an independent general-call witness only")
     elif reset_witness is not None or (not callable(power_cycle) and args.program_words != args.restore_words):
         raise serial.Blocked("external PROGRAM power-cycle witness required")

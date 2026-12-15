@@ -143,12 +143,7 @@ class ResetPair(PairedFixture):
         self.assertEqual(self.record(), self.clean)
 
     def test_power_cycle_veto(self):
-        self.source.write_bytes(encoded(self.scope))
-        self.finish_script(lost_ack=True)
-        self.alter(1, "program=1", "program=1 program_reset=1")
-        for i, reply in enumerate(self.responses):
-            if b" cmd=xfer " in reply:
-                self.alter(i, "mux_writes=0", "mux_writes=0 general_calls=0 alert_responses=0")
+        self.reset_veto_script()
         with self.assertRaisesRegex(ValueError, "cannot use general-call"):
             self.run_pair()
         self.assertTrue(self.held()["journal"]["program"]["terminal"]["power_cycle_required"])

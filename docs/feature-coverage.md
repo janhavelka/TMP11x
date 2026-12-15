@@ -92,8 +92,10 @@ checks the power-cycle veto, a single general-call attempt and separate
 locked readback. The [protected owner test](testing.md#protected-program-reset-rehearsal)
 records each attempted reset and checks the same-unit witness for each
 job. Both [S3 reset builds](reports/prompt_61.md#s3-program-reset-profile)
-link this route on an isolated bus. Clean reset receipts, operator
-support and physical qualification remain open.
+link this route on an isolated bus. [Operator replay](reports/prompt_61.md#program-reset-operator)
+uses clean local receipts for both backends. It checks the independent
+witness for each attempt and retains the hold after lost readback.
+Physical qualification remains open.
 
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)
 check passive startup, EEPROM and READY evidence and the service hint on

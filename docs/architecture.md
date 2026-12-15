@@ -344,8 +344,9 @@ but cannot start another.
 
 The [operator commands](testing.md#program-operator-commands) check
 outstanding volatile restoration records before and after exclusive
-open. The host writes a new correlation request after each verified
-idle observation. The observer supplies the power evidence separately.
+open. For a power-cycle plan the host writes a new correlation request
+after each verified idle observation. The observer supplies the power
+evidence separately.
 The serial transport never carries a fixture control. Keep received
 witness bytes separate from checked releases. The runner saves each
 acknowledged controller transition and the retrieved jobs in the
@@ -368,8 +369,13 @@ in the protected unit ledger before the first request fragment. It
 binds the original retrieval, idle check and counter snapshot to that
 job. A matching ACK and a single new general call update the open
 intent without consuming a flash slot. Both locks cover the separate
-observer callback. The owner saves the witness and reset evidence
-in the release intent before requesting readback. It checks them
+observer callback. The [operator exchange](testing.md#independent-reset-evidence)
+publishes a fresh nonce and the unit, boot, token, participant, idle
+and reset correlations after that counter check. The independent
+observer must already be monitoring the unit. The runner archives
+received bytes separately from validated evidence. The owner saves the
+witness and reset evidence in the release intent before requesting
+readback. It checks them
 again on release and when reconstructing history. Compare cumulative
 writes with the observed transfers in both jobs. Require the complete
 postimage before reconciliation. An interrupted reset visit blocks

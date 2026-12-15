@@ -74,6 +74,7 @@ below before running them.
 | `hil_runner_program_restore` | [Restore on the original stream](#serial-program-restoration). Check fresh capture, separate witnesses, interruption, held charges and closure. |
 | `hil_runner_program_reset` | [Rehearse paired resets](#protected-program-reset-rehearsal) on the protected port double. Check durable intent, physical attempt counters, external evidence, restart refusal and both holds. |
 | `hil_runner_program_cli` | Exercise both [PROGRAM operator commands](#program-operator-commands) on a port double. Check witness files, interrupted evidence and the review archive. |
+| `hil_runner_program_reset_cli` | Check [general-call dispatch](#independent-reset-evidence) on the reset fixture and a port double. Cover both jobs, skipped words, refusal before opening, stale witnesses and interrupted readback. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
@@ -581,14 +582,20 @@ remains open.
 The [runner](../tools/hil_tmp11x_runner.py) has two dedicated commands
 for an **already enrolled** S3 unit. The tracked inventory has no PROGRAM
 row, so both commands currently refuse physical admission. Exercise
-the entry point offline with `hil_runner_program_cli` or run
-`python -B test/test_hil_program_cli.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v`
-on Windows after building that fixture. The test substitutes the port,
-grant, witness, protected records, inventory and evidence archive.
+the entry point offline with `hil_runner_program_cli` and
+`hil_runner_program_reset_cli`. On Windows after building both fixtures,
+run the following commands. The tests substitute the port, grant,
+witness, protected records, inventory and evidence archive.
+
+```powershell
+python -B test/test_hil_program_cli.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v
+python -B test/test_hil_program_reset_cli.py build/p61/host/tmp11x_cli_program_reset_fixture.exe -v
+```
 
 Use `program-dispatch` for one complete pair on a fresh CLEAN boot.
-Use `program-finish` only for the saved result on a fresh PENDING boot.
-Both require power-cycle reload.
+Select one reload method for both jobs. Use `program-finish` only for
+a saved power-cycle result on a fresh PENDING boot. An interrupted
+general-call plan cannot resume.
 Neither command provisions a unit or controls power. Check the
 [budget and grant fields](#programming-budget) and
 [protected history](architecture.md#serial-boot-checkpoint) first.
@@ -599,7 +606,7 @@ original grant file. For reviewed prose, pass `--grant-interpretation`
 with the same selection and five `power_on_image` assertions in the
 original review for either command.
 
-The following argument template selects THIGH and TLOW. Replace all
+The following power-cycle template selects THIGH and TLOW. Replace all
 placeholders and use only values authorized for that unit. The initial
 assertions require a separately witnessed sensor reload. Do not start
 without an independent observer ready for both later cycles.
@@ -608,22 +615,40 @@ without an independent observer ready for both later cycles.
 python -B tools/hil_tmp11x_runner.py program-dispatch --grant <path> --fixture <board> --port <port> --physical-unit <label> --model TMP117 --package <package> --supply <voltage> --add0 SCL --alert <wiring> --address 0x4B --route direct --peers none --bus-hz 100000 --baud 115200 --target esp32s3 --library <version> --firmware <source-sha> --build <elf-sha256> --image <application-bin> --flash-sha256 <manifest-sha256> --ledger <ledger> --checkpoint <independent-file> --output <directory> --timeout 5 --program-words 2:1200,3:500 --restore-words 2:1000,3:400 --cycle-budget 2:4,3:4 --reload power-cycle --witness-dir <exchange-directory> --confirm-nonvolatile --job-timeout-ms 30000 --power-on-image witnessed-reload same-target stable-power exclusive no-writes
 ```
 
-For `program-finish`, change the command name and remove
+For `program-finish` on this power-cycle plan, change the command name and remove
 `--job-timeout-ms` and `--power-on-image` with their arguments. Retain
 the exact original scope, image, plan and confirmations. Selecting
 any data word requires both the `traceability-loss` grant and
 `--acknowledge-traceability-loss`. Omit that flag for settings alone.
 Overwriting a data word can permanently destroy traceability.
 
-#### Independent power-cycle evidence
+For [general-call reload](#independent-reset-evidence) use the
+`program-reset` archive and its own digests. Replace `--reload power-cycle`
+in the dispatch template with the following options.
+
+```text
+--reload general-call-reset --participants 75 --confirm-general-call-reset
+```
+
+Keep the nonvolatile confirmation and initial image assertions.
+The extra confirmation authorizes one attempt after each eligible job
+within the grant. It cannot grant programming authority or select a
+standalone broadcast. Omit both reset options on power-cycle plans.
+
+#### Witness exchange
 
 Use an existing, access-controlled local directory for `--witness-dir`.
 Only a dispatch with identical program and restoration words can omit
-it. Both jobs must then skip completely. Each possible unlock needs a
-new [idle check and witness](#serial-program-reload). Keep the S3,
-port and host running. Cycle only the named sensor under the owner's
-separate authority. A request file carries no permission to operate
-equipment. Never act on files left by an interrupted run.
+it. Both jobs must then skip completely. An empty path or missing
+directory blocks dispatch before the output directory or port opens.
+Keep the S3, port and host running. A request file carries no permission
+to operate equipment. Never act on files left by an interrupted run.
+The nonce correlates evidence and provides no authentication.
+
+#### Independent power-cycle evidence
+
+After each possible unlock require a new [idle check and witness](#serial-program-reload).
+Cycle only the named sensor under the owner's separate authority.
 
 1. After idle, the runner publishes `<run>/<nonce>/request.json` in
    the exchange directory. It contains a fresh string `nonce`, the
@@ -641,6 +666,39 @@ equipment. Never act on files left by an interrupted run.
    Only a checked release records the matching witness in the journal.
    The last confirmed controller state can precede a lost reply.
    Consult the protected ledger and checkpoint before any further use.
+
+#### Independent reset evidence
+
+Before starting, verify exclusive access, one direct sensor at address
+75, no aliases or other listeners and the [exact grant](#programming-budget).
+For reviewed prose include `"participants": "75"` at both levels.
+Arrange independent observation **before dispatch**. The host publishes
+the request **after** the attempt. Never issue another reset or cycle
+power in response to that file.
+
+1. Require retrieval and a fresh idle check on the original boot.
+   The [owner](architecture.md#serial-boot-checkpoint) saves intent
+   before sending the confirmed reset. A power-cycle requirement vetoes
+   dispatch. Complete skips require no reset or witness.
+2. After an on-time ACK and one new general call, read the fresh
+   `<run>/<nonce>/request.json`. Match `nonce`, `physical_unit`, `model`,
+   integer `address`, and the strings `session`, `token`, `idle_req`,
+   `reset_req` and `participants` against the live visit. The participant
+   string must be `"75"`. The ACK alone cannot identify the responder.
+3. Only after independently witnessing the same unit reload, echo all
+   nine fields in `witness.json` and add exactly five true booleans
+   named `witnessed_general_call`, `same_target`, `stable_power`,
+   `exclusive` and `no_writes`. Apply the same atomic publication,
+   size and timeout rules as for [power cycles](#independent-power-cycle-evidence).
+   Withhold evidence on uncertainty.
+4. Inspect `evidence.resets` for the two distinct requests and raw replies
+   when both jobs wrote. Compare the checked reset and witness in
+   `finish` and `restore_finish` with the journal. Require full locked
+   readback and a complete postimage after each job. A lost reply can
+   leave a PENDING release even after a valid witness. Keep both charges
+   and never resend, switch reload methods or use `program-finish`.
+
+#### PROGRAM verdicts
 
 Runs that open the port publish a review copy and hash manifest under
 `docs/hil/<date>-<fixture>/<run>/`. Require the manifest as well as a
@@ -824,15 +882,15 @@ device at 0x4B, no peers and 100000 Hz. Require `exclusive=yes` and
 other campaigns. Each option may appear once. The result echoes the
 selected reset and participant. This estimate cannot reserve cycles or
 send a reset. The [protected rehearsal](#protected-program-reset-rehearsal)
-tests the paired reservation offline. The operator commands continue to
-require power cycles.
+tests the paired reservation offline. [Dispatch](#independent-reset-evidence)
+also requires explicit reset confirmation and independent evidence.
 
 | Grant field | Meaning |
 | --- | --- |
 | `physical_unit` | Stable, case-sensitive inventory label assigned by the owner. Start with an ASCII letter or digit and use at most 64 letters, digits, dots, underscores or hyphens. Keep it across fixture and port changes. Never derive it from a device ID or shadow word. |
 | `program_words`, `restore_words` | Two strings with the same register pointers, each in increasing order. Separate decimal pointer and unsigned 16-bit value with a colon. Use commas between pairs, no spaces or leading zeros. Restoration must match the captured stored values before reservation. |
 | `cycle_budget` | Same pointers, each paired with its cumulative write ceiling. The example allows at most four writes at each pointer including recorded history. Both sessions must fit before unlock. A new fixture or grant file does not reset spent cycles. |
-| `reload` | Select `power-cycle` or preview `general-call-reset` under its own grant. The grant must cover both reloads. |
+| `reload` | Select `power-cycle` or `general-call-reset` under its own grant. The grant must cover both reloads. |
 
 Use pointers 1 for stored CONFIG, 2 for THIGH, 3 for TLOW and 5–8 for
 the remaining words. CONFIG must encode shutdown start in both sessions.

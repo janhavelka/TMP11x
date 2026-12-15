@@ -291,8 +291,9 @@ checks general-call reload on an isolated fake. The [offline owner test](https:/
 keeps both charges through programming and restoration. Each reset
 requires an independent witness and locked readback. The separate
 [S3 `program-reset` builds](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md#program-flash-layout)
-support this reload on one isolated unit. The operator commands
-still require a power cycle.
+support this reload on one isolated unit. [Reset dispatch](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#independent-reset-evidence)
+requires explicit confirmation and a grant naming the sole participant.
+Only power-cycle plans can verify a saved pending result after restart.
 Ordinary serial campaigns reject PROGRAM profiles. The inventory has
 no admitted PROGRAM image and physical programming remains unqualified.
 

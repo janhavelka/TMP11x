@@ -78,7 +78,11 @@ checks the witness against that request and blocks interrupted visits.
 Added separate Arduino and IDF S3 `program-reset` builds for this
 reload. Check counter capacity before dispatch and verify the reset
 grammar, route classes and protected layout on receipt import.
-The operator commands still require the power-cycle profile.
+Added `program-dispatch --reload general-call-reset` for the separate
+S3 profile. Require sole participation, explicit reset confirmation
+and a fresh independent witness per attempt. Retain the reset evidence
+through interrupted readback. Reject empty or missing witness paths
+before opening the port. Keep `program-finish` power-cycle only.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.
 

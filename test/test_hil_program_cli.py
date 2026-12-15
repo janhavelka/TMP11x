@@ -14,7 +14,7 @@ from test_hil_program_serial import hil
 import hil_tmp11x_program_cli as cli
 
 
-class Operator(PairedFixture):
+class OperatorFixture(PairedFixture):
     def setUp(self):
         super().setUp()
         self.exchange = self.root / "observer"
@@ -36,15 +36,18 @@ class Operator(PairedFixture):
         for file in (self.pin, self.path):
             self.assertTrue(file.with_name(file.name + ".lock").exists())
         request = json.loads(path.read_bytes())
-        self.assertEqual(set(request), {"nonce", "physical_unit", "address", "model", "session", "token", "idle_req"})
         self.assertEqual(request["nonce"], path.parent.name)
         self.assertIn(self.exchange, path.parents)
         self.assertIn(f" {request['idle_req']} program-idle {request['token']} ".encode(), self.port.sent)
         self.cycles.append(request)
-        raw = self.reply(dict(request, witnessed_power_cycle=True, same_target=True,
-                              stable_power=True, exclusive=True, no_writes=True))
+        raw = self.reply(dict(request, same_target=True, stable_power=True, exclusive=True, no_writes=True,
+                              **self.observation(request)))
         if raw is not None:
             asyncio.get_running_loop().call_soon((path.parent / "witness.json").write_bytes, raw)
+
+    def observation(self, request):
+        self.assertEqual(set(request), {"nonce", "physical_unit", "address", "model", "session", "token", "idle_req"})
+        return dict(witnessed_power_cycle=True)
 
     def command(self, mode="program-dispatch"):
         keys = ("fixture port baud model address route peers bus_hz physical_unit grant library firmware build "
@@ -82,6 +85,8 @@ class Operator(PairedFixture):
             self.assertEqual(sent, self.port.sent)
         return summary
 
+
+class Operator(OperatorFixture):
     def test_operator_pair(self):
         self.prepare()
         result = self.invoke(self.command(), 0)

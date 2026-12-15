@@ -252,9 +252,16 @@ Use an exclusive direct bus with exactly one participant at address
 The [protected host rehearsal](testing.md#protected-program-reset-rehearsal)
 checks the original boot, fresh idle evidence and a separate witness
 bound to each reset request. A power-cycle requirement vetoes the
-reset. Never replay a reset after interruption. The operator commands
-still require the power-cycle profile. Keep the native executable and
-its `--reset-pair` option out of firmware.
+reset. Never replay a reset after interruption. Use the
+[reset dispatch options](testing.md#independent-reset-evidence)
+only on the original boot. Start the independent observer before
+dispatch. A power-cycle plan alone permits `program-finish`. Keep the
+native executable and its `--reset-pair` option out of firmware.
+
+At `76b77b0` both [clean reset archives](reports/prompt_61.md#program-reset-operator)
+passed creation, full flash checks and import into a separate review
+inventory. The port double exercised both archives. These checks leave
+the tracked inventory and physical admission unchanged.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker

@@ -32,6 +32,14 @@ class PairedFixture(SerialFixture):
         self.assertEqual(len(self.images), 4)
         self.start = self.images[2] + 2
 
+    def reset_veto_script(self):
+        self.source.write_bytes(encoded(self.scope))
+        self.finish_script(lost_ack=True)
+        self.alter(1, "program=1", "program=1 program_reset=1")
+        for i, reply in enumerate(self.responses):
+            if b" cmd=xfer " in reply:
+                self.alter(i, "mux_writes=0", "mux_writes=0 general_calls=0 alert_responses=0")
+
     def pair(self, cycle):
         try:
             return asyncio.run(program_and_restore(self.args, self.log, witness=WITNESS, power_cycle=cycle))

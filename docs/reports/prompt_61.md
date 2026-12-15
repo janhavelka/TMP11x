@@ -3070,9 +3070,119 @@ archive per backend in a separate review inventory, two independent
 witnesses per pair and generation 7 CLEAN on the port double. These
 clean checks require the next revision.
 
+## PROGRAM reset operator
+
+Verified `76b77b0f4087786d5a480207763121b032370310` against all 36
+paths and the requested subject over `aea911a`. The wrapper passed
+82/82 native tests on those edits in `20261215-180423-native-35344`.
+The Prague log records the commit at 18:08:32 and main equal to
+origin/main at 18:08:35 on 2026-12-15. No deferred edits remained.
+The wrapper owns the new native receipt, commit and sync.
+
+Reused the [entry audit](#input-evidence) and rechecked the pinned
+[TI reset pages](#native-program-general-call-reload) on programming,
+general call, EEPROM unlock and synchronization for all three families.
+No register policy, delay or model gate changed. Rechecked clean
+TMP1x2 `0d5b1ab` at `tools/hil_tmp1x2_runner.py:140`,
+`src/BusOperations.cpp:17` and `examples/common/Tmp1x2Cli.cpp:359`.
+Kept the inconclusive initial result, bounded transfer and invalidation.
+The sibling's reset command supplies neither the protected programming
+history nor the independent observation needed here.
+
+### Clean S3 reset receipts
+
+Before tracked edits ran `.\build\p61\combined\arduino.ps1 clean1`
+and `.\build\p61\combined\idf.ps1 clean1` in separate shells.
+Fresh outputs used the [same toolchains and caches](#s3-reset-checks).
+The managed PlatformIO 6.2.0 build again reported a restricted uv
+cache and used installed esptool 5.3.0. Arduino used 381957 flash
+bytes and 37120 RAM bytes. The IDF 5.5.5 application size was `0x55ac0`.
+Both linked the [reset profile](../firmware-cli-handoff.md#protocol-2-receipts)
+at mask 8 and 100000 Hz.
+
+`python -B build/p61/combined/receipts.py clean1 clean` ran the
+[receipt commands](../firmware-cli-handoff.md#program-flash-layout)
+with the reset class and profile. Verified the full source revision,
+ELF and BIN, protected flash layout and complete manifest on each
+backend. Imported both into `build/p61/combined/clean1-76b77b0.json`
+for local review only. The commands and digests are retained in
+`clean1-receipts.log` beside `clean1-arduino` and `clean1-idf`.
+
+| Backend | Application BIN SHA-256 | Flash manifest SHA-256 |
+| --- | --- | --- |
+| Arduino | `eb3200c38c62efa8f371b8d8cddb0773d628e388b73fa90e55603d65d1881f0d` | `c710880723601b415e99b1d8f58250f9ced9aab065fcb6c8afc3eb98986c9a6d` |
+| IDF | `1b9d071d69066cc79a3e53d8a91d38a0dd1d31c05c1ab4da0f9ed7f534648d39` | `2f1ede961d826dcfd41d004134c74bd529224e242af9d13d7c86a96e6df5b397` |
+
+`python -B build/p61/combined/real_sets.py clean1` replayed both
+archives against the protected owner. Each port double matched 135
+Q2 requests, two independent witnesses, 66 reads and eight writes.
+Requests 64 and 130 were resets. Both visits ended at generation 7
+CLEAN with two charges each for pointers 2 and 8. The native process
+supplied the transcript. No upload, port access or enrollment.
+
+### Operator integration
+
+The [operator](../../tools/hil_tmp11x_program_cli.py) now connects
+`hil-runner-v2` to the [confirmed reset exchange](../cli-protocol.md#native-program-general-call-reload)
+in `cli-full-features`. Require `program-dispatch`, the exact reset
+profile and grant, sole participant 75 and separate nonvolatile and
+general-call confirmations. Selected data words also require explicit
+traceability consent. The [serial owner](../../tools/hil_tmp11x_program_serial.py)
+rechecks the grant, archive and unit before transmission. Identical
+program and restoration selections can omit the observer directory.
+The original capture must match every restoration target, so both jobs
+must then skip. The power-cycle veto and restart refusal remain in force.
+
+Use the [independent reset evidence procedure](../testing.md#independent-reset-evidence).
+Observe the same unit from before dispatch. The host publishes the
+nonce and both request IDs after a confirmed attempt. It keeps
+`evidence.resets` separate from power-cycle evidence. A valid reply
+must match the outstanding nonce and exact typed owner request.
+Only locked readback followed by a full image can verify the job.
+Missing or unrelated evidence leaves the confirmed reset in the
+partial summary and both holds in the protected history.
+
+Two fresh parallel read-only reviews examined admission, grant
+intersection, EEPROM safety, request correlation, release and
+interruption. Verified the admission defect and the coverage gap
+against the implementation.
+
+- An empty witness argument became the current directory and creating
+  the output tree could supply a missing observer directory. Reproduced
+  both in `build/p61/reset-cli/preflight-red.log`. Check the raw string
+  before converting to a path and require an existing directory before
+  creating output. The [operator tests](../../test/test_hil_program_reset_cli.py)
+  verify zero opens and unchanged history.
+- Added the suggested lost second readback after a valid second
+  witness. The first job stays verified, the release intent retains
+  the reset and witness at generation 6 PENDING and a new dispatch
+  cannot open the port. Both regressions and the power-cycle veto
+  passed in `preflight-green.log`.
+
+### Reset operator checks
+
+Used Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0. Commands
+and logs are in `build/p61/reset-cli`. The first pair failed on
+the unsupported reload option in `red.log`. The [registered test](../../CMakeLists.txt)
+uses the reset fixture and the same Windows ledger lock as the
+other protected suites.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B build/p61/reset-cli/focused.py configure build headers`, then `python -B build/p61/reset-cli/focused.py ctest` | Built 32 targets and isolated headers in `build/p61/host`. Release passed 53/53 in 244.98 s. The power-cycle operator suite passed in 17.78 s and the reset operator suite in 22.40 s. Exact commands start each log. |
+| `.\build\p61\reset-cli\trap.ps1` | Release UBSan trap passed 19/19 in 259.51 s under `build/p61/unit/trap`. The two operator suites passed in 18.19 s and 23.98 s. No overlapping build or check batch during either CTest run. |
+| `python -B build/p61/reset-cli/example.py` | Parsed the documented dispatch template with the reset substitution. Verified the stock help for both commands. Only dispatch offers reset options. |
+| `python -B build/p61/reset-cli/repeat.py tools/test_check_firmware_image.py test/test_hil_runner.py test/test_hil_serial.py test/test_hil_serial_segment.py test/test_hil_budget.py scripts/check_references.py tools/check_register_ledger.py tools/test_check_register_ledger.py tools/test_check_package.py` | Passed 21 image, 70 runner, 50 serial, eight serial segment, 18 budget, 35 ledger and nine package regression tests. Verified 14 pinned hashes and six model maps. |
+| `python -B build/p61/reset-cli/replays.py` | Passed 58 serial, 12 restoration, 12 power-cycle operator, 12 protected reset, nine reset operator and four delayed setup tests. Windows contention, operator examples, three grant formats and segment replays passed. The two clean power-cycle archives each matched 133 Q2 through verified closure. Ten other sets refused PROGRAM. |
+| `python -B build/p61/reset-cli/real_sets.py clean1` | Replayed the [clean reset archives](#clean-s3-reset-receipts) through the operator after the preflight fix. Both matched all 135 Q2, requests 64 and 130, 66 reads, eight writes, both witness files and generation 7 CLEAN. Rechecked the digests against the files. The tracked inventory matched HEAD byte for byte with 52 v1 entries including four with trace. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages and local links, 70 stages, 40 promptset tests and whitespace. Checked the new test separately for whitespace and Python 3.10 syntax. |
+
 ## Remaining work
 
-Both `hil-runner-v2` and `cli-full-features` remain open.
+Both `hil-runner-v2` and `cli-full-features` are ready for independent
+stage review. Review the full range from `ea522d7` through the operator
+checkpoint, including the [input evidence](#input-evidence), receipt
+imports, ordinary exclusions and protected history.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Serial programming still needs separate
 owner installation of the local records and first enrollment.
@@ -3080,10 +3190,9 @@ The operator commands have offline coverage only. On a power-cycle
 plan a new PENDING boot may verify only the saved result.
 Preserve both holds on interruption. Recheck grant,
 image and scope before every mutation.
-General-call reload during PROGRAM has native coverage through both
-protected jobs and separate S3 links. Stage 61 still owns clean reset
-receipt creation and import, archive replay on both backends and
-operator integration with an independent witness per reset. Preserve
-existing route isolation. Never resume a reset visit after restart.
+General-call reload during PROGRAM now has clean S3 receipts and
+operator replay through both protected jobs. Never resume a reset
+visit after restart. Stage 64 owns physical effects under a separate
+fixture grant.
 Independent review, full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

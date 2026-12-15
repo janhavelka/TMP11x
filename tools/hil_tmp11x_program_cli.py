@@ -39,11 +39,15 @@ def _parse(argv):
     p.add_argument("--bus-hz", type=int, choices=(100000,), required=True)
     p.add_argument("--baud", type=int, required=True)
     p.add_argument("--timeout", type=float, required=True, help="seconds per request including witness, at most 5")
-    p.add_argument("--reload", choices=("power-cycle",), required=True)
+    reloads = ("power-cycle", "general-call-reset") if dispatch else ("power-cycle",)
+    p.add_argument("--reload", choices=reloads, required=True)
     p.add_argument("--confirm-nonvolatile", action="store_true", required=True)
     p.add_argument("--acknowledge-traceability-loss", action="store_true")
-    p.add_argument("--witness-dir", type=Path, help="existing local exchange directory for independent cycle evidence")
+    p.add_argument("--witness-dir", help="existing local directory for independent reload evidence")
     if dispatch:
+        p.add_argument("--participants", choices=("75",), help="sole participant for general-call reload")
+        p.add_argument("--confirm-general-call-reset", action="store_true",
+                       help="confirm a general-call reset after each eligible job on this boot")
         p.add_argument("--job-timeout-ms", type=int, required=True)
         p.add_argument("--power-on-image", nargs=5, required=True, metavar="ASSERTION",
                        help="initial witnessed-reload same-target stable-power exclusive no-writes")
@@ -52,21 +56,30 @@ def _parse(argv):
     options = [token.partition("=")[0] for token in argv if token.startswith("--")]
     if len(options) != len(set(options)):
         raise serial.Blocked("duplicate PROGRAM option")
+    if dispatch:
+        reset = args.reload == "general-call-reset"
+        if reset != args.confirm_general_call_reset or reset != (args.participants == "75"):
+            raise serial.Blocked("only general-call reload requires --participants 75 and --confirm-general-call-reset")
+    # Check the raw option first. Path("") silently selects the current directory.
+    if args.witness_dir is not None:
+        if not args.witness_dir.strip():
+            raise serial.Blocked("empty --witness-dir")
+        args.witness_dir = Path(args.witness_dir)
+    elif not dispatch or args.program_words != args.restore_words:
+        raise serial.Blocked("external --witness-dir required for possible unlock")
     if args.baud <= 0 or any(isinstance(v, str) and not v.strip() for v in vars(args).values()):
         raise serial.Blocked("expected positive baud and explicit fixture and image details")
-    if not args.witness_dir and (not dispatch or args.program_words != args.restore_words):
-        raise serial.Blocked("external --witness-dir required for possible unlock")
     return args
 
 
-async def _cycle(directory, request, cycles, record):
+async def _witness(directory, request, entries, save):
     """Publish correlation only. The independent observer supplies every assertion."""
     nonce = secrets.token_hex(16)
     exchange = directory / nonce
     exchange.mkdir()
     entry = dict(request=dict(request, nonce=nonce))
-    cycles.append(entry)
-    record(cycles=cycles)
+    entries.append(entry)
+    save()
     replace_json(exchange / "request.json", entry["request"])
     reply = exchange / "witness.json"
     # The caller enforces the same timeout as for a serial command. The
@@ -87,9 +100,9 @@ async def _cycle(directory, request, cycles, record):
         if len(raw) > 2048:
             raise serial.Blocked("oversized PROGRAM witness")
         # These are received bytes. Only the owner's checked release can
-        # establish their relationship to the live idle observation.
+        # establish their relationship to the live idle or reset request.
         entry["reply_hex"] = raw.hex()
-        record(cycles=cycles)
+        save()
         witness = json.loads(raw.decode("utf-8"), object_pairs_hook=serial._unique_pairs)
         if not isinstance(witness, dict) or witness.pop("nonce", None) != nonce:
             raise serial.Blocked("unrelated PROGRAM witness")
@@ -98,6 +111,9 @@ async def _cycle(directory, request, cycles, record):
 
 
 def _run(args):
+    # Creating the acquisition tree must never supply a missing observer directory.
+    if args.witness_dir and not args.witness_dir.is_dir():
+        raise serial.Blocked("expected an existing --witness-dir")
     now = datetime.now(timezone.utc)
     group = now.date().isoformat() + "-" + serial.fixture_slug(args.fixture)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]
@@ -106,8 +122,9 @@ def _run(args):
                               capture_output=True, text=True, check=True).stdout.strip()
     run = args.output.resolve() / group / run_id
     run.mkdir(parents=True)
+    reset = args.reload == "general-call-reset"
     summary = dict(physical="INCONCLUSIVE", mode=args.mode, utc=now.isoformat(), runner_revision=revision,
-                   python=sys.version, platform=platform.platform(), applicable_rows=["X01"],
+                   python=sys.version, platform=platform.platform(), applicable_rows=["X01", "X02"] if reset else ["X01"],
                    selection={k: str(v) if isinstance(v, Path) else v for k, v in vars(args).items()},
                    runner_files_sha256={p.name: serial.digest(p) for p in Path(__file__).parent.glob("hil_tmp11x_*.py")},
                    protocol_sha256=serial.digest(serial.ROOT / "docs/cli-protocol.md"),
@@ -119,10 +136,13 @@ def _run(args):
         summary["evidence"].update(fields)
         replace_json(path, summary)
 
-    cycles = []
+    entries = []
 
-    async def cycle(request):
-        return await _cycle(exchange, request, cycles, record)
+    def save_exchanges():
+        record(**{"resets" if reset else "cycles": entries})
+
+    async def observe(request):
+        return await _witness(exchange, request, entries, save_exchanges)
 
     record()
     try:
@@ -133,11 +153,13 @@ def _run(args):
         with ((run / "transcript.jsonl").open("x", encoding="ascii", newline="\n") as log,
               serial.host_timer_resolution(summary)):
             if args.mode == "program-dispatch":
+                observer = observe if exchange else None
                 result = asyncio.run(program_and_restore(args, log, witness=args.power_on_image,
-                                                         power_cycle=cycle if exchange else None, record=record))
+                                                         power_cycle=None if reset else observer,
+                                                         reset_witness=observer if reset else None, record=record))
                 verdict = "PASS" if result["closed"] else "FAIL"
             else:
-                result = asyncio.run(finish_pending(args, log, power_cycle=cycle, record=record))
+                result = asyncio.run(finish_pending(args, log, power_cycle=observe, record=record))
                 proof = result["finish"]
                 result["closed"] = proof["verified"] and proof["phase"] == "restore"
                 verdict = "PASS" if result["closed"] else "INCONCLUSIVE" if proof["verified"] else "FAIL"

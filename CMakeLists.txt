@@ -392,6 +392,8 @@ if(TMP11X_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_program_reset.py" "$<TARGET_FILE:tmp11x_cli_program_reset_fixture>")
   add_test(NAME hil_runner_program_cli COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_program_cli.py" "$<TARGET_FILE:tmp11x_cli_direct_program_fixture>")
+  add_test(NAME hil_runner_program_reset_cli COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_program_reset_cli.py" "$<TARGET_FILE:tmp11x_cli_program_reset_fixture>")
   add_test(NAME hil_runner_budget COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_budget.py")
   add_test(NAME hil_runner_program COMMAND "${Python3_EXECUTABLE}" -B
@@ -407,7 +409,8 @@ if(TMP11X_BUILD_TESTS)
     set_tests_properties(hil_runner_program hil_runner_program_restart
                          hil_runner_owner hil_runner_boot hil_runner_program_serial hil_runner_program_restore
                          hil_runner_program_dispatch hil_runner_program_reload
-                         hil_runner_program_cli hil_runner_program_reset PROPERTIES RESOURCE_LOCK program_ledger_io)
+                         hil_runner_program_cli hil_runner_program_reset hil_runner_program_reset_cli
+                         PROPERTIES RESOURCE_LOCK program_ledger_io)
     # The paired six-model sweep also hits its per-dispatch deadline
     # alongside the non-ledger campaigns. Give it a separate CTest slot.
     set_tests_properties(hil_runner_program_pair PROPERTIES RUN_SERIAL TRUE)
