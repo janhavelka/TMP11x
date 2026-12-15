@@ -1,17 +1,17 @@
 # Firmware CLI handoff
 
-The ESP32-S2 and ESP32-S3 basic applications share the protocol-v1 parser, command table, job/watch scheduler and reply formatter with the native host fixture. Arduino uses Wire and USB CDC. Native IDF uses the synchronous I2C master driver and the chip-specific USB console. Default images start with a bus-silent TMP117 binding at 0x48. Other profiles enable 0x49 as a second address or bind at 0x4B. An explicit command starts sensor traffic. [Protocol](cli-protocol.md) and [board connections](board-integration.md#arduino-observation-example).
+The ESP32-S2 and ESP32-S3 basic applications use protocol 2 and share the parser, command table, job/watch scheduler and reply formatter with the native host fixture. Arduino uses Wire and USB CDC. Native IDF uses the synchronous I2C master driver and the chip-specific USB console. Default images start with a bus-silent TMP117 binding at 0x48. Other profiles enable 0x49 as a second address or bind at 0x4B. An explicit command starts sensor traffic. [Protocol](cli-protocol.md) and [board connections](board-integration.md#arduino-observation-example).
 
 ## Matching an image
 
 The [runner](cli-protocol.md#runner-protocol-selection) selects the wire
 version from the accepted image before sending the first request. The
-current board builds and accepted images use v1. The [compiled host
-fixture](testing.md#run-the-compiled-cli-fixture) also supports explicit
-v2 framing, [`unique-id`](cli-observations.md#raw-unique-id-words),
+accepted inventory still contains only v1 images. New board builds
+and the [compiled host fixture](testing.md#run-the-compiled-cli-fixture)
+with `--protocol 2` support [`unique-id`](cli-observations.md#raw-unique-id-words),
 [verify-only adoption](cli-protocol.md#verify-only-adoption) and
 [witnessed power-on capture](cli-protocol.md#witnessed-power-on-capture).
-These routes belong to `observe`. All current board images use `eeprom`
+These routes belong to `observe`. Historical v1 builds use `eeprom`
 for the same raw words. Serial `--adopt` requires a v2 observation
 image and an explicit candidate. Serial `--power-on-image` additionally
 requires exclusive scope and the owner's reload assertions. It runs
@@ -27,7 +27,7 @@ fixture enables its receive callback separately. Default board permissions
 and all v1 requests remain unchanged.
 
 The [trigger-only route](cli-protocol.md#trigger-only-one-shot) requires
-a v2 image with `observe` and `trigger-only`. No current image qualifies.
+a v2 image with `observe` and `trigger-only`. No admitted image qualifies yet.
 The host runner requires an exclusive observation and volatile grant,
 an explicit quiescence assertion and successful adoption in shutdown.
 The v1 `volatile-cycle` class never admits this route. Keep the existing
@@ -48,7 +48,7 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The [Arduino S3 bench image](#arduino-s3-bench-image-at-c563ed1) and its [400 kHz variant](#arduino-s3-400-khz-bench-image-at-74fb5da) were added on 2026-12-07. The [hosted images at 35af3ec](#hosted-images-at-35af3ec) followed on 2026-12-08 and include CI's 400 kHz `0x4B` bench profile. The minimal and P4 applications have separate compatibility receipts.
 
-CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions and repeat `--route-class` once for each class supported by the image. Current Arduino and ESP-IDF CLI jobs declare `observe`, `volatile-cycle` and `trace`. The checker compares the trace declaration with the BIN markers. The earlier stage 40 native image has just two classes.
+CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions and repeat `--route-class` once for each class supported by the image. Current Arduino and ESP-IDF CLI jobs use the [protocol 2 commands](#protocol-2-receipts) below. The earlier stage 40 native image used these two v1 classes.
 
 ```text
 python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision 0e3db4c7796a0e5312c30718352111b4325f0252 --backend IDF --profile address --address-mask 8 --bus-hz 100000 --route-class observe --route-class volatile-cycle --record <build-directory>/image-receipt.json
@@ -59,7 +59,7 @@ from the reviewed link job. Keep the matching ELF and map beside the BIN.
 Supply `--backend Arduino` or `--backend IDF` and the job's `--profile` on
 import. Both backends have S3 `address` and `bench` images with identical bus
 settings, so copying these selectors from the receipt defeats the independent
-check. The example below imports the IDF S3 `address` build.
+check. The example below imports a v1 IDF S3 `address` build.
 
 ```text
 python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --from-receipt <image-receipt.json> --record docs/accepted-images.json
@@ -77,6 +77,27 @@ diff. Reimporting an identical record is safe.
 
 ### Protocol 2 receipts
 
+The [ordinary profile](../examples/common/ObservationProfile.h) supplies
+the protocol, transport permissions, target, rate and authorized address
+mask. `TMP11X_CLI_PROFILE` names the build job. In Arduino source flags
+use a bare token, for example `-DTMP11X_CLI_PROFILE=boundary`. In IDF
+use a CMake setting such as `-D TMP11X_CLI_PROFILE=two-address`.
+Changing the name alone does not configure the addresses or rate.
+
+| Backend | Targets | Job names |
+| --- | --- | --- |
+| Arduino | S2 and S3 | `default` (default), `boundary`, `bench`. S3 also supports `address`. |
+| Native IDF | S2 and S3 | `basic` (default), `address`. S3 also supports `two-address` and `bench`. |
+
+All 13 ordinary jobs declare the same five classes. For an IDF S3
+`address` build from clean source, produce and then independently
+import the receipt with the following commands.
+
+```text
+python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --address-mask 8 --bus-hz 100000 --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --record <build-directory>/image-receipt.json
+python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --from-receipt <image-receipt.json> --record docs/accepted-images.json
+```
+
 The checker defaults to protocol 1 for the existing commands. For v2,
 pass `--protocol 2` and repeat `--route-class` for the job's full class
 list on **both** creation and import. Get these values from the reviewed
@@ -89,10 +110,10 @@ The board must derive a NUL-terminated ASCII declaration from the same
 settings that select `Platform::protocol`, the target, adapter permissions
 and exposed routes. Keep it in the linked ELF and exactly once in the
 application BIN. The layout uses decimal mask and Hz and an ASCII-sorted
-list of distinct class names. For example, the synthetic observation test uses
+list of distinct class names. The IDF S3 `address` job embeds
 
 ```text
-TMP11X-CLI:2:IDF:esp32s3:address:8:100000:observe
+TMP11X-CLI:2:IDF:esp32s3:address:8:100000:addressed-reset,observe,trace,trigger-only,volatile-cycle
 ```
 
 The fields after the prefix are protocol, backend, target, profile, mask,
@@ -106,8 +127,8 @@ the selected protocol or grant access to a route.
 The checker compares the declaration across both files. The serial runner
 checks the selected BIN again before port open and checks the requested
 classes again before bootstrap. Live capability and fixture grant checks
-still apply. Only synthetic tests exercise this format so far. The
-[accepted inventory](accepted-images.json) contains only v1 applications.
+still apply. The [local links](reports/prompt_61.md#ordinary-board-profiles)
+carry a dirty source stamp. They cannot enter the [accepted inventory](accepted-images.json).
 
 ### Earlier builds
 

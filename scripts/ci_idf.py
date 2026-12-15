@@ -27,7 +27,7 @@ def main():
             definitions = (*definitions, f"SDKCONFIG_DEFAULTS={defaults}")
         if app == "basic":
             definitions = (*definitions, f"TMP11X_ADDRESS=0x{address:02X}", f"TMP11X_SECOND_SENSOR={int(second)}",
-                           f"TMP11X_SCL_HZ={scl_hz}")
+                           f"TMP11X_SCL_HZ={scl_hz}", f"TMP11X_CLI_PROFILE={profile}")
         for definition in definitions:
             command.extend(["-D", definition])
         subprocess.run([*command, "build"], check=True)
@@ -35,9 +35,10 @@ def main():
                  "--target", args.target, "--revision", args.revision]
         if app == "basic":
             mask = 1 << (address - 0x48) | int(second) << 1
-            check.extend(["--cli", "--backend", "IDF", "--profile", profile, "--address-mask", str(mask),
+            check.extend(["--cli", "--protocol", "2", "--backend", "IDF", "--profile", profile, "--address-mask", str(mask),
                           "--bus-hz", str(scl_hz), "--route-class", "observe", "--route-class", "volatile-cycle",
-                          "--route-class", "trace", "--record", out / "image-receipt.json"])
+                          "--route-class", "trace", "--route-class", "trigger-only", "--route-class", "addressed-reset",
+                          "--record", out / "image-receipt.json"])
         subprocess.run(check, check=True)
         if fixture:
             subprocess.run([sys.executable, "tools/check_fixture_flash.py", out, "IDF",

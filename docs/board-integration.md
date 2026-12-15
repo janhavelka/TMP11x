@@ -268,7 +268,9 @@ console would split checksummed records.
 The CLI can bind the primary or explicitly configured second address through
 one owner task. At boot it binds the primary TMP117 without issuing a sensor
 transfer, then emits its source revision, target, image digest and boot nonce.
-Send the protocol-v1 bootstrap to identify an image after reconnect. The
+After reconnect use the [bootstrap for the exact image](cli-protocol.md#runner-protocol-selection).
+Current Arduino and native IDF builds use `Q2 0 1 version *fb403649`.
+Previously admitted v1 images use `Q1 0 1 version *2eb86a90`. The
 first sensor transfer requires an explicit command. CONFIG can acknowledge
 READY and alert flags. TEMP can acknowledge READY and at startup may still
 hold the reset value. Use the reported freshness and read-clear evidence.
@@ -302,9 +304,11 @@ DRV pad strain or YBG mounting on the actual board.
 The [Arduino](../examples/arduino/main.cpp), [native IDF](../examples/esp_idf/basic/main/main.cpp)
 and [P4](../examples/esp_idf/p4/main/main.cpp) owners construct
 [`BusFrames`](../examples/common/BusFrames.h) with five permissions off.
-Set only the fields needed for an authorized operation before constructing
-the transport. Enabling a hook issues no traffic and grants no fixture access.
-The current CLI has no bus-command routes.
+The [ordinary CLI profile](../examples/common/ObservationProfile.h) checks
+all five at compile time. It reports `retained_temp=0` and has no bus-command
+routes. For a separate application, set only the fields needed for an
+authorized operation before constructing the transport. Enabling a hook
+issues no traffic and grants no fixture access.
 
 | Field | Frame and ownership |
 | --- | --- |

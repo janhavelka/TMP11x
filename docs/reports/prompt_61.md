@@ -508,12 +508,72 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Six-model ledger, 35 ledger regressions and nine package regressions passed. |
 | `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | 70 stages, 40 regressions and whitespace passed. |
 
+## Ordinary board profiles
+
+The previous request matched all 17 paths and the subject of
+`a69aa6602c9c619a3bddec1852f43fb0d217f687` over `46eedfa`. Wrapper
+receipt `20261215-015730-native-54108` passed 57/57 on those edits.
+The run log records commit at 01:58:52 and main equal to origin/main at
+01:58:55 Prague time. No deferred changes. This checkpoint covers edits
+over `a69aa66`. The clean TMP1x2 checkout remained at `0d5b1ab`. Its
+runner's firmware identity check has no equivalent of the TMP11x route
+declaration. No register encodings, timing assumptions or TI facts changed.
+
+The new [ordinary profile](../../examples/common/ObservationProfile.h)
+provides protocol 2, the target string, mask, bus rate and five disabled
+adapter permissions. The target passed to the CLI keeps the declaration
+in the linked application. [Wire](../../examples/arduino/main.cpp) and
+[native IDF](../../examples/esp_idf/basic/main/main.cpp) publish the
+address mask only after a successful bus-silent bind. Trace still requires
+a working live clock. The [Arduino workflow](../../.github/workflows/ci.yml)
+and [IDF jobs](../../scripts/ci_idf.py) select the job name and declare
+the [five classes](../firmware-cli-handoff.md#protocol-2-receipts).
+Neither enables retained TEMP, NVM, scratch or segment operations.
+
+The first [CLI test](../../test/cli/operations.cpp) stopped adoption with
+`WORK_LIMIT` because its fake clock was fixed. Enabled the same clock
+advance as the existing v2 adoption tests. The single-test rerun and
+combined run passed. The local link comparison script initially shadowed
+Python's `inspect` module. Renaming it to `check_links.py` resolved the
+import. All local scripts and logs below are under `build/p61/boards`.
+
+### Edited-source links
+
+Used the [stage 58 build commands](prompt_58.md#esp-idf-links) with the
+[stage 59 caches](prompt_59.md#firmware-evidence), adding
+`TMP11X_CLI_PROFILE` and using separate output directories. Older receipts
+remained untouched. The logs record both toolchains using GCC 14.2.0.
+
+| Command from checkout root | Evidence |
+| --- | --- |
+| `.\build\p61\boards\arduino.ps1` | `.\scripts\pio.cmd run -e $e -j 6 -c build/p58/local.ini` with `PLATFORMIO_BUILD_DIR=$PWD/build/p61/boards/arduino-$t-$variant` and `PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_CLI_PROFILE=$variant -DTMP11X_SCL_HZ=$hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"`. Seven links passed. Managed PlatformIO 6.2.0 and Arduino 3.3.11. The offline dependency refresh could not open the shared uv cache. Installed esptool 5.3.0 produced the images. |
+| `.\build\p61\boards\idf.ps1` | Activated ESP-IDF 5.5.5 at `b774170ff46c393eeb5e495ea37936038d3f4f4f`. Used `idf.py -C examples/esp_idf/basic -B build/p61/boards/idf-$t-$variant -D IDF_TARGET=$t -D TMP11X_ADDRESS=$address -D TMP11X_SECOND_SENSOR=$second -D TMP11X_SCL_HZ=$hz -D TMP11X_CLI_PROFILE=$variant build`, adding the job's fixture defaults for S3 address and bench. All six CLI links passed. |
+| `python -B build/p61/boards/check_links.py` | Parsed YAML, checked Bash syntax, expanded Arduino commands and captured IDF checker arguments. Matched all 13 real ELF, map and BIN sets against job settings and linked declarations using the actual dirty stamp. Wrong profile, protocol 1 and added retained TEMP failed on each. Digests in `inspect.log`. |
+
+The production checker rejected all 13 builds with the clean revision
+selector. **No receipts published.** The next clean build must produce
+and reimport the receipts, with separate flash verification for S3.
+
+### Host verification
+
+Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0.
+
+| Command | Result |
+| --- | --- |
+| [Both Release builds](#unverified-addressed-reset) and [24-test command](#protocol-2-image-admission) | 17 executable targets and header checks built. 24/24 passed. Logs `release.log`, `headers.log`, `ctest.log` and `operations-first.log`. Checked linked field order, v1 envelope refusal, v2 bootstrap, bus settings and zero extra transfers for disabled routes. |
+| `python -B tools/test_check_firmware_image.py`, `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py` | 13, 70 and 48 passed. Synthetic ordinary receipt creation and first import checked wrong backend and profile selectors, trigger, both reset paths, guarded trace and retained TEMP refusal. All 52 accepted v1 rows remain unchanged. |
+| `python -B tools/check_fixture_flash.py <dir> <backend> <profile> 47de01bbf27e56115a9bc16c66d6ec6cc711f695` | All four archived S3 address and bench flash sets under `build/p69/ci-47de01b` passed. |
+| `python -B test/test_hil_trace_sweep.py build/p61/host/tmp11x_cli_fixture.exe --closure-bin <archived-IDF-S3-bench-BIN> TraceSweep.test_primary_closure` | Stage 69 v1 runner admission and trace rehearsal passed over host pipes. No ESP32 execution or hardware access. |
+| `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, managed Core, six models, 35 ledger regressions and nine package regressions passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2, 70 stages and whitespace passed. |
+
 ## Remaining work
 
-Next, derive the linked declaration and protocol from the Arduino and
-IDF board settings and verify the corresponding jobs. Keep optional
-permissions off by default. Only synthetic tests qualify the v2 format
-so far. Preserve historical v1 rows, including stage 69 trace images.
+Next, check the ordinary receipts on clean source before editing board
+inputs. For retained TEMP use a separately selected direct profile that
+enables only `retainedTemperature` and adds `retained-temp` to its linked
+classes. Verify receipt selection, live caps, receive-only traffic and
+failure counters. Preserve the ordinary profiles and all v1 records.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts
 and forbidden-transfer tests. Full native, UBSan trap, package, firmware

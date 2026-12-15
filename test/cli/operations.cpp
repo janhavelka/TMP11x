@@ -1,4 +1,5 @@
 #include "Harness.h"
+#include "ObservationProfile.h"
 #include "../../examples/common/RegisterPolicy.h"
 
 namespace {
@@ -24,6 +25,47 @@ void allowedTransfers(const Harness& h, bool supportsOffset) {
       CHECK(t.tx[0] == 1 || t.tx[0] == 2 || t.tx[0] == 3 || (supportsOffset && t.tx[0] == 7));
     }
   }
+}
+
+void ordinaryBoardProfiles() {
+  using tmp11x_cli::ObservationProfile;
+  static constexpr ObservationProfile wire{"Arduino", "esp32s2", "boundary", 8, 39063};
+  static constexpr ObservationProfile idf{"IDF", "esp32s3", "two-address", 3, 100000};
+  CHECK(std::string_view(wire.declaration) == "TMP11X-CLI:2:Arduino:esp32s2:boundary:8:39063:"
+        "addressed-reset,observe,trace,trigger-only,volatile-cycle");
+  CHECK(std::string_view(idf.declaration) == "TMP11X-CLI:2:IDF:esp32s3:two-address:3:100000:"
+        "addressed-reset,observe,trace,trigger-only,volatile-cycle");
+  const auto unbound = wire.platform();
+  CHECK(unbound.protocol == tmp11x_cli::Protocol::V2 && unbound.busHz == 39063);
+  CHECK(!unbound.discoveryBinding && !unbound.bindMask && !unbound.discoverMask);
+  Harness h(Model::TMP117, [](Fixture& f) {
+    f.advanceClock = true;
+    auto p = idf.platform();
+    p.session = 37;
+    p.nowUs = f.platform(37).nowUs;
+    p.user = &f;
+    p.resolutionUs = 1;
+    p.discoveryBinding = &f.config;
+    p.bindMask = p.discoverMask = idf.mask;
+    return p;
+  });
+  CHECK(field(h.send(request(1, "identity")), "reason", "envelope"));
+  const auto version = h.send(request(1, "version", 0, tmp11x_cli::Protocol::V2));
+  CHECK(field(version, "target", "esp32s3") && field(version, "protocol", "2"));
+  const auto bus = h.run("bus");
+  CHECK(field(bus, "bus_hz", "100000") && field(bus, "authorized_mask", "3"));
+  const auto caps = h.run("caps");
+  CHECK(field(caps, "trace", "1") && field(caps, "retained_temp", "0"));
+  for (auto cmd : {"general-call-reset", "alert-response", "eeprom unlock", "eeprom program",
+                   "write 4 32768", "bind TMP117 0x00", "bind TMP117 0x0C"})
+    status(h, cmd, "INVALID_PARAM");
+  CHECK(h.f.bus.trace.empty());
+  status(h, "adopt continuous 0 1 0 0 alert low threshold unmanaged");
+  status(h, "read");
+  const auto before = h.f.bus.trace.size();
+  status(h, "read-retained", "UNSUPPORTED");
+  CHECK(h.f.bus.trace.size() == before && h.f.counts.dataWrites == 0);
+  allowedTransfers(h, true);
 }
 
 void invalidAndForbidden() {
@@ -881,6 +923,7 @@ void finiteWatch() {
 }  // namespace
 
 int main() {
+  ordinaryBoardProfiles();
   invalidAndForbidden();
   modelRebind();
   lifecycleAndSettings();

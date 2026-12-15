@@ -18,6 +18,7 @@ static_assert(!ARDUINO_USB_CDC_ON_BOOT, "The CLI owns the S2 CDC receive FIFO");
 #endif
 
 #include "../common/CliConsole.h"
+#include "../common/ObservationProfile.h"
 #include "Console.h"
 #include "FirmwareRevision.h"
 #include "WireTransport.h"
@@ -41,6 +42,11 @@ static_assert(!ARDUINO_USB_CDC_ON_BOOT, "The CLI owns the S2 CDC receive FIFO");
 #ifndef TMP11X_ADDRESS
 #define TMP11X_ADDRESS 0x48
 #endif
+#ifndef TMP11X_CLI_PROFILE
+#define TMP11X_CLI_PROFILE default
+#endif
+#define TMP11X_STRINGIFY_IMPL(x) #x
+#define TMP11X_STRINGIFY(x) TMP11X_STRINGIFY_IMPL(x)
 
 namespace {
 
@@ -59,6 +65,8 @@ static_assert(TMP11X_ADDRESS >= 0x48 && TMP11X_ADDRESS <= 0x4B, "Primary address
 static_assert(!TMP11X_SECOND_SENSOR || TMP11X_ADDRESS == 0x48, "The second sensor requires primary address 0x48");
 // Bind and discovery bit i selects 0x48 + i.
 constexpr std::uint8_t addressMask = (1U << (TMP11X_ADDRESS - 0x48)) | (TMP11X_SECOND_SENSOR ? 2U : 0U);
+constexpr tmp11x_cli::ObservationProfile profile{"Arduino", CONFIG_IDF_TARGET, TMP11X_STRINGIFY(TMP11X_CLI_PROFILE),
+                                               addressMask, TMP11X_SCL_HZ};
 
 struct Clock {
   std::uint32_t operator()() const { return millis(); }
@@ -76,8 +84,7 @@ TMP11x::Status receiveOnly(TwoWire&, std::uint8_t address, std::uint8_t* rx,
                                "Wire HAL receive failed", error);
 }
 
-constexpr tmp11x_example::BusFrames enabledFrames{};
-Transport bus(Wire, clockMs, TMP11X_SCL_HZ, enabledFrames, receiveOnly);
+Transport bus(Wire, clockMs, profile.hz, profile.frames, receiveOnly);
 TMP11x::TMP11x sensor;
 TMP11x::Config binding;
 std::optional<tmp11x_cli::Cli> cli;
@@ -134,20 +141,17 @@ void setup() {
   std::uint64_t session{};
   do { esp_fill_random(&session, sizeof(session)); } while (!session);
   tmp11x_cli::formatImageDigest(esp_app_get_description()->app_elf_sha256, imageId);
-  tmp11x_cli::Platform platform{};
+  auto platform = profile.platform();
   platform.session = session;
   platform.firmware = TMP11X_SOURCE_REVISION;
   platform.build = imageId;
-  platform.target = CONFIG_IDF_TARGET;
-  platform.busHz = TMP11X_SCL_HZ;
   platform.nowUs = [](void*) { return static_cast<std::uint32_t>(micros()); };
   platform.resolutionUs = 1;
-  platform.bindMask = 0;
   platform.counters = [](void*) {
     const auto c = bus.snapshot();
     return tmp11x_cli::Counters{c.pointerWrites, c.dataWrites, c.reads, 0, c.saturated, c.retainedReads};
   };
-  if (Wire.begin(TMP11X_SDA, TMP11X_SCL, TMP11X_SCL_HZ)) {
+  if (Wire.begin(TMP11X_SDA, TMP11X_SCL, profile.hz)) {
     binding.model = TMP11x::Model::TMP117;
     binding.i2cAddress = TMP11X_ADDRESS;
     binding.i2cUser = &bus;
@@ -157,7 +161,7 @@ void setup() {
     binding.i2cTimeoutMs = 1000;
     if (sensor.bind(binding).ok()) {
       platform.discoveryBinding = &binding;
-      platform.bindMask = platform.discoverMask = addressMask;
+      platform.bindMask = platform.discoverMask = profile.mask;
     }
   }
   cli.emplace(sensor, platform);

@@ -317,6 +317,35 @@ class FirmwareImageTests(unittest.TestCase):
             self.assertEqual(load_inventory(inventory), [row])
             self.assertEqual(accepted_image(args, inventory)["route_classes"], V2_ROUTES)
 
+    def test_ordinary_board_receipt(self):
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "firmware.bin"
+            receipt = image.with_name("receipt.json")
+            inventory = image.with_name("inventory.json")
+            check = fixture_v2(image, V2_TAG.replace(b"retained-temp,", b""))
+            job = ["--protocol", "2", *TRACE_ROUTES, "--route-class", "trigger-only",
+                   "--route-class", "addressed-reset"]
+            subprocess.run([*check, *job, "--record", receipt, "--address-mask", "8", "--bus-hz", "100000"],
+                           check=True, capture_output=True)
+            load = [*job, "--record", inventory, "--from-receipt", receipt]
+            for backend, profile in (("Arduino", "address"), ("IDF", "bench")):
+                # The S3 Arduino address job has the same mask and rate as IDF.
+                other = [*check[:-4], "--backend", backend, "--profile", profile]
+                refused = subprocess.run([*other, *load], capture_output=True)
+                self.assertIn(b"build definitions", refused.stderr)
+                self.assertFalse(inventory.exists())
+            subprocess.run([*check, *load], check=True, capture_output=True)
+            row, = load_inventory(inventory)
+            args = SimpleNamespace(firmware=row["source"], target=row["target"], build=row["elf_sha256"],
+                                   image=image, address=0x4b, bus_hz=100000, route="direct", trial_cycle=None)
+            for selection in (dict(campaign=["reset"]), dict(reset_unverified=True),
+                              dict(trigger_only="quiescent"), dict(trace_sweep="guarded")):
+                accepted_image(SimpleNamespace(**vars(args), **selection), inventory)
+            with self.assertRaisesRegex(ValueError, "retained-temp"):
+                accepted_image(SimpleNamespace(**vars(args), retained_temp=True), inventory)
+
     def test_v2_narrow_profile_alongside_v1(self):
         build = ROOT / "build"
         build.mkdir(exist_ok=True)

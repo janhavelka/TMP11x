@@ -50,7 +50,10 @@ checkout. [Native testing](testing.md), [toolchain and package plan](toolchain-a
 The [image checker and serial runner](firmware-cli-handoff.md#protocol-2-receipts)
 share the build profile table and BIN validation. V2 admission requires a
 linked board declaration because the CLI command table includes disabled
-routes. The runner checks image classes and fixture authorization separately.
+routes. The [ordinary board profile](../examples/common/ObservationProfile.h)
+supplies the linked declaration, protocol, transport permissions and bus
+settings. Binding must succeed before the CLI advertises any addresses.
+The runner checks image classes and fixture authorization separately.
 
 ## Which code decides each register action
 

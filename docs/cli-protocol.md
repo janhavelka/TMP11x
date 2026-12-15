@@ -17,9 +17,10 @@ checksum. Session announcements and successful version replies must carry
 mismatch without retrying. The v2 session-zero bootstrap for request 1 is
 `Q2 0 1 version *fb403649`.
 
-The shared CLI fixes `Platform::protocol` at construction. Board builds
-default to v1. The compiled host fixture accepts `--protocol 2` before
-boot. Both versions support the common commands below. V2 also offers
+The shared CLI fixes `Platform::protocol` at construction. New Arduino and
+native ESP-IDF CLI builds use v2. The host fixture defaults to v1 and
+accepts `--protocol 2` before boot. Both versions support the common
+commands below. V2 also offers
 [`unique-id`](cli-observations.md#raw-unique-id-words),
 [verify-only adoption](#verify-only-adoption),
 [retained TEMP](#retained-temp), [trigger-only one-shot](#trigger-only-one-shot),
@@ -31,13 +32,24 @@ See the [requests](../test/cli/protocol2.in) and [expected replies](../test/cli/
 
 ## Request framing
 
-Send an ASCII line of the form `Q1 SESSION REQ COMMAND [ARG ...] *CHECKSUM`. Use one space between tokens. The maximum is 256 bytes before the delimiter and 24 tokens before the checksum. Terminate with CR, LF or CRLF. Empty lines are ignored. Input outside printable ASCII, including tab, NUL or backspace, invalidates the whole line. A partial input chunk is retained. An unterminated request at stream EOF, an overlength line or an announced receive gap cannot execute a prefix or suffix. After an overrun the processor discards input through the next delimiter.
+For v2 use `Q2`, expect `R2` and compute checksums with those prefixes.
+After a v2 bootstrap reporting
+session 42 and `last_req=0`, these requests inspect counters and read TEMP.
+
+```text
+Q2 42 1 xfer *36956f70
+Q2 42 2 read *76055d66
+```
+
+Send an ASCII line of the form `Q2 SESSION REQ COMMAND [ARG ...] *CHECKSUM` (use `Q1` for v1). Use one space between tokens. The maximum is 256 bytes before the delimiter and 24 tokens before the checksum. Terminate with CR, LF or CRLF. Empty lines are ignored. Input outside printable ASCII, including tab, NUL or backspace, invalidates the whole line. A partial input chunk is retained. An unterminated request at stream EOF, an overlength line or an announced receive gap cannot execute a prefix or suffix. After an overrun the processor discards input through the next delimiter.
 
 The checksum is eight lowercase hexadecimal digits. Start with the unsigned 32-bit value 2166136261. For each ASCII byte from the initial `Q` through the final byte of COMMAND or its last argument, XOR it into the accumulator, then multiply by 16777619 modulo 2³². Exclude the space before the asterisk, the checksum and the delimiter. Replies use the same checksum starting at `R`. This check detects accidental corruption. Fixture access and authorization are the application owner's responsibility.
 
 SESSION is the supplied unsigned 64-bit nonzero boot nonce in decimal. REQ is a nonzero unsigned 32-bit decimal number. Each session-qualified request must exceed the previous accepted ID. A valid envelope consumes its ID even if the command fails validation or the driver returns an error. Repeating an ID cannot execute the command again. All decimal arguments use their shortest representation, including zero and signed counts. Leading plus, leading zeroes, fractions and negative zero are invalid.
 
-A listener that missed the initial header can send the following passive bootstrap request. Only this exact command accepts session zero. Its response echoes the chosen request ID, carries the actual session and returns the last accepted ID in `last_req`. Bootstrap preserves the watermark. For a live campaign require a nonzero session, matching protocol, selected model/address and identified firmware. A changed boot nonce invalidates pending requests and operation tokens. After an uncertain transport outcome, re-establish identity and inspect state before considering further commands.
+A listener that missed the initial header can send the passive `version` bootstrap for its image. Only this exact command accepts session zero. Its response echoes the chosen request ID, carries the actual session and returns the last accepted ID in `last_req`. Bootstrap preserves the watermark. For a live campaign require a nonzero session, matching protocol, selected model/address and identified firmware. A changed boot nonce invalidates pending requests and operation tokens. After an uncertain transport outcome, re-establish identity and inspect state before considering further commands.
+
+The equivalent v1 bootstrap and session 42 requests follow.
 
 ```text
 Q1 0 1 version *2eb86a90
@@ -52,12 +64,13 @@ Q1 42 2 read *383390c7
 
 ## Reply framing
 
-The optional firmware-timed CONFIG trace uses the same v1 request and reply
-framing. Its commands, effects and page fields are specified below.
+The optional firmware-timed CONFIG trace uses the session's request and
+reply framing. Its commands, effects and page fields are specified below.
 
 Each output line begins at column zero and ends with ` *CHECKSUM\n`. The limit is 1,024 bytes including LF. There is no echo, prompt, color or unsolicited periodic output. Fields are space-separated `key=value` pairs. Keys are unique within a record. Values are printable ASCII tokens. A literal `null` marks unavailable evidence. A valid zero tick, zero ID word or false flag has its own numeric value.
 
-The common envelope has this order:
+The common envelope has the following order. A v2 image uses `R2` and
+reports `protocol=2` in the corresponding records.
 
 ```text
 R1 session=S seq=K req=R cmd=C type=T index=I model=M addr=A id=D

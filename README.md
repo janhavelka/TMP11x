@@ -59,8 +59,8 @@ supplies its I2C callbacks and clock. [Native consumer and qualification command
 
 ## Read the device ID
 
-The host fixture, ESP32-S2/S3 Arduino example and native ESP-IDF basic app
-share protocol v1. The firmware binds the configured sensor at boot. Send
+The ESP32-S2/S3 Arduino example and native ESP-IDF basic app use protocol
+v2. The firmware binds the configured sensor at boot. Send
 `identity` for the first ID observation or `read` for stored TEMP. Initialization,
 volatile settings, one-shot triggers and addressed reset require explicit commands.
 The same console supports retained jobs, finite watch and passive transfer counters.
@@ -68,10 +68,11 @@ The same console supports retained jobs, finite watch and passive transfer count
 [Board wiring and transport limits](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md) and
 [Firmware image identities](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md).
 
-All admitted board images use v1. The runner checks
+All previously admitted board images use v1. The runner checks
 [v2 image capabilities](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md#protocol-2-receipts)
 before opening a serial port.
-The host fixture also supports `--protocol 2`. Its `unique-id` command
+The host fixture defaults to v1. Pass `--protocol 2` to match a new board
+build. The v2 `unique-id` command
 reads the [current EEPROM shadows](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-observations.md#raw-unique-id-words).
 Their contents can change and cannot authenticate a unit.
 To start managed operation without writing registers, supply a complete

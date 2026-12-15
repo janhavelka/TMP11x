@@ -2,7 +2,13 @@
 
 ## Identify the selected device
 
-At observation firmware startup the application binds the BOM-selected model and address. Send the following line to identify the running image without a bus transfer.
+At observation firmware startup the application binds the configured model and address. Select the bootstrap for the installed image. Current S2/S3 builds use the following line to identify the running image without a bus transfer.
+
+```text
+Q2 0 1 version *fb403649
+```
+
+For a protocol 1 image use
 
 ```text
 Q1 0 1 version *2eb86a90

@@ -136,12 +136,13 @@ jobs:
             if [[ "$PROFILE" == esp32s3 && "$address" == 0x4B ]]; then
               environment=esp32s3fixture
             fi
-            export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_SCL_HZ=$bus_hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
+            export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_CLI_PROFILE=$variant -DTMP11X_SCL_HZ=$bus_hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
             pio run -e "$environment" -j 4
             out="$PLATFORMIO_BUILD_DIR/$environment"
-            python tools/check_firmware_image.py "$out/firmware.bin" --cli --target "$PROFILE" --revision "$GITHUB_SHA" \
+            python tools/check_firmware_image.py "$out/firmware.bin" --cli --protocol 2 --target "$PROFILE" --revision "$GITHUB_SHA" \
               --backend Arduino --profile "$variant" --bus-hz "$bus_hz" --address-mask "$((1 << (address - 0x48) | second << 1))" \
               --route-class observe --route-class volatile-cycle --route-class trace \
+              --route-class trigger-only --route-class addressed-reset \
               --record "$out/image-receipt.json"
             if [[ "$environment" == esp32s3fixture ]]; then
               cp ~/.platformio/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin "$out/"
