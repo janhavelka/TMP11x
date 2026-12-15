@@ -134,6 +134,7 @@ int main(int argc, char** argv) {
   bool live = true;
   std::string_view stimulus;
   std::uint32_t periodUs = 250000;
+  bool retainedTemp = false;
   bool defaultsOnReset = false;
   bool closureProfile = false;
   const char* imageRevision = "host-fixture";
@@ -161,16 +162,18 @@ int main(int argc, char** argv) {
     }
     if (i + 1 >= argc ||
         !((key == "--session" && positiveDecimal(argv[i + 1], session)) ||
+          (key == "--retained-temp" && std::string_view(argv[i + 1]) == "1" && (retainedTemp = true)) ||
           (key == "--short-at" && positiveDecimal(argv[i + 1], shortAt)) ||
           (key == "--absent" && positiveDecimal(argv[i + 1], absent)) ||
           (key == "--stimulus-period-us" && positiveDecimal(argv[i + 1], periodUs)) ||
           (key == "--profile" && std::string_view(argv[i + 1]) == "closure" && (closureProfile = true)) ||
           (key == "--reset-image" && std::string_view(argv[i + 1]) == "defaults" && (defaultsOnReset = true)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--protocol 1|2] [--model MODEL] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] [--reset-image defaults] [--absent 1]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--protocol 1|2] [--model MODEL] [--retained-temp 1] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] [--reset-image defaults] [--absent 1]\n", stderr);
       return 2;
     }
   }
+  if (retainedTemp && protocol != "2") return 2;
   if (!session) {
     std::random_device random;
     session = (std::uint64_t{random()} << 32) | random();
@@ -182,6 +185,7 @@ int main(int argc, char** argv) {
   if (!openOutput()) return 1;
   const bool timedInput = closureProfile || stimulus == "continuous";
   cli_test::Fixture fixture(model, live && !timedInput, closureProfile ? 0x4B : 0x48);
+  if (retainedTemp) fixture.enableRetainedTemperature();
   fixture.shortAt = shortAt;
   fixture.absent = absent != 0;
   fixture.shotCounts = -128;

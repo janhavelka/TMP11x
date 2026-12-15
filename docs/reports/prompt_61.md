@@ -284,11 +284,65 @@ after adding the startup timestamp and wrap cases. Logs are
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | Doxygen 1.13.2 passed 138 pages, anchors and local links. All 14 pinned hashes matched. Managed PlatformIO 6.2.0. |
 | `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Six-model ledger, 35 regressions, promptset and whitespace passed. |
 
+## Retained TEMP
+
+The previous 29 paths and subject matched
+`61cf4096586b6465a3a9104590d014912da8f9b7` over `161d75a`.
+Receipt `20261215-004422-native-38948` passed 57/57 on those edits
+before commit. The run log recorded commit at 00:45:36 and main equal
+to origin/main at 00:45:39 Prague time on 2026-12-15. The checks below
+cover the next edits over `61cf409`.
+
+Rechecked SBOS740A pp.19–22,26, SNOSD82D pp.20–23,27 and SNIS236
+pp.22–25,34. The selected register supplies the MSB then LSB. A TEMP
+read clears DATA_READY. TMP117 and TMP119 also describe interface reset
+on STOP. Confirm pointer retention across STOP physically in stage 64.
+The clean TMP1x2 checkout at `0d5b1ab` also caches successful samples.
+Its format and pointer assumptions do not establish TMP11x continuity.
+
+The [v2 route](../cli-protocol.md#retained-temp) calls the [stage 59
+operation](prompt_59.md#retained-temp-implementation) directly. The CLI
+requires verified settings even though the library also permits dirty
+LATEST. The driver owns pointer state. A discovery probe of another target
+now drops that selection too. The [Wire](../../examples/arduino/WireTransport.h)
+and [IDF](../../examples/esp_idf/basic/main/IdfTransport.h) adapters keep
+their aggregate read totals and count retained receives at dispatch.
+V2 `xfer` separates this subset from combined reads. Board enables stay
+off. The host fixture needs the explicit receive option as well as v2.
+
+The [runner](../../tools/hil_tmp11x_runner.py) checks a new ordinary read
+and its counter delta before one receive on the same connection. It checks
+target, signed counts, generation, timestamp order, read effects and cached
+sample. Conversions can change the word between reads. Short receives keep
+the ordinary sample. No retry or fallback. [Serial admission](../../tools/hil_tmp11x_serial.py)
+requires explicit adoption, exclusive observation scope and both
+`observe` and `retained-temp` on a v2 image. It checks live capability
+before sensor I/O and scope before each TEMP operation. No current
+inventory entry qualifies. Serial evidence is synthetic.
+
+Focused Release checks used CMake 4.0.1, MinGW GCC 15.1.0 and Python
+3.12.10. Logs are in `build/p61/retained-build.log` and
+`build/p61/retained-ctest.log`.
+
+```powershell
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_sync_api_test tmp11x_register_transport_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep|sync_api_cpp|register_transport_cpp|arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp)$' --output-on-failure --no-tests=error
+```
+
+| Check | Result |
+| --- | --- |
+| Commands above | Nine targets built. All 15 tests passed after adding peer-only discovery, aggregate saturation and cached sample checks. |
+| [Operations](../../test/cli/operations.cpp), [transcript](../../test/cli/retained-temp.golden), [compiled fixture](../../test/test_hil_fixture.py) | Six models, two-byte receive with no TX, READY consumption, short reads on either path, cache, job publication and pending result, watch and trace ownership, disabled hook, dirty settings and route loss passed. Existing v1 transcripts unchanged. Compared every prior golden line to HEAD. Only 14 v2 counter replies added `retained_reads=0` and updated checksums. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py` | 65 and 42 passed. Fixed an unterminated byte string in the new replay helper before rerunning. Covered corrupt samples and counters, scope withdrawal, JSON, key=value and digest-bound prose, narrower grants, missing image class and live capability. |
+| `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --protocol 2 --model MODEL --retained-temp adopt continuous 0 1 0 0 alert low threshold unmanaged` | Passed on all six models with `adopt` and `job adopt`. Four invalid runner selections refused before launch. A profile mismatch suppressed the receive. Nine fixture flag cases accepted only explicit v2 with `--retained-temp 1`. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version` | Doxygen 1.13.2 passed 138 pages, anchors and local links. All 14 pinned hashes matched. Managed PlatformIO 6.2.0. |
+| `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_firmware_image.py`, `python -B scripts/check_promptset.py`, `git diff --check HEAD` | Six-model ledger, 35 ledger regressions, nine image checks, promptset and whitespace passed. |
+
 ## Remaining work
 
-Next, expose retained TEMP on v2 with distinct receive evidence. Preserve
-ordinary read counts and v1 bytes. Check pointer ownership and failure
-without fallback before moving to the other optional routes.
+Next, expose trigger-only one-shot issuance and CONFIG attribution.
+Keep the trigger acknowledgement separate from conversion completion.
+Preserve v1 and the existing managed one-shot route.
 Extend the profile checks when new image classes and firmware arrive.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts

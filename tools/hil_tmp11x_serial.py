@@ -38,7 +38,7 @@ CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # volatile-soak grant one of them alone.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("adopt", "power_on_image", "compare_defaults", "soak_ready", "campaign", "soak_oneshot", "soak_watch",
+SELECTIONS = ("adopt", "retained_temp", "power_on_image", "compare_defaults", "soak_ready", "campaign", "soak_oneshot", "soak_watch",
               "expect_absent", "repeat", "reboot_recovery", "reboot_command", "restore_baseline", "restore_witness")
 # Bound only when a watch soak is selected, because both have defaults.
 CADENCE = ("soak_interval_ms", "soak_window")
@@ -173,6 +173,8 @@ def check_grant(raw, args, review=None):
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        if getattr(args, "retained_temp", False) and not exclusive:
+            raise Blocked("retained TEMP requires exclusive scope")
         if getattr(args, "power_on_image", None) and not exclusive:
             raise Blocked("power-on image requires exclusive scope")
         if getattr(args, "restore_baseline", None) and (
@@ -349,7 +351,7 @@ def open_port(args):
     if not hasattr(serial, "Serial"):
         raise Blocked("serial mode requires pyserial (serial.Serial unavailable)")
     # Windows opens serial ports exclusively. On POSIX, serialize mutations and witnessed captures at open.
-    exclusive = mutating(args) or getattr(args, "power_on_image", None)
+    exclusive = mutating(args) or getattr(args, "power_on_image", None) or getattr(args, "retained_temp", False)
     options = {"exclusive": True} if os.name == "posix" and exclusive else {}
     port = serial.Serial(port=None, baudrate=args.baud, timeout=0, write_timeout=min(.05, args.timeout), **options)
     try:
@@ -436,8 +438,11 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     from hil_tmp11x_runner import ExpectedTarget, ObservationSession
     adopt = getattr(args, "adopt", None)
     witness = getattr(args, "power_on_image", None)
+    retained = getattr(args, "retained_temp", False)
+    if retained and not adopt:
+        raise Blocked("retained TEMP requires explicit adoption")
     if adopt or witness:
-        require_v2_observation(summary["image"])
+        require_v2_observation(summary["image"], retained)
     summary["active_suite"] = "power-on-image" if witness else "observe"
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address,
                               protocol=summary["image"]["protocol"])
@@ -451,6 +456,11 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
         raise ProtocolError("firmware did not confirm declared bus speed")
     if integer(bus, "authorized_mask", 0, 15) != summary["image"]["address_mask"]:
         raise ProtocolError("firmware address mask differs from the accepted image profile")
+    if retained:
+        caps = (await session.observe("caps")).terminal
+        if caps["status"] != "OK" or caps.get("retained_temp") != "1":
+            raise Blocked("live binding does not support retained TEMP")
+        verify_scope()
     if witness:
         result = await session.run_power_on_image(*witness, compare=args.compare_defaults, verify_scope=verify_scope)
         summary["power_on_image"] = asdict(result)
@@ -600,6 +610,14 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
         suites["adopt"] = summary["primary"] = "PASS" if status == "OK" else "FAIL"
         if status != "OK":
             summary["error"] = f"adoption returned {status}"
+        elif retained:
+            summary["active_suite"] = "retained-temp"
+            pair = await session.run_retained_temp(verify_scope=verify_scope)
+            summary["retained_temp"] = asdict(pair)
+            suites["retained-temp"] = summary["primary"] = "PASS" if pair.ok else "FAIL"
+            if not pair.ok:
+                failure = pair.retained or pair.ordinary
+                summary["error"] = f"{failure['cmd']} returned {failure['status']}"
     if result.ok and args.poll_ready:
         summary["active_suite"] = "poll-ready"
         verify_scope()
@@ -773,7 +791,8 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     summary["restoration"] = (next((r for r in restorations if r not in ("PASS", "NOT RUN")), None)
                               or ("PASS" if "PASS" in restorations else "NOT RUN"))
     # A requested suite that stayed unresolved or NOT RUN keeps the run from a PASS without failing it.
-    requested = {"observe", "adopt" if adopt else None, "poll-ready" if args.poll_ready else None,
+    requested = {"observe", "adopt" if adopt else None, "retained-temp" if retained else None,
+                 "poll-ready" if args.poll_ready else None,
                  "soak-ready" if args.soak_ready is not None else None,
                  "volatile-cycle" if args.trial_cycle is not None else None,
                  "trace-sweep" if getattr(args, "trace_sweep", None) else None,
@@ -874,6 +893,8 @@ def parser():
     p.add_argument("--compare-defaults", nargs=10,
                    metavar=("MASK", "MODE", "CYCLE", "AVG", "LOW", "HIGH", "ALERT", "POL", "PIN", "OFFSET"),
                    help="require selected defaults to match the witnessed image")
+    p.add_argument("--retained-temp", action="store_true",
+                   help="after --adopt, check an ordinary TEMP read and a two-byte receive under exclusive scope")
     p.add_argument("--adopt", nargs=9, metavar=("MODE", "CYCLE", "AVG", "LOW", "HIGH", "ALERT", "POL", "PIN", "OFFSET"),
                    help="v2 only, verify and adopt this live profile after observation without register writes")
     p.add_argument("--trial-cycle", type=int, choices=range(8), help="opt in to a volatile cycle change and restoration")
@@ -919,18 +940,25 @@ def parser():
     return p
 
 
-def require_v2_observation(image):
+def require_v2_observation(image, retained=False):
     if image["protocol"] != 2 or "observe" not in image["route_classes"]:
         raise Blocked("selected operation requires a protocol 2 observation image")
+    if retained and "retained-temp" not in image["route_classes"]:
+        raise Blocked("selected image lacks the retained-temp class")
 
 
-def observation_commands(protocol, adopt=None):
+def observation_commands(protocol, adopt=None, retained=False):
     from hil_tmp11x_observations import observation_steps
-    commands = ["version (bootstrap)", "bus", "version", "xfer"]
+    commands = ["version (bootstrap)", "bus"]
+    if retained:
+        commands.append("caps")
+    commands.extend(("version", "xfer"))
     for command, _field in observation_steps(protocol):
         commands.extend((command, "xfer"))
     if adopt:
         commands.extend(("xfer", "adopt " + " ".join(adopt), "xfer", "settings"))
+    if retained:
+        commands.extend(("caps", "health", "settings", "xfer", "read", "xfer", "read-retained", "xfer", "latest"))
     return commands
 
 
@@ -940,6 +968,8 @@ def execute(args):
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
                                  if mutating(args) else "none"}
     args.trace_plan = build_trace_plan(args)
+    if args.retained_temp and not args.adopt:
+        raise Blocked("--retained-temp requires --adopt")
     if args.compare_defaults and not args.power_on_image:
         raise Blocked("--compare-defaults requires --power-on-image")
     if args.power_on_image:
@@ -958,7 +988,7 @@ def execute(args):
                 or args.soak_ready is not None or args.soak_watch is not None):
             raise Blocked("--adopt needs --model and runs with the observation baseline alone")
         plan["adopt"] = candidate_settings(args.model, args.adopt)
-        plan["commands"] = observation_commands(2, args.adopt)
+        plan["commands"] = observation_commands(2, args.adopt, args.retained_temp)
         plan["required_protocol"] = 2
         plan["restoration_scope"] = "on match the driver keeps the verified live profile, no sensor writes"
     sample_limit = SOAK_SAMPLE_BYTES if args.soak_poll_ms is None or args.soak_poll_ms >= 5 else DENSE_SAMPLE_BYTES
@@ -1092,7 +1122,7 @@ def execute(args):
         print(json.dumps({"physical": "NOT RUN", "reason": str(error)}))
         return 3
     if args.adopt or args.power_on_image:
-        require_v2_observation(image)
+        require_v2_observation(image, args.retained_temp)
     plan.setdefault("commands", observation_commands(image["protocol"]))
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]
@@ -1134,6 +1164,9 @@ def execute(args):
     if args.adopt:
         suites["adopt"] = "NOT RUN"
         rows.append("F21")
+    if args.retained_temp:
+        suites["retained-temp"] = "NOT RUN"
+        rows.append("X04")
     suites.update({"volatile-" + name: "NOT RUN" for name in args.campaign or ()})
     if args.trace_sweep:
         suites["trace-sweep"] = "NOT RUN"

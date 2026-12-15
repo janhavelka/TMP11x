@@ -199,9 +199,10 @@ void scalar(Device& device, std::uint8_t pointer, Reply& out) {
   if (pointer == command::config) alertHistory(device, fields);
 }
 
-void temperature(Device& device, bool cached, bool fresh, Reply& out) {
+void temperature(Device& device, std::string_view name, bool fresh, Reply& out) {
   auto& fields = out.terminal;
-  if (!cached && !fresh && !device.isInitialized()) {
+  const bool cached = name == "latest";
+  if (name == "read" && !fresh && !device.isInitialized()) {
     scalar(device, command::temperature, out);
     fields.add("source", "REGISTER");
     fields.add("fresh", "null");
@@ -210,7 +211,14 @@ void temperature(Device& device, bool cached, bool fresh, Reply& out) {
   Sample sample{};
   if (cached) out.status = device.getLastSample(sample);
   else if (fresh) out.status = device.tryReadFresh(sample);
-  else out.status = device.readLatest(sample);
+  else if (name == "read-retained") {
+    // The core also supports dirty LATEST. This CLI route requires verified ownership.
+    if (device.getOperationSnapshot().state != OperationState::FREE)
+      out.status = Status::Error(Err::BUSY, "Operation or result owns the device");
+    else if (device.isInitialized() && device.configTrust() != ConfigTrust::VERIFIED)
+      out.status = Status::Error(Err::CONFIG_DIRTY, "Retained TEMP requires verified settings");
+    else out.status = device.readRetainedTemperature(sample);
+  } else out.status = device.readLatest(sample);
   fields.flag("valid", out.status.ok());
   if (out.status.ok()) {
     sampleFields(fields, sample);
@@ -303,7 +311,11 @@ void discovery(Device& device, const Platform& platform, Reply& out) {
     if (device.isBound() && binding.i2cAddress == owner.i2cAddress) reader = &device;
     else status = candidate.bind(binding);
     RegisterObservation word{};
-    if (status.ok()) status = reader->readRegister(command::deviceId, word);
+    if (status.ok()) {
+      // A probe on a different route cannot leave the owner's selection proven.
+      if (reader != &device) device.invalidateRetainedPointer();
+      status = reader->readRegister(command::deviceId, word);
+    }
     auto& row = out.addRow();
     row.number("candidate_addr", binding.i2cAddress);
     row.add("candidate_model", modelName(reader == &device ? owner.model : binding.model));
@@ -363,10 +375,14 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
     const auto counts = platform.counters(platform.user);
     fields.number("pointer_writes", counts.pointerWrites);
     fields.number("data_writes", counts.dataWrites);
-    fields.number("reads", counts.reads);
+    if (platform.protocol == Protocol::V2) {
+      // Adapter totals include receives. Keep the two wire counters disjoint.
+      fields.number("reads", std::int64_t{counts.reads} - counts.retainedReads);
+      fields.number("retained_reads", counts.retainedReads);
+    } else fields.number("reads", counts.reads);
     fields.number("mux_writes", counts.muxWrites);
     fields.flag("saturated", counts.saturated);
-  } else if (is("read") || is("latest")) temperature(device, is("latest"), fresh, out);
+  } else if (is("read") || is("latest") || is("read-retained")) temperature(device, commandName, fresh, out);
   else if (is("identity")) scalar(device, ::TMP11x::command::deviceId, out);
   else if (is("status") || is("config")) scalar(device, ::TMP11x::command::config, out);
   else if (is("dump")) dump(device, out);

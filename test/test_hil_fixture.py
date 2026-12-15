@@ -45,6 +45,47 @@ async def exchange(executable, model, library, short_read=False, *, protocol=1):
             assert counts["data_writes"] == counts["mux_writes"] == counts["saturated"] == "0"
 
 
+async def retained_trials(executable, library):
+    profile = "continuous 0 1 0 0 alert low threshold unmanaged".split()
+    for model in sorted(MODELS):
+        offset = model not in {"TMP116", "TMP116N"}
+        for job in (False, True):
+            async with compiled_fixture(executable, model, library, protocol=2,
+                                        live_clock=True, retained_temp=True) as session:
+                await session.connect()
+                if job:
+                    assert (await session.run_job("adopt", 3000, *profile)).ok
+                else:
+                    assert (await session.run_adopt(*profile)).terminal["status"] == "OK"
+                pair = await session.run_retained_temp()
+                assert pair.ok and pair.retained["offset_state"] == ("0" if offset else "1")
+                assert pair.ordinary["raw"] == pair.retained["raw"] == pair.latest["raw"] == "65408"
+                assert pair.final["pointer_writes"] == pair.final["reads"] == ("7" if offset else "6")
+                assert pair.final["retained_reads"] == "1" and pair.final["data_writes"] == "0"
+                assert (await session.run_retained_temp()).final["retained_reads"] == "2"
+    for fault in (7, 8):
+        async with compiled_fixture(executable, "TMP117", library, protocol=2, live_clock=True,
+                                    retained_temp=True, short_at=fault) as session:
+            await session.connect()
+            await session.run_adopt(*profile)
+            pair = await session.run_retained_temp()
+            assert not pair.ok and (pair.retained or pair.ordinary)["status"] == "I2C_SHORT_TRANSFER"
+            if fault == 7:
+                assert pair.retained is None and pair.after_ordinary["retained_reads"] == "0"
+            else:
+                assert pair.retained["possible_cleared"] == "8192" and pair.final["retained_reads"] == "1"
+                assert pair.latest["at"] == pair.ordinary["at"]
+    async with compiled_fixture(executable, "TMP119", library, protocol=2, live_clock=True) as session:
+        await session.connect()
+        await session.run_adopt(*profile)
+        try:
+            await session.run_retained_temp()
+        except ProtocolError as error:
+            assert "retained_temp" in str(error) and session.last_request == 5
+        else:
+            raise AssertionError("runner used a disabled receive hook")
+
+
 async def power_on_trials(executable, library):
     witness = "witnessed-reload same-target stable-power exclusive no-writes".split()
     profile = "continuous 0 1 0 0 alert low threshold unmanaged".split()
@@ -142,6 +183,7 @@ async def main(executable):
     await asyncio.wait_for(job_trials(executable, library), 30)
     await asyncio.wait_for(adoption_trials(executable, library), 30)
     await asyncio.wait_for(power_on_trials(executable, library), 30)
+    await asyncio.wait_for(retained_trials(executable, library), 30)
     await asyncio.wait_for(watch_trials(executable, library), 15)
     await asyncio.wait_for(trace_trial(executable, library), 15)
     await asyncio.wait_for(polling_trial(executable, library), 15)

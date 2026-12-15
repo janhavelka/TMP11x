@@ -145,7 +145,7 @@ void setup() {
   platform.bindMask = 0;
   platform.counters = [](void*) {
     const auto c = bus.snapshot();
-    return tmp11x_cli::Counters{c.pointerWrites, c.dataWrites, c.reads, 0, c.saturated};
+    return tmp11x_cli::Counters{c.pointerWrites, c.dataWrites, c.reads, 0, c.saturated, c.retainedReads};
   };
   if (Wire.begin(TMP11X_SDA, TMP11X_SCL, TMP11X_SCL_HZ)) {
     binding.model = TMP11x::Model::TMP117;

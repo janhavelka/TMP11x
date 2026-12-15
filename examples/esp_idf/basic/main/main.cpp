@@ -178,7 +178,7 @@ extern "C" void app_main() {
   platform.bindMask = 0;
   platform.counters = [](void*) {
     const auto c = bus.snapshot();
-    return tmp11x_cli::Counters{c.pointerWrites, c.dataWrites, c.reads, c.muxWrites, c.saturated};
+    return tmp11x_cli::Counters{c.pointerWrites, c.dataWrites, c.reads, c.muxWrites, c.saturated, c.retainedReads};
   };
   static TMP11x::TMP11x sensor;
   static TMP11x::Config binding;

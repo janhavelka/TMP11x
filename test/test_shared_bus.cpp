@@ -252,6 +252,7 @@ void optionalFrames() {
     const auto attempts = bus.snapshot();
     CHECK(attempts.muxWrites == 1 && attempts.pointerWrites == 1 && hw.routes[0].trace.empty());
     CHECK(attempts.dataWrites == unsigned(enabled.generalCallReset));
+    CHECK(attempts.retainedReads == unsigned(enabled.retainedTemperature));
     CHECK(attempts.reads == 1u + unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
   }
 }

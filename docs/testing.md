@@ -236,6 +236,8 @@ python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --l
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 unique-id
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 adopt continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 job adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 --retained-temp adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --retained-temp --adopt continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 power-on-image witnessed-reload same-target stable-power exclusive no-writes --compare-defaults 7 continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --power-on-image witnessed-reload same-target stable-power exclusive no-writes
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --adopt continuous 0 1 0 0 alert low threshold unmanaged
@@ -246,10 +248,23 @@ currently accepted images fail this check before the port opens. The
 serial runner performs the observation baseline first and rechecks the
 original observation grant immediately before synchronous adoption.
 A reviewed prose interpretation must include `adopt` as the exact array
-of nine argument strings. Use this selection alone. A match changes the
+of nine argument strings. A match changes the
 driver's desired profile and initializes it. The runner leaves this
 verified state in place. The command can consume flags and sends no
 sensor data writes.
+
+Add `--retained-temp` to check [retained TEMP](cli-protocol.md#retained-temp)
+after successful adoption. The fixture accepts either synchronous adoption
+or `job adopt`. The serial runner requires `--adopt`, exclusive observation
+scope and both image classes from the [handoff](firmware-cli-handoff.md#matching-an-image).
+A reviewed interpretation must also bind `retained_temp` to JSON true.
+The runner rechecks scope before each TEMP read. It validates one combined
+read, then one receive with no TX. It checks signed counts, generation,
+READY acknowledgement and the cache after success or failure. A failed
+first read stops the pair. A failed receive never triggers a fallback.
+The [literal fixture transcript](../test/cli/retained-temp.golden) uses
+`--retained-temp 1 --short-at 10` on the executable. That fault index
+counts both kinds of reads. The runner's flag has no numeric argument.
 
 For a [witnessed power-on capture](cli-protocol.md#witnessed-power-on-capture),
 use serial `--power-on-image` with the five literal assertions shown above.

@@ -329,8 +329,11 @@ backend. Neither exposes partial data on SDK failure or distinguishes an
 empty ARA by NACK phase. An ambiguous ARA ends the scan as indeterminate
 and leaves the bus available for an addressed check. Explicit timeout,
 busy bus or controller fault retires it. ARA uses dedicated storage.
-Receive attempts increment reads without pointer writes. Broadcast attempts
-increment data writes. See [admission and effects](api-contracts.md#stage-59-bus-operations).
+Receive attempts increment the adapter's total reads without pointer writes.
+Wire and IDF also count two-byte TEMP attempts in `retainedReads` at SDK
+dispatch, including failures. The v2 CLI subtracts this subset from
+`reads` and reports it as `retained_reads`. Reject saturated evidence.
+Broadcast attempts increment data writes. See [admission and effects](api-contracts.md#stage-59-bus-operations).
 
 ## Native ESP-IDF observation example
 

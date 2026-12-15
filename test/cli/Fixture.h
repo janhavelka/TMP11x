@@ -45,6 +45,13 @@ struct Fixture {
     if (!bus.attach(address, chip) || !device.bind(config).ok()) std::abort();
   }
 
+  void enableRetainedTemperature() {
+    config.i2cReceive = receive;
+    config.receiveScope = TMP11x::ReceiveScope::RETAINED_TEMP_ONLY;
+    bus.allowRetainedTemperature = true;
+    if (!device.bind(config).ok()) std::abort();
+  }
+
   tmp11x_cli::Platform platform(std::uint64_t session) {
     tmp11x_cli::Platform p{};
     p.session = session;
@@ -138,13 +145,28 @@ struct Fixture {
         f.chip.words[1] &= static_cast<std::uint16_t>(~0x2000u);
     }
     if (f.absent) return TMP11x::Status::Error(TMP11x::Err::I2C_NACK_ADDR, "No device at address");
-    if (f.shortAt && f.counts.reads == f.shortAt) {
+    f.injectShortRead();
+    return TMP11x::test::FakeTmp11xBus::writeRead(addr, tx, length, rx, capacity, timeout, &f.bus);
+  }
+
+  static TMP11x::Status receive(std::uint8_t addr, std::uint8_t* rx, std::size_t length,
+                                std::size_t& received, std::uint32_t timeout, void* user) {
+    auto& f = *static_cast<Fixture*>(user);
+    received = 0;
+    f.increment(f.counts.reads);
+    f.increment(f.counts.retainedReads);
+    if (f.absent) return TMP11x::Status::Error(TMP11x::Err::I2C_NACK_ADDR, "No device at address");
+    f.injectShortRead();
+    return TMP11x::test::FakeTmp11xBus::receive(addr, rx, length, received, timeout, &f.bus);
+  }
+
+  void injectShortRead() {
+    if (shortAt && counts.reads == shortAt) {
       TMP11x::test::TransferOutcome fault{};
       fault.receivedBytes = 1;
       fault.consumeOnFailure = true;
-      f.bus.script.push_front(fault);
+      bus.script.push_front(fault);
     }
-    return TMP11x::test::FakeTmp11xBus::writeRead(addr, tx, length, rx, capacity, timeout, &f.bus);
   }
 
   TMP11x::TMP11x device;

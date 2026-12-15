@@ -365,6 +365,7 @@ void optionalFrames() {
     }
     const auto counts = f.adapter.snapshot();
     CHECK(counts.dataWrites == unsigned(enabled.generalCallReset) && counts.pointerWrites == 0);
+    CHECK(counts.retainedReads == unsigned(enabled.retainedTemperature));
     CHECK(counts.reads == unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
     CHECK(f.wire.halCalls == counts.reads && f.wire.begins == counts.dataWrites);
   }
@@ -400,6 +401,7 @@ void receiveFailures() {
   CHECK(partial.words.i2cReceive(0x48, partial.rx.data(), 2, count, 1000, &partial.adapter)
             .is(Err::I2C_SHORT_TRANSFER));
   CHECK(count == 1 && partial.rx[0] == 0x80 && partial.rx[1] == 0xB2);
+  CHECK(partial.adapter.snapshot().retainedReads == 1 && !partial.adapter.snapshot().pointerWrites);
   partial.checkRetired();
 
   Fixture staged({true, true, true});

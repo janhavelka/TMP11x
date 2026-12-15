@@ -5,10 +5,10 @@ R2 session=37 seq=4 req=1 cmd=unique-id type=row index=2 model=TMP117 addr=72 id
 R2 session=37 seq=5 req=1 cmd=unique-id type=row index=3 model=TMP117 addr=72 id=279 reg=SHADOW shadow=2 ptr=6 raw=8738 at=100 *823f2100
 R2 session=37 seq=6 req=1 cmd=unique-id type=row index=4 model=TMP117 addr=72 id=279 reg=SHADOW shadow=3 ptr=8 raw=17476 at=100 *cdbf5f46
 R2 session=37 seq=7 req=1 cmd=unique-id type=end index=5 model=TMP117 addr=72 id=279 status=OK detail=0 rows=5 shadows=3 failed_ptr=null provenance=UNKNOWN *65dfaeff
-R2 session=37 seq=8 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=5 data_writes=0 reads=5 mux_writes=0 saturated=0 *7e599db9
+R2 session=37 seq=8 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=5 data_writes=0 reads=5 retained_reads=0 mux_writes=0 saturated=0 *8ad74b8e
 R2 session=37 seq=9 req=3 cmd=unique-id type=row index=0 model=TMP117 addr=72 id=279 reg=DEVICE_ID ptr=15 raw=279 at=100 group=TMP117_LIKE compatible=1 revision=0 *eabfdf6c
 R2 session=37 seq=10 req=3 cmd=unique-id type=row index=1 model=TMP117 addr=72 id=279 reg=EEPROM_UL ptr=4 raw=0 at=100 unlocked=0 busy=0 *0100003d
 R2 session=37 seq=11 req=3 cmd=unique-id type=row index=2 model=TMP117 addr=72 id=279 reg=SHADOW shadow=1 ptr=5 raw=4369 at=100 *3ee9b8c4
 R2 session=37 seq=12 req=3 cmd=unique-id type=row index=3 model=TMP117 addr=72 id=279 reg=SHADOW shadow=2 ptr=6 raw=8738 at=100 *551e8f8e
 R2 session=37 seq=13 req=3 cmd=unique-id type=end index=4 model=TMP117 addr=72 id=279 status=I2C_SHORT_TRANSFER detail=1 rows=4 shadows=2 failed_ptr=8 provenance=UNKNOWN *01c0a098
-R2 session=37 seq=14 req=4 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=10 data_writes=0 reads=10 mux_writes=0 saturated=0 *bdac1328
+R2 session=37 seq=14 req=4 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=10 data_writes=0 reads=10 retained_reads=0 mux_writes=0 saturated=0 *b383009d

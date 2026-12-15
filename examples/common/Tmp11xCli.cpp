@@ -84,6 +84,7 @@ constexpr Route routes[] = {
     {"read", "--fresh", true}, {"identity", "", true}, {"config", "", true},
     {"status", "", true}, {"dump", "", true}, {"eeprom", "", true}, {"discover", "", true},
     {"unique-id", "", true, Protocol::V2},
+    {"read-retained", "", true, Protocol::V2},
     {"power-on-image", "witnessed-reload same-target stable-power exclusive no-writes", false, Protocol::V2},
     {"compare-defaults", "ID FIELDS MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},
     {"adopt", "MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET", false, Protocol::V2},
@@ -325,12 +326,18 @@ void Cli::completeLine() {
     if (name == "version") metadata();
     else if (name == "help") help(reply_, platform_.protocol);
     else if (route.observation) {
-      const bool live = name == "read" || name == "identity" || name == "config" || name == "status" ||
-                        name == "dump" || name == "eeprom" || name == "unique-id" || name == "discover";
+      const bool live = name == "read" || name == "read-retained" || name == "identity" ||
+                        name == "config" || name == "status" || name == "dump" || name == "eeprom" ||
+                        name == "unique-id" || name == "discover";
       if (live && (watch_.remaining || trace_.token)) {
         reply_.status = TMP11x::Status::Error(TMP11x::Err::BUSY, "Device is owned");
       } else {
         observe(device_, platform_, command_, name == "read" && count == 5, reply_);
+        if (name == "caps" && platform_.protocol == Protocol::V2 && reply_.status.ok()) {
+          const auto binding = currentBinding();
+          reply_.terminal.flag("retained_temp", device_.isBound() && binding.i2cReceive &&
+              binding.receiveScope != TMP11x::ReceiveScope::ALERT_RESPONSE_ONLY);
+        }
       }
     } else {
       reply_.status = operate(name, words + 4, count - 4);

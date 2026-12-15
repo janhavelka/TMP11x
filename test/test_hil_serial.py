@@ -147,6 +147,39 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual(hil.main(["dry-run", "--model", "TMP116N", *options]), 2)
             opened.assert_not_called()
 
+    def test_retained_temp_permissions_and_preflight(self):
+        options = ["--retained-temp", "--adopt", *ADOPT]
+        args = hil.parser().parse_args(self.argv + options)
+        scope = {**FIELDS, "exclusive": "yes"}
+        for encode in (grant, lambda fields: json.dumps(fields).encode()):
+            hil.check_grant(encode(scope), args)
+            for narrow in (FIELDS, {**scope, "campaigns": "volatile"}):
+                with self.assertRaises(hil.Blocked):
+                    hil.check_grant(encode(narrow), args)
+        prose = b"Exclusive observation with adoption and retained TEMP."
+        review = {"grant_sha256": sha256(prose).hexdigest(), "note": "100 kHz direct",
+                  "scope": scope, "bus_hz": 100000, "poll_ready": False, "trial_cycle": None, "adopt": ADOPT}
+        with self.assertRaisesRegex(hil.Blocked, "retained_temp"):
+            hil.check_grant(prose, args, json.dumps(review).encode())
+        review["retained_temp"] = True
+        hil.check_grant(prose, args, json.dumps(review).encode())
+        for original, change in ((prose + b" Changed.", {}), (prose, {"retained_temp": 1}),
+                                 (prose, {"retained_temp": False}), (prose, {"scope": FIELDS})):
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(original, args, json.dumps({**review, **change}).encode())
+        self.original.write_bytes(grant(scope))
+        with patch.object(hil, "open_port") as opened:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(self.argv + options), 2)
+            self.assertIn("protocol 2 observation image", json.loads(out.getvalue())["reason"])
+            dry = ["dry-run", "--model", "TMP117"]
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(dry + options), 0)
+            self.assertEqual(json.loads(out.getvalue())["commands"], hil.observation_commands(2, ADOPT, True))
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(hil.main(dry + ["--retained-temp"]), 2)
+            opened.assert_not_called()
+
     def test_adoption_grant_and_v1_refusal(self):
         self.args.adopt = ADOPT
         prose = b"Observe and adopt this profile on the isolated s2 fixture, TMP117 COM17 at 0x48."
@@ -472,7 +505,7 @@ class SerialTests(unittest.TestCase):
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
                            bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1, trace_caps=None,
-                           protocol=1, adopt=None, power_on=False):
+                           protocol=1, adopt=None, power_on=False, retained=None):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -496,6 +529,10 @@ class SerialTests(unittest.TestCase):
             caps.extend(trace_caps)
         def frame(tokens):
             if protocol == 2:
+                if "cmd=xfer" in tokens and not any(t.startswith("retained_reads=") for t in tokens):
+                    tokens = [*tokens, "retained_reads=0"]
+                if "cmd=caps" in tokens and not any(t.startswith("retained_temp=") for t in tokens):
+                    tokens = [*tokens, f"retained_temp={int(bool(retained))}"]
                 if "cmd=eeprom" in tokens:
                     tokens = ["cmd=unique-id" if t == "cmd=eeprom" else t for t in tokens]
                     if "type=end" in tokens:
@@ -510,6 +547,16 @@ class SerialTests(unittest.TestCase):
                                alert="open", adopt=adopt)
         if power_on:
             args.power_on_image, args.compare_defaults = WITNESS, DEFAULTS
+        if retained is not None:
+            args.retained_temp = True
+            caps = next(row for row in records if "cmd=caps" in row).copy()
+            caps[2:4] = ["seq=4", "req=2"]
+            caps[9] = "id=null"
+            records[1][-1] = "last_req=3"
+            for tokens in records[1:]:
+                tokens[2] = "seq=" + str(int(tokens[2][4:]) + 1)
+                tokens[3] = "req=" + str(int(tokens[3][4:]) + 1)
+            records.insert(1, caps)
         data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
@@ -552,7 +599,7 @@ class SerialTests(unittest.TestCase):
                     f"status=OK detail=0 rows=0 {fields}").encode()
             return body + b" *" + checksum(body) + b"\n"
         def counts(n):
-            return f"pointer_writes={n} data_writes=0 reads={n} mux_writes=0 saturated=0"
+            return f"pointer_writes={n} data_writes=0 reads={n} retained_reads=0 mux_writes=0 saturated=0"
         before = terminal(33, 16, "xfer", counts(18))
         end = terminal(34, 17, "adopt", "config_raw=0 config_at=110 high_raw=0 high_at=111 low_raw=0 low_at=112 "
                        "offset_raw=13107 offset_at=113 failed_ptr=null observed_flags=0 possible_loss=0 live_match=1 "
@@ -580,6 +627,46 @@ class SerialTests(unittest.TestCase):
                 with self.assertRaises(hil.Blocked):
                     asyncio.run(run)
                 self.assertFalse(port.frames)
+
+    def test_retained_temp_replay_and_refusals(self):
+        # Insert a passive capability check before the observation baseline.
+        # The baseline adds 18 reads before adoption and the TEMP pair.
+        stored = Path(__file__).with_name("cli") / "retained-temp.golden"
+        suffix = bytearray()
+        for line in stored.read_text().splitlines()[1:14]:
+            tokens = line.rsplit(" *", 1)[0].split()
+            tokens[2] = "seq=" + str(int(tokens[2][4:]) + 32)
+            tokens[3] = "req=" + str(int(tokens[3][4:]) + 16)
+            for i, t in enumerate(tokens):
+                key, _, value = t.partition("=")
+                if key in ("reads", "pointer_writes"):
+                    tokens[i] = key + "=" + str(int(value) + 18)
+                elif key == "id":
+                    tokens[i] = "id=279"
+                elif key in ("cycle", "config_raw", "offset_raw"):
+                    tokens[i] = key + ("=13107" if key == "offset_raw" else "=0")
+                elif (key == "at" or key.endswith("_at")) and value != "null":
+                    tokens[i] = key + "=" + str(int(value) + 100)
+            body = " ".join(tokens).encode()
+            suffix.extend(body + b" *" + checksum(body) + b"\n")
+        profile = ADOPT
+        with patch.object(hil.secrets, "randbelow", return_value=54):
+            for supported, admitted in ((True, True), (False, True), (True, False)):
+                port, summary, run = self.observation_replay(protocol=2, adopt=profile, retained=supported, suffix=suffix)
+                if admitted:
+                    summary["image"]["route_classes"].append("retained-temp")
+                if not supported or not admitted:
+                    with self.assertRaises(hil.Blocked):
+                        asyncio.run(run)
+                    self.assertNotIn(b" identity ", port.frames)
+                    if not admitted:
+                        self.assertFalse(port.frames)
+                    continue
+                self.assertTrue(asyncio.run(run))
+                sent = [" ".join(line.decode().split()[3:-1]) for line in port.frames.splitlines()]
+                self.assertEqual(["version (bootstrap)", *sent[1:]], hil.observation_commands(2, profile, True))
+                self.assertEqual(summary["suites"], {"observe": "PASS", "adopt": "PASS", "retained-temp": "PASS"})
+                self.assertEqual(summary["retained_temp"]["final"]["retained_reads"], "1")
 
     def test_serial_framing_follows_the_image_before_bootstrap(self):
         with patch.object(hil.secrets, "randbelow", return_value=54):

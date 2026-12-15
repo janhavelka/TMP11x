@@ -1,5 +1,5 @@
 R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12
 R2 session=37 seq=2 req=1 cmd=version type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *b6fd424d
 R2 session=37 seq=3 req=0 cmd=null type=error index=0 model=TMP117 addr=72 id=null reason=envelope *cffc0879
-R2 session=37 seq=4 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 mux_writes=0 saturated=0 *ee95bbd8
+R2 session=37 seq=4 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *19e97c8d
 R2 session=37 seq=5 req=3 cmd=version type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=3 *58cc8cb1

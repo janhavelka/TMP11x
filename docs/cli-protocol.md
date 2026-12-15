@@ -20,7 +20,8 @@ The shared CLI fixes `Platform::protocol` at construction. Board builds
 default to v1. The compiled host fixture accepts `--protocol 2` before
 boot. Both versions support the common commands below. V2 also offers
 [`unique-id`](cli-observations.md#raw-unique-id-words),
-[verify-only adoption](#verify-only-adoption) and
+[verify-only adoption](#verify-only-adoption),
+[retained TEMP](#retained-temp) and
 [witnessed power-on capture](#witnessed-power-on-capture). A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
@@ -78,6 +79,7 @@ Commands and arguments are case-sensitive. Each line in this table is exhaustive
 | --- | --- |
 | `help`, `version`, `model`, `addr`, `caps`, `health`, `settings`, `jobs`, `bus`, `latest`, `xfer` | Passive, zero sensor transfers. Settings describes the desired profile and its trust. Latest preserves the cached acquisition evidence. Jobs observes the driver's last serviced slot even after its deadline. Xfer reports software attempts since boot, including failures. |
 | `read` | One TEMP observation. A bound-only register read consumes DATA_READY and leaves the managed cache untouched. A successful managed latest acquisition publishes its sample with no proof of a new conversion. |
+| `read-retained` (v2 only) | One two-byte receive at the bound address with no pointer write. Requires a verified managed acquisition that still owns TEMP. No arguments. |
 | `read --fresh` | One bounded synchronous continuous-mode try through the driver. Requires managed mode and readiness evidence. No implicit trigger, wait loop or profile change. |
 | `identity`, `config`, `status` | One addressed ID or CONFIG read. CONFIG acknowledges DATA_READY and, in alert mode, comparator flags. Retained software alert evidence is available alongside the observation. |
 | `dump` | One sequential identity-first register snapshot, up to ten words. A failure stops acquisition and retains earlier evidence. |
@@ -129,6 +131,33 @@ A continuous-fresh operation record includes `ready_at_admission`. A successful 
 Synchronous begin, recover, reset, setting and one-shot replies include `write_attempts` when the adapter supplies unsaturated counters across the driver call. The count includes failed attempts. Missing or saturated evidence yields null. The cycle trial compares this count with the change in since-boot counters, including when a command returns a logical failure.
 
 Protocol-v1 EEPROM routes observe volatile shadows. v1.0.0 provides no commissioning or bus-command route: there is no EEPROM programming, raw write, general-call reset or alert-response route. The runner's opt-in cycle trial restores the original cycle through the guarded settings API and verifies the stable profile, including any unmanaged offset. [Trial and restoration](testing.md#serial-acquisition-and-dry-run) · [Lifecycle and campaign contract](prompts/CLI_CONTRACT.md)
+
+### Retained TEMP
+
+On v2, `caps retained_temp=1` means the binding supports a two-byte
+receive. It says nothing about the current pointer. With uninterrupted
+exclusive access, first acquire a managed sample using `read` or a
+successful read job. Take the job result before issuing `read-retained`.
+The CLI requires initialization and VERIFIED settings on all six models.
+A bound-only diagnostic TEMP read cannot qualify. A watch, held trace,
+active job or unclaimed result blocks the command.
+
+Each success publishes a LATEST sample with `fresh=0 cleared=8192`.
+A later conversion may change the raw word between the two acquisitions.
+A short receive preserves the previous cache and reports `valid=0`,
+`raw=null at=null possible_cleared=8192`. No retry or pointer write
+follows. Another retained receive requires an uninterrupted selection.
+A failed transfer, diagnostic, write, reset or route change ends it.
+Report route changes with `invalidateRetainedPointer()` and outside access
+or power loss with `invalidate`. Never reuse a previous connection's
+pointer assumption.
+
+V2 `xfer` separates `reads` (combined reads) and `retained_reads`
+(receive-only TEMP attempts). A successful retained read increments only
+the latter. V1 has neither this field nor the command. The
+[transcript](../test/cli/retained-temp.golden) includes a short receive,
+a local refusal and a new TEMP selection by a job.
+[Fixture and runner checks](testing.md#run-the-compiled-cli-fixture)
 
 ### Witnessed power-on capture
 

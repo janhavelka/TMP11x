@@ -18,6 +18,14 @@ requires exclusive scope and the owner's reload assertions. It runs
 without the usual CONFIG and TEMP baseline. Both selections reject v1
 before port open. No reload or programming authority follows from either.
 
+The [retained TEMP check](cli-protocol.md#retained-temp) requires v2
+with both `observe` and `retained-temp` image classes. The runner checks
+the image before opening a port and the live receive capability before
+sensor access. It requires exclusive observation scope on the direct
+route. No accepted board image implements this selection yet. The host
+fixture enables its receive callback separately. Default board permissions
+and all v1 requests remain unchanged.
+
 Use the session header or passive session-zero `version` bootstrap. Match `protocol=1`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
 
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.

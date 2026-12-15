@@ -1,5 +1,5 @@
 R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12
-R2 session=37 seq=2 req=1 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 mux_writes=0 saturated=0 *c208f891
+R2 session=37 seq=2 req=1 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *97d6d0f6
 R2 session=37 seq=3 req=2 cmd=power-on-image type=row index=0 model=TMP117 addr=72 id=279 ptr=15 reg=DEVICE_ID raw=279 counts=null at=5 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *aec69259
 R2 session=37 seq=4 req=2 cmd=power-on-image type=row index=1 model=TMP117 addr=72 id=279 ptr=4 reg=EEPROM_UL raw=0 counts=null at=10 cleared=0 trust=UNKNOWN generation=0 startup_proven=1 *5a6b6758
 R2 session=37 seq=5 req=2 cmd=power-on-image type=row index=2 model=TMP117 addr=72 id=279 ptr=1 reg=CONFIG raw=256 counts=null at=12 cleared=57344 trust=UNKNOWN generation=0 startup_proven=1 *5725cc0d
@@ -10,12 +10,12 @@ R2 session=37 seq=9 req=2 cmd=power-on-image type=row index=6 model=TMP117 addr=
 R2 session=37 seq=10 req=2 cmd=power-on-image type=row index=7 model=TMP117 addr=72 id=279 ptr=7 reg=OFFSET raw=0 counts=0 at=22 cleared=0 trust=UNKNOWN generation=0 startup_proven=1 *ee5828eb
 R2 session=37 seq=11 req=2 cmd=power-on-image type=row index=8 model=TMP117 addr=72 id=279 ptr=8 reg=EEPROM3 raw=17476 counts=null at=24 cleared=0 trust=UNKNOWN generation=0 startup_proven=1 *4c4e6506
 R2 session=37 seq=12 req=2 cmd=power-on-image type=end index=9 model=TMP117 addr=72 id=279 status=OK detail=0 rows=9 failed_ptr=null possible_cleared=0 pending_high=0 pending_low=0 alert_loss=0 mixed=0 therm_high=null last_config_at=12 last_config_source=8 first_source=null first_mode=null first_generation=null first_at=null qualified=1 *b1057e42
-R2 session=37 seq=13 req=3 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=9 data_writes=0 reads=9 mux_writes=0 saturated=0 *f681bde2
+R2 session=37 seq=13 req=3 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=9 data_writes=0 reads=9 retained_reads=0 mux_writes=0 saturated=0 *03ff7cbf
 R2 session=37 seq=14 req=4 cmd=compare-defaults type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 image_req=2 selected_fields=15 matching_fields=13 *046e5459
-R2 session=37 seq=15 req=5 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=9 data_writes=0 reads=9 mux_writes=0 saturated=0 *78edcd82
-R2 session=37 seq=16 req=6 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=9 data_writes=0 reads=9 mux_writes=0 saturated=0 *af430b9a
+R2 session=37 seq=15 req=5 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=9 data_writes=0 reads=9 retained_reads=0 mux_writes=0 saturated=0 *6828231f
+R2 session=37 seq=16 req=6 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=9 data_writes=0 reads=9 retained_reads=0 mux_writes=0 saturated=0 *bf773327
 R2 session=37 seq=17 req=7 cmd=power-on-image type=row index=0 model=TMP117 addr=72 id=279 ptr=15 reg=DEVICE_ID raw=279 counts=null at=32 cleared=0 trust=UNKNOWN generation=0 startup_proven=1 *22e2a7aa
 R2 session=37 seq=18 req=7 cmd=power-on-image type=row index=1 model=TMP117 addr=72 id=279 ptr=4 reg=EEPROM_UL raw=0 counts=null at=34 cleared=0 trust=UNKNOWN generation=0 startup_proven=1 *f7be4a94
 R2 session=37 seq=19 req=7 cmd=power-on-image type=end index=2 model=TMP117 addr=72 id=279 status=I2C_SHORT_TRANSFER detail=1 rows=2 failed_ptr=1 possible_cleared=57344 pending_high=0 pending_low=0 alert_loss=1 mixed=0 therm_high=null last_config_at=12 last_config_source=8 first_source=null first_mode=null first_generation=null first_at=null qualified=0 reason=Incomplete_fixture_read *ba1a0721
-R2 session=37 seq=20 req=8 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=12 data_writes=0 reads=12 mux_writes=0 saturated=0 *ea3997b7
+R2 session=37 seq=20 req=8 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=12 data_writes=0 reads=12 retained_reads=0 mux_writes=0 saturated=0 *7c70855c
 R2 session=37 seq=21 req=9 cmd=compare-defaults type=end index=0 model=TMP117 addr=72 id=279 status=RESULT_NOT_AVAILABLE detail=0 rows=0 image_req=2 selected_fields=15 matching_fields=0 reason=No_image_for_this_request *58c5c0d6

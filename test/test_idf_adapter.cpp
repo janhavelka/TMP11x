@@ -218,6 +218,7 @@ void optionalFrames() {
     if (enabled.retainedTemperature) CHECK(count == 2 && rx[1] == 0x80 && f.sdk.lastTimeout == 2);
     const auto counts = f.bus.snapshot();
     CHECK(counts.dataWrites == unsigned(enabled.generalCallReset) && counts.pointerWrites == 0);
+    CHECK(counts.retainedReads == unsigned(enabled.retainedTemperature));
     CHECK(counts.reads == unsigned(enabled.alertResponse) + unsigned(enabled.retainedTemperature));
     CHECK(f.sdk.selectCalls == counts.reads + counts.dataWrites && f.sdk.trace.size() == f.sdk.selectCalls);
   }
@@ -250,6 +251,7 @@ void receiveFailures() {
   f.sdk.receivedBytes = 1;
   CHECK(f.words.i2cReceive(0x48, rx, 2, count, 1000, &f.bus).is(Err::I2C_SHORT_TRANSFER));
   CHECK(count == 1 && rx[0] == 0x91 && f.bus.retired());
+  CHECK(f.bus.snapshot().retainedReads == 1 && !f.bus.snapshot().pointerWrites);
 }
 
 void dispatchAndBudget() {

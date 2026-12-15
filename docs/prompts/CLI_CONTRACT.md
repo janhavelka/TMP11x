@@ -20,6 +20,7 @@ freezes arguments and output fields; do not create competing `average`,
 | `power-on-image`, `compare-defaults` (v2) | Require [explicit witnessed reload and ownership assertions](../cli-protocol.md#witnessed-power-on-capture). Check identity and guard before CONFIG. Preserve partial words and flag evidence. Compare only a qualified capture by request number with no I2C. Serial requires exclusive observation scope. Reload needs separate authority. |
 | `adopt`, `job start adopt` (v2) | Under observation authority, [verify the explicit profile](../cli-protocol.md#verify-only-adoption) with no data writes. Report partial evidence and possible CONFIG flag loss on failure. Only a complete live match installs the candidate. No stored-default claim. |
 | `read` | Read the latest TEMP register through the driver; clears DATA_READY and does not by itself establish freshness. |
+| `read-retained` (v2) | [Two-byte TEMP receive](../cli-protocol.md#retained-temp) under uninterrupted ownership after verified managed acquisition. No pointer write, fallback or freshness claim. A failed transfer preserves cache and loses selection. |
 | `read --fresh` | Bounded continuous-mode try-fresh acquisition using owned hardware evidence; no conversion trigger or mode change. Return not-ready when unproven. |
 | `identity`, `config`, `status`, `dump`, `eeprom` | Explicit register reads. Report CONFIG/TEMP flag consumption and retained alert evidence; multi-register dumps first verify family identity, stopping on error/mismatch. Sequential observations are not atomic snapshots; EEPROM reads observe shadows. |
 | `unique-id` (v2) | Under observation authority, return the [raw shadow rows](../cli-observations.md#raw-unique-id-words) in model order with unknown provenance. Use the same identity and lock reads as `eeprom`. Never derive the ledger key or unit continuity from these words. |
@@ -34,7 +35,7 @@ freezes arguments and output fields; do not create competing `average`,
 | `trace-ready N INTERVAL_US DEADLINE_US` | Acquire ownership without I2C. The serial owner schedules one checked CONFIG read per due turn, including while output stalls. Every read clears DATA_READY and can clear alert latches. |
 | `trace-page ID PAGE`, `trace-release ID` | Pull an immutable bounded page or release the held result without I2C. The boot nonce and admission request identify a trace. Capture status survives a successful retrieval. |
 | `stop` | Bus-silent stop/cancel of watch or campaign scheduling; record partial hardware effects. Any restoration uses a separately declared guarded operation, never hidden inside stop. |
-| `xfer` | Bus-silent adapter attempt counters since boot: pointer-write, sensor data-write, read and authorized mux-route attempts, session ID and overflow/saturation. Includes health-neutral traffic; never reset invisibly. |
+| `xfer` | Bus-silent adapter attempt counters since boot: pointer-write, sensor data-write, read and authorized mux-route attempts, session ID and overflow/saturation. V2 separates `retained_reads` from combined `reads`. Include health-neutral traffic and never reset invisibly. |
 
 `jobs` renders the driver's passive operation snapshot. Repeated queries
 show the stored slot state and identity even when an active deadline has

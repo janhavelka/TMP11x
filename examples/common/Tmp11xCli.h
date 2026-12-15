@@ -12,6 +12,7 @@ namespace tmp11x_cli {
 struct Counters {
   std::uint32_t pointerWrites{}, dataWrites{}, reads{}, muxWrites{};
   bool saturated{};
+  std::uint32_t retainedReads{};  ///< Two-byte TEMP receives included in reads.
 };
 
 /// Wire format fixed before boot. Selecting a format grants no device permissions.

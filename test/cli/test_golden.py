@@ -62,6 +62,22 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "retained-temp":
+        by_req = {int(end["req"]): end for end in ends}
+        for request in (11, 30):
+            sample = by_req[request]
+            assert sample["status"] == "OK" and sample["source"] == "LATEST" and sample["fresh"] == "0"
+            assert sample["counts"] == "-128" and sample["cleared"] == "8192"
+        assert by_req[20]["status"] == "I2C_SHORT_TRANSFER" and by_req[20]["possible_cleared"] == "8192"
+        assert by_req[22]["at"] == by_req[18]["at"] and by_req[13]["at"] == by_req[11]["at"]
+        assert by_req[23]["status"] == by_req[33]["status"] == "MEASUREMENT_NOT_READY"
+        assert by_req[28]["status"] == "BUSY"
+        op, = (r for r in records if r["type"] == "operation")
+        assert op["req"] == "29" and op["op_status"] == "OK" and op["callbacks"] == "1"
+        counts = [end for end in ends if end["cmd"] == "xfer"]
+        assert [(int(c["reads"]), int(c["retained_reads"])) for c in counts] == [
+            (0, 0), (6, 0), (6, 0), (7, 0), (7, 1), (7, 1), (8, 1), (8, 2), (8, 2), (9, 3), (10, 3)]
+        assert all(c["pointer_writes"] == c["reads"] and c["data_writes"] == c["mux_writes"] == "0" for c in counts)
     elif name == "power-on-image":
         image, comparison, interrupted, stale = ends[1], ends[3], ends[6], ends[8]
         assert [int(r["ptr"]) for r in records if r["req"] == "2" and r["type"] == "row"] == [15, 4, 1, 2, 3, 5, 6, 7, 8]
@@ -231,6 +247,8 @@ if __name__ == "__main__":
     trial(sys.argv[1], "operations", [])
     trial(sys.argv[1], "protocol2", ["--protocol", "2"], protocol=2)
     trial(sys.argv[1], "adopt", ["--protocol", "2", "--stimulus", "continuous", "--short-at", "3"], protocol=2)
+    trial(sys.argv[1], "retained-temp", ["--protocol", "2", "--retained-temp", "1", "--stimulus", "continuous",
+                                         "--short-at", "10"], protocol=2)
     trial(sys.argv[1], "power-on-image", ["--protocol", "2", "--stimulus", "continuous", "--short-at", "12"], protocol=2)
     for model, short_at in (("TMP116N", "12"), ("TMP117", "10")):
         trial(sys.argv[1], "unique-id-" + model, ["--protocol", "2", "--model", model, "--short-at", short_at],

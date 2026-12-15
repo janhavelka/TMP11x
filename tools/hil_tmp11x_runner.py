@@ -15,7 +15,7 @@ from hil_tmp11x_soak import run_ready_soak
 from hil_tmp11x_adoption import ADMISSION_ERRORS, candidate_settings, check_adoption
 from hil_tmp11x_observations import (
     SCAN_COMMANDS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
-    check_scan, expect, nullable_integer as _nullable_integer, observation_steps,
+    check_scan, decode_id, expect, nullable_integer as _nullable_integer, observation_steps,
 )
 
 OBSERVATIONS = ("version", "model", "addr", "caps", "health", "settings", "jobs", "bus",
@@ -72,6 +72,20 @@ class PowerOnReply:
             return False
         end = self.comparison
         return end is None or (end["status"] == "OK" and end["matching_fields"] == end["selected_fields"])
+
+
+@dataclass
+class RetainedReply:
+    initial: dict[str, str]
+    ordinary: dict[str, str]
+    after_ordinary: dict[str, str]
+    retained: dict[str, str] | None = None
+    final: dict[str, str] | None = None
+    latest: dict[str, str] | None = None
+
+    @property
+    def ok(self):
+        return self.retained is not None and self.retained["status"] == "OK"
 
 
 @dataclass
@@ -157,6 +171,29 @@ def _check_ordinary_read(sample):
             raise ProtocolError("expected latest sample without freshness evidence")
         integer(sample, "offset_state", 0, 3)
         _nullable_integer(sample, "offset_counts", -32768, 32767)
+
+
+def _check_retained_sample(sample, model, generation, attempts):
+    """Both TEMP operations publish LATEST. A failure may consume READY without a sample."""
+    _check_ordinary_read(sample)
+    status = sample["status"]
+    if status == "OK":
+        expect(sample, valid=1, source="LATEST", fresh=0, trust="VERIFIED", generation=generation,
+               offset_state=int(model in TMP116_MODELS), offset_counts="null")
+        integer(sample, "at", 0, U32_MAX)
+    else:
+        expect(sample, valid=0)
+        if {"counts", "source", "fresh", "trust", "generation", "offset_state", "offset_counts"} & sample.keys():
+            raise ProtocolError("failed TEMP read published sample fields")
+    if "ptr" in sample or "reg" in sample:
+        raise ProtocolError("expected a managed TEMP acquisition")
+    # Adapter budget or routing failures can precede physical dispatch.
+    if status in TRANSPORT_ERRORS:
+        valid = attempts == 1 or (attempts == 0 and status != "I2C_SHORT_TRANSFER")
+    else:
+        valid = attempts == int(status == "OK")
+    if not valid:
+        raise ProtocolError("TEMP attempt count contradicts status")
 
 
 @dataclass
@@ -344,6 +381,7 @@ class ObservationSession:
         self._deadline = math.inf
         self._last_counts = None
         self._counter_error = None
+        self._retained_reads = None
 
     async def _bounded(self, action, *args):
         if self._failed or self._busy:
@@ -439,6 +477,62 @@ class ObservationSession:
         if command == "unique-id":
             self._check_observation(command, reply, cached_id, None)
         return reply
+
+    async def run_retained_temp(self, *, verify_scope=None) -> RetainedReply:
+        """Prime TEMP with an ordinary managed read and check one receive on the same connection."""
+        if not self.session:
+            raise ProtocolError("connect before sending a request")
+        if self.expected.protocol != 2:
+            raise ValueError("read-retained requires protocol 2")
+        return await self._bounded(self._retained_temp, verify_scope)
+
+    async def _retained_temp(self, verify_scope):
+        target = self._last_reported_id
+        model = self.expected.model
+        group = "TMP116" if model in TMP116_MODELS else "TMP117_LIKE"
+        if target == "null" or decode_id(int(target))[0] != group:
+            raise ProtocolError("retained TEMP requires a compatible verified target")
+
+        async def query(command, **kwargs):
+            end = (await self._request(command, **kwargs)).terminal
+            expect(end, id=target)
+            return end
+
+        support = int(model not in TMP116_MODELS)
+        expect(await query("caps"), status="OK", retained_temp=1, offset=support,
+               addressed_reset=support, eeprom_words=4 - support)
+        expect(await query("health"), status="OK", initialized=1)
+        settings = await query("settings")
+        expect(settings, status="OK", trust="VERIFIED", dirty_reason=0, affected=0)
+        generation = integer(settings, "generation", 0, U32_MAX)
+        initial = await query("xfer")
+        before = self._direct_observation_counts(initial)
+        if verify_scope:
+            verify_scope()
+        ordinary = await query("read")
+        after = await query("xfer")
+        counts = self._direct_observation_counts(after)
+        _check_retained_sample(ordinary, model, generation, counts["reads"] - before["reads"])
+        result = RetainedReply(initial, ordinary, after)
+        if ordinary["status"] != "OK":
+            return result
+        if verify_scope:
+            verify_scope()
+        result.retained = await query("read-retained")
+        result.final = await query("xfer", allow_retained=True)
+        if self._direct_observation_counts(result.final) != counts:
+            raise ProtocolError("unexpected combined transfer during retained TEMP")
+        attempts = int(result.final["retained_reads"]) - int(after["retained_reads"])
+        _check_retained_sample(result.retained, model, generation, attempts)
+        if result.ok and (int(result.retained["at"]) - int(ordinary["at"])) & 0x80000000:
+            raise ProtocolError("retained TEMP timestamp went backwards")
+        result.latest = await query("latest")
+        if "possible_cleared" in result.latest:
+            raise ProtocolError("cache query cannot consume DATA_READY")
+        expected = result.retained if result.ok else ordinary
+        keys = ("raw", "counts", "at", "source", "fresh", "trust", "generation", "offset_state", "offset_counts")
+        expect(result.latest, status="OK", valid=1, cleared=0, **{key: expected[key] for key in keys})
+        return result
 
     async def run_power_on_image(self, *witness, compare=None, verify_scope=None) -> PowerOnReply:
         """Capture before initialization. Only compare this request's qualified image."""
@@ -549,7 +643,7 @@ class ObservationSession:
                                     sleep=self._poll_sleep, snapshot_ms=snapshot_ms, sink=sink,
                                     poll_ms=poll_ms)
 
-    def _record_counts(self, record):
+    def _record_counts(self, record, allow_retained=False):
         # A later snapshot in this boot cannot repair earlier lost evidence.
         if self._counter_error is not None:
             return
@@ -561,6 +655,15 @@ class ObservationSession:
                 raise ProtocolError("since-boot transfer counter decreased")
             if counts["pointer_writes"] != counts["reads"]:
                 raise ProtocolError("combined word-read attempt counters disagree")
+            if self.expected.protocol == 2:
+                retained = integer(record, "retained_reads", 0, U32_MAX - 1)
+                if counts["reads"] + retained >= U32_MAX:
+                    raise ProtocolError("aggregate adapter read counter reached saturation")
+                if self._retained_reads is not None and not 0 <= retained - self._retained_reads <= int(allow_retained):
+                    raise ProtocolError("unexpected retained TEMP counter change")
+                self._retained_reads = retained
+            elif "retained_reads" in record:
+                raise ProtocolError("v1 cannot report retained TEMP")
             self._last_counts = counts
         except ProtocolError as error:
             self._counter_error = str(error)
@@ -590,6 +693,8 @@ class ObservationSession:
             if status == "OK":
                 supported = int(model not in TMP116_MODELS)
                 expect(end, offset=supported, addressed_reset=supported, eeprom_words=4 - supported)
+                if self.expected.protocol == 2:
+                    integer(end, "retained_temp", 0, 1)
             return 0, 0
         elif command == "config":
             check_config(end, protocol=self.expected.protocol)
@@ -679,7 +784,7 @@ class ObservationSession:
                 result.accept_stop(await self._request("stop", watch=result))
         return result
 
-    async def _request(self, command, *args, watch=None):
+    async def _request(self, command, *args, watch=None, allow_retained=False):
         request = self.last_request + 1
         await self._send(encode_request(self.session, request, command, *args, protocol=self.expected.protocol))
         self.last_request = request
@@ -699,7 +804,7 @@ class ObservationSession:
                 raise ProtocolError("reported device ID changed within the reply")
             if record["type"] == "end":
                 if command == "xfer" and record["status"] == "OK":
-                    self._record_counts(record)
+                    self._record_counts(record, allow_retained)
                 if command == "version" and record["status"] == "OK":
                     self.expected.check_version(record)
                     if record["last_req"] != str(request) or rows:
@@ -810,11 +915,15 @@ class _ClockedFixtureInput:
 
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
-                           stimulus_period_us=None, reset_image=None, absent=False, protocol=1):
+                           stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if protocol != 1:
         options += ["--protocol", str(protocol)]
+    if retained_temp:
+        if protocol != 2:
+            raise ValueError("retained TEMP requires protocol 2")
+        options += ["--retained-temp", "1"]
     if not live_clock:
         options += ["--clock", "fixed"]
     if stimulus is not None:
@@ -856,7 +965,7 @@ async def _fixture_command(args):
     polling = args.command == "poll-ready"
     async with compiled_fixture(args.fixture, args.model, args.library, protocol=args.protocol,
                                 live_clock=job or polling or args.command in ("watch", "adopt", "power-on-image"),
-                                stimulus="continuous" if polling else None) as session:
+                                stimulus="continuous" if polling else None, retained_temp=args.retained_temp) as session:
         await session.connect()
         if polling:
             baseline = await session.run_observation_campaign()
@@ -886,8 +995,12 @@ async def _fixture_command(args):
         else:
             reply = await session.observe(args.command)
             ok = reply.terminal["status"] == "OK"
-    if not polling:
-        evidence = asdict(reply)
+        if not polling:
+            evidence = asdict(reply)
+        if args.retained_temp and ok:
+            result = await session.run_retained_temp()
+            evidence["retained_temp"] = asdict(result)
+            ok = result.ok
     print(json.dumps({"source": "compiled-fixture", "physical": "NOT RUN", **evidence}))
     return 0 if ok else 1
 
@@ -906,12 +1019,15 @@ def main():
     parser.add_argument("--oneshot", type=int, metavar="MS", help="explicit per-sample one-shot watch deadline")
     parser.add_argument("--stop-after-samples", type=int, metavar="N", help="send stop after observing N watch samples")
     parser.add_argument("--job-timeout-ms", type=int, help="firmware job deadline in milliseconds (default 1000)")
+    parser.add_argument("--retained-temp", action="store_true", help="after adoption, compare ordinary and retained TEMP routes")
     parser.add_argument("--compare-defaults", nargs=10, metavar="FIELD", help="mask and profile for power-on-image")
     parser.add_argument("command", nargs="?", default="observe",
                         choices=(*OBSERVATIONS, "observe", "adopt", "power-on-image", "job", "watch", "poll-ready"))
     parser.add_argument("arguments", nargs="*", help="watch count and interval, profile, reload assertions or job arguments")
     args = parser.parse_args()
     adoption = args.command == "adopt" or (args.command == "job" and args.arguments[:1] == ["adopt"])
+    if args.retained_temp and not adoption:
+        parser.error("--retained-temp requires adopt or job adopt")
     if (args.command in ("unique-id", "power-on-image") or adoption) and args.protocol != 2:
         parser.error(f"{'adopt' if adoption else args.command} requires --protocol 2")
     if args.command == "power-on-image":

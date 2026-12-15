@@ -74,6 +74,9 @@ Their contents can change and cannot authenticate a unit.
 To start managed operation without writing registers, supply a complete
 candidate to [`adopt` or `job start adopt`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#verify-only-adoption).
 Only a live match installs the candidate. Reading CONFIG can consume flags.
+With the runner's optional [retained TEMP check](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#retained-temp),
+a successful adoption is followed by one ordinary TEMP read and one receive
+without a pointer write. Both reads can clear DATA_READY.
 To check stored defaults before initialization, use
 [`power-on-image` and `compare-defaults`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#witnessed-power-on-capture)
 after a witnessed reload under uninterrupted ownership.

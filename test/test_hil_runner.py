@@ -32,7 +32,7 @@ V2_JOIN = (b"R2 session=37 seq=2 req=94 cmd=version type=end index=0 model=TMP11
            b"status=OK detail=0 rows=0 protocol=2 library=1.0.0 firmware=host-fixture build=scripted "
            b"target=native last_req=1 *67dcee66\n")
 V2_XFER = (b"R2 session=37 seq=3 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null "
-           b"status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 mux_writes=0 saturated=0 *c731288b\n")
+           b"status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *fa5177a0\n")
 
 
 class WireTests(unittest.TestCase):
@@ -284,6 +284,90 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         session = self.campaign_stream(edits, **kwargs)
         await session.connect()
         return session, await session.run_observation_campaign()
+
+    retained_profile = "continuous 2 1 0 0 alert low threshold unmanaged".split()
+
+    async def test_retained_temp_aggregate_saturation(self):
+        lines = golden("retained-temp.golden").splitlines()
+        data = [line.split(b" *")[0].replace(b"retained_reads=0", b"retained_reads=4294967288")
+                for line in lines[:11]]
+        session = self.stream(b"".join(map(frame, data)), protocol=2)
+        await session.connect()
+        await session.run_adopt(*self.retained_profile)
+        with self.assertRaisesRegex(ProtocolError, "aggregate adapter read counter"):
+            await session.run_retained_temp()
+        self.assertEqual(session.last_request, 10)
+
+    async def test_retained_temp_and_short_receive(self):
+        session = self.stream(golden("retained-temp.golden"), protocol=2)
+        await session.connect()
+        await session.run_adopt(*self.retained_profile)
+        good = await session.run_retained_temp()
+        self.assertTrue(good.ok)
+        self.assertEqual(good.latest["at"], good.retained["at"])
+        self.assertEqual(good.final["retained_reads"], "1")
+        short = await session.run_retained_temp()
+        self.assertFalse(short.ok)
+        self.assertEqual(short.retained["status"], "I2C_SHORT_TRANSFER")
+        self.assertEqual(short.latest["at"], short.ordinary["at"])
+        self.assertEqual(short.final["retained_reads"], "2")
+        self.assertEqual(session.writer.sent, golden("retained-temp.in").splitlines(keepends=True)[:22])
+
+    async def test_retained_temp_admission_and_withdrawal(self):
+        legacy = self.stream(self.header)
+        await legacy.connect()
+        with self.assertRaisesRegex(ValueError, "protocol 2"):
+            await legacy.run_retained_temp()
+        self.assertFalse(legacy.writer.sent)
+        for allowed in (0, 1):
+            session = self.stream(golden("retained-temp.golden"), protocol=2)
+            await session.connect()
+            await session.run_adopt(*self.retained_profile)
+            calls = []
+            def withdraw():
+                if len(calls) == allowed:
+                    raise ValueError("lost ownership")
+                calls.append(True)
+            with self.assertRaisesRegex(ValueError, "lost ownership"):
+                await session.run_retained_temp(verify_scope=withdraw)
+            self.assertEqual(session.last_request, 10 if allowed else 8)
+            self.assertNotIn(b"read-retained", b"".join(session.writer.sent))
+
+    async def test_retained_temp_rejects_bad_evidence(self):
+        bodies = [line.split(b" *")[0] for line in golden("retained-temp.golden").splitlines()]
+        for index, old, new in (
+                (3, b"retained_reads=0", b"retained_reads=1"),
+                (5, b"eeprom_words=3", b"eeprom_words=4"),
+                (5, b"retained_temp=1", b"retained_temp=0"), (6, b"initialized=1", b"initialized=0"),
+                (7, b"VERIFIED", b"DIRTY"), (8, b" retained_reads=0", b""),
+                (9, b"source=LATEST", b"source=REGISTER"), (9, b"generation=1", b"generation=0"),
+                (10, b"=7 ", b"=6 "), (10, b"retained_reads=0", b"retained_reads=1"),
+                (11, b"at=34", b"at=30"), (13, b"cleared=0", b"cleared=0 possible_cleared=8192"),
+                (11, b"id=279", b"id=4375"), (11, b"fresh=0", b"fresh=1"),
+                (11, b"counts=-128", b"counts=128"), (11, b"offset_state=0", b"offset_state=1"),
+                (11, b"trust=VERIFIED", b"trust=DIRTY"), (11, b"cleared=8192", b"cleared=0"),
+                (12, b"=7 ", b"=8 "), (12, b"data_writes=0", b"data_writes=1"),
+                (12, b"retained_reads=1", b"retained_reads=0"), (12, b"retained_reads=1", b"retained_reads=2"),
+                (12, b"retained_reads=1", b"retained_reads=4294967295"), (13, b"at=34", b"at=31"),
+                (17, b"retained_reads=1", b"retained_reads=0"),
+                (20, b"raw=null", b"raw=65408"), (20, b"possible_cleared=8192", b"possible_cleared=0"),
+                (20, b"valid=0", b"valid=0 source=LATEST"), (21, b"retained_reads=2", b"retained_reads=1"),
+                (22, b"at=43", b"at=34")):
+            with self.subTest(index=index, replacement=new):
+                data = bodies.copy()
+                self.assertIn(old, data[index])
+                data[index] = data[index].replace(old, new)
+                session = self.stream(b"".join(map(frame, data)), protocol=2)
+                await session.connect()
+                with self.assertRaises(ProtocolError):
+                    await session.run_adopt(*self.retained_profile)
+                    await session.run_retained_temp()
+                    if index > 13:
+                        await session.run_retained_temp()
+                if index <= 10:
+                    self.assertLessEqual(session.last_request, 10)
+                with self.assertRaises(ProtocolError):
+                    await session.observe("read")
 
     witness = "witnessed-reload same-target stable-power exclusive no-writes".split()
     selection = "15 continuous 2 1 -1 0 alert low threshold 0".split()

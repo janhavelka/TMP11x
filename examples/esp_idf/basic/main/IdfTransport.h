@@ -84,6 +84,7 @@ struct Attempts {
   std::uint64_t session{};
   std::uint32_t pointerWrites{}, dataWrites{}, reads{}, muxWrites{};
   bool saturated{};
+  std::uint32_t retainedReads{};  // Subset of all read attempts.
 
   void increment(std::uint32_t& count) {
     if (count < UINT32_MAX) ++count;
@@ -249,6 +250,7 @@ class Transport {
     if (received) {
       auto* storage = alert ? &alertByte_ : rx_;
       counts_.increment(counts_.reads);
+      if (!alert) counts_.increment(counts_.retainedReads);
       status = backend_.receive(handle, storage, len, *received, ms);
       std::memcpy(rx, storage, std::min(*received, len));
       if (status.ok() && *received != len)

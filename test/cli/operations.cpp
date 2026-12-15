@@ -215,6 +215,106 @@ tmp11x_cli::Platform protocol2(Fixture& f) {
   return platform;
 }
 
+tmp11x_cli::Platform withRetainedTemp(Fixture& f) {
+  f.enableRetainedTemperature();
+  return protocol2(f);
+}
+
+void retainedTemperature() {
+  const auto adopt = "adopt continuous 0 1 0 0 alert low threshold unmanaged";
+  Harness legacy;
+  status(legacy, "read-retained", "INVALID_PARAM");
+  CHECK(legacy.run("help").find("read-retained") == std::string::npos && legacy.f.bus.trace.empty());
+  CHECK(legacy.run("xfer").find("retained_reads") == std::string::npos);
+
+  Harness disabled(Model::TMP117, protocol2);
+  CHECK(field(disabled.run("caps"), "retained_temp", "0"));
+  status(disabled, adopt);
+  status(disabled, "read");
+  status(disabled, "read-retained", "UNSUPPORTED");
+  CHECK(disabled.f.counts.reads == 7 && disabled.f.counts.retainedReads == 0);
+
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Harness h(model, withRetainedTemp);
+    CHECK(h.run("help").find("read-retained") != std::string::npos);
+    CHECK(field(h.run("caps"), "retained_temp", "1"));
+    status(h, "read-retained extra", "INVALID_PARAM");
+    status(h, "read-retained", "NOT_INITIALIZED");
+    CHECK(h.f.bus.trace.empty());
+    CHECK(field(h.run("read"), "source", "REGISTER"));
+    status(h, "read-retained", "NOT_INITIALIZED");
+    status(h, adopt);
+    status(h, "read-retained", "MEASUREMENT_NOT_READY");
+    status(h, "read");
+    allowedTransfers(h, model != Model::TMP116 && model != Model::TMP116N);
+    const auto combined = h.f.counts.pointerWrites;
+    h.f.chip.words[0] = 0xff81;
+    h.f.chip.words[1] |= 0xe000;
+    const auto read = h.run("read-retained");
+    CHECK(field(read, "status", "OK") && field(read, "raw", "65409") && field(read, "counts", "-127"));
+    CHECK(field(read, "source", "LATEST") && field(read, "fresh", "0") && field(read, "cleared", "8192"));
+    CHECK(field(read, "trust", "VERIFIED") && h.f.chip.words[1] == 0xc000);
+    const auto& frame = h.f.bus.trace.back();
+    CHECK(!frame.combinedRead && frame.tx.empty() && frame.txLen == 0 && frame.address == 0x48);
+    CHECK(frame.rxLen == 2 && frame.rx == (std::vector<std::uint8_t>{0xff, 0x81}));
+    CHECK(field(h.run("latest"), "raw", "65409"));
+    status(h, "read-retained");
+    h.f.shortAt = h.f.counts.reads + 1;
+    h.f.chip.words[0] = 0x8000;
+    h.f.chip.words[1] |= 0x2000;
+    const auto shortRead = h.run("read-retained");
+    CHECK(field(shortRead, "status", "I2C_SHORT_TRANSFER") && field(shortRead, "possible_cleared", "8192"));
+    CHECK(field(shortRead, "raw", "null") && h.f.chip.words[1] == 0xc000);
+    CHECK(field(h.run("latest"), "raw", "65409"));
+    status(h, "read-retained", "MEASUREMENT_NOT_READY");
+    CHECK(field(h.run("xfer"), "retained_reads", "3") && h.f.counts.reads == combined + 3);
+    CHECK(h.f.counts.pointerWrites == combined && h.f.bus.trace.size() == combined + 3);
+
+    for (auto cmd : {"config", "identity", "dump", "unique-id", "discover"}) {
+      status(h, "read");
+      status(h, cmd);
+      status(h, "read-retained", "MEASUREMENT_NOT_READY");
+    }
+    status(h, "read");
+    h.f.device.invalidateRetainedPointer();
+    status(h, "read-retained", "MEASUREMENT_NOT_READY");
+    h.f.chip.words[1] ^= 4;
+    status(h, "config");
+    status(h, "read");
+    status(h, "read-retained", "CONFIG_DIRTY");
+    CHECK(h.f.counts.retainedReads == 3 && !h.f.counts.dataWrites);
+  }
+
+  Harness probe(Model::TMP117, [](Fixture& f) {
+    auto platform = withRetainedTemp(f);
+    platform.discoverMask = 2;  // Probe another target only.
+    return platform;
+  });
+  status(probe, adopt);
+  status(probe, "read");
+  status(probe, "discover", "I2C_NACK_ADDR");
+  status(probe, "read-retained", "MEASUREMENT_NOT_READY");
+  CHECK(probe.f.bus.trace.back().address == 0x49 && !probe.f.counts.retainedReads);
+
+  Harness h(Model::TMP117, withRetainedTemp);
+  status(h, adopt);
+  status(h, "watch 2 10");
+  status(h, "read-retained", "BUSY");
+  status(h, "stop");
+  status(h, "trace-ready 2 500 3000");
+  status(h, "read-retained", "BUSY");
+  status(h, "stop");
+  status(h, "read-retained", "BUSY");
+  status(h, "stop");
+  status(h, "job start read 1000");
+  status(h, "read-retained", "BUSY");
+  status(h, "job step");
+  status(h, "read-retained", "BUSY");
+  status(h, "job result 1");
+  status(h, "read-retained");
+  CHECK(h.f.counts.retainedReads == 1 && h.f.counts.pointerWrites == 7 && !h.f.counts.dataWrites);
+}
+
 void powerOnImage() {
   const std::string capture = "power-on-image witnessed-reload same-target stable-power exclusive no-writes";
   const std::string profile = " continuous 0 1 0 0 alert low threshold unmanaged";
@@ -577,6 +677,7 @@ int main() {
   lifecycleAndSettings();
   adoption();
   powerOnImage();
+  retainedTemperature();
   manualAndAutomatic();
   destructiveJobFailure();
   writeRefusal();

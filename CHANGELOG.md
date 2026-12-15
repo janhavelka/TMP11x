@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+Added `read-retained` to the v2 CLI and an opt-in runner check after
+adoption. The runner verifies a two-byte receive without a pointer write
+and checks that a failed receive leaves the cached sample intact.
+Wire and IDF count retained attempts separately. The optional receive
+remains disabled in default board builds.
+
 Added witnessed power-on image capture and selected defaults comparison
 to the v2 host fixture and runner. A complete capture reads nine words.
 Comparison checks the selected bits without further sensor access.
