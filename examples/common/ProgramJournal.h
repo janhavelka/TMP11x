@@ -50,6 +50,8 @@ class ProgramJournal {
   State open(ProgramStorage storage, TMP11x::Model model, std::uint64_t session,
              TMP11x::ProgramPlan& plan, std::uint32_t& resultRequest);
   bool current() const;
+  std::uint64_t generation() const { return generation_; }
+  State state() const { return state_; }
   bool confirm(std::uint32_t token, std::uint32_t request);
   bool retrieved(std::uint32_t token, std::uint32_t request, const TMP11x::ProgramPlan& plan);
   bool verified();

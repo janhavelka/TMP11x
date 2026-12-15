@@ -485,6 +485,7 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
       end.add("verification_status", errorName(status.code));
       return blockProgram();
     }
+    programLogFields();
 #endif
     finishToken_ = 0;
     programTarget_ = {};

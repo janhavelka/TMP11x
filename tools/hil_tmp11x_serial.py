@@ -49,7 +49,7 @@ CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # token can appear in existing grants but cannot supply either permission.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  "addressed-reset", "traceability-loss", *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("physical_unit", *cycles.PROGRAM_FIELDS, "segment_action", "participants", "capacity",
+SELECTIONS = ("physical_unit", *cycles.PROGRAM_FIELDS, "provision_log", "segment_action", "participants", "capacity",
               "adopt", "retained_temp", "trigger_only", "reset_unverified", "scratch_write", "power_on_image", "compare_defaults",
               "soak_ready", "campaign", "soak_oneshot", "soak_watch",
               "expect_absent", "repeat", "reboot_recovery", "reboot_command", "restore_baseline", "restore_witness")
@@ -169,7 +169,8 @@ def check_grant(raw, args, review=None):
         for key in ("fixture", "port", "model", "route", "peers"):
             if fields[key] != getattr(args, key):
                 raise Blocked(f"grant and selected {key} differ")
-        if args.address != address or args.route != "direct":
+        provisioning = getattr(args, "provision_log", False)
+        if (75 if provisioning else args.address) != address or args.route != "direct":
             raise Blocked("grant requires a different address or route")
         campaigns = fields["campaigns"]
         if isinstance(campaigns, str):
@@ -180,6 +181,11 @@ def check_grant(raw, args, review=None):
         host_segment = getattr(args, "mode", None) == "segment-fixture"
         segment = host_segment or bool(getattr(args, "segment_action", None))
         allowed = set(SEGMENT_ACTIONS) | {"observe"} if segment else GRANT_CLASSES
+        if provisioning:
+            if (args.mode != "program-fixture" or not programming or args.restore_after_reload
+                    or fields.get("physical_unit") != "native-unit.1" or "provision-log" not in campaigns):
+                raise Blocked("log provisioning requires the direct native fixture and explicit permission")
+            allowed = allowed | {"provision-log"}
         if set(campaigns) - allowed - ({"nonvolatile"} if programming else set()):
             raise Blocked("unsupported campaign qualification or restriction in grant")
         if "observe" not in campaigns:
@@ -1010,7 +1016,9 @@ def parser(*, budget_only=False, program_fixture=False, segment_fixture=False):
         return p
     if program_fixture:
         p.set_defaults(fixture="host-fixture", port="pipe", address=0x48, route="direct", peers="none", bus_hz=100000)
-        p.add_argument("--executable", type=Path, required=True, help="compiled tmp11x_cli_program_fixture")
+        p.add_argument("--executable", type=Path, required=True, help="compiled PROGRAM fixture")
+        p.add_argument("--provision-log", action="store_true",
+                       help="enroll a new synthetic direct PROGRAM fixture at address 75")
         p.add_argument("--library", required=True, help="expected linked library version")
         p.add_argument("--output", type=Path, required=True, help="new directory for simulated evidence only")
         p.add_argument("--confirm-nonvolatile", action="store_true", required=True)

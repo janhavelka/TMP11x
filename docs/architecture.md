@@ -178,7 +178,8 @@ an advance as possible before requesting a transition, resolve it against
 the confirmed outcome and withhold the generation on uncertainty. A saved
 previous acknowledgement alone cannot rule out a later lost reply.
 Flash cannot detect rollback of the complete log together with the owner's
-generation. The serial owner for this exchange is still outstanding.
+generation. The [native runner](#external-program-owner) exercises this
+exchange offline. The serial boot path is still outstanding.
 
 The [backend](../examples/esp32/S3ProgramStorage.cpp) scans 4096 slots
 once on open. Generation N belongs in slot N − 1. Every preceding record
@@ -194,6 +195,37 @@ record, then programs the remaining 48 bytes to zero and checks all
 requires independent evidence even if the last write reached flash.
 Space for three pages is required before dispatch. There is no automatic
 erase, compaction, wrap or reuse. Exhaustion stops new dispatches.
+
+### External PROGRAM owner
+
+The [owner](../tools/hil_tmp11x_owner.py) keeps the controller generation
+in the [endurance ledger](testing.md#programming-budget) under the
+physical label and BOM model. The ledger must survive controller
+replacement and be protected against rollback. A checksum detects
+damage but cannot prove freshness. The controller never supplies its
+own starting generation.
+
+First use needs an explicitly enrolled budget and separate permission
+to provision the controller. Before launching the new fixture the owner
+saves a generation-one intent. Before the first confirmed poll, retrieval
+after dispatch and witnessed release, it saves the next possible
+generation with the session, request, token, visit and phase. Each save
+uses the budget lock and atomic publication. Reserve six free slots before
+programming to leave space for the separate restoration job.
+
+Only the live issuer may replace an intent with a matching
+[acknowledgement](cli-protocol.md#direct-program-verification).
+The runner checks the controller record with the reservation before
+each poll. A new owner reconstructs the generation from the program
+and restoration histories. An unresolved intent, interrupted dispatch
+or inconsistent record withholds boot authority. A confirmed pending
+result permits verification on a fresh boot. Its original result request
+becomes the finish token. No poll resumes across that boundary.
+
+A complete locked readback can release the controller even on a
+mismatch. The owner checks each issued word against the saved targets.
+The endurance reservation stays open until independent session and
+restoration evidence passes reconciliation.
 
 ## Which code decides each register action
 

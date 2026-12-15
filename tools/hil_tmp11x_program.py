@@ -3,6 +3,7 @@
 from dataclasses import asdict
 
 import hil_tmp11x_budget as budget
+from hil_tmp11x_owner import Owner
 from hil_tmp11x_adoption import candidate_settings
 from hil_tmp11x_observations import (
     TRANSPORT_ERRORS, check_alert_history, expect, identity_fields, nullable_integer, shadow_pointers,
@@ -241,7 +242,8 @@ def _write_intent(session, index, pending, targets, before, step, reads, writes)
                 before=budget.trace_words(session.expected.model, before), after=None)
 
 
-async def _dispatch(session, args, targets, selection, before, initial, check, expected_token):
+async def _dispatch(session, args, targets, selection, before, initial, check, expected_token, owner=None,
+                    visit=None, journal=None):
     model = session.expected.model
     _, pending, pattern = _layout(model, targets, before)
     target = before["15"]
@@ -266,6 +268,9 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
         intent = None
         if not cancel:
             try:
+                if owner and not steps:
+                    check(entry)
+                    owner.prepare(visit, "program", journal, "poll", session.last_request + 1)
                 # Only this manually stepped fake has a known transfer order.
                 # Publish before sending, even if the poll later expires without I/O.
                 if pattern.startswith("W", len(events)):
@@ -276,6 +281,8 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
                 else:
                     check()
             except (OSError, ValueError) as error:
+                if owner:
+                    raise
                 # Cancellation and retrieval cannot issue another transfer.
                 stopped = str(error)
                 cancel = True
@@ -288,6 +295,11 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
             if control["status"] not in (TERMINAL_STATUSES - {"CANCELLED"}) | {"IN_PROGRESS"}:
                 raise ProtocolError("invalid PROGRAM poll outcome")
         expect(control, token=token, id=target)
+        if owner and not cancel:
+            if not steps:
+                owner.acknowledge(control, journal)
+            else:
+                expect(control, log_generation=owner.generation, log_state="DISPATCH")
         new_reads, new_writes = await _counters(session, target)
         delta = new_reads - reads, new_writes - writes
         if delta not in ((0, 0), (1, 0), (0, 1)) or (cancel and delta != (0, 0)):
@@ -317,12 +329,26 @@ async def _dispatch(session, args, targets, selection, before, initial, check, e
                 stopped = str(error)
         if control["status"] != "IN_PROGRESS":
             break
+    if owner:
+        if stopped is not None:
+            raise ValueError(stopped)
+        check()
+        if owner.state == "DISPATCH":
+            owner.prepare(visit, "program", journal, "result", session.last_request + 1)
+            check()
     taken = await session._request("job", "result", token, program_result=True)
     if await _counters(session, target) != (reads, writes):
         raise ProtocolError("PROGRAM result caused traffic")
     plan = _check_result(taken, control, model, targets, before, events)
     if stopped is None:
+        if owner and owner.state == "CLEAN":
+            entry = dict(entry, no_poll=True)
         check(dict(entry, terminal=_terminal_history(taken, targets, plan)))
+    if owner:
+        if owner.state == "DISPATCH":
+            owner.acknowledge(taken.terminal, journal)
+        else:
+            expect(taken.terminal, log_generation=owner.generation, log_state="CLEAN", unlock_status="null")
     return dict(ok=control["status"] == "OK", stopped=stopped, admission=admission,
                 steps=steps, result=asdict(taken), plan=plan)
 
@@ -507,15 +533,28 @@ async def run_fixture(args, verify, *, short_at=None):
     ledger = args.output / "simulated-ledger.json"
     budget.enroll(ledger, args.physical_unit, args.model, dict.fromkeys(budget.LOCATIONS, 0))
     budget.preview(ledger, scope)
+    owner = None
+    if args.provision_log:
+        if args.restore_after_reload:
+            raise ValueError("the direct fixture has no external power control")
+        check_grant()
+        owner = Owner(ledger, grant, provision=True)
+        check_grant()
     async with compiled_fixture(args.executable, args.model, args.library, protocol=2, short_at=short_at,
+                                program_session=owner.session if owner else None,
                                 program_mask=_mask(targets), program_pair=args.restore_after_reload) as session:
-        await session.connect()
+        boot = await session.connect()
+        if owner:
+            owner.boot(boot)
         size = len(shadow_pointers(args.model))
-        for cmd, expected in (("version", {}), ("bus", dict(bus_hz=100000, authorized_mask=1)),
-                              ("caps", dict(program=1, scratch_write=0, retained_temp=0, eeprom_words=size,
+        for cmd, expected in (("version", {}), ("bus", dict(bus_hz=100000, authorized_mask=8 if owner else 1)),
+                              ("caps", dict(program=1, retained_temp=0, eeprom_words=size,
                                             offset=int(size == 3), addressed_reset=int(size == 3))),
                               ("jobs", dict(state="FREE", token="null"))):
-            expect((await session.observe(cmd)).terminal, status="OK", id="null", **expected)
+            reply = (await session.observe(cmd)).terminal
+            expect(reply, status="OK", id="null", **expected)
+            if cmd == "caps" and (not owner or "scratch_write" in reply):
+                expect(reply, scratch_write=0)
         manual = await session._bounded(session._request, "job", "auto", "0")
         expect(manual.terminal, status="OK", auto=0, id="null")
         # This process owns a newly seeded fake from boot. Only that fixture
@@ -532,13 +571,12 @@ async def run_fixture(args, verify, *, short_at=None):
         journal = {}
 
         def check(entry=None):
-            nonlocal journal
             check_grant()
             update = None if entry is None else {**journal, phase: entry}
             budget.check_reservation(ledger, grant, visit, before, program=program, before_restore=before_restore,
-                                     journal=journal, update=update)
+                                     journal=journal, update=update, controller=owner.snapshot if owner else None)
             if update is not None:
-                journal = update
+                journal.update(update)
                 check_grant()
 
         evidence = dict(source="compiled-fixture", physical="NOT RUN", physical_unit=args.physical_unit,
@@ -547,7 +585,9 @@ async def run_fixture(args, verify, *, short_at=None):
         expected_token = 1
         for phase, words, command in (("program", targets, selection), ("restore", restore, restoration)):
             job = await session._bounded(_dispatch, session, args, words, command, before_restore or before,
-                                         initial, check, expected_token)
+                                         initial, check, expected_token, owner, visit, journal)
+            if owner:
+                evidence.update(log_generation=owner.generation, log_state=owner.state)
             expected_token += 1
             if phase == "program":
                 evidence.update(job)

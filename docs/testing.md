@@ -64,6 +64,7 @@ below before running them.
 | `cli_program_cpp` | Exercise [PROGRAM](../test/cli/program.cpp) on six models, including full masks, skipped words, shutdown mismatch, ownership, cancellation, timeout, lost ACK and partial evidence. |
 | `cli_direct_program_cpp` | Exercise [direct PROGRAM](../test/cli/direct_program.cpp) on six models. Check preimage and idle correlation, interruption at every poll, torn records, stale generations, external power changes, lost ACK, cancellation and partial readback. |
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Check direct refusal while still unlocked. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
+| `hil_runner_owner` | [Rehearse direct dispatch](#direct-owner-rehearsal) on all six models. Check first enrollment, lost replies, stale history, reboot correlation, release and held charges. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
@@ -318,6 +319,33 @@ dispatch records and the final usable pages. The [direct harness](../test/cli/di
 reopens the partition with a new controller on each model, rejects stale
 generations before bus use and verifies reload from the pending plan.
 These checks do not establish physical flash durability.
+
+### Direct owner rehearsal
+
+Run `hil_runner_owner` under CTest or pass the compiled
+`tmp11x_cli_direct_program_fixture` to
+[`test/test_hil_owner.py`](../test/test_hil_owner.py). This uses a new
+fake and its own simulated ledger. The [ordinary rehearsal](#programming-rehearsal)
+below uses another executable and address.
+
+For the direct run, use the example grant below with `address=0x4B`,
+`physical_unit=native-unit.1` and
+`campaigns=observe,nonvolatile,traceability-loss,power-cycle,provision-log`.
+Reviewed prose must also bind the boolean `provision_log` to true.
+Pass the grant on stdin. Use a new output directory.
+
+```text
+python -B tools/hil_tmp11x_runner.py program-fixture --executable <tmp11x_cli_direct_program_fixture> --library 1.0.0 --output build/direct-example --grant - --physical-unit native-unit.1 --model TMP117 --program-words 2:1200,8:42330 --restore-words 2:0,8:17476 --cycle-budget 2:2,8:2 --reload power-cycle --confirm-nonvolatile --acknowledge-traceability-loss --provision-log
+```
+
+Check `simulated-ledger.json` for generation 3, PENDING, both charges
+at each location and a terminal plan. The runner stops at retrieval.
+Neither simulated restart nor restoration flags apply on this path.
+The [external owner](architecture.md#external-program-owner) test kills
+the issuer after a reply and checks that no new issuer can accept the
+old generation. It uses offline replies for the reboot and verification
+cases, including a mismatch. Only the C++ harness actually cycles the
+fake. No fixture grant, flash receipt or physical result follows.
 
 ### Programming rehearsal
 

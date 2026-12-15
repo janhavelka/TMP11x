@@ -361,6 +361,8 @@ if(TMP11X_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_serial.py")
   add_test(NAME hil_runner_serial_segment COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_serial_segment.py")
+  add_test(NAME hil_runner_owner COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_owner.py" "$<TARGET_FILE:tmp11x_cli_direct_program_fixture>")
   add_test(NAME hil_runner_budget COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_budget.py")
   add_test(NAME hil_runner_program COMMAND "${Python3_EXECUTABLE}" -B

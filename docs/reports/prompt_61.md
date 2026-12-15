@@ -1604,12 +1604,77 @@ Rebuilt in the fresh `final-arduino` directory and repeated the same
 comparison successfully (`layout.log`). Disregard `target-arduino`.
 These link checks do not qualify power interruption on real hardware.
 
+## External PROGRAM owner
+
+Phase b continues from `cbea199f3395f4625cd30a90dba8eb16cf07f265`.
+Checked the preceding 25 paths against the request over `547d8ef`.
+The wrapper passed 72 native tests on those edits before commit and
+confirmed upstream equality on 2026-12-15 at 07:34:57 Prague time.
+Reused the entry audit, storage evidence and silicon policy. No changes
+to the driver, timing, masks or physical permissions.
+
+The [owner](../../tools/hil_tmp11x_owner.py) records possible advances
+in the [per-unit ledger](../../tools/hil_tmp11x_budget.py) independently
+of device storage. The new [direct rehearsal](../testing.md#direct-owner-rehearsal)
+requires `--provision-log`, the named permission and the exact native
+unit at address 75. It publishes the enrollment intent before launching
+the compiled fixture. A fresh owner-selected session binds the boot
+acknowledgement to the expected label, model and generation. Only a
+fresh simulated budget is created by this command.
+
+| Boundary | Durable outcome |
+| --- | --- |
+| Enrollment | Generation 1 CLEAN after the matching boot. A lost reply leaves a hold. |
+| First confirmed poll | Generation 2 DISPATCH. Require room for both jobs. Check the same record before later polls. An interrupted dispatch cannot reopen. |
+| Result retrieval | Generation 3 PENDING after a possible unlock, otherwise CLEAN. Pre-poll cancellation leaves generation 1 unchanged. Save the checked terminal history and its digest. |
+| Witnessed release | Generation 4 CLEAN after a matching idle request and full locked readback. A mismatch retains both charges. A fresh boot uses the original result request as the finish token. |
+
+These are first-job generations. Each new job starts at the last
+confirmed generation. After process loss a new issuer cannot consume
+a delayed reply for an outstanding transition. The owner must protect
+the ledger against loss or rollback. The device ID cannot establish
+freshness or identify the physical unit.
+
+Two independent read-only reviews covered ledger durability and the
+runner/protocol diff. Verified the stale-record window between polls,
+missing dispatch history, incomplete release validation and use of
+the simulator's restart correlation during direct reconciliation.
+The runner now compares the controller under the reservation lock,
+checks history against the journal, validates every issued readback
+and saves the direct boot correlation. Added regressions for these
+findings, failed flush, competing boots and lost replies. A rejected
+acknowledgement retires its live issuer.
+
+### External owner checks
+
+Used the [storage toolchains](#storage-checks) and `build/p61/generation`
+for local scripts and logs. The direct executable stops at retrieval.
+The [Python tests](../../test/test_hil_owner.py) use offline replies
+for release and reconciliation. The [C++ harness](../../test/cli/direct_program.cpp)
+independently checks the actual CLI replies after cycling the fake.
+
+| Check | Result |
+| --- | --- |
+| `python -B build/p61/generation/focused.py configure build headers`, then `python -B build/p61/generation/focused.py ctest` | Repeated the storage Release selection in `build/p61/host` with `hil_runner_owner` added. Passed 30 targets, headers and 43/43 tests in 138.81 s. Exact commands start `configure.log`, `build.log`, `headers.log` and `ctest.log`. |
+| `ctest --test-dir build/p61/host -C Release -R '^(hil_runner_budget\|hil_runner_owner\|cli_program_golden\|cli_direct_program_cpp)$' --output-on-failure --no-tests=error` | Passed 4/4 after adding the failed flush, restoration intent and invalid acknowledgement checks. |
+| `.\build\p61\generation\trap.ps1` | Repeated the storage UBSan trap build in `build/p61/generation/trap` with `hil_runner_owner` added. Passed 4/4. |
+| `python -B build/p61/generation/example.py`, `python -B build/p61/generation/golden.py`, `python -B build/p61/generation/probe.py` | Ran the documented command with a stdin grant. Both selected words issued and completed, generation 3 PENDING. All 56 direct golden records differ only by the expected fields and checksums. Twelve fresh native processes blocked or restored as expected. |
+| `.\build\p61\generation\arduino.ps1`, `.\build\p61\generation\idf.ps1`, `python -B build/p61/generation/check_links.py`, `python -B build/p61/flash/layout.py` | Passed all 21 selections and ten existing S3 CLI links. No PROGRAM grammar or accepted dirty receipt. Managed PlatformIO reported the uv cache access warning again and linked with installed esptool 5.3.0. Rechecked both retained storage probe layouts. |
+| Runner, serial, serial segment, budget and firmware image commands in [Storage checks](#storage-checks) | Passed 70, 50, eight, 16 and 18 tests. Replayed `python -B build/p61/serial/examples.py` against ten clean flash sets and 52 accepted v1 rows including four with trace. |
+| Reference, register, ledger and package commands in [Storage checks](#storage-checks) | Passed 14 pinned PDFs, six maps, 35 ledger tests and nine package regressions. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, local links, 70 stages, 40 promptset tests and whitespace. |
+
+The first direct run expected the simulator's `scratch_write=0` field.
+The direct profile omits that capability. The runner now accepts absence
+only on this profile and rejects an enabled scratch route on both.
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Board and serial programming still need
-dedicated image and command gates, a durable budget, owner grants,
+an external boot exchange before bus access, dedicated image and
+command gates, a protected physical ledger, owner grants,
 interrupted-session handling and verified reload and restoration.
 General-call reload during PROGRAM requires its own segment authority,
 idle checks and the power-cycle veto.

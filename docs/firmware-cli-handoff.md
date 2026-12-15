@@ -174,6 +174,11 @@ common commands without either simulation hook. It supplies
 The [S3 storage backend](architecture.md#s3-program-storage) requires
 an external owner to supply the exact unit, model and trusted generation
 on every boot. Keep the owner ledger and power-cycle witness separate.
+The [native owner rehearsal](testing.md#direct-owner-rehearsal) uses a
+fresh boot session and saves possible advances outside the fixture.
+An MCU implementation still needs a way to receive that independent
+authority before opening storage or allowing bus traffic. The host-only
+`provision-log` permission grants no board or upload access.
 Do not select the simulator flag on a board.
 No PROGRAM receipt or serial grant is admitted.
 

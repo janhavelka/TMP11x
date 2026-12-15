@@ -372,6 +372,21 @@ operations. A restoration attempt also reports `restore_status`,
 `result_req` and `eeprom_unsafe`. Require OK and use `result_req` as the
 finish token on this new controller. No earlier idle proof survives.
 
+An unblocked direct session also reports `physical_unit`, `log_generation`
+and `log_state`. Match all three to the [external owner](architecture.md#external-program-owner)
+and check the exact model and fresh session before sending commands.
+Only this direct profile adds the two log fields to these terminal replies.
+
+| Request | Expected durable record |
+| --- | --- |
+| First confirmed `job program-step` | Advance once to DISPATCH before polling. Subsequent confirmed polls echo the same generation. |
+| `job result` after dispatch | Advance once to PENDING for a possible unlock, otherwise CLEAN. Cancellation before the first poll leaves CLEAN unchanged. |
+| `program-reload` with complete locked verification | Advance once to CLEAN even on a checked mismatch. Require the matching idle request and full readback. |
+
+Save each possible advance before sending. A lost or contradictory
+reply leaves the intent unresolved. Never infer the latest generation
+from an old reply or use a bootstrap query to clear the hold.
+
 For a new job, select manual mode and capture a qualified `power-on-image`
 before the confirmed start. For verification, use the retrieved job token
 or the restored finish token.

@@ -228,6 +228,8 @@ void restart() {
     CHECK(field(first.run(idle), "idle_verified", "1") && first.f.medium.attempts == 2);
     Harness h(model, reboot(first), 0x4B);
     CHECK(field(h.banner, "restore_status", "OK") && field(h.banner, "result_req", std::to_string(request)));
+    CHECK(field(h.banner, "log_generation", "3") && field(h.banner, "log_state", "PENDING"));
+    CHECK(field(h.banner, "physical_unit", "native-unit.1"));
     CHECK(field(h.banner, "eeprom_unsafe", "1"));
     CHECK(field(h.run("unbind"), "status", "OK"));
     const auto probe = h.run("discover");
@@ -239,10 +241,12 @@ void restart() {
     CHECK(field(proof, "idle_verified", "1"));
     h.f.chip.powerOn();
     const auto checked = h.run(reload(h.next, request));
+    CHECK(field(checked, "log_generation", "4") && field(checked, "log_state", "CLEAN"));
     CHECK(field(checked, "checked", "260") && field(checked, "reloaded_locked", "1"));
     CHECK(field(checked, "target_8", "42330") && h.f.counts.reads == 5 && !h.f.counts.dataWrites);
     CHECK(h.f.medium.generation == 4);
     Harness clean(model, reboot(h), 0x4B);
+    CHECK(field(clean.banner, "log_generation", "4") && field(clean.banner, "log_state", "CLEAN"));
     CHECK(field(clean.banner, "program_blocked", "0") && field(clean.run(idle), "status", "RESULT_NOT_AVAILABLE"));
     CHECK(clean.f.bus.trace.empty());
   }

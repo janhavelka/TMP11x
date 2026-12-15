@@ -242,6 +242,7 @@ class Cli {
   std::uint32_t cycleRequest_{};
 #else
   ProgramJournal journal_{};
+  void programLogFields();
   TMP11x::Status blockProgram();
   bool programBlocked_{};
   bool programPreimage_{};

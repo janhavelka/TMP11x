@@ -34,6 +34,9 @@ jobs on restart. Native storage tests cover missing and stale records.
 Added an append-only S3 storage example with explicit first enrollment.
 Native tests interrupt each update and check the stored dispatch against
 the pending result. No firmware profile enables it yet.
+The native direct runner now stores the controller generation in the
+per-unit budget ledger. It blocks reboot after a lost transition reply
+and checks the original result request on a restored session.
 
 Added `program-fixture` to rehearse one PROGRAM job over native pipes.
 The runner checks a simulated grant, reserves programming and restoration

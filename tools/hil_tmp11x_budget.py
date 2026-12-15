@@ -149,6 +149,10 @@ def _completed_charges(visit, scope):
 
 def _budget(units, scope, limits, *, pending=False):
     record = _unit(units, scope)
+    if not pending and "controller" in record:
+        head = record["controller"]
+        if head["intent"] is not None or head["state"] != "CLEAN":
+            raise ValueError("outstanding controller history")
     spent = record["prior"].copy()
     history = record["visits"]
     for visit in (history[:-1] if pending else history):
@@ -212,6 +216,10 @@ def reserve(path, grant, before, *, journaled=False):
         _check_images(scope["model"], restore, visit)
         if journaled:
             visit["journal"] = {}
+        if "controller" in units[scope["physical_unit"]]:
+            if not journaled:
+                raise ValueError("direct controller requires a programming journal")
+            visit["log"] = {}
         _unit(units, scope)["visits"].append(visit)
         _publish(path, units)
         return visit["id"]
@@ -248,11 +256,14 @@ def _pending(units, grant, visit_id, journal):
 
 
 def check_reservation(path, grant, visit_id, before, *, program=None, before_restore=None,
-                      journal=None, update=None):
+                      journal=None, update=None, controller=None):
     """Compare live evidence under lock before optionally publishing the next checkpoint."""
     with _locked(path):
         units = _load(path)
         visit = _pending(units, grant, visit_id, journal)
+        if "log" in visit or controller is not None:
+            if controller is None or encoded(_unit(units, grant["scope"])["controller"]) != controller:
+                raise ValueError("controller authority changed")
         if (encoded(visit["program"]) != encoded(program) or encoded(visit["before_restore"]) != encoded(before_restore)
                 or encoded(visit["before"]) != encoded(before)):
             raise ValueError("programming reservation no longer covers this dispatch")
@@ -314,7 +325,19 @@ def _check_journal(visit, phase, targets, result):
         raise ValueError("programming history disagrees with reconciliation")
     if result["issued"]:
         session, token = entry["session"], str(entry["token"])
-        if "restart_request" in entry:
+        if "log" in visit:
+            release = entry["release"]
+            if release["reload_sha256"] != digest(encoded(entry["reload"])):
+                raise ValueError("changed direct controller verification")
+            if release["session"] != session:
+                boot = entry["direct_boot"]
+                token, session = str(history["result_request"]), release["session"]
+                if (boot["session"] != session or boot["result_req"] != token or boot["restore_status"] != "OK"
+                        or boot["physical_unit"] != visit["grant"]["scope"]["physical_unit"]
+                        or boot["model"] != model or boot["program_blocked"] != "0" or boot["eeprom_unsafe"] != "1"
+                        or boot["log_state"] != "PENDING" or boot["log_generation"] != str(release["generation"] - 1)):
+                    raise ValueError("unverified direct controller restart")
+        elif "restart_request" in entry:
             boot = entry.get("restart")
             token = str(entry["restart_request"])
             session = str(int(session) % U64_MAX + 1)
@@ -328,7 +351,8 @@ def _check_journal(visit, phase, targets, result):
         if (not reload or reload["status"] != "OK" or reload["checked"] != str(result["issued"])
                 or reload["token"] != token or reload["session"] != session):
             raise ValueError("missing matching reload evidence")
-        if phase == "restore" and entry["session"] != visit["journal"]["program"]["reload"]["session"]:
+        if (phase == "restore" and "log" not in visit
+                and entry["session"] != visit["journal"]["program"]["reload"]["session"]):
             raise ValueError("restoration changed controller session")
     locations = [w for w in entry["writes"] if w["kind"] == "location"]
     issued = [int(p) for p in targets if result["issued"] & (1 << int(p))]
@@ -354,6 +378,14 @@ def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, faile
         visit = _pending(units, grant, visit_id, journal)
         if phase != ("program" if visit["program"] is None else "restore"):
             raise ValueError("unexpected programming result")
+        record = _unit(units, scope)
+        if "controller" in record or "log" in visit:
+            head = record["controller"]
+            steps = visit["log"].get(phase, [])
+            if (head["intent"] is not None or head["state"] != "CLEAN" or not steps
+                    or steps[-1]["generation"] != head["generation"] or steps[-1]["state"] != "CLEAN"
+                    or (issued and steps[-1] != journal[phase].get("release"))):
+                raise ValueError("missing direct controller release")
         before = visit["before"] if phase == "program" else visit["before_restore"]
         targets = program if phase == "program" else restore
         result = dict(issued=issued, skipped=skipped, ambiguous=ambiguous, failed=failed, after=after)

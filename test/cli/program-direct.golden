@@ -1,4 +1,4 @@
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=75 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 program_blocked=0 *d21c460b
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=75 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 program_blocked=0 physical_unit=native-unit.1 log_generation=1 log_state=CLEAN *ec7cdace
 R2 session=37 seq=2 req=1 cmd=caps type=end index=0 model=TMP117 addr=75 id=null status=OK detail=0 rows=0 offset=1 addressed_reset=1 eeprom_words=3 trace=1 clock_us=1 retained_temp=0 program=1 *4cbef367
 R2 session=37 seq=3 req=2 cmd=job type=end index=0 model=TMP117 addr=75 id=null status=OK detail=0 rows=0 auto=0 *61fd4357
 R2 session=37 seq=4 req=3 cmd=job type=end index=0 model=TMP117 addr=75 id=null status=INVALID_CONFIG detail=0 rows=0 reason=Need_fresh_power-on_image *8bc10519
@@ -15,39 +15,39 @@ R2 session=37 seq=14 req=4 cmd=power-on-image type=end index=9 model=TMP117 addr
 R2 session=37 seq=15 req=5 cmd=xfer type=end index=0 model=TMP117 addr=75 id=279 status=OK detail=0 rows=0 pointer_writes=9 data_writes=0 reads=9 retained_reads=0 mux_writes=0 saturated=0 *7e264b8e
 R2 session=37 seq=16 req=6 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=OK detail=0 rows=0 token=1 kind=PROGRAM read_kind=null *885c7fb1
 R2 session=37 seq=17 req=7 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=BUSY detail=0 rows=0 reason=Device_is_owned *84b49e41
-R2 session=37 seq=18 req=8 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=0 next_poll_at=null *7b9d3e15
-R2 session=37 seq=19 req=9 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=0 next_poll_at=null *2a6c7ff5
-R2 session=37 seq=20 req=10 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=0 next_poll_at=null *fb09bc99
-R2 session=37 seq=21 req=11 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=0 next_poll_at=null *e960ee97
-R2 session=37 seq=22 req=12 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=0 next_poll_at=null *3b97291d
-R2 session=37 seq=23 req=13 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=null *7719acec
-R2 session=37 seq=24 req=14 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=null *c5984fc6
-R2 session=37 seq=25 req=15 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=null *f5c67f5c
-R2 session=37 seq=26 req=16 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=null *56b8e062
-R2 session=37 seq=27 req=17 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=null *78a1756c
-R2 session=37 seq=28 req=18 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=174 *87de2ae5
-R2 session=37 seq=29 req=19 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=174 *591a5347
-R2 session=37 seq=30 req=20 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=174 *82bf78d9
-R2 session=37 seq=31 req=21 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=174 *7f5e021b
-R2 session=37 seq=32 req=22 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=174 *62923265
-R2 session=37 seq=33 req=23 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=174 *f4cee16b
-R2 session=37 seq=34 req=24 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=174 *048a0e59
-R2 session=37 seq=35 req=25 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=null *a96b16f8
-R2 session=37 seq=36 req=26 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=188 *d4f6136e
-R2 session=37 seq=37 req=27 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=188 *550feca8
-R2 session=37 seq=38 req=28 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=188 *8ee68f5a
-R2 session=37 seq=39 req=29 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=188 *cd3c6738
-R2 session=37 seq=40 req=30 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=188 *03c25a6e
-R2 session=37 seq=41 req=31 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=188 *26cb059c
-R2 session=37 seq=42 req=32 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 token=1 write_possible=1 next_poll_at=188 *c26add3a
-R2 session=37 seq=43 req=33 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=OK detail=0 rows=0 token=1 write_possible=1 next_poll_at=null *e331875f
+R2 session=37 seq=18 req=8 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=0 next_poll_at=null *829e9fdc
+R2 session=37 seq=19 req=9 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=0 next_poll_at=null *2ffde53c
+R2 session=37 seq=20 req=10 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=0 next_poll_at=null *5fccd900
+R2 session=37 seq=21 req=11 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=0 next_poll_at=null *240d30ea
+R2 session=37 seq=22 req=12 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=0 next_poll_at=null *dfe67f64
+R2 session=37 seq=23 req=13 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=null *1a25418d
+R2 session=37 seq=24 req=14 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=null *8bb672eb
+R2 session=37 seq=25 req=15 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=null *ef233bdd
+R2 session=37 seq=26 req=16 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=null *c525b157
+R2 session=37 seq=27 req=17 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=null *6cb3520d
+R2 session=37 seq=28 req=18 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=174 *a6564ce2
+R2 session=37 seq=29 req=19 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=174 *14578b18
+R2 session=37 seq=30 req=20 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=174 *cb1db6f6
+R2 session=37 seq=31 req=21 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=174 *78ff98ec
+R2 session=37 seq=32 req=22 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=174 *70990c62
+R2 session=37 seq=33 req=23 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=174 *805c9f9c
+R2 session=37 seq=34 req=24 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=174 *8020e476
+R2 session=37 seq=35 req=25 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=null *af228379
+R2 session=37 seq=36 req=26 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=188 *2de586d1
+R2 session=37 seq=37 req=27 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=188 *2b2c3d1f
+R2 session=37 seq=38 req=28 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=188 *c7533a3d
+R2 session=37 seq=39 req=29 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=188 *ba068bcf
+R2 session=37 seq=40 req=30 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=188 *ae16bdd1
+R2 session=37 seq=41 req=31 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=188 *d2c35273
+R2 session=37 seq=42 req=32 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=IN_PROGRESS detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=188 *b7aeba1d
+R2 session=37 seq=43 req=33 cmd=job type=end index=0 model=TMP117 addr=75 id=279 status=OK detail=0 rows=0 log_generation=2 log_state=DISPATCH token=1 write_possible=1 next_poll_at=null *3c26e6d6
 R2 session=37 seq=44 req=34 cmd=job type=operation index=0 model=TMP117 addr=75 id=279 token=1 kind=PROGRAM read_kind=null op_status=OK op_detail=0 write_possible=1 callbacks=14 last_physical_status=OK last_detail=0 cleared=57344 possible_cleared=0 observed_flags=0 last_ptr=4 last_raw=32768 last_at=190 last_cleared=0 last_trust=DIRTY last_generation=0 last_startup_proven=1 valid=0 *bc06d896
 R2 session=37 seq=45 req=34 cmd=job type=row index=1 model=TMP117 addr=75 id=279 reg=DEVICE_ID ptr=15 raw=279 at=126 group=TMP117_LIKE compatible=1 revision=0 *7e708a26
 R2 session=37 seq=46 req=34 cmd=job type=row index=2 model=TMP117 addr=75 id=279 reg=SHADOW shadow=1 ptr=5 raw=4369 at=130 *004fd880
 R2 session=37 seq=47 req=34 cmd=job type=row index=3 model=TMP117 addr=75 id=279 reg=SHADOW shadow=2 ptr=6 raw=8738 at=134 *7b4a0b1a
 R2 session=37 seq=48 req=34 cmd=job type=row index=4 model=TMP117 addr=75 id=279 reg=SHADOW shadow=3 ptr=8 raw=17476 at=138 *eec9b274
 R2 session=37 seq=49 req=34 cmd=job type=row index=5 model=TMP117 addr=75 id=279 reg=EEPROM_UL ptr=4 raw=0 at=142 unlocked=0 busy=0 *2ed9c542
-R2 session=37 seq=50 req=34 cmd=job type=end index=6 model=TMP117 addr=75 id=279 status=OK detail=0 rows=6 shadows=3 failed_ptr=null provenance=UNKNOWN selected=260 skipped=0 issued=260 ambiguous=0 completed=260 failed=0 awaiting_reload=1 power_cycle_required=0 unlock_status=OK unlock_detail=0 last_possible_write_ms=180 target_2=1200 target_8=42330 *6f6670be
+R2 session=37 seq=50 req=34 cmd=job type=end index=6 model=TMP117 addr=75 id=279 status=OK detail=0 rows=6 shadows=3 failed_ptr=null provenance=UNKNOWN selected=260 skipped=0 issued=260 ambiguous=0 completed=260 failed=0 awaiting_reload=1 power_cycle_required=0 unlock_status=OK unlock_detail=0 last_possible_write_ms=180 target_2=1200 target_8=42330 log_generation=3 log_state=PENDING *d01d6a11
 R2 session=37 seq=51 req=35 cmd=program-idle type=end index=0 model=TMP117 addr=75 id=279 status=OK detail=0 rows=0 token=1 idle_verified=1 *cecec1a7
 R2 session=37 seq=52 req=36 cmd=xfer type=end index=0 model=TMP117 addr=75 id=279 status=OK detail=0 rows=0 pointer_writes=20 data_writes=4 reads=20 retained_reads=0 mux_writes=0 saturated=0 *087239e3
 R2 session=37 seq=53 req=37 cmd=program-reload type=row index=0 model=TMP117 addr=75 id=279 original_id=279 provenance=UNKNOWN selected=260 skipped=0 issued=260 ambiguous=0 completed=260 failed=0 awaiting_reload=1 power_cycle_required=0 unlock_status=OK unlock_detail=0 last_possible_write_ms=180 target_2=1200 target_8=42330 *e5f488cc

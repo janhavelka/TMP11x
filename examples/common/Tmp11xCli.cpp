@@ -308,6 +308,12 @@ Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_
   }
   if (programBlocked_) automatic_ = false;
   reply_.terminal.flag("program_blocked", programBlocked_);
+  if (!programBlocked_) {
+    char unit[65]{};
+    platform_.programStorage.unit.copy(unit, sizeof(unit) - 1);
+    reply_.terminal.add("physical_unit", unit);
+    programLogFields();
+  }
 #endif
   responseIdentity_ = device_.identityInfo();
   prepareRecord("session", reply_.terminal);

@@ -3,6 +3,7 @@
 #include <TMP11x/CommandTable.h>
 #include <charconv>
 #include <cstdint>
+#include <cstdio>
 #include <iterator>
 
 namespace tmp11x_cli {
@@ -377,6 +378,15 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
 }
 
 #if TMP11X_CLI_DIRECT_PROGRAM
+void Cli::programLogFields() {
+  char text[21];
+  std::snprintf(text, sizeof(text), "%llu", static_cast<unsigned long long>(journal_.generation()));
+  reply_.terminal.add("log_generation", text);
+  const auto state = journal_.state();
+  reply_.terminal.add("log_state", state == ProgramJournal::State::CLEAN ? "CLEAN" :
+                      state == ProgramJournal::State::DISPATCH ? "DISPATCH" : "PENDING");
+}
+
 Status Cli::blockProgram() {
   automatic_ = false;
   programBlocked_ = true;
@@ -407,6 +417,7 @@ Status Cli::job(const Word* args, std::size_t count) {
       reply_.terminal.flag("write_possible", current.writePossible);
       return blockProgram();
     }
+    programLogFields();
 #endif
     stepped_ = true;
     const auto status = device_.poll(0, 1);
@@ -457,6 +468,7 @@ Status Cli::job(const Word* args, std::size_t count) {
           programToken_ = {};
           return blockProgram();
         }
+        programLogFields();
 #endif
         // Only a possible unlock leaves a session for this token to finish.
         if (plan.unlockStatus && !plan.unlockStatus->is(Err::I2C_NOT_STARTED)) {

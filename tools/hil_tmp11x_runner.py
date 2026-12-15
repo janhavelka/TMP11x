@@ -444,7 +444,7 @@ class ObservationSession:
         """Consume the boot header, or explicitly query version when joining mid-boot."""
         if self.session:
             raise ProtocolError("session already established")
-        await self._bounded(self._connect, bootstrap_id)
+        return await self._bounded(self._connect, bootstrap_id)
 
     async def _connect(self, bootstrap_id):
         if bootstrap_id is not None:
@@ -468,6 +468,7 @@ class ObservationSession:
             raise ProtocolError("expected session announcement")
         self.session = int(record["session"])
         self.last_request = int(record["last_req"])
+        return record
 
     async def observe(self, command: str) -> Reply:
         """Return ordered rows and the matching terminal, including device failures."""
@@ -935,7 +936,8 @@ class _ClockedFixtureInput:
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
                            stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
-                           scratch_word=None, program_mask=None, program_pair=False, segment_action=None):
+                           scratch_word=None, program_mask=None, program_pair=False, segment_action=None,
+                           program_session=None):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if protocol != 1:
@@ -950,6 +952,10 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
         if program_mask is None:
             raise ValueError("restoration requires an armed PROGRAM fixture")
         options += ["--program-pair", "1"]
+    if program_session is not None:
+        if program_mask is None or program_pair:
+            raise ValueError("direct fixture requires an isolated PROGRAM dispatch")
+        options += ["--session", str(program_session)]
     if program_mask is not None:
         if (protocol != 2 or scratch_word is not None or retained_temp or stimulus or reset_image
                 or type(program_mask) is not int or not program_mask or program_mask & ~0x1ee):
@@ -980,7 +986,8 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
         limit=1023,
     )
     try:
-        expected = ExpectedTarget(library, "host-fixture", "scripted", "native", model, 72, protocol=protocol)
+        expected = ExpectedTarget(library, "host-fixture", "scripted", "native", model,
+                                  75 if program_session is not None else 72, protocol=protocol)
         if stimulus == "continuous":
             clock = _ClockedFixtureInput(process.stdin)
             session = FixtureSession(process.stdout, clock, expected)
