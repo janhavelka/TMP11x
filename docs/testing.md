@@ -398,9 +398,32 @@ reserving both cycles at each selected pointer. Exiting retains the hold.
 Replay compiled fixture evidence separately to exercise journal updates,
 verified release and reconciliation. Interrupt both file replacements,
 try a stale pair and check that a pending restart can only finish.
-Protected visits defer all skip credits until verified closure. These
-helpers have no command-line entry point. Serial dispatch, external
-power control and physical qualification remain open.
+Protected visits defer all skip credits until verified closure.
+
+### Serial PROGRAM dispatch
+
+The same suite runs the [manual job](cli-protocol.md#host-program-job)
+on the original stream after both reservations. It compares Q2 bytes
+and replays compiled R2 replies for all six models. Pointer 7 selects
+the third data word on TMP116/N and signed offset on the other four
+models. The compiled process has its own disposable first-use exchange.
+The serial double sees only an enrolled unit and sends no fixture controls.
+
+Check the visit's `journal.program.writes` alongside the raw transcript.
+`request` is the first poll covered by the intent. `observed.request`
+is the poll that increased the data-write count or ended the job
+without that transfer. An absent observation leaves the outcome
+uncertain. Extra reads can separate the two requests. No passive
+counter names a physical register. Check the issued mask, targets
+and original words against the reservation and driver order. Keep
+the final operation row for read-clear effects and callback evidence.
+
+Inject extra guard reads, repeated wake ticks, timeout, lost serial
+replies, failed I2C acknowledgements and changed authority during a
+short write. Require the original charges on every exit. A result alone
+cannot establish stored values or authorize another job. These helpers
+have no command-line entry point. External reload evidence, restoration
+on the serial stream and physical qualification remain open.
 
 ### Direct owner rehearsal
 

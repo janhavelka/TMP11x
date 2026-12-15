@@ -2235,16 +2235,105 @@ outside the paired sweep. No deadline or assertion was changed.
 | `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Ten earlier S3 flash sets, both segment examples and all 52 accepted v1 rows including four with trace passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. The wrapper owns the new full native run and commit. |
 
+## Serial PROGRAM dispatch
+
+Stage 61 b continues on main from
+`82db38798e602923f417bac68ff2c0153e6f58ce`. Verified the 19 requested
+paths over `b875c77`. The wrapper receipt `20261215-110149-native-72892`
+passed 75/75 native tests on those edits before commit. The run log
+records the commit at 11:05:34 and equality with origin/main at
+11:05:37 Prague on 2026-12-15. Reused the [entry audit](#input-evidence).
+The clean read-only TMP1x2 checkout remained at `0d5b1ab`. Kept its
+inconclusive outcome on interruption and the TMP11x holds on each unit.
+
+### Polling and retrieval
+
+This advances `hil-runner-v2` against the existing `cli-full-features`
+[direct protocol](../cli-protocol.md#direct-program-boot). No change
+to firmware, CLI grammar, accepted inventory or silicon policy.
+Rechecked the programming flow, BUSY flag and pointer map in SBOS740A
+pp. 6, 17–18, 24, 29, SNOSD82D pp. 7, 18–19, 25, 30 and SNIS236
+pp. 8, 20–21, 32, 37. The seven-millisecond programming time is typical.
+The [driver](../../src/Programming.cpp) checks idle after its minimum
+wait. The [budget](../../src/OperationBudget.cpp) adds a clock tick.
+A pending wait can expire during the final clock check inside a poll.
+
+The [serial owner](../../tools/hil_tmp11x_program_serial.py) starts the
+first manual job on the original exclusive stream after both debits.
+It checks the token, generation, request and passive counters for
+admission, each confirmed poll and retrieval. It checks the original
+authority, flash set and protected history on each fragment. The
+[journal](../../tools/hil_tmp11x_budget.py) covers each write from the
+earliest poll that could issue it. A later observation names the poll
+that reported a transfer or ended that intent. Extra CONFIG, guard
+or BUSY reads never advance the location. Counter deltas alone cannot
+prove which physical address or word was written.
+
+The [shared verifier](../../tools/hil_tmp11x_program.py) checks original
+words, masks, callback outcomes and final idle evidence. Only the
+native fixture requires a fixed read sequence. The serial check also
+allows new CONFIG flags. Both charges remain held on every exit.
+Retrieval may leave PENDING even with no issued locations. A clean
+skip supplies no release for the paired visit.
+
+### Dispatch evidence review
+
+Two independent read-only reviewers checked EEPROM safety and result
+evidence. Reproduced the following issues against the working diff.
+The eight-test subset initially reported seven assertion failures and
+one error, then passed. See `build/p61/polls/review-red.log` and
+`review.log`.
+
+- A stale wake tick could suppress an intent before a lost reply.
+  Publish at the minimum read count even when the reported tick
+  still calls for a read. Reject a contradictory write observation.
+  Require each observation request ID to be at least its intent ID
+  and less than the next intent or retrieval ID.
+- Expiry can win over a pre-START refusal and leave no last word.
+  Preserve the refusal without treating a null value as a BUSY read.
+  A failed second unlock check at expiry implies a preceding BUSY
+  observation and requires the power-cycle veto.
+- The second read after shutdown is a guard. Reject possible CONFIG
+  flag loss there. Match the last successful original word and its
+  timestamp to the corresponding observation, including a complete skip.
+
+The [serial suite](../../test/test_hil_program_serial.py) now checks
+pointer 7 as data on TMP116/N and signed offset on TMP117/M/N and
+TMP119. All six model cases initially received a duplicate banner because
+the new double lacked its response callback. Installed the existing
+per-request callback. Each model now replays the compiled responses
+and matches the actual Q2 bytes. The disposable fixture's enrollment
+stays on its private pipes. No fixture control enters the serial stream.
+
+### Serial dispatch checks
+
+Used Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0.
+`.\scripts\pio.cmd --version` confirmed managed Core 6.2.0.
+Tested the edits over `82db387`. Logs are in `build/p61/polls`
+and `build/p61/paired`. The latter contains the expanded CMake
+and CTest commands. The wrapper owns the new native run and commit.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B test/test_hil_program_serial.py build/p61/host/tmp11x_cli_direct_program_fixture.exe` | Passed 35 tests. Coverage includes repeated and elapsed waits, a zero wake tick, interrupted fragments, changed grant, archive and ledger, missing or mixed replies, wrong token, generation, targets and idle timing. |
+| `python -B build/p61/paired/focused.py configure build headers`, then `python -B build/p61/paired/focused.py ctest` | Passed 30 Release targets and isolated headers in `build/p61/host`, then 45/45 tests at `-j 4` in 222.45 s. The paired sweep passed in 74.67 s. No overlapping check batch. |
+| `.\build\p61\paired\trap.ps1` | Passed 8/8 focused Release tests with `-fsanitize=undefined -fsanitize-undefined-trap-on-error` in `build/p61/unit/trap` in 76.22 s. |
+| `python -B build/p61/admit/clean.py`, `python -B build/p61/paired/real_sets.py`, `python -B build/p61/polls/real_sets.py` | Both clean PROGRAM archives from `build/p61/mcu/clean1-a1f6f86.json` passed separate boot, reservation and manual dispatch tests on the double. Each dispatch used 37 Q2 requests and reached generation 3 PENDING. Ordinary serial admission refused both. |
+| Firmware image, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 tests respectively. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned PDF hashes and six model maps. Passed 35 ledger and nine package regression tests. |
+| `python -B build/p61/resume/archives.py`, `python -B build/p61/serial/examples.py` | Passed ten earlier clean S3 flash sets, both direct segment examples and all 52 accepted v1 rows including four with trace. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Serial programming still needs separate
-owner installation of the local records and first enrollment. Continue on the
-same admitted stream after reservation. Implement manual dispatch and
-result checks without assuming the native fixture's fixed clock or
-transfer order. Require an external power witness, verified reload
-and restoration. Preserve both holds on interruption. Recheck grant,
+owner installation of the local records and first enrollment. Continue
+on the same admitted stream after retrieval. Require timely idle, an
+external power-cycle witness, verified reload, the full postimage
+and restoration. A new PENDING boot may verify only the saved result.
+Preserve both holds on interruption. Recheck grant,
 image and scope before every mutation.
 General-call reload during PROGRAM requires its own segment authority,
 idle checks and the power-cycle veto.

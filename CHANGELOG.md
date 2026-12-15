@@ -55,6 +55,9 @@ open intent and rejects changed archives or unexpected boot replies.
 Added offline paired reservations on the same stream. The protected
 ledger keeps both charges until verified restoration and rejects
 resuming writes after a restart.
+Added offline manual PROGRAM dispatch through result retrieval. The
+serial owner saves each possible write before polling and checks
+counter changes, repeated guard reads and the returned plan.
 Ordinary serial campaigns keep these images blocked.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.

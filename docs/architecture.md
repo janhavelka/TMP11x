@@ -192,8 +192,8 @@ generation. The [native runner](#external-program-owner) exercises this
 exchange over pipes. Both [board entry points](../examples/esp32/S3ProgramFirmware.h)
 run it over exclusive USB Serial/JTAG. The host side has
 [offline serial coverage](testing.md#serial-program-boot) through a
-witnessed capture and paired reservation. Physical programming remains
-unqualified.
+witnessed capture, paired reservation and manual result retrieval.
+Physical programming remains unqualified.
 
 The [S3 startup code](../examples/esp32/S3ProgramConsole.h) first drives
 a [bounded exchange](../examples/esp32/S3ProgramExchange.h) with no I2C
@@ -293,8 +293,17 @@ write intents. Never append a write after retrieval. A fresh boot may
 finish the pending result with a witnessed release and supply missing
 post-reload trace words. It cannot start a restoration job. A visit
 interrupted before restoration stays open for owner reconciliation.
-The serial double reaches reservation. Further transitions are tested
-with compiled fixture evidence at the ledger boundary.
+
+The [manual serial job](testing.md#serial-program-dispatch) keeps the
+same owner and port through result retrieval. Each write intent covers
+one possible pointer from the earliest eligible poll. The driver
+can repeat guard reads before issuing that write. A pending wait can
+also expire inside a poll. A wait hint never delays publication of
+the intent. A write reported while a read is still due ends the run.
+Only a correlated result and unchanged counters allow acknowledgement
+of the next generation. A possible unlock leaves PENDING. Even CLEAN
+after a fully skipped job leaves both debits in the open visit.
+Release and reconciliation have separate tests at the ledger boundary.
 
 ## Which code decides each register action
 

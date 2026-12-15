@@ -369,6 +369,12 @@ def _check_writes(visit, phase, entry):
                 raise ValueError("outstanding programming intent")
         elif type(observed["transfer"]) is not bool or not observed["transfer"] and index < len(entry["writes"]) - 1:
             raise ValueError("invalid programming observation")
+        else:
+            # Serial intents can span repeated guard reads. A fixed-clock
+            # fixture records the observation on the intent request itself.
+            previous = observed.get("request", request)
+            if type(previous) is not int or not request <= previous <= U32_MAX:
+                raise ValueError("invalid programming observation request")
         if write["kind"] == "location":
             ptr = str(write["pointer"])
             if (encoded(write["target"]) != encoded(targets[ptr])

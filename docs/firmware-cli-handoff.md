@@ -227,8 +227,11 @@ original grant, reviewed interpretation when used, inventory and
 archive available for rereading throughout the exchange.
 The [paired reservation test](reports/prompt_61.md#protected-paired-reservations)
 continues on that stream only for a CLEAN unit. Keep the enrolled
-ledger and independent checkpoint available for every update. A test
-reservation survives disconnect. No physical dispatch is enabled.
+ledger and independent checkpoint available for every update. The
+[manual dispatch test](testing.md#serial-program-dispatch) also checks
+the original grant, unit history and complete firmware archive before
+every request fragment through retrieval. Lost replies retain the
+charges. No physical dispatch command is enabled.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker

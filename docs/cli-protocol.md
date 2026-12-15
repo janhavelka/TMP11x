@@ -416,14 +416,23 @@ Require the direct counter fields and zero attempts before the capture.
 The first ID row must report `startup_proven=0`. Verify the startup
 interval and nine combined reads, with no writes to sensor data.
 The owner saves the raw words with both charges before any job start.
-There is no serial dispatch command in the runner yet.
+
+The [serial dispatch test](testing.md#serial-program-dispatch) continues
+with request 6 for `job start program`. Expect token 1 on this fresh
+boot. Query `xfer` after admission, each confirmed step and the one
+`job result`. Only a step can add a read or a data write. An active
+poll with no transfer must repeat a pending wake tick, including zero.
+An elapsed wait can already have disappeared from the reply.
+Repeated shutdown checks and BUSY reads change the number of polls.
+Keep the original command deadline. Never send another confirmed
+step after a terminal outcome, including a failed callback or timeout.
 
 ### Direct PROGRAM verification
 
 The [native direct test](testing.md#direct-program-test) and S3 PROGRAM
 firmware use one target at address 75 and 100 kHz. Its model must match
 the owner's binding. Neither offers a power control, controller restart
-command or general-call route. The serial runner excludes PROGRAM.
+command or general-call route. Ordinary serial campaigns exclude PROGRAM.
 
 Before any transfer the CLI opens the owner's [PROGRAM journal](architecture.md#direct-program-journal).
 It requires a clean record or a complete

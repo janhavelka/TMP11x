@@ -46,16 +46,19 @@ def _selection(model, targets, consent):
             "acknowledge-traceability-loss" if consent else "preserve")
 
 
-def _layout(model, targets, before):
-    # This fixed-clock fake has no additional BUSY polls. Waiting steps
-    # produce no transfer. Never infer a physical bus trace from this model.
+def _order(model, targets, before):
+    """Original scan and increasing pointer order after a qualified capture."""
     shadows = shadow_pointers(model)
     has_data = any(str(p) in targets for p in shadows)
     originals = [15, *shadows, 4] if has_data else [15, 4]
     pending = [p for p, raw in targets.items() if before[p] & (0x07fc if p == "1" else 0xffff) != raw]
-    # Original scan, shutdown, verify, guard, unlock, check, then write/idle pairs.
-    pattern = "R" * len(originals) + ("WRRWR" + "WR" * len(pending) if pending else "")
-    return originals, pending, pattern
+    return originals, pending
+
+
+def _fixture_pattern(originals, pending):
+    # This fixed-clock fake has no additional BUSY polls. Waiting steps
+    # produce no transfer. Never infer a physical bus trace from this model.
+    return "R" * len(originals) + ("WRRWR" + "WR" * len(pending) if pending else "")
 
 
 def _originals(rows, end, model, order, before, reads, outcome):
@@ -110,7 +113,7 @@ def _read_effects(op, events, order, refused):
         integer(op, "last_at", 0, U32_MAX)
 
 
-def _check_result(reply, control, model, targets, before, events):
+def _check_result(reply, control, model, targets, before, events, *, variable=False):
     """Validate terminal history against the independent capture and step counters."""
     end = reply.terminal
     expect(end, status="OK", detail=0, id=before["15"])
@@ -121,7 +124,7 @@ def _check_result(reply, control, model, targets, before, events):
     expect(op, type="operation", kind="PROGRAM", read_kind="null", token=control["token"], id=before["15"],
            op_status=outcome, op_detail=control["detail"], write_possible=control["write_possible"])
     _check_operation_evidence(op, "null")
-    order, pending, pattern = _layout(model, targets, before)
+    order, pending = _order(model, targets, before)
     reads, writes = events.count("R"), events.count("W")
     refused = "write_refused_detail" in op
     expect(op, callbacks=len(events) + int(refused), write_possible=int(writes > 0))
@@ -140,11 +143,18 @@ def _check_result(reply, control, model, targets, before, events):
     failed = integer(end, "failed", 0, selected)
     ambiguous = integer(end, "ambiguous", 0, selected)
     expect(end, selected=selected, skipped=skipped, issued=issued)
-    if not pattern.startswith(events) or (outcome == "OK" and (events != pattern or refused)):
-        raise ProtocolError("PROGRAM transfers disagree with selection")
-    if refused and not pattern.startswith(events + "W"):
-        raise ProtocolError("refusal outside a write step")
-    _read_effects(op, events, order, refused)
+    if variable:
+        # The serial owner already checked every poll against the earliest
+        # possible next write. Extra guard reads and parked polls are legal.
+        complete = scanned and (writes == len(pending) + 2 if pending else not writes)
+    else:
+        pattern = _fixture_pattern(order, pending)
+        if not pattern.startswith(events) or (outcome == "OK" and (events != pattern or refused)):
+            raise ProtocolError("PROGRAM transfers disagree with selection")
+        if refused and not pattern.startswith(events + "W"):
+            raise ProtocolError("refusal outside a write step")
+        _read_effects(op, events, order, refused)
+        complete = events == pattern
     # Every earlier write must have reached idle before another dispatch.
     # Only the last issued location can lack its idle observation.
     prior = _mask(pending[:max(0, writes - 3)])
@@ -160,7 +170,8 @@ def _check_result(reply, control, model, targets, before, events):
         integer(end, "unlock_detail", -(1 << 31), (1 << 31) - 1)
         if unlock != "OK":
             if (issued or (unlock == "I2C_NOT_STARTED") != (writes == 1)
-                    or outcome not in {unlock, "OPERATION_TIMEOUT"} or reads != len(order) + 2):
+                    or outcome not in {unlock, "OPERATION_TIMEOUT"}
+                    or (writes == 2 and not events.endswith("W"))):
                 raise ProtocolError("inconsistent unlock dispatch")
             if writes == 1:
                 expect(op, write_refused_detail=end["unlock_detail"])
@@ -190,10 +201,24 @@ def _check_result(reply, control, model, targets, before, events):
     idle = bool(pending) and completed == _mask(pending)
     expect(end, awaiting_reload=int(idle))
     power = integer(end, "power_cycle_required", 0, 1)
-    if power != int(bool(ambiguous) or (outcome == "OPERATION_TIMEOUT" and issued != completed)):
+    # BUSY after unlock can expire before even the first location. A late
+    # failed read can also hide the previous BUSY sample in the operation row.
+    busy_unlock = (variable and writes == 2 and events.endswith("R") and not refused
+                   and outcome == "OPERATION_TIMEOUT")
+    if busy_unlock:
+        repeated = events.endswith("RR")
+        if op["last_physical_status"] != "OK":
+            expect(end, power_cycle_required=int(repeated))
+        elif int(op["last_raw"]) & 0x4000:
+            expect(end, power_cycle_required=1)
+        elif not repeated:
+            expect(end, power_cycle_required=0)
+        # A late idle after BUSY can expire either side of the driver
+        # clearing awaitingIdle. Preserve the controller's original veto.
+    elif power != int(bool(ambiguous) or (outcome == "OPERATION_TIMEOUT" and issued != completed)):
         raise ProtocolError("inconsistent power-cycle requirement")
     if outcome == "OK" or idle:
-        if outcome not in ("OK", "OPERATION_TIMEOUT") or events != pattern:
+        if outcome not in ("OK", "OPERATION_TIMEOUT") or not complete or refused:
             raise ProtocolError("terminal PROGRAM history lacks the final poll")
         expect(op, last_ptr=4, last_raw=32768 if idle else before["4"], last_startup_proven=1,
                cleared=0xe000 if idle else 0, possible_cleared=0)
@@ -245,7 +270,8 @@ def _write_intent(session, index, pending, targets, before, step, reads, writes)
 async def _dispatch(session, args, targets, selection, before, initial, check, expected_token, owner=None,
                     visit=None, journal=None, phase="program"):
     model = session.expected.model
-    _, pending, pattern = _layout(model, targets, before)
+    order, pending = _order(model, targets, before)
+    pattern = _fixture_pattern(order, pending)
     target = before["15"]
 
     check()

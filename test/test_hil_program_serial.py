@@ -1,4 +1,4 @@
-"""PROGRAM boot and paired reservations over a serial double. No physical access."""
+"""PROGRAM boot, paired reservations and manual polls on a serial double. No physical access."""
 
 import asyncio
 from copy import deepcopy
@@ -20,7 +20,7 @@ from test_hil_serial import grant
 from test_check_firmware_image import fixture_program, PROGRAM_ROUTES
 from check_fixture_flash import describe
 from hil_tmp11x_power_on import WITNESS
-from hil_tmp11x_program_serial import _admitted, _reservation, verify_boot
+from hil_tmp11x_program_serial import _admitted, _program, _reservation, verify_boot
 from hil_tmp11x_restoration import encoded
 
 
@@ -144,14 +144,15 @@ class SerialBoot(unittest.TestCase):
         rows = [line + b"\n" for line in lines]
         self.responses = [self.port.reply, rows[1], rows[2], frame(INITIAL), b"".join(rows[4:14]), rows[14]]
 
-        def respond():
-            if self.port.sent.endswith(b"\n"):
-                self.port.reply = self.responses.pop(0)
-        self.port.after_write = respond
+        self.port.after_write = self.respond
+
+    def respond(self):
+        if self.port.sent.endswith(b"\n"):
+            self.port.reply = self.responses.pop(0)
 
     def reserve(self, action=None, witness=WITNESS):
         async def run():
-            async with _reservation(self.args, self.log, witness=witness) as (owner, visit, capture):
+            async with _reservation(self.args, self.log, witness=witness) as (_, owner, visit, capture, _):
                 self.assertTrue(self.port.is_open)
                 self.assertEqual(self.opens, 1)
                 self.assertTrue(capture.ok)
@@ -171,6 +172,304 @@ class SerialBoot(unittest.TestCase):
         self.assertFalse(visit["closed"])
         self.assertEqual(visit["charged"], {"2": 2, "8": 2})
         return visit
+
+    def job_script(self, events="RRRRRWRRWRWRWR", *, due=None, status="OK", operation=None, end=None):
+        """Insert passive counters into the compiled transcript. Dots are parked polls."""
+        self.script()
+        self.args.mode = "program-dispatch"
+        self.args.job_timeout_ms = 30000
+        rows = (ROOT / "test/cli/program-direct.golden").read_text(encoding="ascii").splitlines()
+        sequence = 15
+        reads, writes = 9, 0
+
+        def line(number, **changes):
+            nonlocal sequence
+            sequence += 1
+            fields = dict(item.split("=") for item in rows[number - 1].split()[1:-1])
+            fields.update(seq=sequence, req=len(self.responses), **changes)
+            return frame("R2 " + " ".join(f"{k}={v}" for k, v in fields.items() if v is not None))
+
+        def counters():
+            self.responses.append(line(15, pointer_writes=reads, reads=reads, data_writes=writes))
+
+        self.responses.append(line(16))
+        counters()
+        for i, event in enumerate(events, 1):
+            reads += event == "R"
+            writes += event == "W"
+            outcome = status if i == len(events) else "IN_PROGRESS"
+            self.responses.append(line(18, status=outcome, write_possible=int(bool(writes)),
+                                       next_poll_at=(due or {}).get(i, "null"),
+                                       reason=None if outcome in ("IN_PROGRESS", "OK") else "fault"))
+            counters()
+        op = dict(callbacks=reads - 9 + writes, op_status=status, write_possible=int(bool(writes)))
+        op.update(operation or {})
+        self.responses.append(line(44, **op) + b"".join(line(i) for i in range(45, 50)) + line(50, **(end or {})))
+        counters()
+
+    def dispatch(self):
+        async def run():
+            async with _program(self.args, self.log, witness=WITNESS) as (session, owner, job):
+                self.assertIs(session.reader.port, self.port)
+                self.assertTrue(owner.ready and self.port.is_open)
+                self.assertEqual(self.opens, 1)
+                return job
+        try:
+            return asyncio.run(run())
+        finally:
+            self.assertFalse(self.port.is_open)
+            self.assertLessEqual(self.opens, 1)
+
+    def test_manual_program(self):
+        # Repeated CONFIG/guard reads, then repeated BUSY after unlock
+        # and both locations. A wait can elapse before the first reply.
+        self.job_script("RRRRRWR.RRRWRRRW.RRRWRR", due={7: 0, 8: 0, 13: 160, 16: 174, 17: 174, 22: 188},
+                        operation=dict(observed_flags=8192))
+        self.port.chunk = 43
+        job = self.dispatch()
+        self.assertFalse(self.responses)
+        self.assertEqual((job["log_state"], job["log_generation"]), ("PENDING", 3))
+        self.assertEqual(job["plan"]["completed"], 260)
+        visit = self.held()
+        self.assertEqual(visit["journal"], job["journal"])
+        entry = job["journal"]["program"]
+        self.assertEqual([w["pointer"] for w in entry["writes"]], [1, 4, 2, 8])
+        self.assertEqual([w["observed"]["request"] for w in entry["writes"]], [18, 30, 38, 48])
+        self.assertEqual(entry["writes"][2]["before"], {"15": 279, "5": 4369, "6": 8738, "8": 17476})
+        self.assertIsNone(entry["writes"][3]["after"])
+        self.assertEqual(entry["terminal"]["words"], {"2": 1200, "8": 42330})
+        self.assertEqual(self.port.sent.splitlines(keepends=True)[6], frame(
+            "Q2 37 6 job start program 30000 4 shutdown 0 1 0 1200 alert low threshold unmanaged "
+            "keep keep 42330 keep confirm-nonvolatile acknowledge-traceability-loss"))
+        for req in range(8, 54, 2):
+            self.assertIn(frame(f"Q2 37 {req} job program-step 1 confirm-nonvolatile"), self.port.sent)
+            self.assertIn(frame(f"Q2 37 {req+1} xfer"), self.port.sent)
+        self.assertTrue(self.port.sent.endswith(frame("Q2 37 54 job result 1") + frame("Q2 37 55 xfer")))
+        self.assertNotIn(b"fixture-", self.port.sent)
+        self.assertNotIn(b"provision", self.port.sent)
+        self.reset_port()
+        with patch("secrets.randbelow", return_value=56), self.assertRaises(ValueError):
+            self.dispatch()
+        self.assertEqual(self.opens, 0)
+
+    def test_program_skip(self):
+        self.args.program_words = self.args.restore_words
+        self.source.write_bytes(encoded(dict(self.scope, program_words=self.args.program_words)))
+        for tick in (143, 142):
+            self.job_script("RRRRR", operation=dict(cleared=0, last_raw=0, last_at=tick, last_trust="UNKNOWN"),
+                            end=dict(log_state="CLEAN", skipped=260, issued=0, completed=0, awaiting_reload=0,
+                                     unlock_status="null", unlock_detail="null", last_possible_write_ms="null",
+                                     target_2=0, target_8=17476))
+            if tick == 143:
+                with self.assertRaises(ValueError):
+                    self.dispatch()
+            else:
+                job = self.dispatch()
+        self.assertEqual((job["log_state"], job["plan"]["skipped"]), ("CLEAN", 260))
+        self.assertFalse(self.held()["journal"]["program"]["writes"])
+
+    def test_program_interruption(self):
+        # A failed callback, an expired wait and an expired BUSY check
+        # after unlock all preserve both debits and the original outcome.
+        lost = dict(last_raw="null", last_ptr=None, last_at=None, last_cleared=None,
+                    last_trust=None, last_generation=None, last_startup_proven=None)
+        for suffix, code, op, issued, ambiguous in (
+                ("W", "I2C_NACK", dict(lost, last_physical_status="I2C_NACK"), 4, 4),
+                ("W.", "OPERATION_TIMEOUT", lost, 4, 0),
+                ("", "OPERATION_TIMEOUT", dict(last_raw=49152), 0, 0)):
+            self.job_script("RRRRRWRRWR" + suffix, status=code, due={11: 174} if suffix == "W." else {},
+                            operation=op, end=dict(completed=0, issued=issued, ambiguous=ambiguous, failed=issued,
+                                                   awaiting_reload=0, power_cycle_required=1, last_possible_write_ms=166))
+            self.assertEqual(self.dispatch()["log_state"], "PENDING")
+            terminal = self.held()["journal"]["program"]["terminal"]
+            self.assertEqual((terminal["status"], terminal["ambiguous"]), (code, ambiguous))
+
+    def test_program_requires_separate_selection(self):
+        for change in (dict(mode="program-reserve"), dict(job_timeout_ms=True), dict(job_timeout_ms=0),
+                       dict(job_timeout_ms=2**31), dict(confirm_nonvolatile=False),
+                       dict(acknowledge_traceability_loss=False), dict(program_words="2:1210,8:42330")):
+            self.job_script()
+            with self.subTest(change=change), patch.multiple(self.args, **change), self.assertRaises(ValueError):
+                self.dispatch()
+            self.assertEqual(self.opens, 0)
+            self.assertFalse(self.record()["visits"])
+
+    def test_program_bad_reply_stops_stream(self):
+        for req, old, new in (
+                (6, "token=1", "token=2"), (7, "data_writes=0", "data_writes=1"),
+                (8, "log_generation=2", "log_generation=1"), (9, "reads=10", "reads=11"),
+                (18, "write_possible=1", "write_possible=0"), (23, "saturated=0", "saturated=0 general_calls=1"),
+                (24, "session=37", "session=38"), (25, "req=25", "req=23"),
+                (28, "log_state=DISPATCH", "log_state=PENDING"), (29, "data_writes=3", "data_writes=2"),
+                (36, "token=1", "token=2"), (36, "raw=4369", "raw=4368"),
+                (36, "valid=0", "valid=0 simulated=1"), (36, "at=126", "at=126 token=2"),
+                (36, "last_at=190", "last_at=30126"),
+                (36, "target_8=42330", "target_8=0"), (36, "cleared=57344", "cleared=0"),
+                (36, "log_generation=3", "log_generation=2"), (36, "log_state=PENDING", "log_state=CLEAN"),
+                (36, "completed=260", "completed=4"), (36, "last_at=190", "last_at=187"),
+                (37, "data_writes=4", "data_writes=5")):
+            self.job_script()
+            lines = [line.rsplit(b" *", 1)[0].decode("ascii") for line in self.responses[req].splitlines()]
+            self.assertIn(old, " ".join(lines))
+            self.responses[req] = b"".join(frame(body.replace(old, new)) for body in lines)
+            with self.subTest(req=req, new=new), self.assertRaises(ValueError):
+                self.dispatch()
+            self.held()
+            self.assertLessEqual(self.port.sent.count(b"Q2 "), req + 1)
+            if req >= 36:
+                self.assertEqual(self.record()["controller"]["intent"]["action"], "result")
+
+    def test_lost_program_replies(self):
+        for req in (8, 24, 28, 36, 37):
+            self.job_script(due={10: 159} if req == 28 else {})
+            self.args.timeout = .5
+            self.responses[req] = b""
+            with self.assertRaises(asyncio.TimeoutError):
+                self.dispatch()
+            visit = self.held()
+            self.assertEqual(self.port.sent.count(b"Q2 "), req)
+            head = self.record()["controller"]
+            if req == 8 or req >= 36:
+                self.assertEqual(head["intent"]["action"], "poll" if req == 8 else "result")
+            else:
+                last = visit["journal"]["program"]["writes"][-1]
+                self.assertEqual(last["request"], req)
+                self.assertIsNone(last["observed"])
+                self.assertEqual(head["state"], "DISPATCH")
+            self.reset_port()
+            with patch("secrets.randbelow", return_value=56), self.assertRaises(ValueError):
+                self.dispatch()
+            self.assertEqual(self.opens, 0)
+
+    def test_location_fragment_loses_authority(self):
+        for path in (self.source, self.manifest, self.pin, self.path):
+            self.job_script()
+            self.port.chunk = 22
+            respond = self.port.after_write
+            saved = []
+
+            def revoke():
+                respond()
+                if self.port.sent.endswith(b"Q2 37 28 job program-s"):
+                    last = self.held()["journal"]["program"]["writes"][-1]
+                    self.assertEqual((last["request"], last["target"], last["observed"]), (28, 1200, None))
+                    saved.append(path.read_bytes())
+                    path.write_bytes(saved[0] + b" ")
+
+            self.port.after_write = revoke
+            with self.assertRaises(ValueError):
+                self.dispatch()
+            self.assertTrue(self.port.sent.endswith(b"Q2 37 28 job program-s"))
+            path.write_bytes(saved[0])
+            self.held()
+
+    def test_extra_guard_and_wait_refusals(self):
+        for events, due in (("RRRRRWRW", {}), ("RRRRRWRRWW", {}), ("RRRRRWRRWRW", {10: 159}),
+                            ("RRRRRWRRWRW.", {11: 174, 12: 175}), ("RRRRRWRRWRW.", {})):
+            self.job_script(events + "R", due=due)
+            with self.assertRaises(ValueError):
+                self.dispatch()
+            self.assertNotIn(b"job result", self.port.sent)
+            self.assertEqual(self.record()["controller"]["state"], "DISPATCH")
+            self.held()
+
+    def test_expired_location_refusal(self):
+        # The callback refused before START and the deadline won. The
+        # previous physical status is still OK but the last read is gone.
+        self.job_script("RRRRRWRRWR.", status="OPERATION_TIMEOUT",
+                        operation=dict(callbacks=11, write_refused_detail=8, target_attempts=10, last_raw="null",
+                                       last_ptr=None, last_at=None, last_cleared=None, last_trust=None,
+                                       last_generation=None, last_startup_proven=None),
+                        end=dict(completed=0, issued=0, failed=4, awaiting_reload=0, last_possible_write_ms=166))
+        self.assertEqual(self.dispatch()["log_state"], "PENDING")
+        last = self.held()["journal"]["program"]["writes"][-1]
+        self.assertFalse(last["observed"]["transfer"])
+
+    def test_inconsistent_guard_failure(self):
+        for events, power, possible in (("RRRRRWRRWRR", 0, 0), ("RRRRRWRR", 0, 57344)):
+            unlocked = events.count("W") == 2
+            self.job_script(events, status="OPERATION_TIMEOUT",
+                            operation=dict(last_physical_status="I2C_TIMEOUT", possible_cleared=possible,
+                                           last_raw="null", last_ptr=None, last_at=None, last_cleared=None,
+                                           last_trust=None, last_generation=None, last_startup_proven=None),
+                            end=dict(completed=0, issued=0, failed=0, awaiting_reload=0, power_cycle_required=power,
+                                     last_possible_write_ms=166 if unlocked else "null",
+                                     unlock_status="OK" if unlocked else "null", unlock_detail=0 if unlocked else "null",
+                                     log_state="PENDING" if unlocked else "CLEAN"))
+            with self.subTest(events=events), self.assertRaises(ValueError):
+                self.dispatch()
+            self.held()
+
+    def test_observation_request_order(self):
+        self.job_script()
+        self.dispatch()
+        visit = self.held()
+        for request in (True, 27, 32, 36):
+            entry = deepcopy(visit["journal"]["program"])
+            entry["writes"][2 if request != 36 else 3]["observed"]["request"] = request
+            with self.subTest(request=request), self.assertRaises(ValueError):
+                budget._check_writes(visit, "program", entry)
+
+    def test_compiled_pointer_seven(self):
+        # Record actual Q2/R2 bytes on private fixture pipes. Keep the
+        # fixture's first-use exchange completely outside the serial double.
+        async def record(model, start):
+            async with native.runner.compiled_fixture(native.EXE, model, self.args.library, protocol=2,
+                                                      direct_program=True, program_mask=128) as session:
+                challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
+                await session._send(frame("A2 " + challenge[3:] + " 37 provision 1 CLEAN"))
+                await session.connect()
+
+                async def request(cmd):
+                    wire = frame(f"Q2 37 {len(self.responses)} {cmd}")
+                    requests.append(wire)
+                    await session._send(wire)
+                    lines = []
+                    while True:
+                        line = await session.reader.readline()
+                        row = session.decoder.decode_line(line)
+                        lines.append(line)
+                        if row["type"] == "end":
+                            self.responses.append(b"".join(lines))
+                            return row["status"]
+
+                for cmd in ("caps", "job auto 0", "xfer", "power-on-image " + " ".join(WITNESS), "xfer",
+                            start, "xfer"):
+                    self.assertEqual(await request(cmd), "OK")
+                while True:
+                    status = await request("job program-step 1 confirm-nonvolatile")
+                    self.assertEqual(await request("xfer"), "OK")
+                    if status != "IN_PROGRESS":
+                        self.assertEqual(status, "OK")
+                        break
+                self.assertEqual(await request("job result 1"), "OK")
+                self.assertEqual(await request("xfer"), "OK")
+
+        for model in sorted(budget.MODELS):
+            data = model in ("TMP116", "TMP116N")
+            scope = dict(self.scope, model=model, program_words="7:65535", restore_words="7:13107", cycle_budget="7:2")
+            if not data:
+                scope["campaigns"] = "observe,nonvolatile,power-cycle"
+            self.source.write_bytes(encoded(scope))
+            vars(self.args).update(scope, mode="program-dispatch", acknowledge_traceability_loss=data, job_timeout_ms=30000)
+            self.seed(dict(self.clean, model=model, controller=dict(self.clean["controller"], model=model)))
+            self.reset_port(frame(f"B2 31 {UNIT} {model} 75 100000"), model=model)
+            self.responses = [self.port.reply]
+            self.port.after_write = self.respond
+            requests = []
+            profile = ("0 shutdown 0 1 0 0 alert low threshold unmanaged keep keep 65535 keep "
+                       "confirm-nonvolatile acknowledge-traceability-loss" if data else
+                       "8 shutdown 0 1 0 0 alert low threshold -1 keep keep keep keep confirm-nonvolatile preserve")
+            async def capture():
+                await asyncio.wait_for(record(model, "job start program 30000 " + profile), 15)
+            with self.subTest(model=model):
+                asyncio.run(capture())
+                job = self.dispatch()
+                self.assertFalse(self.responses)
+                self.assertEqual(self.port.sent.splitlines(keepends=True)[1:], requests)
+                self.assertEqual(job["plan"]["completed"], 128)
+                self.assertEqual(self.record()["visits"][0]["charged"], {"7": 2})
+                self.assertEqual(len(job["journal"]["program"]["terminal"]["originals"]), 6 if data else 2)
 
     def test_one_stream_and_no_rejoin(self):
         self.script()
