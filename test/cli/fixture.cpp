@@ -273,9 +273,6 @@ int main(int argc, char** argv) {
   fixture.advanceClock = true;
 #endif
   auto platform = fixture.platform(session);
-#if TMP11X_CLI_DIRECT_PROGRAM
-  platform.programBoot.noPendingSession = true;  // This process created the new, locked fake.
-#endif
   if (protocol == "2") platform.protocol = tmp11x_cli::Protocol::V2;
   if (closureProfile) {
     // The test transport emulates the selected image's boot announcement.

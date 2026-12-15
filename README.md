@@ -264,8 +264,9 @@ and keeps interrupted visits open. Add `--restore-after-reload` to
 verify the simulated power cycle, restore the original words and verify
 them again. Include `--restart-before-reload` to exercise a new controller
 on the same powered fake. A separate [native test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#direct-program-test)
-checks owner-supplied boot history and readback without simulated power
-commands. MCU images and the serial runner still exclude programming.
+checks the owner's stored plan and readback across controller restart.
+An interrupted dispatch without a complete result blocks bus access on restart.
+MCU images and the serial runner still exclude programming.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to
 `startProgram(request, nowMs, timeoutMs, token)`, poll and take the result.

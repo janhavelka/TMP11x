@@ -122,6 +122,39 @@ sync and atomic replacement. A pending visit prevents a second reservation
 after the file lock is released. Ownership, reload and power-on capture
 qualification remain separate campaign responsibilities.
 
+### Direct PROGRAM journal
+
+The [direct console](cli-protocol.md#direct-program-verification) keeps
+one [record](../examples/common/ProgramJournal.cpp) per physical unit.
+The owner supplies exclusive access, the same label as the host ledger,
+the exact model and a trusted current generation. Each update compares
+the previous generation, commits the next generation and record together,
+then reads both back. Reserve room for three updates before the first
+poll. Storage calls are synchronous and bus-silent. Their latency counts
+against the active job's deadline.
+
+| Record | When written | Behavior on boot |
+| --- | --- | --- |
+| CLEAN | The owner provisions a known clean unit, retrieval rules out an unlock, or locked readback covers every issued word. | Permit normal commands. A new PROGRAM job still requires manual mode and a qualified image. |
+| DISPATCH | Before the first confirmed poll. Check the same bytes and generation before each subsequent poll. | Block all bus access. The record cannot establish how far the job progressed. Retain the host reservation. |
+| PENDING | Before acknowledging retrieval after a possible unlock. | Restore the typed plan through the driver. Require fresh idle and a separately witnessed power cycle. Never resume writes. |
+
+Format 1 uses 208 bytes. Integers are little-endian. The record binds
+the unit label, model, address and generation. DISPATCH adds the original
+boot session, job serial and first poll request. PENDING adds the result
+request and plan, including original observations, targets, masks,
+optional timestamps, power-cycle requirement and unlock code and detail.
+Rebuild static status text locally. Unused trailing bytes must be zero.
+The final four bytes hold an FNV-1a checksum over the preceding bytes.
+The checksum detects corruption. The [storage owner](../examples/common/ProgramJournal.h)
+must reject rollback independently, including loss of the latest generation.
+Never infer clean enrollment from erased media or a matching chip ID.
+
+Only the native storage double implements this contract so far. The
+journal controls the next boot. The host ledger must still reserve
+endurance, retain per-write evidence and track restoration even after
+a complete readback reports a mismatch.
+
 ## Which code decides each register action
 
 The private `src/ModelDescriptor.h` holds the two model profiles and declares

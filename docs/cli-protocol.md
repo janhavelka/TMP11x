@@ -363,9 +363,10 @@ address 75 and 100 kHz. Its model must match the owner's binding.
 It has no power control, controller restart command or general-call route.
 Current firmware and serial campaigns exclude PROGRAM.
 
-Before any transfer the owner must establish that no unlock is pending
-or supply a complete [same-unit history](api-contracts.md#commissioning-job-evidence)
-and the original result request ID. The session reports `program_blocked`.
+Before any transfer the CLI opens the owner's [PROGRAM journal](architecture.md#direct-program-journal).
+It requires a clean record or a complete
+[same-unit history](api-contracts.md#commissioning-job-evidence)
+with the original result request ID. The session reports `program_blocked`.
 Missing, conflicting or invalid history blocks live observations and
 operations. A restoration attempt also reports `restore_status`,
 `result_req` and `eeprom_unsafe`. Require OK and use `result_req` as the
@@ -391,6 +392,15 @@ live observations and intervening operations invalidate the preimage
 or idle correlation. A rejected token or ID on `program-reload` cannot
 initiate verification. Record the original plan, checked prefix and
 mismatches as for the host fixture. No readback refunds a write.
+
+A failed journal check returns `EEPROM_UNSAFE` with `program_blocked=1`
+and blocks further bus traffic for the rest of the boot. On a failed
+poll confirmation the CLI cancels the job before the transfer. Take
+`job result TOKEN` once for the operation row, original observations
+and masks. Its terminal still reports the storage failure. If storage
+fails after complete locked verification, `verification_status` reports
+the driver's outcome. `eeprom_unsafe=0` then describes the driver alone.
+Keep the owner's hold. Never retry a write to compensate for a lost reply.
 
 ### Host controller restart
 

@@ -1422,6 +1422,86 @@ repeating the unchanged test selection.
 | `python -B build/p61/serial/examples.py` | Replayed the host segment examples and dry runs, rechecked all ten clean flash sets at `c0ef83d` and both direct actions on both backends. Verified 52 unchanged v1 records including four with trace, Python 3.10 syntax and whitespace. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, local links, 70 stages, 40 promptset regressions and whitespace. |
 
+## Direct PROGRAM journal
+
+Verified `7ce7551da4d5672f78b92de9eaefe510577fa4f6` over `22079de`.
+All 27 paths and the subject matched the request. Wrapper receipt
+`20261215-064417-native-69808` passed 72/72 on those edits before commit.
+The run log records the commit at 06:46:25 and main equal to origin/main
+at 06:46:28 Prague time. The checks below use this base.
+
+Rechecked the [stage 60 handoff](prompt_60.md#stage-61-integration-handoff),
+driver validation and the TI programming sequences and unlock registers
+in SBOS740A pp. 17-18, 29, SNOSD82D pp. 18-19, 30 and SNIS236 pp. 20-21, 37.
+Keep the timed idle check and witnessed reload. No timing, mask or TMP116
+BUSY conflict resolution changed. The clean TMP1x2 checkout at `0d5b1ab`
+has no matching programming history API.
+
+The [journal](../architecture.md#direct-program-journal) replaces the
+native direct console's borrowed boot plan with an owner-supplied
+[storage interface](../../examples/common/ProgramJournal.h).
+The [first confirmed poll](../../examples/common/CliOperations.cpp)
+commits and reads back DISPATCH before driver service. No storage update
+occurs on job admission or an unconfirmed poll. Only the same live job
+can continue, with the current record checked before each poll. A reset
+before retrieval blocks the next boot even if the last poll returned OK.
+A possible unlock requires a complete PENDING record before retrieval
+can report success. The [new owner](../../examples/common/Tmp11xCli.cpp)
+checks the physical label, model, route, generation and record, then
+restores the plan through the driver. Fresh idle and an external power
+witness precede [readback](../../examples/common/CliObservations.cpp).
+
+A storage failure blocks further bus traffic. A failed poll check
+cancels the job and still allows its result to be taken once. A failed
+release preserves the verification outcome and the owner's hold. A
+complete locked scan can report a mismatch. Neither verification nor
+a clean console record refunds host ledger charges.
+
+Only [native storage doubles](../../test/cli/Fixture.h) have been used.
+The board must still implement durable replacement and an independent
+generation check. A checksum cannot detect rollback of the complete
+store. An owner must establish initial enrollment and unit continuity.
+No new board image, accepted record, serial access or hardware grant.
+
+### Journal review
+
+Two independent read-only reviews ran in parallel. One covered the codec
+and storage contract. The other covered dispatch, cancellation, reboot
+and release. Reproduced
+both codec findings with failing [tests](../../test/cli/direct_program.cpp).
+A rejected decode could expose part of the untrusted plan. It now clears
+the output, including the result request. A first poll could consume
+a generation needed for retrieval or release. The journal now requires
+three available generations before dispatch. The final usable triplet
+completes without wrap. Added the second review's missing cases for
+an all-skipped plan and a pre-START refusal at unlock. Both recover
+cleanly with no location writes.
+
+### Journal checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10. Local scripts and
+logs are under `build/p61/record`.
+
+| Check | Result |
+| --- | --- |
+| `python -B build/p61/record/focused.py` | Repeated [Native direct checks](#native-direct-checks) in `build/p61/host`. Release passed 30 targets, headers and 42/42 tests in 130.49 s after review. Exact commands start `configure.log`, `build.log`, `headers.log` and `ctest.log`. |
+| [Direct regression](../../test/cli/direct_program.cpp) | Reboot after every poll, torn or refused update, lost commit ACK, stale generation, changed unit and model, wrong length, corruption at all 208 byte positions for both clean and pending records, missing history, signed unlock detail, ambiguous first location, power-cycle veto and incomplete verification. |
+| `python -B build/p61/record/probe.py` | Linked an independent harness against the Release libraries and saved DISPATCH and PENDING samples on disk for each model. Python checked format, checksum, unit, masks and targets. Twelve fresh processes opened the bytes with the expected generation. Six blocked and six restored the original result request without I2C. See `probe.log`. |
+| `.\build\p61\record\arduino.ps1`, `.\build\p61\record\idf.ps1`, `python -B build/p61/record/check_links.py` | Checked 21 selectors and ten S3 links as in [Native direct checks](#native-direct-checks). Repeated Arduino after journal review. Managed PlatformIO 6.2.0 reported a uv cache refresh failure but linked with installed esptool 5.3.0 and Arduino 3.3.11. IDF 5.5.5 excludes the journal source. No PROGRAM grammar in BIN or ELF. All ten dirty receipts rejected. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_serial_segment.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | Passed 70, 50, eight, 16 and 17 tests. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Passed 14 pinned PDFs, six register maps, 35 ledger and nine package regressions. |
+| `python -B build/p61/serial/examples.py` | Replayed segment examples and dry runs. Rechecked ten clean flash sets from `c0ef83d`, the four direct action selections and all 52 accepted v1 rows including four with trace. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, local links, 70 stages, 40 promptset regressions and whitespace. |
+
+Focused UBSan trap passed all three PROGRAM tests. Logs are
+`trap-configure.log`, `trap-build.log` and `trap-tests.log`.
+
+```powershell
+cmake -S . -B build/p61/record/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error" *> build/p61/record/trap-configure.log
+cmake --build build/p61/record/trap --config Release --parallel 6 --target tmp11x_cli_direct_program_test tmp11x_cli_direct_program_fixture tmp11x_cli_program_test tmp11x_cli_program_fixture tmp11x_cli_dedicated_fixture tmp11x_cli_fixture *> build/p61/record/trap-build.log
+ctest --test-dir build/p61/record/trap -C Release -R '^cli_(direct_program_cpp|program_cpp|program_golden)$' --output-on-failure --no-tests=error *> build/p61/record/trap-tests.log
+```
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.

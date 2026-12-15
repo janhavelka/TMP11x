@@ -9,6 +9,41 @@
 
 namespace cli_test {
 
+#if TMP11X_CLI_DIRECT_PROGRAM
+// Copyable nonvolatile medium, independent of the test controller and sensor.
+struct ProgramMedium {
+  static constexpr std::string_view unit = "native-unit.1";
+  tmp11x_cli::ProgramBytes bytes{};
+  std::uint64_t generation{};
+  std::size_t length{bytes.size()};
+  enum class Fault { NONE, REFUSE, TORN, LOST_ACK };
+  Fault fault{};
+  unsigned attempts{};
+
+  tmp11x_cli::ProgramStorage storage() {
+    return {unit, this,
+      [](void* context, tmp11x_cli::ProgramBytes& out, std::uint64_t& latest) {
+        const auto& medium = *static_cast<ProgramMedium*>(context);
+        out = medium.bytes;
+        latest = medium.generation;
+        return medium.length;
+      },
+      [](void* context, std::uint64_t previous, const tmp11x_cli::ProgramBytes& next) {
+        auto& medium = *static_cast<ProgramMedium*>(context);
+        ++medium.attempts;
+        if (previous != medium.generation || medium.fault == Fault::REFUSE) return false;
+        ++medium.generation;
+        if (medium.fault == Fault::TORN) {
+          medium.bytes[12] ^= 1;
+          return true;  // A readback must catch an incorrect success report.
+        }
+        medium.bytes = next;
+        return medium.fault != Fault::LOST_ACK;
+      }};
+  }
+};
+#endif
+
 // The host application owns the emulated bus and clock just as the firmware
 // owns its adapter. Counters survive trace clearing and include failed calls.
 struct Fixture {
@@ -24,6 +59,12 @@ struct Fixture {
     chip.words[15] = model == TMP11x::Model::TMP116 || model == TMP11x::Model::TMP116N
         ? 0x1116 : 0x0117;
     config.model = model;
+#if TMP11X_CLI_DIRECT_PROGRAM
+    // This constructor created the new, locked fake. Restart tests keep the
+    // medium across owners instead of re-enrolling an existing target.
+    medium.bytes = tmp11x_cli::ProgramJournal::initial(ProgramMedium::unit, model);
+    medium.generation = 1;
+#endif
     config.i2cAddress = address;
     config.i2cUser = this;
     config.i2cWrite = write;
@@ -136,6 +177,9 @@ struct Fixture {
   std::uint32_t programTick{};
   std::uint16_t programMask{};
   bool shutdownArmed{};
+#if TMP11X_CLI_DIRECT_PROGRAM
+  ProgramMedium medium{};
+#endif
 #if TMP11X_CLI_PROGRAM_FIXTURE
   bool armRestoration{};
   tmp11x_cli::FixtureRestart restart{};
@@ -190,6 +234,9 @@ struct Fixture {
     p.busHz = busHz;
     p.discoveryBinding = &config;
     p.bindMask = p.discoverMask = 1u << (config.i2cAddress - 0x48);
+#if TMP11X_CLI_DIRECT_PROGRAM
+    p.programStorage = medium.storage();
+#endif
     p.user = this;
     p.counters = [](void* user) { return static_cast<Fixture*>(user)->counts; };
 #if TMP11X_CLI_SEGMENT

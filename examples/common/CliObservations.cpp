@@ -397,6 +397,7 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
   auto& end = reply_.terminal;
   end.number("token", token);
 #if TMP11X_CLI_DIRECT_PROGRAM
+  if (!journal_.current()) return blockProgram();
   if (current.rawValid && current.raw != programTarget_.raw) {
     idleRequest_ = 0;
     return Status::Error(Err::IDENTITY_MISMATCH, "Programming target changed", current.raw);
@@ -479,6 +480,12 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
     end.number(name, out.words[p]);
   }
   if (out.reloadedLocked) {
+#if TMP11X_CLI_DIRECT_PROGRAM
+    if (out.checked != out.session.issued || !journal_.verified()) {
+      end.add("verification_status", errorName(status.code));
+      return blockProgram();
+    }
+#endif
     finishToken_ = 0;
     programTarget_ = {};
 #if TMP11X_CLI_PROGRAM_FIXTURE

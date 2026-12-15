@@ -376,6 +376,16 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   return status;
 }
 
+#if TMP11X_CLI_DIRECT_PROGRAM
+Status Cli::blockProgram() {
+  automatic_ = false;
+  programBlocked_ = true;
+  idleRequest_ = 0;
+  reply_.terminal.flag("program_blocked", true);
+  return Status::Error(Err::EEPROM_UNSAFE, "Unresolved PROGRAM history");
+}
+#endif
+
 Status Cli::job(const Word* args, std::size_t count) {
   const auto current = device_.getOperationSnapshot();
   const bool programming = current.kind == OperationKind::PROGRAM;
@@ -388,6 +398,16 @@ Status Cli::job(const Word* args, std::size_t count) {
     if (current.token.serial != number<std::uint32_t>(args[1])) {
       return Status::Error(Err::TOKEN_MISMATCH, "Wrong programming token");
     }
+#if TMP11X_CLI_DIRECT_PROGRAM
+    // The marker must survive a power cut anywhere inside the poll. Recheck
+    // it on every subsequent confirmation before giving the driver control.
+    if (!journal_.confirm(current.token.serial, request_)) {
+      device_.cancel();
+      reply_.terminal.number("token", current.token.serial);
+      reply_.terminal.flag("write_possible", current.writePossible);
+      return blockProgram();
+    }
+#endif
     stepped_ = true;
     const auto status = device_.poll(0, 1);
     const auto after = device_.getOperationSnapshot();
@@ -432,6 +452,12 @@ Status Cli::job(const Word* args, std::size_t count) {
       if (result.program) {
         const auto& plan = *result.program;
         programFields(plan);
+#if TMP11X_CLI_DIRECT_PROGRAM
+        if (programBlocked_ || !journal_.retrieved(programToken_.serial, request_, plan)) {
+          programToken_ = {};
+          return blockProgram();
+        }
+#endif
         // Only a possible unlock leaves a session for this token to finish.
         if (plan.unlockStatus && !plan.unlockStatus->is(Err::I2C_NOT_STARTED)) {
           programTarget_ = plan.original.identity;
@@ -463,6 +489,7 @@ Status Cli::job(const Word* args, std::size_t count) {
     if (automatic_) return Status::Error(Err::INVALID_CONFIG, "Disable automatic polling for PROGRAM");
 #if TMP11X_CLI_DIRECT_PROGRAM
     if (!programPreimage_) return Status::Error(Err::INVALID_CONFIG, "Need fresh power-on image");
+    if (!journal_.current()) return blockProgram();
 #endif
     ProgramRequest request{};
     request.fields = number<std::uint8_t>(args[3]);

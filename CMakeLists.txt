@@ -312,6 +312,7 @@ if(TMP11X_BUILD_TESTS)
     "$<TARGET_FILE:tmp11x_cli_segment_fixture>" "$<TARGET_FILE:tmp11x_cli_program_fixture>"
     "$<TARGET_FILE:tmp11x_cli_dedicated_fixture>" "$<TARGET_FILE:tmp11x_cli_fixture>")
   target_compile_definitions(tmp11x_cli_program PUBLIC TMP11X_CLI_PROGRAM_FIXTURE=1)
+  target_sources(tmp11x_cli_direct_program PRIVATE examples/common/ProgramJournal.cpp)
   foreach(profile program direct_program)
     target_compile_definitions(tmp11x_cli_${profile} PUBLIC TMP11X_CLI_DEDICATED=1 TMP11X_CLI_PROGRAM=1)
     add_executable(tmp11x_cli_${profile}_fixture test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp)

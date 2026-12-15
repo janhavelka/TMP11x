@@ -282,26 +282,28 @@ Cli::Cli(TMP11x::TMP11x& device, Platform platform) : device_(device), platform_
     reply_.terminal.flag("eeprom_unsafe", device_.getSettingsSnapshot().eepromUnsafe);
   }
 #elif TMP11X_CLI_DIRECT_PROGRAM
-  const auto& boot = platform_.programBoot;
   const auto* binding = platform_.discoveryBinding;
   programBlocked_ = platform_.protocol != Protocol::V2 || platform_.bindMask != 8 || platform_.discoverMask != 8 ||
                     platform_.busHz != 100000 || !binding || binding->i2cAddress != 0x4B ||
                     !device_.isBound() || device_.identityInfo().i2cAddress != 0x4B ||
                     device_.identityInfo().model != binding->model;
-  if (!boot.noPendingSession || boot.pending || boot.resultRequest) {
+  TMP11x::ProgramPlan plan{};
+  std::uint32_t resultRequest{};
+  const auto boot = journal_.open(platform_.programStorage, device_.identityInfo().model,
+                                  platform_.session, plan, resultRequest);
+  if (boot != ProgramJournal::State::CLEAN) {
     // Unknown history must reach the driver even if the owner lost the
     // correlation. The previous clock epoch supplies no live idle proof.
     automatic_ = false;
-    const bool complete = !boot.noPendingSession && boot.pending && boot.resultRequest;
-    const auto status = complete
-        ? device_.restoreProgrammingSession(TMP11x::ProgramHistory::SAME_UNIT_COMPLETE, *boot.pending)
+    const auto status = boot == ProgramJournal::State::PENDING
+        ? device_.restoreProgrammingSession(TMP11x::ProgramHistory::SAME_UNIT_COMPLETE, plan)
         : device_.restoreProgrammingSession(TMP11x::ProgramHistory::UNKNOWN, {});
     if (status.ok()) {
-      finishToken_ = boot.resultRequest;
-      programTarget_ = boot.pending->original.identity;
+      finishToken_ = resultRequest;
+      programTarget_ = plan.original.identity;
     } else programBlocked_ = true;
     reply_.terminal.add("restore_status", TMP11x::errorName(status.code));
-    reply_.terminal.number("result_req", boot.resultRequest);
+    reply_.terminal.number("result_req", resultRequest);
     reply_.terminal.flag("eeprom_unsafe", device_.getSettingsSnapshot().eepromUnsafe);
   }
   if (programBlocked_) automatic_ = false;
@@ -494,8 +496,11 @@ void Cli::completeLine() {
     } else {
 #if TMP11X_CLI_DIRECT_PROGRAM
       if (name != "program-reload") idleRequest_ = 0;
-      reply_.status = programBlocked_
-          ? TMP11x::Status::Error(TMP11x::Err::EEPROM_UNSAFE, "Unresolved PROGRAM boot")
+      // A storage fault cancels a live job. Allow only its bus-silent result
+      // retrieval so a failed checkpoint cannot hide the original evidence.
+      const bool take = programToken_.issuer && name == "job" && words[4] == "result";
+      reply_.status = programBlocked_ && !take
+          ? TMP11x::Status::Error(TMP11x::Err::EEPROM_UNSAFE, "Unresolved PROGRAM history")
           : operate(name, words + 4, count - 4);
       programPreimage_ = name == "power-on-image" && reply_.status.ok() && reply_.valid();
 #else

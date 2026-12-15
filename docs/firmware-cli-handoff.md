@@ -170,12 +170,14 @@ the BIN or accompanying ELF, including for dedicated scratch builds.
 
 The [direct PROGRAM test](testing.md#direct-program-test) compiles the
 common commands without either simulation hook. It supplies
-[`ProgramBoot`](../examples/common/Tmp11xCli.h) before any transfer. The
-test owns the fake's lifetime. A board owner still needs durable
-unit and session records, an independent witness for power changes
-and a way to restore complete history after a controller restart.
-Keep an interrupted or unknown session blocked. Do not select the
-simulator flag on a board. No PROGRAM receipt or serial grant is admitted.
+[`ProgramStorage`](../examples/common/ProgramJournal.h) before any transfer.
+The [journal](architecture.md#direct-program-journal) currently runs on
+a storage double. A board backend must implement atomic durable replacement
+and independent generation checks for the exact physical unit. Preserve
+both across controller restart and firmware changes. Missing, rolled-back
+or erased storage cannot enroll a clean unit. Keep the owner ledger and
+power-cycle witness separate. Do not select the simulator flag on a board.
+No PROGRAM receipt or serial grant is admitted.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker

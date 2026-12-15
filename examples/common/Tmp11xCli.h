@@ -40,6 +40,9 @@
 #if TMP11X_CLI_PROGRAM && !TMP11X_CLI_DEDICATED
 #error "PROGRAM requires the dedicated CLI"
 #endif
+#if TMP11X_CLI_DIRECT_PROGRAM
+#include "ProgramJournal.h"
+#endif
 
 namespace tmp11x_cli {
 
@@ -82,15 +85,6 @@ struct FixtureRestart {
   std::uint32_t resultRequest{}, request{};
   TMP11x::ProgramHistory history{TMP11x::ProgramHistory::UNKNOWN};
 };
-#elif TMP11X_CLI_DIRECT_PROGRAM
-/// The owner either rules out any pending unlock or supplies the complete
-/// same-unit plan and original result request. Missing or conflicting evidence
-/// blocks the console. Reconstruct the plan with static-lifetime status text.
-struct ProgramBoot {
-  bool noPendingSession{};
-  const TMP11x::ProgramPlan* pending{};
-  std::uint32_t resultRequest{};
-};
 #endif
 
 /// Borrowed board metadata and passive hooks. The owner keeps these valid
@@ -125,7 +119,7 @@ struct Platform {
   /// owner after draining the restart reply, before processing another request.
   FixtureRestart* restart{};
 #elif TMP11X_CLI_DIRECT_PROGRAM
-  ProgramBoot programBoot{};  ///< Owner evidence consumed at construction before any bus access.
+  ProgramStorage programStorage{};  ///< Required before any direct PROGRAM console bus access.
 #endif
 };
 
@@ -247,6 +241,8 @@ class Cli {
   bool idleVerified_{};
   std::uint32_t cycleRequest_{};
 #else
+  ProgramJournal journal_{};
+  TMP11x::Status blockProgram();
   bool programBlocked_{};
   bool programPreimage_{};
   std::uint32_t idleRequest_{};  // Correlates an owner witness. Never initiates a power cycle.

@@ -28,6 +28,9 @@ failures and reload requirements. Current firmware profiles reject this grammar.
 Separated simulated power and restart controls from the common PROGRAM
 commands. A native test checks the direct owner's preimage, boot history
 and idle evidence. Pending sessions block discovery even after unbind.
+The direct console now records possible dispatch before polling. It
+restores complete plans from an owner journal and blocks interrupted
+jobs on restart. Native storage tests cover missing and stale records.
 
 Added `program-fixture` to rehearse one PROGRAM job over native pipes.
 The runner checks a simulated grant, reserves programming and restoration

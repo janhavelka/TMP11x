@@ -62,7 +62,7 @@ below before running them.
 | `cli_trace_cpp` | Exercise the firmware-timed CONFIG trace through the shared CLI on six BOM selections, including contention, `stop`, transfer faults and argument bounds. |
 | `cli_scratch_cpp` | Check all 20 model and shadow combinations, guard order, consent, ownership, refusal before START, late ACK and ambiguous write effects. |
 | `cli_program_cpp` | Exercise [PROGRAM](../test/cli/program.cpp) on six models, including full masks, skipped words, shutdown mismatch, ownership, cancellation, timeout, lost ACK and partial evidence. |
-| `cli_direct_program_cpp` | Exercise [direct PROGRAM](../test/cli/direct_program.cpp) on six models. Check preimage and idle correlation, boot history, external power changes, lost ACK, cancellation and partial readback. |
+| `cli_direct_program_cpp` | Exercise [direct PROGRAM](../test/cli/direct_program.cpp) on six models. Check preimage and idle correlation, interruption at every poll, torn records, stale generations, external power changes, lost ACK, cancellation and partial readback. |
 | `cli_program_golden` | [Replay](../test/cli/test_program.py) a mixed request, simulated cycle and reload with short reads during dispatch and verification. Check direct refusal while still unlocked. Reject all PROGRAM commands in ordinary, retained and scratch-only fixtures. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
@@ -301,7 +301,17 @@ preimage reads, four data writes and one idle proof. The fake stays
 powered. [Verification](../test/cli/program-direct.golden) stops at
 EEPROM_UL after 22 total reads. The [direct commands](cli-protocol.md#direct-program-verification)
 cannot cycle power or restart the controller. Only the C++ test changes
-the fake's power state or supplies a previous owner's plan.
+the fake's power state.
+
+The [C++ reboot cases](../test/cli/direct_program.cpp) copy the powered
+chip and a [storage double](../test/cli/Fixture.h) into a fresh harness.
+The driver, result and live proof stay behind. Cut after every poll
+through the terminal poll. Require zero bus access after reboot until
+a complete record exists. After retrieval, check fresh idle and locked
+readback on all six models. Also interrupt the storage updates, corrupt
+each byte, replay a clean generation and try the wrong label and model.
+The tests exercise the [journal contract](architecture.md#direct-program-journal).
+They provide no evidence of board flash durability.
 
 ### Programming rehearsal
 
