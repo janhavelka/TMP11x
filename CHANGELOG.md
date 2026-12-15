@@ -31,6 +31,9 @@ and idle evidence. Pending sessions block discovery even after unbind.
 The direct console now records possible dispatch before polling. It
 restores complete plans from an owner journal and blocks interrupted
 jobs on restart. Native storage tests cover missing and stale records.
+Added an append-only S3 storage example with explicit first enrollment.
+Native tests interrupt each update and check the stored dispatch against
+the pending result. No firmware profile enables it yet.
 
 Added `program-fixture` to rehearse one PROGRAM job over native pipes.
 The runner checks a simulated grant, reserves programming and restoration

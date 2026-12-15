@@ -150,10 +150,50 @@ The checksum detects corruption. The [storage owner](../examples/common/ProgramJ
 must reject rollback independently, including loss of the latest generation.
 Never infer clean enrollment from erased media or a matching chip ID.
 
-Only the native storage double implements this contract so far. The
-journal controls the next boot. The host ledger must still reserve
+The journal controls the next boot. The host ledger must still reserve
 endurance, retain per-write evidence and track restoration even after
 a complete readback reports a mismatch.
+
+#### S3 PROGRAM storage
+
+The [S3 owner](../examples/esp32/S3ProgramStorage.h) uses one
+[dedicated partition](firmware-cli-handoff.md#program-flash-layout).
+No current board profile selects it. Keep the instance alive for the
+whole console lifetime. One instance claims the partition. The caller
+must serialize every call and exclude other flash writers and uploaders.
+
+Enrollment and opening are separate operations. Only the owner can
+establish that a physical unit has never been enrolled, has no possible
+pending session and has a blank partition assigned to it. Only then call
+`S3ProgramStorage::provision(unit, model, Enrollment::VERIFIED_CLEAN_FIRST_USE)`
+with the nested `Enrollment` type. It checks every byte for erased flash
+and writes generation one. Record the outcome independently. A failed
+open, erased board or uncertain provisioning outcome requires owner
+reconciliation. Never use provisioning for recovery.
+
+On each boot supply the same owner label, exact BOM model and independently
+trusted latest generation to `open` before constructing the console.
+Keep this evidence outside the controller. The owner must durably mark
+an advance as possible before requesting a transition, resolve it against
+the confirmed outcome and withhold the generation on uncertainty. A saved
+previous acknowledgement alone cannot rule out a later lost reply.
+Flash cannot detect rollback of the complete log together with the owner's
+generation. The serial owner for this exchange is still outstanding.
+
+The [backend](../examples/esp32/S3ProgramStorage.cpp) scans 4096 slots
+once on open. Generation N belongs in slot N − 1. Every preceding record
+must be intact, the transitions must be legal and the remaining space
+must be erased. PENDING must match the preceding DISPATCH session, token
+and first poll. A final DISPATCH, a gap, a partial slot or a stale owner
+generation blocks opening. There is no search for an earlier clean record.
+
+Each append compares the previous generation, rereads the current page
+and checks the next page is blank. It writes and checks the 208-byte
+record, then programs the remaining 48 bytes to zero and checks all
+256 bytes. A failed update disables that owner. The next boot still
+requires independent evidence even if the last write reached flash.
+Space for three pages is required before dispatch. There is no automatic
+erase, compaction, wrap or reuse. Exhaustion stops new dispatches.
 
 ## Which code decides each register action
 

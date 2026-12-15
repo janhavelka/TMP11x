@@ -323,6 +323,9 @@ if(TMP11X_BUILD_TESTS)
     endforeach()
     add_test(NAME cli_${profile}_cpp COMMAND tmp11x_cli_${profile}_test)
   endforeach()
+  target_sources(tmp11x_cli_direct_program_test PRIVATE test/cli/s3_storage.cpp examples/esp32/S3ProgramStorage.cpp)
+  target_include_directories(tmp11x_cli_direct_program_test PRIVATE examples/esp32 test/cli/esp)
+  target_compile_definitions(tmp11x_cli_direct_program_test PRIVATE CONFIG_IDF_TARGET_ESP32S3=1)
   add_test(NAME cli_program_golden COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/cli/test_program.py"
     "$<TARGET_FILE:tmp11x_cli_program_fixture>" "$<TARGET_FILE:tmp11x_cli_dedicated_fixture>"

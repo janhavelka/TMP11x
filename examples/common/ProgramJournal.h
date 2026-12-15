@@ -35,6 +35,17 @@ class ProgramJournal {
   /// unit. The CLI never initializes storage on boot or repairs missing data.
   static ProgramBytes initial(std::string_view unit, TMP11x::Model model);
 
+  struct Envelope {
+    State state{};
+    std::uint64_t session{};
+    std::uint32_t token{}, firstPoll{};
+  };
+
+  /// Validate a stored envelope against its owner and slot. The driver
+  /// must still validate a pending plan before any use on a new boot.
+  static Envelope inspect(ProgramBytes bytes, std::string_view unit, TMP11x::Model model,
+                          std::uint64_t generation);
+
   /// Read before bus use. Only PENDING supplies a plan for driver validation.
   State open(ProgramStorage storage, TMP11x::Model model, std::uint64_t session,
              TMP11x::ProgramPlan& plan, std::uint32_t& resultRequest);

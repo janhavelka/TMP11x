@@ -60,7 +60,8 @@ complete images. [Controller restart](cli-protocol.md#host-controller-restart)
 exercises a fresh owner and clock on the continuously powered fake.
 The [direct test](testing.md#direct-program-test) checks the stored plan,
 stale generations, interrupted polls, fresh idle correlation and
-verification without a power control command.
+verification without a power control command. The [S3 storage tests](reports/prompt_61.md#s3-program-storage)
+exercise explicit enrollment and torn appends on a fake partition.
 Missing readback leaves the visit open.
 Programming remains disabled in firmware.
 

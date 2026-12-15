@@ -266,6 +266,8 @@ them again. Include `--restart-before-reload` to exercise a new controller
 on the same powered fake. A separate [native test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#direct-program-test)
 checks the owner's stored plan and readback across controller restart.
 An interrupted dispatch without a complete result blocks bus access on restart.
+The [S3 storage example](https://github.com/janhavelka/TMP11x/blob/main/docs/architecture.md#s3-program-storage)
+requires explicit first enrollment and an independent generation on every boot.
 MCU images and the serial runner still exclude programming.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to

@@ -1502,6 +1502,108 @@ cmake --build build/p61/record/trap --config Release --parallel 6 --target tmp11
 ctest --test-dir build/p61/record/trap -C Release -R '^cli_(direct_program_cpp|program_cpp|program_golden)$' --output-on-failure --no-tests=error *> build/p61/record/trap-tests.log
 ```
 
+## S3 PROGRAM storage
+
+Base `547d8ef175306b4afc3148e27612a6fe71bdb1a2` matched all 23 paths
+and the subject of `commit_20261215-064630.json` over `7ce7551`.
+Wrapper receipt `20261215-070328-native-30840` passed 72/72 on those
+edits. The run log records commit at 07:05:35 and equality with
+origin/main at 07:05:38 Prague time. No deferred changes. Preserved
+unrelated local settings.
+
+Reused the [entry evidence](#input-evidence) and [commissioning handoff](prompt_60.md#stage-61-integration-handoff).
+Rechecked the programming and unlock sections in SBOS740A pp. 17–18, 29,
+SNOSD82D pp. 18–19, 30 and SNIS236 pp. 20–21, 37. The controller log
+does not establish sensor identity, EEPROM idle or a witnessed reload.
+No silicon policy changed. The clean TMP1x2 checkout at `0d5b1ab` has
+no comparable programming store.
+
+For `cli-full-features`, the [S3 owner](../../examples/esp32/S3ProgramStorage.cpp)
+implements [PROGRAM storage](../architecture.md#s3-program-storage)
+with explicit first enrollment, an exclusive claim, a complete scan at
+boot and readback after writing both body and seal. It never erases.
+The [journal codec](../../examples/common/ProgramJournal.cpp) supplies
+the envelope of each valid record. The original CLI and driver still
+own terminal plans, idle checks, power-cycle witnesses and verification.
+There is no enrollment command or automatic startup write.
+
+The owner must establish unit continuity and supply an independent latest
+generation on every boot. This backend alone cannot detect rollback of
+both the log and the supplied generation. The durable external transition
+record, handoff after interruption and binding to the authorized unit
+remain open for `hil-runner-v2`. Both firmware entry points still bind
+TMP117. Neither selects PROGRAM. No serial access, flash operation,
+physical enrollment, fixture grant or accepted image change.
+
+### Partition and startup checks
+
+Inspected Arduino 3.3.11 `cores/esp32/esp32-hal-misc.c` lines 316–345
+and `tools/partitions/default.csv` and `no_ota.csv` in the managed cache.
+The S3 libraries identify IDF 5.5.5 at `b774170ff46`, matching the local
+IDF checkout at `b774170ff46c393eeb5e495ea37936038d3f4f4f`.
+Checked IDF `components/esp_partition/partition.c` lines 148–214, 287–366,
+`partition_target.c` lines 26–145, the partition header,
+`partition_table/partitions_singleapp.csv` and
+`bootloader_support/src/bootloader_utility.c` lines 174–215, 579–628.
+The bootloader can try another listed app if loading fails. Removed
+OTA1 from the new Arduino table. Each layout lists one app at 0x10000.
+Both SDK configurations disable factory reset and flash encryption.
+
+The [flash handoff](../firmware-cli-handoff.md#program-flash-layout)
+records the default NVS erase path and the overlap with Arduino's ordinary
+SPIFFS region. The [IDF source stamp](../../examples/esp_idf/FirmwareRevision.cmake)
+now covers `examples/esp32`. The [table regression](../../tools/test_check_firmware_image.py)
+pins the SDK output for both CSVs. Neither digest is admitted by
+[the current flash checker](../../tools/check_fixture_flash.py).
+
+### Storage review
+
+Two independent read-only reviews ran in parallel. The SDK reviewer
+confirmed the partition checks and flagged filesystem migration and
+firmware rollback hazards. Checked the overlap and documented the
+restrictions. The durability reviewer found that a valid PENDING page
+from a different dispatch could pass a state-only check. Reproduced
+the failure in `review-tests.log`. Both append and boot scan now require
+matching original session, token and first poll. Tested each independently.
+Also replaced an invalid candidate in the stale-generation test with a
+valid next DISPATCH and extended byte-cut tests to all four updates.
+
+### Storage checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0, Python 3.12.10, managed PlatformIO
+6.2.0 through `scripts/pio.cmd` and Xtensa GCC 14.2.0. Scripts and logs
+are in `build/p61/flash`. PlatformIO reported the uv cache refresh
+failure again and linked with the installed esptool 5.3.0.
+
+| Check | Result |
+| --- | --- |
+| `python -B build/p61/flash/focused.py` | Repeated [Journal checks](#journal-checks) in `build/p61/host`. Release passed 30 targets, headers and 42/42 tests in 129.94 s. Exact commands start `configure.log`, `build.log`, `headers.log` and `ctest.log`. |
+| `.\build\p61\flash\trap.ps1` | Same three [UBSan trap commands](#journal-checks) with `build/p61/flash/trap` in place of `build/p61/record/trap`. Passed 3/3 after review. |
+| `ctest --test-dir build/p61/host -C Release -R '^(cli_direct_program_cpp|firmware_image_regressions)$' --output-on-failure --no-tests=error` | Repeated after removing the fallback slot and adding the table test. Passed 2/2. [Native flash tests](../../test/cli/s3_storage.cpp) cover 257 byte prefixes for each of enrollment, dispatch, pending and release, write corruption, failed readback, concurrent claims, gaps, full capacity and lost ACK. [Direct reboot tests](../../test/cli/direct_program.cpp) checked all six models. |
+| `python -B build/p61/flash/probe.py` | Twelve fresh native processes checked encoded DISPATCH and PENDING records as in [Journal checks](#journal-checks). |
+| `.\build\p61\flash\final-arduino.ps1`, `.\build\p61\flash\target-idf.ps1`, `python -B build/p61/flash/layout.py` | Linked isolated S3 probes with the actual backend and both new tables. Checked both ELFs for open, provision, scan, append and replace. Checked the full merged Arduino file, IDF flash arguments, sector extents, one app per table and both table MD5s. Last sectors end at 0x5A000 and 0x3A000 respectively, before 0x290000. No CLI, upload or programming in either probe. |
+| `.\build\p61\flash\arduino.ps1`, `.\build\p61\flash\idf.ps1`, `python -B build/p61/flash/check_links.py` | All 21 workflow selections and ten existing S3 CLI links passed. Repeated Arduino after review. No PROGRAM grammar in BIN or ELF. All ten dirty receipts rejected. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B test/test_hil_serial_segment.py`, `python -B test/test_hil_budget.py`, `python -B tools/test_check_firmware_image.py` | Passed 70, 50, eight, 16 and 18 tests respectively. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Passed 14 pinned PDFs, six register maps, 35 ledger and nine package regressions. |
+| `python -B build/p61/serial/examples.py` | Replayed segment examples and dry runs, ten clean flash sets from `c0ef83d`, four direct action selections and 52 accepted v1 rows including four with trace. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages, local links, 70 stages, 40 promptset regressions and whitespace. |
+
+Both standalone generators matched the final linked partition bytes.
+
+```powershell
+python -B build/p34-cache/packages/framework-arduinoespressif32/tools/gen_esp32part.py --flash-size 4MB examples/esp32/program-arduino.csv build/p61/flash/expected-arduino.bin
+python -B C:/esp/v5.5.5/esp-idf/components/partition_table/gen_esp32part.py --flash-size 4MB examples/esp32/program-idf.csv build/p61/flash/expected-idf.bin
+```
+
+The first probe discarded an unused member pointer. Changed the local
+probe to call `open` with generation zero and verified the linked methods
+with `xtensa-esp32s3-elf-nm -C`. After removing OTA1, the incremental
+Arduino build updated the separate table but left the earlier table
+in the merged image. The full comparison rejected it (`stale-factory.log`).
+Rebuilt in the fresh `final-arduino` directory and repeated the same
+comparison successfully (`layout.log`). Disregard `target-arduino`.
+These link checks do not qualify power interruption on real hardware.
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.

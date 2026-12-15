@@ -171,12 +171,10 @@ the BIN or accompanying ELF, including for dedicated scratch builds.
 The [direct PROGRAM test](testing.md#direct-program-test) compiles the
 common commands without either simulation hook. It supplies
 [`ProgramStorage`](../examples/common/ProgramJournal.h) before any transfer.
-The [journal](architecture.md#direct-program-journal) currently runs on
-a storage double. A board backend must implement atomic durable replacement
-and independent generation checks for the exact physical unit. Preserve
-both across controller restart and firmware changes. Missing, rolled-back
-or erased storage cannot enroll a clean unit. Keep the owner ledger and
-power-cycle witness separate. Do not select the simulator flag on a board.
+The [S3 storage backend](architecture.md#s3-program-storage) requires
+an external owner to supply the exact unit, model and trusted generation
+on every boot. Keep the owner ledger and power-cycle witness separate.
+Do not select the simulator flag on a board.
 No PROGRAM receipt or serial grant is admitted.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
@@ -212,6 +210,37 @@ inventory conveys no physical authorization.
 Neither the [budget check](testing.md#programming-budget) nor the
 [host rehearsal](testing.md#programming-rehearsal) grants image permissions.
 The [accepted inventory](accepted-images.json) still contains only v1.
+
+### PROGRAM flash layout
+
+The [Arduino table](../examples/esp32/program-arduino.csv) retains the
+first OTA slot and coredump. It omits the second slot so the bootloader
+cannot fall back to an old application there. The [IDF table](../examples/esp32/program-idf.csv)
+retains the factory app and PHY data. Both reserve `tmp11x_log` on
+the default 4 MiB S3 flash at `[0x290000, 0x390000)`, type `0x40`,
+subtype zero. The [owner](../examples/esp32/S3ProgramStorage.cpp)
+requires one writable, unencrypted, nonoverlapping partition with
+4 KiB sectors. The ordinary tables have no such partition. Current
+jobs and the flash checker still use their original tables.
+
+Arduino startup can erase the first NVS partition before `setup`.
+The dedicated log is outside NVS. Arduino's ordinary `default.csv`
+assigns this same log range to SPIFFS. Existing filesystem contents
+block provisioning. Do not mount, format or upload a filesystem there.
+Exclude whole-chip erase, padded full-flash writes and any image or
+upload that could erase the log or bypass the boot check. This includes
+switching an enrolled unit to an ordinary CLI while a session may be open.
+
+Before admitting a PROGRAM image, pin the corresponding table digest
+and check every sector touched by the whole flash set, including padding
+and OTA selection. Use a fresh Arduino build directory after changing
+the table. An incremental build can leave the old table in
+`firmware.factory.bin` even after regenerating `partitions.bin`. Compare
+the entire merged image with the separately built files. Preserve the
+log and independent generation across updates. Require separate authority
+for upload and first enrollment.
+An interrupted dispatch requires owner reconciliation even if the
+sensor still reports the expected ID. See [opening and enrollment](architecture.md#s3-program-storage).
 
 ### Earlier builds
 

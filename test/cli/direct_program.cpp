@@ -1,5 +1,9 @@
 #include "Harness.h"
 #include "ObservationProfile.h"
+#include "S3ProgramStorage.h"
+
+void checkS3Storage(const TMP11x::ProgramPlan& plan);
+void resetS3Flash();
 
 namespace {
 using namespace cli_test;
@@ -244,6 +248,50 @@ void restart() {
   }
 }
 
+void flashRestart() {
+  using tmp11x_cli::S3ProgramStorage;
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    resetS3Flash();
+    CHECK(S3ProgramStorage::provision("owner-1", model, S3ProgramStorage::Enrollment::VERIFIED_CLEAN_FIRST_USE));
+    TMP11x::test::FakeTmp11xDevice chip(model);
+    std::uint32_t request{};
+    {
+      S3ProgramStorage owner;
+      Harness first(model, [&](Fixture& f) {
+        auto p = setup(f);
+        p.programStorage = owner.open("owner-1", model, 1);
+        return p;
+      }, 0x4B);
+      start(first);
+      CHECK(field(finish(first, "OK"), "completed", "260"));
+      request = first.next;
+      chip = first.f.chip;
+    }
+    for (auto expected : {1, 2, 3}) {
+      S3ProgramStorage owner;
+      Harness next(model, [&](Fixture& f) {
+        auto p = setup(f);
+        p.session = 38;
+        f.chip = chip;
+        CHECK(f.device.invalidateDeviceState().ok());
+        p.programStorage = owner.open("owner-1", model, expected);
+        return p;
+      }, 0x4B);
+      if (expected != 3) {
+        blocked(next);
+        continue;
+      }
+      CHECK(field(next.banner, "restore_status", "OK") && field(next.banner, "result_req", std::to_string(request)));
+      CHECK(field(next.run("program-idle " + std::to_string(request) + " same-target exclusive sole-alias"),
+                  "idle_verified", "1"));
+      next.f.chip.powerOn();
+      CHECK(field(next.run(reload(next.next, request)), "checked", "260") && !next.f.counts.dataWrites);
+    }
+    S3ProgramStorage clean;
+    CHECK(clean.open("owner-1", model, 4).read);
+  }
+}
+
 void cutPoints() {
   Harness h(Model::TMP117, setup, 0x4B);
   start(h);
@@ -349,6 +397,7 @@ void evidence() {
     } else {
       CHECK(plan.unlockStatus->ok() && plan.issued == 4 && plan.failed == 4 && plan.ambiguous == 4);
       CHECK(plan.powerCycleRequired && !plan.completed && !plan.awaitingReload);
+      checkS3Storage(plan);
     }
     Harness fresh(Model::TMP117, reboot(h), 0x4B);
     CHECK(field(fresh.banner, "restore_status", "OK"));
@@ -493,6 +542,7 @@ int main() {
   verify();
   failures();
   restart();
+  flashRestart();
   cutPoints();
   storageFaults();
   evidence();

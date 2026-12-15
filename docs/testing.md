@@ -89,7 +89,7 @@ below before running them.
 | `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
 | `package_consumers` | Build and run the native example from a source snapshot, an extracted archive and a moved installation. Check the installed headers, static library, license, CMake files and dependency-free imported target. |
 | `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths, extra reference, CLI or test files, and README links to files absent from the archive. |
-| `firmware_image_regressions` | Check historical profile exceptions, [link job selection](firmware-cli-handoff.md#accepted-firmware-builds), [protocol 2 declarations](firmware-cli-handoff.md#protocol-2-receipts) in both ELF and BIN, altered first imports, mixed inventories, flash sets and image route restrictions. |
+| `firmware_image_regressions` | Check historical profile exceptions, [link job selection](firmware-cli-handoff.md#accepted-firmware-builds), [protocol 2 declarations](firmware-cli-handoff.md#protocol-2-receipts) in both ELF and BIN, altered first imports, mixed inventories, flash sets and image route restrictions. Check both [PROGRAM partition tables](firmware-cli-handoff.md#program-flash-layout) against SDK digests without admitting a PROGRAM image. |
 | `doxygen_public` | Generate a fresh public reference with fatal documentation warnings. Verify every published member description and anchor, all local links and the input inventory. |
 | `doxygen_regressions` | Reject an undocumented member in a real Doxygen build, missing HTML targets or anchors, empty API descriptions and out-of-scope inputs. |
 | `version_generator_check` | Compare `Version.h`, the ESP-IDF version and the Doxygen project number with `library.json` using the generator's check command. |
@@ -310,8 +310,14 @@ through the terminal poll. Require zero bus access after reboot until
 a complete record exists. After retrieval, check fresh idle and locked
 readback on all six models. Also interrupt the storage updates, corrupt
 each byte, replay a clean generation and try the wrong label and model.
-The tests exercise the [journal contract](architecture.md#direct-program-journal).
-They provide no evidence of board flash durability.
+The same `cli_direct_program_cpp` target links the [S3 owner](architecture.md#s3-program-storage)
+against a [partition double](../test/cli/s3_storage.cpp) without an
+erase function. It tests enrollment, exclusive access, each possible
+byte cut during all four transitions, lost acknowledgements, mismatched
+dispatch records and the final usable pages. The [direct harness](../test/cli/direct_program.cpp)
+reopens the partition with a new controller on each model, rejects stale
+generations before bus use and verifies reload from the pending plan.
+These checks do not establish physical flash durability.
 
 ### Programming rehearsal
 

@@ -510,6 +510,32 @@ class FirmwareImageTests(unittest.TestCase):
             self.assertIn(b"retained-temp permission", result.stderr)
             self.assertEqual(inventory.read_bytes(), prior)
 
+    def test_program_storage_tables(self):
+        # Pin the two SDK generator results independently of receipt admission.
+        digests = {
+            "arduino": "8c41ab761e36c102427d6447d2fb697d06c7a7b45383a0cf985eddd223c28394",
+            "idf": "38086e6025febef7eb4f15fd83eb0937db4fd92fe09bfe55ebd5358af883356a",
+        }
+        kinds = {"app": 0, "data": 1, "0x40": 64}
+        subtypes = {"factory": 0, "ota_0": 16, "ota": 0, "phy": 1, "nvs": 2, "coredump": 3, "0x00": 0}
+        for backend, digest in digests.items():
+            path = ROOT / "examples/esp32" / f"program-{backend}.csv"
+            entries = []
+            end = 0x9000
+            for line in path.read_text(encoding="ascii").splitlines():
+                if not line.strip() or line.lstrip().startswith("#"):
+                    continue
+                label, kind, subtype, offset, length, flags = map(str.strip, line.split(","))
+                self.assertFalse(flags)
+                start, size = int(offset, 0), int(length, 0)
+                self.assertGreaterEqual(start, end)
+                end = start + size
+                self.assertLessEqual(end, 4 << 20)
+                entries.append((kinds[kind], subtypes[subtype], start, size, label.encode("ascii")))
+            self.assertIn((64, 0, 0x290000, 0x100000, b"tmp11x_log"), entries)
+            self.assertEqual(sum(kind == 0 for kind, *_ in entries), 1)  # No fallback app.
+            self.assertEqual(hashlib.sha256(fixture_table(entries)).hexdigest(), digest)
+
     def test_archived_idf_flash_set(self):
         revision = "a" * 40
         elf = b"\x7fELFcli"
