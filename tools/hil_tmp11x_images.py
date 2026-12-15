@@ -13,6 +13,7 @@ CHIP_IDS = {"esp32s2": 2, "esp32s3": 9, "esp32p4": 18}
 V1_CLASSES = ("observe", "volatile-cycle", "trace")
 SCRATCH_CLASSES = ("scratch-write", "traceability-loss")
 PROGRAM_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "nonvolatile", "traceability-loss")
+PROGRAM_PROFILES = {"program": PROGRAM_CLASSES, "program-reset": (*PROGRAM_CLASSES, "general-call-reset")}
 SEGMENT_PROFILES = {"broadcast": "general-call-reset", "ara": "alert-response"}
 CLI_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "retained-temp", *SCRATCH_CLASSES,
                "nonvolatile", *SEGMENT_PROFILES.values())
@@ -35,6 +36,7 @@ CLI_PROFILES = {
     ("Arduino", "esp32s3", "retained"): (8, 100000),
     ("Arduino", "esp32s3", "dedicated"): (8, 100000),
     ("Arduino", "esp32s3", "program"): (8, 100000),
+    ("Arduino", "esp32s3", "program-reset"): (8, 100000),
     ("Arduino", "esp32s3", "broadcast"): (8, 100000),
     ("Arduino", "esp32s3", "ara"): (8, 100000),
     ("Arduino", "esp32s3", "bench"): (8, 400000),
@@ -46,6 +48,7 @@ CLI_PROFILES = {
     ("IDF", "esp32s3", "retained"): (8, 100000),
     ("IDF", "esp32s3", "dedicated"): (8, 100000),
     ("IDF", "esp32s3", "program"): (8, 100000),
+    ("IDF", "esp32s3", "program-reset"): (8, 100000),
     ("IDF", "esp32s3", "broadcast"): (8, 100000),
     ("IDF", "esp32s3", "ara"): (8, 100000),
     ("IDF", "esp32s3", "bench"): (8, 400000),
@@ -78,8 +81,8 @@ def verify_build_profile(row, backend, profile, protocol=1):
     retained = profile == "retained"
     if retained != ("retained-temp" in row["route_classes"]) or (retained and protocol != 2):
         raise ValueError("retained-temp permission differs from build definitions")
-    if profile == "program":
-        if protocol != 2 or sorted(row["route_classes"]) != sorted(PROGRAM_CLASSES):
+    if profile in PROGRAM_PROFILES:
+        if protocol != 2 or sorted(row["route_classes"]) != sorted(PROGRAM_PROFILES[profile]):
             raise ValueError("PROGRAM requires the exact direct programming classes")
         return
     if "nonvolatile" in row["route_classes"]:
@@ -97,8 +100,14 @@ def verify_build_profile(row, backend, profile, protocol=1):
 def _check_linked_profile(image, row, elf):
     """Only the board configuration can attest to the selected protocol and adapter permissions."""
     # Power and restart controls are exclusive to the synthetic fixture.
-    program = row["protocol"] == 2 and row["profile"] == "program"
-    forbidden = (b"fixture-power-cycle", b"fixture-restart", b"72,72,73")
+    program = row["protocol"] == 2 and row["profile"] in PROGRAM_PROFILES
+    reset = program and row["profile"] == "program-reset"
+    forbidden = (b"fixture-power-cycle", b"fixture-restart", b"--reset-pair", b"72,72,73")
+    if reset:
+        forbidden += (b"witnessed-power-cycle", b"general_call_reset\0", b"alert_response\0",
+                      b"PARTICIPANTS exclusive confirm-general-call-reset")
+    else:
+        forbidden += (b"program-reset\0", b"program_reset\0", b"witnessed-general-call")
     if not program:
         forbidden += (b"program-step", b"confirm-nonvolatile", b"program-idle", b"program-reload")
     for marker in forbidden:
@@ -111,16 +120,28 @@ def _check_linked_profile(image, row, elf):
         required = (b"start program MS MASK MODE CYCLE AVG COUNT COUNT ALERT POL PIN OFFSET "
                     b"DATA DATA DATA DATA confirm-nonvolatile LOSS", b"program-step TOKEN confirm-nonvolatile",
                     b"acknowledge-traceability-loss", b"program-idle", b"TOKEN same-target exclusive sole-alias",
-                    b"program-reload", b"TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes",
+                    b"program-reload",
                     b"B2 %llu %s %s 75 100000", b"tmp11x_unit", b"tmp11x_first", b"tmp11x_log",
                     b"physical_unit", b"program_blocked", b"log_state", b"log_generation")
+        if reset:
+            reset_grammar = b"TOKEN ID PARTICIPANTS same-target exclusive sole-alias confirm-general-call-reset"
+            required += (b"program-reset", b"program_reset", b"general_calls", b"alert_responses",
+                         b"participants", b"75", b"reset_req", b"aggregate_ack",
+                         b"idle_req", b"attempted", b"transfer_status", b"transfer_detail", reset_grammar,
+                         b"TOKEN ID witnessed-general-call same-target stable-power exclusive no-writes")
+        else:
+            required += (b"TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes",)
         for data in (image,) if elf is None else (image, elf):
             if any(marker + b"\0" not in data for marker in required):
                 raise ValueError("missing direct PROGRAM boot, storage or command grammar")
+            if reset and b"general-call-reset\0" in data.replace(reset_grammar + b"\0", b""):
+                raise ValueError("PROGRAM cannot include the standalone general-call command")
             if b"scratch-write" in data or b"SHADOW RAW acknowledge-traceability-loss" in data:
                 raise ValueError("PROGRAM cannot include scratch commands")
     selected = SEGMENT_PROFILES.get(row["profile"]) if row["protocol"] == 2 else None
     for action in SEGMENT_PROFILES.values():
+        if reset and action == "general-call-reset":
+            continue  # The PROGRAM command has its own token and idle correlation above.
         confirm = b"confirm-" + action.encode("ascii")
         if action != selected:
             if action.encode("ascii") in image or (elf is not None and action.encode("ascii") in elf):
@@ -211,7 +232,7 @@ def _check_record(row):
     if (not isinstance(classes, list) or "observe" not in classes
             or any(name not in supported for name in classes) or len(set(classes)) != len(classes)):
         raise ValueError("invalid image route classes")
-    if row["protocol"] == 2 or row["profile"] in ("retained", "dedicated", "program", *SEGMENT_PROFILES):
+    if row["protocol"] == 2 or row["profile"] in ("retained", "dedicated", *PROGRAM_PROFILES, *SEGMENT_PROFILES):
         verify_build_profile(row, row["backend"], row["profile"], row["protocol"])
 
 
@@ -286,7 +307,7 @@ def selects_reset(args):
 
 def check_image_routes(args, image):
     """Enforce image scope before port open and before the first session request."""
-    if image.get("profile") == "program" or "nonvolatile" in image["route_classes"]:
+    if image.get("profile") in PROGRAM_PROFILES or "nonvolatile" in image["route_classes"]:
         raise ValueError("PROGRAM requires a separate owner exchange before serial access")
     action = getattr(args, "segment_action", None)
     if action:

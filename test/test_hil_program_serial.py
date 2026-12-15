@@ -81,16 +81,7 @@ class SerialFixture(unittest.TestCase):
         work = tempfile.TemporaryDirectory(dir=ROOT / "build")
         self.addCleanup(work.cleanup)
         self.root = out = Path(work.name)
-        image = out / "firmware.bin"
-        fixture_program(image, "Arduino")
-        self.row = dict(source="a" * 40, protocol=2, backend="Arduino", profile="program",
-                        bus_hz=100000, address_mask=8, route_classes=PROGRAM_ROUTES, target="esp32s3",
-                        elf_sha256=hil.digest(image.with_suffix(".elf")), bin_sha256=hil.digest(image))
-        self.inventory = out / "inventory.json"
-        self.inventory.write_bytes(encoded([self.row]))
-        (out / "image-receipt.json").write_bytes(self.inventory.read_bytes())
-        self.manifest = out / "flash-set.json"
-        self.manifest.write_bytes(encoded(describe(out, "Arduino", "program", self.row["source"])))
+        image = self.archive("program", PROGRAM_ROUTES)
         self.scope = dict(SCOPE, physical_unit=UNIT, fixture="isolated", port="double", address=75)
         self.source = out / "scope"
         self.source.write_bytes(encoded(self.scope))
@@ -113,6 +104,20 @@ class SerialFixture(unittest.TestCase):
                      patch("secrets.randbelow", return_value=36)):
             item.start()
             self.addCleanup(item.stop)
+
+    def archive(self, profile, routes):
+        out = self.root
+        image = out / "firmware.bin"
+        fixture_program(image, "Arduino", classes=routes, profile=profile)
+        self.row = dict(source="a" * 40, protocol=2, backend="Arduino", profile=profile,
+                        bus_hz=100000, address_mask=8, route_classes=routes, target="esp32s3",
+                        elf_sha256=hil.digest(image.with_suffix(".elf")), bin_sha256=hil.digest(image))
+        self.inventory = out / "inventory.json"
+        self.inventory.write_bytes(encoded([self.row]))
+        (out / "image-receipt.json").write_bytes(self.inventory.read_bytes())
+        self.manifest = out / "flash-set.json"
+        self.manifest.write_bytes(encoded(describe(out, "Arduino", profile, self.row["source"])))
+        return image
 
     def seed(self, record):
         budget._publish(self.path, {UNIT: record})

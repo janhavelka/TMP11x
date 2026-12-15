@@ -2979,6 +2979,97 @@ checkpoint.
 | Image, runner, serial, serial segment, budget, reference, register, ledger and package commands from [storage checks](#storage-checks) | Passed 20 image, 70 runner, 50 serial, eight serial segment, 18 budget, 35 ledger and nine package regression tests. Verified 14 pinned hashes and six model maps. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed Doxygen and local links, 70 stages, 40 promptset tests and whitespace. Checked the untracked reset test separately. |
 
+## S3 PROGRAM reset profile
+
+Phase b continues on `aea911a30f2bc360309594665f5bfdbb9940d6e8`.
+Verified the subject and all 25 requested paths over `85b1f84`.
+Wrapper receipt `20261215-173324-native-68432` passed 82/82 on those
+edits after the [serial test split](#deferred-protected-reset-checkpoint).
+The Prague log records the commit at 17:37:26 on 2026-12-15 and main
+equal to origin/main at 17:37:29. The wrapper owns the new checkpoint.
+
+Reused the entry audit, [reset source pages](#native-program-general-call-reload)
+and [SDK evidence](prompt_59.md#sdk-evidence). No silicon rule changed.
+Rechecked clean TMP1x2 `0d5b1ab`, `src/BusOperations.cpp` and
+`examples/common/Tmp1x2Cli.cpp`. Retained separate callbacks, bounded
+dispatch and invalidation. A standalone bus reset cannot establish
+PROGRAM ownership, a reload witness or lasting verification.
+
+The [profile declaration](../../examples/common/ObservationProfile.h)
+and [boot owner](../../examples/esp32/S3ProgramConsole.h) now select
+session writes plus general call for `program-reset` on S3 only.
+The [Wire](../../examples/arduino/WireTransport.h) and
+[IDF](../../examples/esp_idf/basic/main/IdfTransport.h) adapters check
+the exact optional permissions on the unused bus after admission.
+Only one direct sensor at address 75 and 100000 Hz is eligible.
+The power-cycle profile keeps session writes alone. Neither PROGRAM
+profile exposes a standalone segment command, retained TEMP or scratch.
+The [console test](../../test/cli/s3_console.cpp) runs both adapter
+paths and all six models. One byte `06` to address zero increments
+the inclusive write total and the general-call counter. The reported
+data-write count and the PENDING generation stay unchanged.
+
+The [Arduino workflow](../../.github/workflows/ci.yml) and
+[IDF jobs](../../scripts/ci_idf.py) select distinct build directories
+and retain the [protected flash set](../firmware-cli-handoff.md#program-flash-layout).
+The [image verifier](../../tools/hil_tmp11x_images.py) requires all
+eight route classes, matching ELF and BIN declarations, the confirmed
+reset command and its witnessed reload. The [flash checker](../../tools/check_fixture_flash.py)
+binds the manifest to that exact profile. Ordinary serial admission
+refuses both PROGRAM profiles. The [paired reset test](../../test/test_hil_program_reset.py)
+now verifies a complete temporary archive through both jobs on a
+port double. Fault cases still isolate the owner with archive doubles.
+
+Three fresh read-only reviews covered the adapters, build profiles
+and receipt path. Verified the findings against the diff and source.
+
+- The adapter review found insufficient capacity for verification near
+  counter saturation. Reproduced the dispatch in `counter-red.log`.
+  [Dispatch](../../examples/common/CliObservations.cpp) now reserves
+  one inclusive write and 256 pointer and read attempts without
+  saturation. The [boundary cases](../../test/cli/program_reset.cpp)
+  pass in `counter-green.log`. Repeated identity and idle on restart
+  so that missing identity cannot explain the reset refusal.
+- The parallel build and receipt reviews found stale handoff instructions
+  and missing checks for `idle_req`, `attempted`, `transfer_status` and
+  `transfer_detail`. The [serial owner](../../tools/hil_tmp11x_program_serial.py)
+  needs those fields after dispatch. Reproduced receipt creation without
+  `idle_req` in `missing-red.log`. Added independent ELF and BIN omission
+  cases for both backends and updated the build and import instructions.
+
+### S3 reset checks
+
+Commands and logs are under `build/p61/combined`. Used managed
+`.\scripts\pio.cmd` Core 6.2.0 with platform 55.03.311, Arduino
+3.3.11 and Xtensa 14.2.0+20260121. The local ini points at the installed
+toolchain via `symlink://C:/pio/packages/toolchain-xtensa-esp-elf`.
+PlatformIO could not refresh the restricted uv cache. Both Arduino
+builds and the other profiles used the installed esptool 5.3.0.
+Native IDF used 5.5.5 and the existing component and compiler caches.
+The first profile assertions and receipt checks failed before integration
+in `board-red.log` and `receipt-red.log`. The fake also rejected a general
+call until the reset test explicitly allowed that transfer.
+
+| Commands | Evidence |
+| --- | --- |
+| `.\build\p61\combined\arduino.ps1 final`, `.\build\p61\combined\idf.ps1 final` | Fresh `final-arduino/esp32s3programreset` and `final-idf` links after the counter change. Arduino used 381973 bytes of flash and 37120 bytes of RAM. IDF app size was `0x55ad0`. Both reserved layouts passed offline. |
+| `.\build\p61\combined\power-arduino.ps1 power`, `.\build\p61\combined\power-idf.ps1 power`, `.\build\p61\combined\other-arduino.ps1`, `.\build\p61\combined\other-idf.ps1` | Linked both power-cycle builds under `power-arduino` and `power-idf` and ten S3 address, retained, dedicated, broadcast and ARA builds under `build/p61/unit`. |
+| `python -B build/p61/combined/check_links.py` | Checked the Arduino job shell and captured IDF commands against all 25 CLI job definitions. Verified ELF, BIN, maps, class declarations and negative cases for all 14 local links. Checked the four PROGRAM layouts. Receipt creation refused all 14 dirty stamps. Hashes in `links.log`. |
+| `python -B build/p61/combined/receipts.py final dirty` | Applied the documented reset profile and extra class to the handoff commands. Both refused dirty source without writing a receipt or manifest. |
+| `python -B build/p61/combined/focused.py configure build headers`, then `python -B build/p61/combined/focused.py ctest` | CMake 4.0.1, MinGW GCC 15.1.0, Python 3.12.10. Built 32 Release targets and isolated headers in `build/p61/host`. Passed 52/52 in 234.98 s including both S3 console tests, the reset transcript and 21 image regressions. Boot, dispatch, reload and reset groups took 26.19, 14.95, 23.99 and 49.44 s. Exact commands start each log. |
+| `.\build\p61\combined\trap.ps1` | Passed 18/18 Release UBSan trap tests in `build/p61/unit/trap` in 241.65 s. Reset took 44.57 s. Neither CTest run overlapped other check batches or linking. |
+| `python -B build/p61/combined/repeat.py tools/test_check_firmware_image.py test/test_hil_runner.py test/test_hil_serial.py test/test_hil_serial_segment.py test/test_hil_budget.py scripts/check_references.py tools/check_register_ledger.py tools/test_check_register_ledger.py tools/test_check_package.py` | Passed 21 image, 70 runner, 50 serial, eight serial segment, 18 budget, 35 ledger and nine package regression tests. Verified 14 pinned hashes and six model maps. |
+| `python -B build/p61/combined/replays.py` | Passed 58 serial, 12 restoration, 12 operator, 12 reset and four delayed setup tests. Windows error 5 recovered on the second rename without replay. Both clean power-cycle archives reached generation 7 CLEAN with 133 Q2, 66 reads and eight writes on the port double. Ten other sets refused PROGRAM. Checked the operator, segment and budget examples. Three grant formats left the ledger unchanged and altered prose was blocked. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages and local links, 70 stages, 40 promptset tests and whitespace. The inventory matched the base byte for byte with 52 v1 rows including four with trace. |
+
+After the wrapper checkpoint, use the same local build scripts with
+a fresh tag `clean1` before editing tracked files. Run
+`python -B build/p61/combined/receipts.py clean1 clean` and
+`python -B build/p61/combined/real_sets.py clean1`. Expect one verified
+archive per backend in a separate review inventory, two independent
+witnesses per pair and generation 7 CLEAN on the port double. These
+clean checks require the next revision.
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
@@ -2990,9 +3081,9 @@ plan a new PENDING boot may verify only the saved result.
 Preserve both holds on interruption. Recheck grant,
 image and scope before every mutation.
 General-call reload during PROGRAM has native coverage through both
-protected jobs. Stage 61 still owns the dedicated combined S3 firmware
-profile, linked image and flash receipt checks, clean archives and
-operator integration with an independent reset witness. Preserve
+protected jobs and separate S3 links. Stage 61 still owns clean reset
+receipt creation and import, archive replay on both backends and
+operator integration with an independent witness per reset. Preserve
 existing route isolation. Never resume a reset visit after restart.
 Independent review, full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

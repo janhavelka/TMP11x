@@ -9,6 +9,7 @@ import unittest
 from unittest.mock import patch
 
 from test_hil_program_restore import PairedFixture, WITNESS, budget, encoded, native, program_and_restore
+from test_hil_program_serial import hil
 import hil_tmp11x_program_serial as program
 from hil_tmp11x_owner import _history
 
@@ -21,7 +22,7 @@ class ResetPair(PairedFixture):
         self.args.reload = self.scope["reload"]
         self.args.participants = "75"
         self.args.confirm_general_call_reset = True
-        # Substitute archive verification only. Never append an inventory row.
+        # Fault cases substitute archive checks. The complete pair verifies a temporary archive.
         self.image = dict(self.row, profile="program-reset",
                           route_classes=[*self.row["route_classes"], "general-call-reset"])
         self.witnesses = []
@@ -65,6 +66,9 @@ class ResetPair(PairedFixture):
                 self.assertLessEqual(self.opens, 1)
 
     def test_pair(self):
+        self.archive("program-reset", self.image["route_classes"])
+        self.args.build = self.row["elf_sha256"]
+        self.args.flash_sha256 = hil.digest(self.manifest)
         self.setup_pair()
         self.assertEqual(len(self.resets), 2)
 
@@ -78,7 +82,10 @@ class ResetPair(PairedFixture):
                 self.assertEqual(intent["reset"]["request"], self.resets[len(self.witnesses)])
 
         self.port.after_write = verify_intent
-        job = self.run_pair()
+        job = asyncio.run(program_and_restore(self.args, self.log, witness=WITNESS, power_cycle=None,
+                                              reset_witness=self.observe))
+        self.assertFalse(self.port.is_open)
+        self.assertEqual(self.opens, 1)
         self.assertEqual(self.port.sent.splitlines(keepends=True)[1:], self.requests)
         self.assertEqual((job["closed"], job["log_generation"], job["log_state"]), (True, 7, "CLEAN"))
         self.assertEqual((job["restore_finish"]["reads"], job["restore_finish"]["writes"]), (66, 8))

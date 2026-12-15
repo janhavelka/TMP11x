@@ -123,7 +123,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `scratch-write SHADOW RAW acknowledge-traceability-loss` (v2 scratch profile only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
 | `job start program`, `job program-step` (v2 PROGRAM builds) | [Select settings and data](#host-program-job), confirm the nonvolatile operation and advance one bounded poll at a time. |
 | `program-idle`, `program-reload` (v2 PROGRAM builds) | Check idle and verify readback. Correlate the [simulated cycle](#host-program-verification), [direct owner's idle request](#direct-program-verification) or [separate reset request](#native-program-general-call-reload). |
-| `program-reset` (v2 native PROGRAM reset fixture only) | Confirm one general-call attempt on the isolated segment after a matching idle check. A separate witness and locked verification are required. |
+| `program-reset` (v2 native reset fixture and S3 `program-reset` only) | Confirm one general-call attempt on the isolated segment after a matching idle check. A separate witness and locked verification are required. |
 | `fixture-power-cycle` (PROGRAM simulator only) | After idle, simulate power loss and reload on the same fake. |
 | `fixture-restart` (fixed-clock PROGRAM fixture only) | [Replace the controller](#host-controller-restart) while the same fake stays powered. Supply the selected history and both correlations. |
 | `general-call-reset`, `alert-response` (v2 segment profiles) | Name every participant on the [host fixture](#host-segment-commands) or [direct S3](#direct-s3-segment-commands) and confirm the armed command. Give a receive limit for alert response. |
@@ -262,7 +262,7 @@ See the [successful exchange](../test/cli/scratch.golden) and
 
 **Programming a data word can permanently erase factory traceability.**
 The [host fixture](testing.md#programming-fixture) and [direct builds](#direct-program-verification)
-share the job commands. They exclude scratch and segment commands.
+share the job commands. They exclude scratch and standalone segment commands.
 Use the [runner rehearsal](testing.md#programming-rehearsal) to check a
 complete preimage and simulated reservations before admission.
 The rehearsal exercises a fake device. On an enrolled S3 these commands
@@ -361,7 +361,7 @@ would lose the owner's programming lockout.
 ### Direct PROGRAM boot
 
 The native direct PROGRAM fixture uses private pipes to the exclusive
-owner. Both [S3 PROGRAM builds](firmware-cli-handoff.md#protocol-2-receipts)
+owner. All [S3 PROGRAM builds](firmware-cli-handoff.md#protocol-2-receipts)
 use one USB Serial/JTAG stream. The reader must be ready at startup.
 Ordinary v1/v2 sessions have no such prefix.
 The [exchange](../examples/esp32/S3ProgramExchange.h) sends B2 once.
@@ -430,7 +430,7 @@ step after a terminal outcome, including a failed callback or timeout.
 
 ### Direct PROGRAM verification
 
-The [native direct test](testing.md#direct-program-test) and S3 PROGRAM
+The [native direct test](testing.md#direct-program-test) and S3 `program`
 firmware use one target at address 75 and 100 kHz. Its model must match
 the owner's binding. Neither offers a power control, controller restart
 command or general-call route. Ordinary serial campaigns exclude PROGRAM.
@@ -513,11 +513,13 @@ Keep the owner's hold. Never retry a write to compensate for a lost reply.
 
 ### Native PROGRAM general-call reload
 
-Only the [separate native fixture](testing.md#native-program-general-call-reload)
-advertises `program_reset=1` in `caps`. It uses the direct PROGRAM
-boot, journal and manual polls. The launch options select the sole
-participant at address 75 and exclusive general-call scope before
-programming. A skip without unlock needs no reset. A result requiring
+The [separate native fixture](testing.md#native-program-general-call-reload)
+and [S3 `program-reset` builds](firmware-cli-handoff.md#protocol-2-receipts)
+advertise `program_reset=1` in `caps`. They use the direct PROGRAM
+boot, journal and manual polls. The native launch options select the
+sole participant. Firmware fixes the address at 75 and SCL at 100 kHz.
+Before programming, verify sole participation and exclusive ownership
+and obtain a grant naming the reset. A skip without unlock needs no reset. A result requiring
 a power cycle vetoes the broadcast even after a successful idle check.
 
 Use the retrieved token on the original boot. Only successful `xfer`
@@ -531,8 +533,10 @@ program-reload TOKEN ID witnessed-general-call same-target stable-power exclusiv
 
 1. Require `idle_verified=1`. Use the idle request ID for `program-reset`.
    The reset request must leave at least three IDs for `xfer`, witnessed
-   verification and the final `xfer`. Otherwise it returns WORK_LIMIT
-   before the callback.
+   verification and the final `xfer`. The inclusive write and general-call
+   counters must allow one more attempt. The pointer and read counters
+   must allow 256 more attempts each without saturation. Insufficient
+   capacity returns WORK_LIMIT before the callback.
 2. Check `participants`, `idle_req`, `attempted`, `aggregate_ack`,
    `transfer_status` and `transfer_detail`. A driver veto has no transfer
    status. A late ACK can coexist with an operation timeout. Require OK,
@@ -550,8 +554,8 @@ The [protected host rehearsal](testing.md#protected-program-reset-rehearsal)
 saves the reset intent before dispatch and requires counter snapshots
 on both sides of the reset. It reserves two additional request IDs for
 a full postimage and counters after locked readback. The host retains
-the evidence and blocks restart of any open reset visit. This fixture
-has no power-cycle command or alternative witness.
+the evidence and blocks restart of any open reset visit. Neither reset
+build accepts a power-cycle command or alternative witness.
 
 ### Host controller restart
 

@@ -48,10 +48,12 @@ def fixture_check(image):
 
 
 def fixture_v2(image, tag=V2_TAG, *, profile="retained", backend="IDF", elf_tag=None, omit=None,
-               scratch=False, segment=b""):
+               scratch=False, segment=b"", omit_elf=None):
     """Keep the shared route table even for a missing or narrower board declaration."""
     check = fixture_check(image)
     elf = b"\x7fELFcli" + (tag if elf_tag is None else elf_tag) + segment
+    if omit_elf:
+        elf = elf.replace(omit_elf + b"\0", b"")
     payload = fixture_application(elf, "a" * 40)[1]
     payload.extend(b"unique-id\0adopt\0power-on-image\0compare-defaults\0cycle\0oneshot\0"
                    b"trigger-only\0reset\0reset-unverified\0read-retained\0")
@@ -107,7 +109,7 @@ def program_table(arduino):
 PROGRAM_ROUTES = [*V2_ROUTES[:-1], "nonvolatile", "traceability-loss"]
 
 
-def fixture_program(image, backend, classes=PROGRAM_ROUTES, extra=b"", **kw):
+def fixture_program(image, backend, classes=PROGRAM_ROUTES, extra=b"", profile="program", **kw):
     out = image.parent
     arduino = backend == "Arduino"
     table = program_table(arduino)
@@ -118,9 +120,14 @@ def fixture_program(image, backend, classes=PROGRAM_ROUTES, extra=b"", **kw):
                b"program-reload\0TOKEN ID witnessed-power-cycle same-target stable-power exclusive no-writes\0"
                b"B2 %llu %s %s 75 100000\0tmp11x_unit\0tmp11x_log\0tmp11x_first\0"
                b"physical_unit\0program_blocked\0log_state\0log_generation\0")
-    tag = f"TMP11X-CLI:2:{backend}:esp32s3:program:8:100000:" + ",".join(sorted(classes))
+    if profile == "program-reset":
+        grammar = grammar.replace(b"witnessed-power-cycle", b"witnessed-general-call")
+        grammar += (b"program-reset\0TOKEN ID PARTICIPANTS same-target exclusive sole-alias confirm-general-call-reset\0"
+                    b"program_reset\0general_calls\0alert_responses\0participants\0" b"75\0reset_req\0aggregate_ack\0"
+                    b"idle_req\0attempted\0transfer_status\0transfer_detail\0")
+    tag = f"TMP11X-CLI:2:{backend}:esp32s3:{profile}:8:100000:" + ",".join(sorted(classes))
     redirect = b"__wrap_esp_vfs_register_fs\0/dev/secondary\0" if arduino else b""
-    cmd = fixture_v2(image, tag.encode() + b"\0", profile="program", backend=backend,
+    cmd = fixture_v2(image, tag.encode() + b"\0", profile=profile, backend=backend,
                      segment=grammar + extra + redirect, **kw)
     app = image.read_bytes()
     header = app[:24] + b"fixture bootloader"
@@ -372,7 +379,7 @@ class FirmwareImageTests(unittest.TestCase):
             for profile, classes in (("address", V2_ROUTES[:-1]), ("retained", V2_ROUTES),
                                      ("dedicated", [*V2_ROUTES[:-1], "scratch-write", "traceability-loss"])):
                 tag = f"TMP11X-CLI:2:IDF:esp32s3:{profile}:8:100000:" + ",".join(sorted(classes))
-                for marker in (b"program-step TOKEN", b"confirm-nonvolatile", b"program-idle",
+                for marker in (b"program-step TOKEN", b"confirm-nonvolatile", b"program-idle", b"program-reset",
                                b"fixture-power-cycle", b"program-reload", b"fixture-restart", b"72,72,73",
                                b"confirm-general-call-reset", b"confirm-alert-response"):
                     cmd = fixture_v2(image, tag.encode() + b"\0", profile=profile, scratch=profile == "dedicated")
@@ -602,7 +609,12 @@ class FirmwareImageTests(unittest.TestCase):
             self.assertEqual(hashlib.sha256(table).hexdigest(), PROGRAM_TABLE_DIGEST[backend])
 
     def test_program_receipts_need_owner_grammar_and_flash_set(self):
-        routes = PROGRAM_ROUTES
+        self.check_program_receipts("program", PROGRAM_ROUTES)
+
+    def test_program_reset_receipts_need_owner_grammar_and_flash_set(self):
+        self.check_program_receipts("program-reset", [*PROGRAM_ROUTES, "general-call-reset"])
+
+    def check_program_receipts(self, profile, routes):
         build = ROOT / "build"
         build.mkdir(exist_ok=True)
         for backend in ("IDF", "Arduino"):
@@ -621,13 +633,27 @@ class FirmwareImageTests(unittest.TestCase):
                 partitions = out / ("partitions.bin" if arduino else "partition_table/partition-table.bin")
 
                 def create(**kw):
-                    return fixture_program(image, backend, **kw)
+                    return fixture_program(image, backend, profile=profile, classes=kw.pop("classes", routes), **kw)
 
-                for change in (dict(classes=routes[:-1]), dict(classes=routes[:-2]), dict(classes=routes + ["scratch-write"]),
-                               dict(omit=b"tmp11x_first"), dict(omit=b"program-step TOKEN confirm-nonvolatile"),
-                               dict(omit=b"program-idle"), dict(omit=b"log_generation"), dict(scratch=True),
-                               dict(extra=b"fixture-power-cycle"), dict(extra=b"fixture-restart"),
-                               dict(extra=b"general-call-reset"), dict(extra=b"alert-response")):
+                invalid = (dict(classes=routes[:-1]), dict(classes=routes[:-2]), dict(classes=routes + ["scratch-write"]),
+                           dict(omit=b"tmp11x_first"), dict(omit=b"program-step TOKEN confirm-nonvolatile"),
+                           dict(omit=b"program-idle"), dict(omit=b"log_generation"), dict(scratch=True),
+                           dict(extra=b"fixture-power-cycle"), dict(extra=b"fixture-restart"),
+                           dict(extra=b"alert-response"), dict(extra=b"--reset-pair"))
+                if profile == "program-reset":
+                    for marker in (b"idle_req", b"attempted", b"transfer_status", b"transfer_detail"):
+                        invalid += (dict(omit=marker), dict(omit_elf=marker))
+                    invalid += (dict(extra=b"general-call-reset\0"), dict(omit=b"program-reset"),
+                                dict(omit=b"program_reset"), dict(omit=b"75"),
+                                dict(omit=b"general_calls"), dict(omit=b"alert_responses"), dict(omit=b"reset_req"),
+                                dict(omit=b"aggregate_ack"), dict(omit=b"confirm-general-call-reset"),
+                                dict(omit=b"TOKEN ID witnessed-general-call same-target stable-power exclusive no-writes"),
+                                dict(extra=b"witnessed-power-cycle"), dict(extra=b"general_call_reset\0"),
+                                dict(extra=b"PARTICIPANTS exclusive confirm-general-call-reset\0"))
+                else:
+                    invalid += (dict(extra=b"general-call-reset"), dict(extra=b"program-reset\0"),
+                                dict(extra=b"program_reset\0"), dict(extra=b"witnessed-general-call"))
+                for change in invalid:
                     with self.subTest(change=change):
                         failed = subprocess.run([*create(**change), *record], capture_output=True)
                         self.assertEqual(failed.returncode, 1, failed.stderr)
@@ -650,9 +676,13 @@ class FirmwareImageTests(unittest.TestCase):
                 self.assertNotEqual(subprocess.run(load, capture_output=True).returncode, 0)
                 self.assertFalse(inventory.exists())
                 subprocess.run([sys.executable, "-B", ROOT / "tools/check_fixture_flash.py", out, backend,
-                                "program", "a" * 40, "--record"], capture_output=True, check=True)
+                                profile, "a" * 40, "--record"], capture_output=True, check=True)
                 manifest = out / "flash-set.json"
                 saved = manifest.read_bytes()
+                other = "program" if profile == "program-reset" else "program-reset"
+                wrong = [other if arg == profile else arg for arg in load]
+                self.assertEqual(subprocess.run(wrong, capture_output=True).returncode, 1)
+                self.assertFalse(inventory.exists())
                 manifest.write_bytes(b"{}")
                 self.assertIn(b"manifest", subprocess.run(load, capture_output=True).stderr)
                 self.assertFalse(inventory.exists())
@@ -663,9 +693,13 @@ class FirmwareImageTests(unittest.TestCase):
                 for key, value in (("address_mask", 1), ("bus_hz", 400000), ("profile", "dedicated"),
                                    ("target", "esp32s2"), ("protocol", 1)):
                     with self.assertRaises(ValueError):
-                        verify_build_profile({**row, key: value}, backend, "program", 2)
+                        verify_build_profile({**row, key: value}, backend, profile, 2)
                 serial = SimpleNamespace(build=row["elf_sha256"], firmware=row["source"], target=row["target"],
                                          image=image, address=75, bus_hz=100000, route="direct")
+                with self.assertRaisesRegex(ValueError, "owner exchange"):
+                    accepted_image(serial, inventory)
+                serial.segment_action = "general-call-reset"
+                serial.mode = "serial"
                 with self.assertRaisesRegex(ValueError, "owner exchange"):
                     accepted_image(serial, inventory)
 

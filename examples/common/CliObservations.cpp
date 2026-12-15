@@ -449,7 +449,11 @@ Status Cli::finishProgram(std::string_view command, std::uint32_t token, std::ui
       return Status::Error(Err::WORK_LIMIT, "Insufficient requests for reload evidence");
     }
     const auto before = platform_.counters(platform_.user);
-    if (before.saturated || before.generalCalls >= UINT32_MAX - 1) {
+    // Both adapters count general calls in their write total. Leave room
+    // for the full 256-dispatch verification budget without saturation.
+    if (before.saturated || before.generalCalls >= UINT32_MAX - 1 ||
+        before.dataWrites >= UINT32_MAX - 1 - before.generalCalls ||
+        before.reads >= UINT32_MAX - 256 || before.pointerWrites >= UINT32_MAX - 256) {
       return Status::Error(Err::WORK_LIMIT, "No reset counter capacity");
     }
     // Consume permission before entering the callback, including on an uncertain return.

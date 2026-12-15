@@ -139,8 +139,8 @@ class Transport {
   bool retired() const { return retired_; }
   tmp11x_example::BusFrames frames() const { return enabled_; }
 
-  bool freshSession(std::uint32_t hz, std::uint64_t session) const {
-    return chip_ == timing::Chip::s3 && enabled_.sessionOnly() && hz_ == hz && !retired_ &&
+  bool freshSession(std::uint32_t hz, std::uint64_t session, bool reset = false) const {
+    return chip_ == timing::Chip::s3 && enabled_.matchesProgram(reset) && hz_ == hz && !retired_ &&
            counts_.session == session && !counts_.dataWrites && !counts_.pointerWrites &&
            !counts_.reads && !counts_.muxWrites;
   }

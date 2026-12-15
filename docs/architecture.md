@@ -59,14 +59,16 @@ The driver captures originals and checks the lock immediately before the
 write. The [runner](../tools/hil_tmp11x_scratch.py) also captures its own
 preimage before dispatch and compares a separate readback in the same session.
 
-Both native PROGRAM builds use `TMP11X_CLI_DEDICATED` and `TMP11X_CLI_PROGRAM`.
+The native PROGRAM builds use `TMP11X_CLI_DEDICATED` and `TMP11X_CLI_PROGRAM`.
 They bind a separate session write callback to the register fake and
-exclude the scratch and segment commands. Only the admitting CLI instance
+exclude the scratch and standalone segment commands. Only the admitting CLI instance
 can advance the job with a confirmed token.
 The [driver](../src/Programming.cpp) owns the phase, deadline, shutdown
 verification and programming history. The [S3 PROGRAM builds](firmware-cli-handoff.md#protocol-2-receipts)
 use the same flags and install the adapter's session write callback
-only after the boot exchange. Ordinary profiles exclude PROGRAM.
+only after the boot exchange. The separate `program-reset` build also
+requires the general-call callback. Both reject retained TEMP, scratch
+and ARA permissions on the new adapter. Ordinary profiles exclude PROGRAM.
 
 Only the [host simulator](testing.md#programming-fixture) sets
 `TMP11X_CLI_PROGRAM_FIXTURE`. This selects the simulated power and restart
@@ -120,7 +122,8 @@ pointers. A changed fixture, address or raw shadow cannot reset the count.
 The [offline check](testing.md#programming-budget) reads the ledger.
 The [protected reset rehearsal](testing.md#protected-program-reset-rehearsal)
 also reserves a general-call plan for participant 75. Ordinary reservations
-and the existing S3 PROGRAM profiles require a power-cycle plan.
+and the S3 `program` profile require a power-cycle plan. The S3
+`program-reset` profile requires its own reset plan and witness.
 Writers hold an exclusive file lock through the budget check, file flush,
 sync and atomic replacement. A pending visit prevents a second reservation
 after the file lock is released. Ownership, reload and power-on capture
@@ -350,8 +353,8 @@ acquisition summary. An interruption can leave an intent ahead of
 that summary. Only the protected ledger and independent checkpoint
 can authorize another boot.
 
-The [native PROGRAM reset fixture](cli-protocol.md#native-program-general-call-reload)
-uses the same journal. Only retrieval after a possible unlock on this
+The [native PROGRAM reset fixture and S3 reset builds](cli-protocol.md#native-program-general-call-reload)
+use the same journal. Only retrieval after a possible unlock on this
 boot arms a single reset. The CLI consumes permission before calling
 `generalCallReset` with the sole bound participant. The driver enforces
 the power-cycle veto and invalidates device state on any physical attempt.

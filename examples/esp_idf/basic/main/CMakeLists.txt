@@ -2,7 +2,7 @@ get_filename_component(library_root "${CMAKE_CURRENT_LIST_DIR}/../../../.." ABSO
 get_filename_component(library_component "${library_root}" NAME)
 set(cli_dir "${library_root}/examples/common")
 set(TMP11X_CLI_PROFILE "basic" CACHE STRING "Image profile name for the build receipt")
-if(TMP11X_CLI_PROFILE STREQUAL "program")
+if(TMP11X_CLI_PROFILE MATCHES "^program(-reset)?$")
   set(program_sources "${cli_dir}/ProgramJournal.cpp" "${library_root}/examples/esp32/S3ProgramBoot.cpp"
                       "${library_root}/examples/esp32/S3ProgramStorage.cpp")
 endif()
@@ -17,12 +17,12 @@ idf_component_register(SRCS "main.cpp" "${cli_dir}/Tmp11xCli.cpp"
                 vfs esp_vfs_console esp_partition spi_flash hal)
 
 option(TMP11X_SECOND_SENSOR "Allow a second TMP117 at address 0x49" OFF)
-if(NOT TMP11X_CLI_PROFILE MATCHES "^(basic|two-address|address|bench|retained|dedicated|broadcast|ara|program)$")
+if(NOT TMP11X_CLI_PROFILE MATCHES "^(basic|two-address|address|bench|retained|dedicated|broadcast|ara|program|program-reset)$")
   message(FATAL_ERROR "Unknown TMP11X_CLI_PROFILE for the observation app")
 endif()
-if(TMP11X_CLI_PROFILE MATCHES "^(dedicated|broadcast|ara|program)$")
+if(TMP11X_CLI_PROFILE MATCHES "^(dedicated|broadcast|ara|program|program-reset)$")
   target_compile_definitions(${COMPONENT_LIB} PRIVATE TMP11X_CLI_DEDICATED=1)
-  if(TMP11X_CLI_PROFILE STREQUAL "program")
+  if(program_sources)
     if(NOT CONFIG_IDF_TARGET_ESP32S3 OR NOT CONFIG_ESPTOOLPY_FLASHSIZE_4MB
         OR NOT CONFIG_PARTITION_TABLE_CUSTOM OR NOT CONFIG_PARTITION_TABLE_CUSTOM_FILENAME STREQUAL "../../esp32/program-idf.csv"
         OR NOT CONFIG_USJ_ENABLE_USB_SERIAL_JTAG OR NOT CONFIG_ESP_CONSOLE_UART_DEFAULT
@@ -31,6 +31,9 @@ if(TMP11X_CLI_PROFILE MATCHES "^(dedicated|broadcast|ara|program)$")
       message(FATAL_ERROR "Use a fresh S3 PROGRAM build directory with sdkconfig.program")
     endif()
     target_compile_definitions(${COMPONENT_LIB} PRIVATE TMP11X_CLI_PROGRAM=1)
+    if(TMP11X_CLI_PROFILE STREQUAL "program-reset")
+      target_compile_definitions(${COMPONENT_LIB} PRIVATE TMP11X_CLI_PROGRAM_RESET=1)
+    endif()
   elseif(TMP11X_CLI_PROFILE STREQUAL "broadcast")
     target_compile_definitions(${COMPONENT_LIB} PRIVATE TMP11X_CLI_BROADCAST=1)
   elseif(TMP11X_CLI_PROFILE STREQUAL "ara")

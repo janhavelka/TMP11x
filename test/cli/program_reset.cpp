@@ -1,6 +1,8 @@
 #include "Harness.h"
 #include "ObservationProfile.h"
 
+void checkS3Console();
+
 namespace {
 using namespace cli_test;
 using TMP11x::Model;
@@ -61,6 +63,17 @@ unsigned proof(Harness& h) {
 void admission() {
   constexpr tmp11x_cli::ObservationProfile board{"Arduino", "esp32s3", "program", 8, 100000};
   static_assert(!board.validProgram() && !board.validFrames());
+  using Profile = tmp11x_cli::ObservationProfile;
+  constexpr Profile combined{"Arduino", "esp32s3", "program-reset", 8, 100000};
+  static_assert(combined.validProgram() && !combined.validFrames() && !combined.frames.sessionOnly());
+  static_assert(std::string_view(combined.declaration) ==
+                "TMP11X-CLI:2:Arduino:esp32s3:program-reset:8:100000:addressed-reset,general-call-reset,"
+                "nonvolatile,observe,trace,traceability-loss,trigger-only,volatile-cycle");
+  static_assert(Profile{"IDF", "esp32s3", "program-reset", 8, 100000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s2", "program-reset", 8, 100000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s3", "program-reset", 9, 100000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s3", "program-reset", 8, 400000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s3", "broadcast", 8, 100000}.validProgram());
   for (int i = 0; i < 4; ++i) {
     Harness h(Model::TMP117, [i](Fixture& f) {
       auto p = setup(f);
@@ -110,6 +123,20 @@ void admission() {
 }
 
 void capacity() {
+  for (auto member : {&tmp11x_cli::Counters::reads, &tmp11x_cli::Counters::pointerWrites}) {
+    Harness h(Model::TMP117, setup, 0x4B);
+    start(h);
+    retrieve(h);
+    const auto id = proof(h);
+    const auto before = h.f.bus.trace.size();
+    h.f.counts.*member = UINT32_MAX - 256;
+    CHECK(field(h.run(reset(id)), "status", "WORK_LIMIT"));
+    CHECK(h.f.bus.trace.size() == before && h.f.medium.generation == 3);
+    const auto fresh = proof(h);
+    h.f.counts.*member = UINT32_MAX - 257;
+    CHECK(field(h.run(reset(fresh)), "status", "OK"));
+    CHECK(field(h.run(reload(h.next)), "log_state", "CLEAN"));
+  }
   for (unsigned remaining : {0u, 1u, 2u, 3u}) {
     Harness h(Model::TMP117, setup, 0x4B);
     start(h);
@@ -137,6 +164,9 @@ void capacity() {
   const auto before = h.f.bus.trace.size();
   CHECK(field(h.run(reset(id)), "status", "WORK_LIMIT"));
   CHECK(h.f.bus.trace.size() == before && h.f.medium.generation == 3);
+  h.f.counts.generalCalls = UINT32_MAX - 1 - h.f.counts.dataWrites;
+  CHECK(field(h.run(reset(proof(h))), "status", "WORK_LIMIT"));
+  CHECK(h.f.bus.trace.size() == before + 1 && h.f.medium.generation == 3);
 }
 
 void verify() {
@@ -259,6 +289,7 @@ void restart() {
 }  // namespace
 
 int main() {
+  checkS3Console();
   admission();
   verify();
   faults();

@@ -7,7 +7,7 @@ import math
 
 from check_fixture_flash import check_program_files
 import hil_tmp11x_budget as budget
-from hil_tmp11x_images import PROGRAM_CLASSES, _verified_application
+from hil_tmp11x_images import PROGRAM_PROFILES, _verified_application
 from hil_tmp11x_observations import (
     TRANSPORT_ERRORS, check_alert_history, check_captured_flags, expect, identity_fields,
     nullable_integer, shadow_pointers,
@@ -25,7 +25,7 @@ def _image(args):
     row, image, inventory_sha = _verified_application(args, serial.INVENTORY)
     reset = args.reload == "general-call-reset"
     profile = "program-reset" if reset else "program"
-    classes = (*PROGRAM_CLASSES, "general-call-reset") if reset else PROGRAM_CLASSES
+    classes = PROGRAM_PROFILES[profile]
     if row["profile"] != profile or row["protocol"] != 2 or sorted(row["route_classes"]) != sorted(classes):
         raise serial.Blocked("expected a direct S3 PROGRAM receipt")
     flash_sha = check_program_files(args.image, image, row, importing=True)

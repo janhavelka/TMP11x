@@ -44,6 +44,7 @@ void admission() {
                 "TMP11X-CLI:2:Arduino:esp32s3:program:8:100000:addressed-reset,nonvolatile,observe,"
                 "trace,traceability-loss,trigger-only,volatile-cycle");
   static_assert(Profile{"IDF", "esp32s3", "program", 8, 100000}.validProgram());
+  static_assert(!Profile{"IDF", "esp32s3", "program-reset", 8, 100000}.validProgram());
   static_assert(!Profile{"IDF", "esp32s2", "program", 8, 100000}.validProgram());
   static_assert(!Profile{"IDF", "esp32s3", "program", 9, 100000}.validProgram());
   static_assert(!Profile{"IDF", "esp32s3", "program", 8, 400000}.validProgram());

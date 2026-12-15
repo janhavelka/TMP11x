@@ -22,8 +22,8 @@ def main():
         out = build / f"{args.target}-{profile}"
         command = [sys.executable, idf, "-C", project, "-B", out, "-D", f"IDF_TARGET={args.target}"]
         fixture = args.target == "esp32s3" and app == "basic" and profile in (
-            "address", "bench", "retained", "dedicated", "broadcast", "ara", "program")
-        if profile == "program":
+            "address", "bench", "retained", "dedicated", "broadcast", "ara", "program", "program-reset")
+        if profile in ("program", "program-reset"):
             if out.exists():
                 raise ValueError("PROGRAM needs a fresh IDF build directory")
         elif fixture:
@@ -46,9 +46,9 @@ def main():
                 check.extend(["--route-class", "retained-temp"])
             if profile == "dedicated":
                 check.extend(["--route-class", "scratch-write", "--route-class", "traceability-loss"])
-            if profile == "program":
+            if profile in ("program", "program-reset"):
                 check.extend(["--route-class", "nonvolatile", "--route-class", "traceability-loss"])
-            if profile == "broadcast":
+            if profile in ("broadcast", "program-reset"):
                 check.extend(["--route-class", "general-call-reset"])
             if profile == "ara":
                 check.extend(["--route-class", "alert-response"])
@@ -72,6 +72,7 @@ def main():
             link("basic", "broadcast", "tmp11x_observation", address=0x4B)
             link("basic", "ara", "tmp11x_observation", address=0x4B)
             link("basic", "program", "tmp11x_observation", address=0x4B)
+            link("basic", "program-reset", "tmp11x_observation", address=0x4B)
             link("basic", "bench", "tmp11x_observation", address=0x4B, scl_hz=400000)
         return
 

@@ -315,7 +315,7 @@ must agree with the compiled command table. Keep exclusive ownership,
 stable power and the same sensor throughout capture, write and readback.
 An outside unlock could turn a shadow write into programming.
 The [direct segment builds](cli-protocol.md#direct-s3-segment-commands)
-use the same bus settings. Only `broadcast` enables `generalCallReset`
+use the same bus settings. Among these builds only `broadcast` enables `generalCallReset`
 and only `ara` enables `alertResponse`. Each assumes the board owns
 one sensor with no other responder or alias. Keep both disabled on a
 shared or routed bus. Neither enables scratch or session writes.
@@ -327,13 +327,17 @@ authorized operation before constructing the transport. Enabling a hook
 issues no traffic and grants no fixture access.
 
 The [direct PROGRAM startup test](testing.md#direct-program-test)
-checks the separate session-only adapter after owner admission.
+checks the exact adapter permissions after owner admission.
 Its single direct target uses address `0x4B` at 100 kHz. Keep the
 [local assignment and enrollment records](firmware-cli-handoff.md#program-flash-layout)
 outside application updates. Reserve USB Serial/JTAG for one owner.
 Open the bus without discovery or initialization transfers. Keep ordinary register
-writes on their original allowlist. Only the Arduino and IDF S3
-`program` builds enable this path. Follow the [firmware gates](firmware-cli-handoff.md#protocol-2-receipts).
+writes on their original allowlist. The Arduino and IDF S3 `program`
+builds enable session writes alone among optional frames. The separate
+`program-reset` builds also enable the general call for a confirmed
+reload. Verify exclusive wiring and sole participation independently.
+Both profiles exclude ARA, retained TEMP and scratch writes.
+Follow the [firmware gates](firmware-cli-handoff.md#protocol-2-receipts).
 The runner refuses these builds before serial access.
 
 | Field | Frame and ownership |

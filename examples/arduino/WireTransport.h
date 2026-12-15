@@ -104,8 +104,8 @@ class WireTransport {
   TransferCounts snapshot() const { return counts_; }
 
   // A direct commissioning owner starts with an unused controller.
-  bool freshSession(std::uint32_t hz, std::uint64_t) const {
-    return enabled_.sessionOnly() && sclHz_ == hz && !retired_ &&
+  bool freshSession(std::uint32_t hz, std::uint64_t, bool reset = false) const {
+    return enabled_.matchesProgram(reset) && sclHz_ == hz && !retired_ &&
            !counts_.dataWrites && !counts_.pointerWrites && !counts_.reads && !counts_.otherTransfers;
   }
 

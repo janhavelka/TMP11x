@@ -94,6 +94,7 @@ Changing the name alone does not configure the addresses or rate.
 | Both | S3 only | `broadcast` adds only `general-call-reset` to the ordinary classes. Use one direct sensor at `0x4B`, 100 kHz. |
 | Both | S3 only | `ara` adds only `alert-response` to the ordinary classes at that same address and rate. |
 | Both | S3 only | `program` adds `nonvolatile` and `traceability-loss` at that same address and rate. It requires the [single-app layout](#program-flash-layout) and an external boot owner. |
+| Both | S3 only | `program-reset` adds `general-call-reset` to the PROGRAM classes for [witnessed reload](cli-protocol.md#native-program-general-call-reload) on one isolated unit. It requires the same layout and owner. |
 
 All 13 ordinary jobs declare the same five classes. For an IDF S3
 `address` build from clean source, produce and then independently
@@ -163,11 +164,12 @@ also verifies that the scratch command, consent grammar and capability
 strings are present only in dedicated v2 applications.
 
 The [PROGRAM simulator](testing.md#programming-fixture) is host-only.
-Every firmware job excludes its power and restart controls. Only
-`program` selects `TMP11X_CLI_DEDICATED=1` with `TMP11X_CLI_PROGRAM=1`.
+Every firmware job excludes its power, restart and pairing controls.
+Both `program` and `program-reset` select `TMP11X_CLI_DEDICATED=1`
+with `TMP11X_CLI_PROGRAM=1`.
 The checker requires the step and consent grammar, idle and reload,
 boot challenge, storage labels and correlation fields in both ELF and
-BIN. It rejects scratch and segment commands in this job. Other jobs
+BIN. It rejects scratch and standalone segment commands in both jobs. Other jobs
 must exclude the PROGRAM commands.
 
 The [direct PROGRAM test](testing.md#direct-program-test) compiles the
@@ -175,7 +177,7 @@ common commands without either simulation hook. It supplies
 [`ProgramStorage`](../examples/common/ProgramJournal.h) before any transfer.
 The [S3 storage backend](architecture.md#s3-program-storage) requires
 an external owner to supply the exact unit, model and trusted generation
-on every boot. Keep the owner ledger and power-cycle witness separate.
+on every boot. Keep the owner ledger and reload witness separate.
 The [native owner rehearsal](testing.md#direct-owner-rehearsal) uses a
 fresh boot session and saves possible advances outside the fixture.
 The [S3 boot gate](../examples/esp32/S3ProgramBoot.h) now checks the
@@ -184,7 +186,7 @@ the real storage backend on a native partition double. The
 [S3 startup path](../examples/esp32/S3ProgramConsole.h) has native
 coverage through both adapters. Both PROGRAM entry points run the
 [same startup](../examples/esp32/S3ProgramFirmware.h) once.
-The observation path rejects the reserved `program` name even with
+The observation path rejects both reserved profile names even with
 all optional commands disabled.
 
 The [direct USB port](../examples/esp32/S3ProgramUsb.h) uses the IDF
@@ -219,7 +221,7 @@ Never include the native bench controls. The host-only
 `provision-log` permission grants no board or upload access.
 Do not select the simulator flag on a board.
 The tracked inventory contains no PROGRAM image. Ordinary serial
-campaigns refuse this profile before port open even with a valid receipt.
+campaigns refuse both profiles before port open even with a valid receipt.
 The [serial boot test](testing.md#serial-program-boot) uses a port double.
 It requires the independently selected digest of the complete
 `flash-set.json` in addition to the application identity. Keep the
@@ -243,15 +245,16 @@ Keep an independent observer ready to attest each sensor power cycle
 in the local exchange directory. The inventory still blocks admission.
 
 The [native reset fixture](testing.md#native-program-general-call-reload)
-selects `TMP11X_CLI_PROGRAM_RESET=1` separately. It cannot satisfy
-the current S3 PROGRAM profile check. Neither the PROGRAM receipts
-nor the standalone broadcast receipts authorize a combined route.
+and the S3 `program-reset` builds select `TMP11X_CLI_PROGRAM_RESET=1`.
+Use an exclusive direct bus with exactly one participant at address
+75, no other alias or listener and a grant naming the reset. A
+`program` or `broadcast` receipt cannot substitute for this profile.
 The [protected host rehearsal](testing.md#protected-program-reset-rehearsal)
-expects a separate protocol 2 `program-reset` profile with the PROGRAM
-classes plus `general-call-reset`. The test substitutes an in-memory
-descriptor for archive verification. No build or accepted receipt
-supplies that profile yet.
-Keep the native executable and its pairing option out of firmware.
+checks the original boot, fresh idle evidence and a separate witness
+bound to each reset request. A power-cycle requirement vetoes the
+reset. Never replay a reset after interruption. The operator commands
+still require the power-cycle profile. Keep the native executable and
+its `--reset-pair` option out of firmware.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker
@@ -343,6 +346,17 @@ $env:PLATFORMIO_BUILD_DIR="$PWD/build/program-arduino"
 python "$env:IDF_PATH/tools/idf.py" -C examples/esp_idf/basic -B "$PWD/build/program-idf" -D IDF_TARGET=esp32s3 -D TMP11X_CLI_PROFILE=program -D TMP11X_ADDRESS=0x4B -D TMP11X_SCL_HZ=100000 -D TMP11X_SECOND_SENSOR=0 build
 ```
 
+For the separate reset profile use the same shell setup and fresh outputs.
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR="$PWD/build/program-reset-arduino"
+.\scripts\pio.cmd run -e esp32s3programreset -j 4
+```
+
+```text
+python "$env:IDF_PATH/tools/idf.py" -C examples/esp_idf/basic -B "$PWD/build/program-reset-idf" -D IDF_TARGET=esp32s3 -D TMP11X_CLI_PROFILE=program-reset -D TMP11X_ADDRESS=0x4B -D TMP11X_SCL_HZ=100000 -D TMP11X_SECOND_SENSOR=0 build
+```
+
 Check the result offline with the [flash checker](../tools/check_fixture_flash.py).
 For Arduino, place the pinned framework's `tools/partitions/boot_app0.bin`
 beside `firmware.bin`. For IDF, keep the generated directory structure,
@@ -374,6 +388,14 @@ python -B tools/check_firmware_image.py <APP> --cli --protocol 2 --target esp32s
 python -B tools/check_fixture_flash.py <DIR> <BACKEND> program <SHA> --record
 python -B tools/check_firmware_image.py <APP> --cli --protocol 2 --target esp32s3 --revision <SHA> --backend <BACKEND> --profile program --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --route-class nonvolatile --route-class traceability-loss --from-receipt <DIR>/image-receipt.json --record build/reviewed-program.json
 ```
+
+For reset builds select `build/program-reset-arduino/esp32s3programreset`
+or `build/program-reset-idf`. Change the profile to `program-reset` in
+all three commands. Add `--route-class general-call-reset` to **both**
+application checks and use `build/reviewed-program-reset.json` for import.
+The linked command must name the token, idle request and participant.
+Both files must include the attempt, ACK, transfer status and detail,
+separate segment counters and the witnessed reset correlation.
 
 Creation checks the layout before writing a fresh singleton receipt
 beside the application. Import recomputes the complete flash manifest

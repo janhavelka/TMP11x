@@ -41,8 +41,10 @@ class S3ProgramConsole {
 
     tmp11x_example::BusFrames frames{};
     frames.sessionWrite = true;
+    frames.generalCallReset = TMP11X_CLI_PROGRAM_RESET;
     auto* bus = open(address, hz, exchange_.session(), frames);
-    if (!bus || !bus->freshSession(hz, exchange_.session()) || !port.readyForOutput()) return state_ = State::FAILED;
+    if (!bus || !bus->freshSession(hz, exchange_.session(), TMP11X_CLI_PROGRAM_RESET) ||
+        !port.readyForOutput()) return state_ = State::FAILED;
     using Transport = std::remove_pointer_t<decltype(bus)>;
     binding_.model = exchange_.model();
     binding_.i2cAddress = address;

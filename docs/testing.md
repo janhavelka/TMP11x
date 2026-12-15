@@ -373,7 +373,11 @@ no flash manifest. Test each [PROGRAM job](firmware-cli-handoff.md#protocol-2-re
 with temporary artifacts. Require the exact route classes and linked
 grammar, a fresh adjacent receipt and the matching complete manifest
 on import. Reject direct inventory creation, altered manifests and
-ordinary serial use even after a successful import.
+ordinary serial use even after a successful import. Check both Arduino
+and IDF for each profile. Swap `program` and `program-reset` at import
+and expect refusal. For reset builds, omit each of `idle_req`, `attempted`,
+`transfer_status` and `transfer_detail` independently from ELF and BIN.
+Expect rejection before receipt creation.
 
 ### Native PROGRAM general-call reload
 
@@ -393,7 +397,17 @@ Generation 3 remains PENDING. Request 39 supplies a separate witness
 for this fake and reads ID, EEPROM_UL, THIGH and the data at pointer 8.
 Expect 24 reads, no further writes and generation 4 CLEAN. The
 [protocol](cli-protocol.md#native-program-general-call-reload) requires
-independent evidence for a real unit. No serial profile admits this test.
+independent evidence for a real unit.
+
+The [S3 console test](../test/cli/s3_console.cpp) runs in both
+`cli_direct_program_cpp` and `cli_program_reset_cpp`. Check the
+post-boot adapter permissions in both directions. On Wire and native
+IDF doubles, verify one byte `06` to address zero, one segment attempt,
+unchanged data-write count and no journal advance on reset. Check lost
+ACK and refusal after reboot even with fresh identity and idle evidence.
+Exercise the [counter limits](../test/cli/program_reset.cpp) before
+dispatch. The [linked profiles](reports/prompt_61.md#s3-program-reset-profile)
+have separate receipt and flash checks. None of these tests opens a port.
 
 ### Protected PROGRAM reset rehearsal
 
@@ -401,8 +415,10 @@ Run `python -B test/test_hil_program_reset.py build/p61/host/tmp11x_cli_program_
 after building the native reset target on Windows. The [test](../test/test_hil_program_reset.py)
 selects `--reset-pair 1` on the native process to rearm the fake for
 restoration. It replays the compiled Q2/R2 exchange on a port double.
-It substitutes the archive verifier and uses temporary owner files.
-It never adds a combined receipt to the inventory or opens a device.
+The complete pair checks a temporary application, receipt, flash set,
+inventory and owner files. Fault cases substitute archive checks to
+isolate the owner and protocol. The test leaves the tracked inventory
+unchanged and never opens a device.
 
 Expect a fresh idle check, one reset intent and one external observation
 for each possible unlock without a power-cycle veto. The TMP117 example

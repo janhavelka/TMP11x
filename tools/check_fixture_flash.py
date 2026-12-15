@@ -7,7 +7,7 @@ import json
 from pathlib import Path
 import sys
 
-from hil_tmp11x_images import _parse_inventory, _unique_fields, verify_bin
+from hil_tmp11x_images import PROGRAM_PROFILES, _parse_inventory, _unique_fields, verify_bin
 
 
 # Tables generated from the pinned Arduino 3.3.11 default.csv and IDF 5.5.5
@@ -26,7 +26,7 @@ PROGRAM_TABLE_DIGEST = {
 
 
 FIXTURE_HZ = {"address": 100000, "retained": 100000, "dedicated": 100000,
-              "broadcast": 100000, "ara": 100000, "program": 100000, "bench": 400000}
+              "broadcast": 100000, "ara": 100000, "program": 100000, "program-reset": 100000, "bench": 400000}
 
 
 def _idf_arguments(data, offsets, program):
@@ -108,7 +108,7 @@ def describe(directory, backend, profile, revision):
             or not {"trace", "volatile-cycle"}.issubset(rows[0]["route_classes"])):
         raise ValueError("receipt does not qualify this direct 0x4B trace profile")
 
-    name, offsets, payloads = _layout(directory, backend, program=profile == "program")
+    name, offsets, payloads = _layout(directory, backend, program=profile in PROGRAM_PROFILES)
     # Preserve the archived manifest order and hash exactly the bytes checked.
     files = {}
     for path in offsets:
@@ -136,6 +136,8 @@ def describe(directory, backend, profile, revision):
 
 def check_program_files(path, image, row, importing):
     """Bind the PROGRAM receipt to its actual app slot and the complete flash set."""
+    if row["profile"] not in PROGRAM_PROFILES:
+        raise ValueError("expected a direct PROGRAM profile")
     directory = path.parent
     if path.name != ("firmware.bin" if row["backend"] == "Arduino" else "tmp11x_observation.bin"):
         raise ValueError("unexpected PROGRAM application filename")
@@ -146,7 +148,7 @@ def check_program_files(path, image, row, importing):
         return
     if _parse_inventory((directory / "image-receipt.json").read_bytes()) != [row]:
         raise ValueError("PROGRAM import differs from the archived receipt")
-    expected = describe(directory, row["backend"], "program", row["source"])
+    expected = describe(directory, row["backend"], row["profile"], row["source"])
     raw = (directory / "flash-set.json").read_bytes()
     manifest = json.loads(raw, object_pairs_hook=_unique_fields)
     if manifest != expected or expected["files"][path.name]["sha256"] != row["bin_sha256"]:

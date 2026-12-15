@@ -7,7 +7,9 @@ from pathlib import Path
 import re
 import sys
 
-from hil_tmp11x_images import CHIP_IDS, CLI_CLASSES, append_record, load_inventory, verify_bin, verify_build_profile
+from hil_tmp11x_images import (
+    CHIP_IDS, CLI_CLASSES, PROGRAM_PROFILES, append_record, load_inventory, verify_bin, verify_build_profile,
+)
 from check_fixture_flash import check_program_files
 
 
@@ -71,8 +73,8 @@ def main():
         verify_bin(image, args.target, args.revision, elf_sha256, args.cli, record=row, elf=elf)
         if args.record:
             verify_build_profile(row, args.backend, args.profile, protocol)
-            creating_program = args.profile == "program" and not args.from_receipt
-            if args.profile == "program":
+            creating_program = args.profile in PROGRAM_PROFILES and not args.from_receipt
+            if args.profile in PROGRAM_PROFILES:
                 receipt = args.image.parent / "image-receipt.json"
                 if (args.from_receipt or args.record) != receipt or receipt.is_symlink():
                     raise ValueError("PROGRAM requires image-receipt.json beside the application")

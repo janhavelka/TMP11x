@@ -16,6 +16,7 @@ using TMP11x::test::FakeTmp11xBus;
 using State = S3ProgramExchange::State;
 using Enrollment = S3ProgramExchange::Enrollment;
 constexpr auto firstUse = Enrollment::VERIFIED_CLEAN_FIRST_USE;
+constexpr bool resetProfile = TMP11X_CLI_PROGRAM_RESET;
 
 std::string frame(std::string body) {
   return body + " *" + cli_test::checksum(body) + "\n";
@@ -100,9 +101,10 @@ struct Backend {
   using Handle = std::uint8_t;
   FakeTmp11xBus bus;
   std::uint32_t tick{};
-  bool failUnlock{};
+  bool failUnlock{}, loseReset{};
   TMP11x::test::FakeTmp11xDevice chip;
   explicit Backend(Model model) : chip(model) {
+    bus.allowGeneralCall = resetProfile;
     chip.words[1] = 0x0400;
     chip.words[15] = model == Model::TMP116 || model == Model::TMP116N ? 0x1116 : 0x0117;
     chip.generalCallImage = chip.words;
@@ -117,7 +119,7 @@ struct Backend {
   std::uint32_t operator()() const { return tick; }
   std::uint64_t nowUs() const { return std::uint64_t{tick} * 1000; }
   Status select(std::uint8_t addr, std::uint32_t, tmp11x_idf::Attempts&, Handle& h) {
-    CHECK(addr == 75);
+    CHECK(addr == 75 || (resetProfile && addr == 0));
     h = addr;
     return Status::Ok();
   }
@@ -127,6 +129,13 @@ struct Backend {
     return FakeTmp11xBus::writeRead(addr, pointer, 1, data, 2, ms, &bus);
   }
   Status write(Handle addr, const std::uint8_t* data, std::size_t size, int ms) {
+    if (addr == 0) {
+      CHECK(resetProfile && ms > 0 && size == 1 && data[0] == 6);
+      const auto result = FakeTmp11xBus::generalCall(addr, data, size, ms, &bus);
+      CHECK(result.ok());
+      if (loseReset) return Status::Error(TMP11x::Err::I2C_TIMEOUT, "Lost reset ACK");
+      return result;
+    }
     CHECK(ms > 0 && addr == 75 && size == 3);
     const auto result = FakeTmp11xBus::write(addr, data, size, ms, &bus);
     CHECK(result.ok());
@@ -137,14 +146,18 @@ struct Backend {
   std::uint8_t tx[3]{}, rx[2]{};
   std::size_t used{}, pos{};
   int timeout{};
-  void beginTransmission(std::uint8_t addr) { CHECK(addr == 75); }
+  std::uint8_t destination{};
+  void beginTransmission(std::uint8_t addr) {
+    CHECK(addr == 75 || (resetProfile && addr == 0));
+    destination = addr;
+  }
   std::size_t write(const std::uint8_t* data, std::size_t size) {
     CHECK(size == 1 || size == 3);
     std::copy_n(data, size, tx);
     return used = size;
   }
   void setTimeOut(std::uint16_t ms) { timeout = ms; }
-  std::uint8_t endTransmission(bool stop) { return !stop || write(75, tx, used, timeout).ok() ? 0 : 5; }
+  std::uint8_t endTransmission(bool stop) { return !stop || write(destination, tx, used, timeout).ok() ? 0 : 5; }
   std::size_t requestFrom(std::uint8_t addr, std::size_t size, bool stop) {
     CHECK(stop && used == 1 && size == 2);
     pos = 0;
@@ -165,7 +178,7 @@ struct Board {
   S3ProgramConsole owner;
   unsigned calls{}, id{};
   std::uint64_t session{};
-  enum class Fault { NONE, OPEN, RATE, MIXED, DISABLED, SESSION, CHIP };
+  enum class Fault { NONE, OPEN, RATE, MIXED, DISABLED, RESET, SCRATCH, ALERT, SESSION, CHIP };
 
   static Platform metadata(Backend& backend) {
     Platform p{};
@@ -183,12 +196,17 @@ struct Board {
 
   State boot(const std::string& tail, Fault fault = Fault::NONE) {
     auto open = [&](auto addr, auto hz, auto number, auto frames) -> Adapter* {
-      CHECK(++calls == 1 && addr == 75 && hz == 100000 && number == session && frames.sessionOnly());
+      CHECK(++calls == 1 && addr == 75 && hz == 100000 && number == session);
+      CHECK(frames.sessionWrite && frames.generalCallReset == resetProfile && !frames.scratchWrite &&
+            !frames.alertResponse && !frames.retainedTemperature);
       CHECK(b.bus.trace.empty() && port.in.empty());
       if (fault == Fault::OPEN) return nullptr;
       if (fault == Fault::RATE) hz = 400000;
       if (fault == Fault::MIXED) frames.retainedTemperature = true;
       if (fault == Fault::DISABLED) frames.sessionWrite = false;
+      if (fault == Fault::RESET) frames.generalCallReset = !resetProfile;
+      if (fault == Fault::SCRATCH) frames.scratchWrite = true;
+      if (fault == Fault::ALERT) frames.alertResponse = true;
       if constexpr (std::is_same_v<Adapter, Wire>) return &adapter.emplace(b, b, hz, frames);
       else {
         using Chip = tmp11x_idf::timing::Chip;
@@ -249,7 +267,7 @@ void usbStartup() {
     S3ProgramConsole owner(Board<Wire>::metadata(b), Backend::clock, 42);
     std::optional<Wire> bus;
     auto open = [&](auto addr, auto hz, auto session, auto frames) -> Wire* {
-      CHECK(!bus && addr == 75 && hz == 100000 && session == 37 && frames.sessionOnly());
+      CHECK(!bus && addr == 75 && hz == 100000 && session == 37 && frames.matchesProgram(resetProfile));
       if (fault == 4) link.connected = false;
       return &bus.emplace(b, b, hz, frames);
     };
@@ -346,7 +364,7 @@ void disconnect() {
 }
 
 template<class Adapter>
-void exercise(Model model, bool timeout) {
+void exercise(Model model, bool timeout, bool loseReset = false) {
   resetS3Flash("unit", model);
   Backend b(model);
   unsigned token{}, firstPoll{};
@@ -355,7 +373,16 @@ void exercise(Model model, bool timeout) {
     CHECK(board.boot("provision 1 CLEAN") == State::ADMITTED);
     const auto banner = board.run();
     CHECK(field(banner, "model", modelName(model)) && field(banner, "program_blocked", "0"));
-    CHECK(field(board.run("caps"), "program", "1"));
+    const auto caps = board.run("caps");
+    CHECK(field(caps, "program", "1") && field(caps, "program_reset", "1") == resetProfile);
+    CHECK(field(caps, "retained_temp", "0") && caps.find("scratch_write=") == std::string::npos);
+    const auto help = board.run("help");
+    CHECK((help.find("program-reset") != std::string::npos) == resetProfile);
+    for (const char* command : {"general-call-reset", "alert-response", "scratch-write", "fixture-power-cycle",
+                                "fixture-restart"}) {
+      CHECK(help.find(std::string("commands=") + command + ":") == std::string::npos);
+      CHECK(help.find(std::string(",") + command + ":") == std::string::npos);
+    }
     CHECK(field(board.run("bind TMP117 72"), "status", "INVALID_CONFIG"));
     CHECK(field(board.run("unbind"), "status", "OK"));
     CHECK(field(board.run(std::string("bind ") + modelName(model) + " 75"), "status", "OK"));
@@ -390,6 +417,33 @@ void exercise(Model model, bool timeout) {
       const auto before = b.bus.trace.size();
       CHECK(!field(board.run("program-idle 1 same-target exclusive sole-alias"), "status", "OK"));
       CHECK(b.bus.trace.size() == before);
+    } else if (resetProfile) {
+      CHECK(field(board.run("program-idle 1 same-target exclusive sole-alias"), "idle_verified", "1"));
+      const auto reset = "program-reset 1 " + std::to_string(board.id) +
+                         " 75 same-target exclusive sole-alias confirm-general-call-reset";
+      CHECK(field(board.run("xfer"), "general_calls", "0"));
+      const auto before = b.bus.trace.size();
+      b.loseReset = loseReset;
+      const auto ack = board.run(reset);
+      const auto correlation = std::to_string(board.id);
+      CHECK(field(ack, "status", loseReset ? "I2C_TIMEOUT" : "OK") && field(ack, "attempted", "1"));
+      CHECK(field(ack, "aggregate_ack", loseReset ? "0" : "1") && field(ack, "log_state", "PENDING"));
+      CHECK(field(ack, "log_generation", "3") && partition_double::writes == 6);
+      CHECK(b.bus.trace.size() == before + 1 && b.bus.trace.back().address == 0);
+      const auto counts = board.run("xfer");
+      CHECK(field(counts, "data_writes", "4") && field(counts, "general_calls", "1") &&
+            field(counts, "alert_responses", "0") && board.adapter->snapshot().dataWrites == 5);
+      const auto reload = board.run("program-reload 1 " + correlation +
+                                    " witnessed-general-call same-target stable-power exclusive no-writes");
+      if (!loseReset) {
+        CHECK(field(reload, "log_state", "CLEAN") && field(reload, "checked", "260"));
+        CHECK(field(reload, "status", "OK") && field(reload, "reset_req", correlation));
+        CHECK(field(reload, "readback_2", "1200") && field(reload, "readback_8", "42330"));
+        CHECK(b.bus.trace.size() == before + 5 && partition_double::writes == 8);
+        return;
+      }
+      CHECK(field(reload, "status", "INVALID_CONFIG") && !field(board.run(reset), "status", "OK"));
+      CHECK(b.bus.trace.size() == before + 1 && partition_double::writes == 6);
     }
   }
   b.bus.trace.clear();
@@ -400,6 +454,18 @@ void exercise(Model model, bool timeout) {
   CHECK(field(next.run("discover"), "status", "EEPROM_UNSAFE") && b.bus.trace.empty());
   const auto id = std::to_string(token);
   CHECK(field(next.run("program-idle " + id + " same-target exclusive sole-alias"), "idle_verified", "1"));
+  if (resetProfile) {
+    CHECK(field(next.run("identity"), "compatible", "1"));
+    CHECK(field(next.run("program-idle " + id + " same-target exclusive sole-alias"), "idle_verified", "1"));
+    const auto proof = std::to_string(next.id);
+    const auto before = b.bus.trace.size();
+    CHECK(field(next.run("program-reset " + id + " " + proof + " 75 same-target exclusive sole-alias confirm-general-call-reset"),
+                "status", "INVALID_CONFIG"));
+    CHECK(field(next.run("program-reload " + id + " " + proof + " witnessed-power-cycle same-target stable-power exclusive no-writes"),
+                "status", "INVALID_PARAM"));
+    CHECK(b.bus.trace.size() == before && partition_double::writes == 6);
+    return;
+  }
   b.chip.powerOn();
   const auto reload = next.run("program-reload " + id + " 2 witnessed-power-cycle same-target stable-power exclusive no-writes");
   CHECK(field(reload, "log_state", "CLEAN") && field(reload, "checked", timeout ? "0" : "260"));
@@ -409,7 +475,8 @@ void exercise(Model model, bool timeout) {
 template<class Adapter>
 void refuse() {
   using Fault = typename Board<Adapter>::Fault;
-  for (auto fault : {Fault::NONE, Fault::OPEN, Fault::RATE, Fault::MIXED, Fault::DISABLED, Fault::SESSION, Fault::CHIP}) {
+  for (auto fault : {Fault::NONE, Fault::OPEN, Fault::RATE, Fault::MIXED, Fault::DISABLED, Fault::RESET,
+                     Fault::SCRATCH, Fault::ALERT, Fault::SESSION, Fault::CHIP}) {
     if (std::is_same_v<Adapter, Wire> && (fault == Fault::SESSION || fault == Fault::CHIP)) continue;
     resetS3Flash("unit", Model::TMP117M);
     Backend b(Model::TMP117M);
@@ -435,4 +502,8 @@ void checkS3Console() {
   }
   exercise<Wire>(Model::TMP117, true);
   exercise<Idf>(Model::TMP117, true);
+  if (resetProfile) {
+    exercise<Wire>(Model::TMP117, false, true);
+    exercise<Idf>(Model::TMP117, false, true);
+  }
 }

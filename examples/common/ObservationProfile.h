@@ -15,7 +15,7 @@ struct ObservationProfile {
   std::uint8_t mask;
   std::uint32_t hz;
   char target[16]{};
-  char declaration[164]{};
+  char declaration[192]{};
 
   template<std::size_t B, std::size_t T, std::size_t P>
   constexpr ObservationProfile(const char (&backend)[B], const char (&chip)[T], const char (&profile)[P],
@@ -24,11 +24,12 @@ struct ObservationProfile {
     static_assert(T <= sizeof target && B + T + P <= 36, "Observation image names too long");
     frames.retainedTemperature = std::string_view(profile) == "retained";
     frames.scratchWrite = std::string_view(profile) == "dedicated";
-    if (std::string_view(profile) == "program") {
+    const bool reset = std::string_view(profile) == "program-reset";
+    if (std::string_view(profile) == "program" || reset) {
       if (!TMP11X_CLI_DIRECT_PROGRAM) return;
       frames.sessionWrite = true;
     }
-    frames.generalCallReset = std::string_view(profile) == "broadcast";
+    frames.generalCallReset = reset || std::string_view(profile) == "broadcast";
     frames.alertResponse = std::string_view(profile) == "ara";
     for (std::size_t i = 0; i < T; ++i) target[i] = chip[i];
     std::size_t pos = 0;
@@ -67,7 +68,7 @@ struct ObservationProfile {
   // Only the owner exchange can start a PROGRAM image. Never let it
   // through the observation entry point, even with matching settings.
   constexpr bool validProgram() const {
-    return TMP11X_CLI_DIRECT_PROGRAM && !TMP11X_CLI_PROGRAM_RESET && frames.sessionOnly() &&
+    return TMP11X_CLI_DIRECT_PROGRAM && frames.matchesProgram(TMP11X_CLI_PROGRAM_RESET) &&
            std::string_view(target) == "esp32s3" && mask == 8 && hz == 100000;
   }
 
@@ -85,7 +86,7 @@ struct ObservationProfile {
   static Counters counters(const Attempts& c, std::uint32_t muxWrites) {
     Counters result{c.pointerWrites, c.dataWrites - c.generalCalls, c.reads - c.alertResponses,
                     muxWrites, c.saturated, c.retainedReads};
-#if TMP11X_CLI_HAS_SEGMENT
+#if TMP11X_CLI_HAS_SEGMENT || TMP11X_CLI_PROGRAM_RESET
     result.generalCalls = c.generalCalls;
     result.alertResponses = c.alertResponses;
 #endif
