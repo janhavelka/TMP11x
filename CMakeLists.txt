@@ -281,10 +281,23 @@ if(TMP11X_BUILD_TESTS)
   target_link_libraries(tmp11x_shared_bus_test PRIVATE TMP11x)
   add_test(NAME shared_bus_cpp COMMAND tmp11x_shared_bus_test)
 
-  add_library(tmp11x_cli STATIC examples/common/Tmp11xCli.cpp examples/common/CliObservations.cpp
-                                examples/common/CliOperations.cpp examples/common/CliTrace.cpp)
-  target_link_libraries(tmp11x_cli PUBLIC TMP11x)
-  target_include_directories(tmp11x_cli PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/examples/common")
+  foreach(cli tmp11x_cli tmp11x_cli_dedicated)
+    add_library(${cli} STATIC examples/common/Tmp11xCli.cpp examples/common/CliObservations.cpp
+                              examples/common/CliOperations.cpp examples/common/CliTrace.cpp)
+    target_link_libraries(${cli} PUBLIC TMP11x)
+    target_include_directories(${cli} PUBLIC "${CMAKE_CURRENT_SOURCE_DIR}/examples/common")
+  endforeach()
+  target_compile_definitions(tmp11x_cli_dedicated PUBLIC TMP11X_CLI_DEDICATED=1)
+  add_executable(tmp11x_cli_dedicated_fixture test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp)
+  add_executable(tmp11x_cli_scratch_test test/cli/scratch.cpp test/support/FakeTmp11xDevice.cpp)
+  foreach(target tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test)
+    target_link_libraries(${target} PRIVATE tmp11x_cli_dedicated)
+    target_include_directories(${target} PRIVATE "${CMAKE_CURRENT_SOURCE_DIR}/test")
+  endforeach()
+  add_test(NAME cli_scratch_cpp COMMAND tmp11x_cli_scratch_test)
+  add_test(NAME hil_runner_scratch COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/cli/test_scratch.py"
+    "$<TARGET_FILE:tmp11x_cli_dedicated_fixture>" "$<TARGET_FILE:tmp11x_cli_fixture>")
   add_executable(tmp11x_cli_fixture test/cli/fixture.cpp test/support/FakeTmp11xDevice.cpp)
   add_executable(tmp11x_cli_parser_test test/cli/parser.cpp test/support/FakeTmp11xDevice.cpp)
   add_executable(tmp11x_cli_operations_test test/cli/operations.cpp test/support/FakeTmp11xDevice.cpp)
@@ -322,6 +335,7 @@ if(TMP11X_BUILD_TESTS)
                  tmp11x_alert_response_test tmp11x_sync_api_test tmp11x_job_lifecycle_test
                  tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_measurement_jobs_test tmp11x_arduino_adapter_test
                  tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_cli
+                 tmp11x_cli_dedicated tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test
                  tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test)
     set_target_properties(${target} PROPERTIES
       CXX_STANDARD 17 CXX_STANDARD_REQUIRED YES CXX_EXTENSIONS NO)

@@ -309,6 +309,11 @@ default. Ordinary CLI builds report `retained_temp=0`. The two explicit
 only `retainedTemperature`. Both [board builds](../examples/common/ObservationProfile.h)
 require a single direct sensor at `0x4B` and 100 kHz for this option.
 Use it only while the owner can exclude all other pointer accesses.
+At the same address and rate the S3 `dedicated` profile enables only
+`scratchWrite` among the optional frames. The [build settings](firmware-cli-handoff.md#protocol-2-receipts)
+must agree with the compiled command table. Keep exclusive ownership,
+stable power and the same sensor throughout capture, write and readback.
+An outside unlock could turn a shadow write into programming.
 For a separate application, set only the fields needed for an
 authorized operation before constructing the transport. Enabling a hook
 issues no traffic and grants no fixture access.

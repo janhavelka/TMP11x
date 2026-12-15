@@ -20,7 +20,7 @@ TABLE_DIGEST = {
 
 def describe(directory, backend, profile, revision):
     rows = load_inventory(directory / "image-receipt.json")
-    hz = {"address": 100000, "retained": 100000, "bench": 400000}[profile]
+    hz = {"address": 100000, "retained": 100000, "dedicated": 100000, "bench": 400000}[profile]
     required = dict(backend=backend, target="esp32s3", profile=profile, bus_hz=hz,
                     source=revision, address_mask=8)
     if (len(rows) != 1 or any(rows[0][key] != value for key, value in required.items())
@@ -93,7 +93,7 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("directory", type=Path)
     parser.add_argument("backend", choices=TABLE_DIGEST)
-    parser.add_argument("profile", choices=("address", "retained", "bench"))
+    parser.add_argument("profile", choices=("address", "retained", "dedicated", "bench"))
     parser.add_argument("revision", help="full source SHA built in CI")
     parser.add_argument("--record", action="store_true", help="create the build manifest")
     args = parser.parse_args()

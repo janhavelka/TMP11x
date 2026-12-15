@@ -254,9 +254,7 @@ void dump(Device& device, Reply& out) {
   snapshotFields(device, scan, out);
 }
 
-void eeprom(Device& device, Reply& out) {
-  EepromSnapshot scan{};
-  out.status = device.readEepromSnapshot(scan);
+void eepromFields(const EepromSnapshot& scan, Reply& out, bool guardLast) {
   if (scan.identity.rawValid) {
     auto& row = out.addRow();
     row.add("reg", "DEVICE_ID");
@@ -265,7 +263,8 @@ void eeprom(Device& device, Reply& out) {
     optionalNumber(row, "at", scan.identityAtMs);
     identityFields(row, scan.identity);
   }
-  if (scan.lock) {
+  const auto emitLock = [&] {
+    if (!scan.lock) return;
     auto& row = out.addRow();
     row.add("reg", "EEPROM_UL");
     row.number("ptr", command::eepromUnlock);
@@ -273,7 +272,8 @@ void eeprom(Device& device, Reply& out) {
     optionalNumber(row, "at", scan.lock->observedAtMs);
     row.flag("unlocked", scan.lock->unlocked());
     row.flag("busy", scan.lock->busy());
-  }
+  };
+  if (!guardLast) emitLock();
   for (std::size_t i = 0; i < scan.wordCount; ++i) {
     const auto& word = scan.words[i];
     auto& row = out.addRow();
@@ -283,6 +283,7 @@ void eeprom(Device& device, Reply& out) {
     row.number("raw", word.raw);
     optionalNumber(row, "at", word.observedAtMs);
   }
+  if (guardLast) emitLock();
   out.terminal.number("shadows", scan.wordCount);
   optionalNumber(out.terminal, "failed_ptr", scan.failedPointer);
 }
@@ -332,6 +333,24 @@ void discovery(Device& device, const Platform& platform, Reply& out) {
   }
 }
 }  // namespace
+
+#if TMP11X_CLI_DEDICATED
+::TMP11x::Status Cli::scratchWrite(std::uint8_t index, std::uint16_t value) {
+  ScratchResult result{};
+  // Only the grammar with the literal loss acknowledgement reaches this call.
+  const auto status = device_.writeEepromScratch(index, value, TraceabilityLoss::ACKNOWLEDGE, result);
+  eepromFields(result.original, reply_, true);
+  auto& end = reply_.terminal;
+  end.add("provenance", "UNKNOWN");
+  end.number("selected_shadow", index);
+  end.number("requested_raw", value);
+  end.flag("attempted", result.attempted());
+  end.add("transfer_status", result.transferStatus ? errorName(result.transferStatus->code) : "null");
+  if (result.transferStatus) end.number("transfer_detail", result.transferStatus->detail);
+  else end.add("transfer_detail", "null");
+  return status;
+}
+#endif
 
 ::TMP11x::Status Cli::resetUnverified() {
   ResetEvidence result{};
@@ -425,7 +444,9 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
     }
   } else if (is("dump")) dump(device, out);
   else if (is("eeprom") || is("unique-id")) {
-    eeprom(device, out);
+    EepromSnapshot scan{};
+    out.status = device.readEepromSnapshot(scan);
+    eepromFields(scan, out, false);
     // Scratch and persistent writes can both change the factory words.
     if (is("unique-id")) fields.add("provenance", "UNKNOWN");
   } else if (is("discover")) discovery(device, platform, out);

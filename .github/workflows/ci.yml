@@ -111,18 +111,23 @@ jobs:
         if: matrix.profile != 'package'
         run: |
           variants=(default boundary bench)
-          if [[ "$PROFILE" == esp32s3 ]]; then variants+=(address retained); fi
+          if [[ "$PROFILE" == esp32s3 ]]; then variants+=(address retained dedicated); fi
           for variant in "${variants[@]}"; do
             export PLATFORMIO_BUILD_DIR="$PWD/build/ci-arduino/$variant"
             bus_hz=100000
             address=0x48
             second=0
             extra_routes=()
+            dedicated=0
             environment="${PROFILE}dev"
             if [[ "$variant" == bench ]]; then
               # The owner's main rate for direct 0x4B sensor heads.
               bus_hz=400000
               address=0x4B
+            elif [[ "$variant" == dedicated ]]; then
+              address=0x4B
+              dedicated=1
+              extra_routes=(--route-class scratch-write --route-class traceability-loss)
             elif [[ "$variant" == address || "$variant" == retained ]]; then
               address=0x4B
               if [[ "$variant" == retained ]]; then extra_routes=(--route-class retained-temp); fi
@@ -138,7 +143,7 @@ jobs:
             if [[ "$PROFILE" == esp32s3 && "$address" == 0x4B ]]; then
               environment=esp32s3fixture
             fi
-            export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_CLI_PROFILE=$variant -DTMP11X_SCL_HZ=$bus_hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
+            export PLATFORMIO_BUILD_SRC_FLAGS="-DTMP11X_CLI_DEDICATED=$dedicated -DTMP11X_CLI_PROFILE=$variant -DTMP11X_SCL_HZ=$bus_hz -DTMP11X_ADDRESS=$address -DTMP11X_SECOND_SENSOR=$second"
             pio run -e "$environment" -j 4
             out="$PLATFORMIO_BUILD_DIR/$environment"
             python tools/check_firmware_image.py "$out/firmware.bin" --cli --protocol 2 --target "$PROFILE" --revision "$GITHUB_SHA" \
@@ -216,6 +221,9 @@ jobs:
             build/ci-idf/esp32s3-retained/bootloader/bootloader.bin
             build/ci-idf/esp32s3-retained/partition_table/partition-table.bin
             build/ci-idf/esp32s3-retained/flasher_args.json
+            build/ci-idf/esp32s3-dedicated/bootloader/bootloader.bin
+            build/ci-idf/esp32s3-dedicated/partition_table/partition-table.bin
+            build/ci-idf/esp32s3-dedicated/flasher_args.json
             build/ci-idf/esp32s3-bench/bootloader/bootloader.bin
             build/ci-idf/esp32s3-bench/partition_table/partition-table.bin
             build/ci-idf/esp32s3-bench/flasher_args.json

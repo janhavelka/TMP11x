@@ -140,8 +140,14 @@ int main(int argc, char** argv) {
   const char* imageRevision = "host-fixture";
   const char* imageElf = "scripted";
   unsigned absent = 0;
+#if TMP11X_CLI_DEDICATED
+  unsigned scratchWord = 0;
+#endif
   for (int i = 1; i < argc; i += 2) {
     const std::string_view key = argv[i];
+#if TMP11X_CLI_DEDICATED
+    if (key == "--scratch-word" && !scratchWord && i + 1 < argc && positiveDecimal(argv[i + 1], scratchWord)) continue;
+#endif
     if (key == "--protocol" && protocol.empty() && i + 1 < argc) {
       protocol = argv[i + 1];
       if (protocol == "1" || protocol == "2") continue;
@@ -174,6 +180,9 @@ int main(int argc, char** argv) {
     }
   }
   if (retainedTemp && protocol != "2") return 2;
+#if TMP11X_CLI_DEDICATED
+  if (protocol != "2" || retainedTemp || closureProfile || !scratchWord) return 2;
+#endif
   if (!session) {
     std::random_device random;
     session = (std::uint64_t{random()} << 32) | random();
@@ -225,6 +234,10 @@ int main(int argc, char** argv) {
     fixture.chip.words[2] = 0x6000;
     fixture.chip.words[3] = 0x8000;
   }
+#if TMP11X_CLI_DEDICATED
+  if (!fixture.enableScratch(scratchWord)) return 2;
+  fixture.advanceClock = true;
+#endif
   auto platform = fixture.platform(session);
   if (protocol == "2") platform.protocol = tmp11x_cli::Protocol::V2;
   if (closureProfile) {

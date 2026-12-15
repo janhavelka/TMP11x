@@ -172,7 +172,14 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
 
   const auto before = platform_.counters ? platform_.counters(platform_.user) : Counters{};
   Status status{};
+  bool mayClear = true;
   if (name == "begin") status = device_.begin();
+#if TMP11X_CLI_DEDICATED
+  else if (name == "scratch-write") {
+    mayClear = false;
+    status = scratchWrite(number<std::uint8_t>(args[0]), number<std::uint16_t>(args[1]));
+  }
+#endif
   else if (name == "adopt") {
     AdoptionEvidence evidence{};
     status = device_.adopt(profile(args), evidence);
@@ -201,6 +208,7 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
       status = device_.configure(binding);
     }
   } else if (name == "trigger-only") {
+    mayClear = false;
     TriggerResult result{};
     status = device_.triggerOneShot(result);
     // The operation may time out even when the write was acknowledged.
@@ -218,9 +226,7 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
     reply_.terminal.flag("valid", status.ok());
     if (status.ok()) sampleFields(reply_.terminal, sample);
   } else return Status::Error(Err::INVALID_PARAM, "Unknown operation");
-  // The trigger guard reads EEPROM_UL. Other routes may also read CONFIG.
-  reply_.terminal.number("route_may_clear", name == "trigger-only" ? 0 :
-                         command::dataReady | command::highFlag | command::lowFlag);
+  reply_.terminal.number("route_may_clear", mayClear ? command::dataReady | command::highFlag | command::lowFlag : 0);
   if (platform_.counters) {
     const auto after = platform_.counters(platform_.user);
     if (before.dataWrites != after.dataWrites) reply_.terminal.flag("write_possible", true);

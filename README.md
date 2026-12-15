@@ -209,6 +209,10 @@ EEPROM program cycle. Preserve the shipment lot and raw words separately.
 For an authorized operation, keep stable power and exclusive ownership of
 the target and route. Bind a clock and the optional `i2cScratchWrite` hook.
 Example adapters leave [scratch disabled by default](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#optional-bus-frames).
+Only the dedicated S3 CLI builds include [`scratch-write`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#locked-scratch-write).
+The serial runner requires explicit traceability-loss consent, an exact
+word and value in the grant, exclusive access and a saved preimage.
+
 Call `writeEepromScratch(index, value, TMP11x::TraceabilityLoss::ACKNOWLEDGE, result)`
 with the same one-based index as `readEepromWord`. The driver checks ID
 and startup, saves all live data words in `TMP11x::ScratchResult::original`,

@@ -10,8 +10,11 @@ idf_component_register(SRCS "main.cpp" "${cli_dir}/Tmp11xCli.cpp"
 
 option(TMP11X_SECOND_SENSOR "Allow a second TMP117 at address 0x49" OFF)
 set(TMP11X_CLI_PROFILE "basic" CACHE STRING "Observation image profile name for the build receipt")
-if(NOT TMP11X_CLI_PROFILE MATCHES "^(basic|two-address|address|bench|retained)$")
+if(NOT TMP11X_CLI_PROFILE MATCHES "^(basic|two-address|address|bench|retained|dedicated)$")
   message(FATAL_ERROR "Unknown TMP11X_CLI_PROFILE for the observation app")
+endif()
+if(TMP11X_CLI_PROFILE STREQUAL "dedicated")
+  target_compile_definitions(${COMPONENT_LIB} PRIVATE TMP11X_CLI_DEDICATED=1)
 endif()
 set(TMP11X_ADDRESS "0x48" CACHE STRING "Primary TMP117 address selected by the ADD0 strap")
 set_property(CACHE TMP11X_ADDRESS PROPERTY STRINGS 0x48 0x49 0x4A 0x4B)

@@ -6,6 +6,10 @@
 #include <optional>
 #include <string_view>
 
+#ifndef TMP11X_CLI_DEDICATED
+#define TMP11X_CLI_DEDICATED 0
+#endif
+
 namespace tmp11x_cli {
 
 /// Adapter attempts since boot, including failures and health-neutral reads.
@@ -118,6 +122,9 @@ class Cli {
   void metadata();
   TMP11x::Status operate(std::string_view command, const std::string_view* args, std::size_t count);
   TMP11x::Status capturePowerOnImage();
+#if TMP11X_CLI_DEDICATED
+  TMP11x::Status scratchWrite(std::uint8_t index, std::uint16_t value);
+#endif
   TMP11x::Status resetUnverified();
   TMP11x::Status job(const std::string_view* args, std::size_t count);
   TMP11x::Status startWatch(const std::string_view* args, std::size_t count);

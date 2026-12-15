@@ -27,12 +27,21 @@ void allowedTransfers(const Harness& h, bool supportsOffset) {
   }
 }
 
+void excludesScratch(Harness& h) {
+  CHECK(h.run("help").find("scratch-write") == std::string::npos);
+  CHECK(h.run("caps").find("scratch_write") == std::string::npos);
+  const auto refusal = h.run("scratch-write 1 0 acknowledge-traceability-loss");
+  CHECK(field(refusal, "cmd", "null") && field(refusal, "status", "INVALID_PARAM"));
+  CHECK(h.f.bus.trace.empty());
+}
+
 void ordinaryBoardProfiles() {
   using tmp11x_cli::ObservationProfile;
   static constexpr ObservationProfile wire{"Arduino", "esp32s2", "boundary", 8, 39063};
   static constexpr ObservationProfile idf{"IDF", "esp32s3", "two-address", 3, 100000};
   static_assert(wire.validFrames() && !wire.frames.retainedTemperature);
   static_assert(idf.validFrames() && !idf.frames.retainedTemperature);
+  static_assert(!ObservationProfile{"IDF", "esp32s3", "dedicated", 8, 100000}.validFrames());
   CHECK(std::string_view(wire.declaration) == "TMP11X-CLI:2:Arduino:esp32s2:boundary:8:39063:"
         "addressed-reset,observe,trace,trigger-only,volatile-cycle");
   CHECK(std::string_view(idf.declaration) == "TMP11X-CLI:2:IDF:esp32s3:two-address:3:100000:"
@@ -58,6 +67,7 @@ void ordinaryBoardProfiles() {
   CHECK(field(bus, "bus_hz", "100000") && field(bus, "authorized_mask", "3"));
   const auto caps = h.run("caps");
   CHECK(field(caps, "trace", "1") && field(caps, "retained_temp", "0"));
+  excludesScratch(h);
   for (auto cmd : {"general-call-reset", "alert-response", "eeprom unlock", "eeprom program",
                    "write 4 32768", "bind TMP117 0x00", "bind TMP117 0x0C"})
     status(h, cmd, "INVALID_PARAM");
@@ -90,6 +100,7 @@ void retainedBoardProfile() {
     return p;
   }, 0x4B);
   CHECK(field(h.run("bus"), "authorized_mask", "8") && field(h.run("caps"), "retained_temp", "1"));
+  excludesScratch(h);
   for (auto cmd : {"general-call-reset", "alert-response", "eeprom unlock", "eeprom program"})
     status(h, cmd, "INVALID_PARAM");
   CHECK(h.f.bus.trace.empty());

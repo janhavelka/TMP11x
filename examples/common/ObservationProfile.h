@@ -15,7 +15,7 @@ struct ObservationProfile {
   std::uint8_t mask;
   std::uint32_t hz;
   char target[16]{};
-  char declaration[144]{};
+  char declaration[164]{};
 
   template<std::size_t B, std::size_t T, std::size_t P>
   constexpr ObservationProfile(const char (&backend)[B], const char (&chip)[T], const char (&profile)[P],
@@ -23,6 +23,7 @@ struct ObservationProfile {
       : mask(addressMask), hz(busHz) {
     static_assert(T <= sizeof target && B + T + P <= 36, "Observation image names too long");
     frames.retainedTemperature = std::string_view(profile) == "retained";
+    frames.scratchWrite = std::string_view(profile) == "dedicated";
     for (std::size_t i = 0; i < T; ++i) target[i] = chip[i];
     std::size_t pos = 0;
     auto append = [&](const char* text) {
@@ -47,12 +48,17 @@ struct ObservationProfile {
     number(hz);
     append(":addressed-reset,observe");
     if (frames.retainedTemperature) append(",retained-temp");
-    append(",trace,trigger-only,volatile-cycle");
+    if (frames.scratchWrite) append(",scratch-write");
+    append(",trace");
+    if (frames.scratchWrite) append(",traceability-loss");
+    append(",trigger-only,volatile-cycle");
   }
 
   constexpr bool validFrames() const {
-    return !frames.generalCallReset && !frames.alertResponse && !frames.scratchWrite && !frames.sessionWrite &&
-           (!frames.retainedTemperature || (std::string_view(target) == "esp32s3" && mask == 8 && hz == 100000));
+    if (frames.generalCallReset || frames.alertResponse || frames.sessionWrite) return false;
+    if (frames.scratchWrite != TMP11X_CLI_DEDICATED || (frames.scratchWrite && frames.retainedTemperature)) return false;
+    return (!frames.retainedTemperature && !frames.scratchWrite) ||
+           (std::string_view(target) == "esp32s3" && mask == 8 && hz == 100000);
   }
 
   Platform platform() const {

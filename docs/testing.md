@@ -60,6 +60,8 @@ below before running them.
 | `hil_runner_campaigns` | Run the volatile campaigns, finite soaks, reboot recovery and polling and trace verdicts on the compiled fixture. |
 | `hil_runner_trace_sweep` | Run the stock serial entry point over pipes for the READY trace sweeps. See [READY trace evidence](#ready-trace-and-restoration-evidence). |
 | `cli_trace_cpp` | Exercise the firmware-timed CONFIG trace through the shared CLI on six BOM selections, including contention, `stop`, transfer faults and argument bounds. |
+| `cli_scratch_cpp` | Check all 20 model and shadow combinations, guard order, consent, ownership, refusal before START, late ACK and ambiguous write effects. |
+| `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `trigger_cpp` | Check six-model trigger-only traces, prelatched and late READY, retriggers, shared ALERT, route and polarity drift, destructive reads, ambiguous and late writes, lifecycle interlocks and managed-shot boundaries. |
 | `unverified_reset_cpp` | Check six-model reset admission, live command encoding, identity and startup, guard renewal, destructive CONFIG reads, late and ambiguous callbacks and the retained wait across recovery and rebind. |
@@ -102,7 +104,7 @@ Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B 
 python -B tools/hil_tmp11x_runner.py serial --grant <original-grant-path> --fixture <board> --port <port> --baud <baud> --route direct --peers <bus-participants> --model <BOM-model> --address <address> --package <package> --supply <voltage> --add0 <wiring> --alert <wiring> --bus-hz <Hz> --library <version> --firmware <source-sha> --target <chip> --build <ELF-sha256> --image <BIN> --timeout <seconds> --output <archive-dir>
 ```
 
-Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive`. The campaign classes include `observe`, `addressed-reset`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Volatile campaigns also require `exclusive=yes` and either `volatile` or their own class such as `volatile-offset` or `volatile-soak`. Both addressed reset paths require `observe`, `volatile`, `addressed-reset` and exclusive scope together. The legacy `volatile-reset` token cannot replace either required mutation class. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
+Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive` and the [scratch selection](#locked-scratch-campaign) when applicable. The campaign classes include `observe`, `traceability-loss`, `addressed-reset`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Volatile campaigns also require `exclusive=yes` and either `volatile` or their own class such as `volatile-offset` or `volatile-soak`. Both addressed reset paths require `observe`, `volatile`, `addressed-reset` and exclusive scope together. The legacy `volatile-reset` token cannot replace either required mutation class. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
 
 For prose, read the original grant directly and review the dry-run against every restriction. Supply the original with `--grant` and the interpretation with `--grant-interpretation <review.json>`. Keep the interpretation separate from the owner's authorization record. The JSON object has these fields.
 
@@ -114,6 +116,7 @@ For prose, read the original grant directly and review the dry-run against every
 | `soak_ready`, `soak_watch`, `soak_oneshot` | Optional. The authorized sample count of each soak. Required with the matching option and must match it. |
 | `campaign` | Optional. The authorized list of volatile campaigns in run order, for example `["mode", "offset"]`. Required with `--campaign` and must match it. |
 | `reset_unverified` | JSON true only with standalone `--reset-unverified`. Include `observe`, `volatile`, `addressed-reset` and exclusive access in `scope`. |
+| `scratch_write` | Only for [locked scratch](#locked-scratch-campaign). The top-level list contains the three exact CLI strings. The separate `scope.scratch_write` names the index and raw value. |
 | `soak_interval_ms`, `soak_window` | Required with a watch or one-shot soak: the authorized interval and samples per counter window. |
 | `note` | Explain how the selected fixture and actions satisfy the original restrictions. If the planned sequence exceeds them, stop. |
 
@@ -130,6 +133,35 @@ For a long run add `--archive-raw` with an `--output` outside the repository. Th
 For a finite volatile cycle trial add `--trial-cycle <0-7>`. The original scope must also include `volatile-cycle` and `exclusive=yes` (or JSON true), covering the trial and restoration with stable power, continuous owner control and no target replacement. Select a different cycle from the baseline. The trial requires agreement between desired and observed settings before any guarded initialization. A cycle-only grant cannot repair drift in other settings. The runner persists the observed profile, limits, offset and ownership before the first possible write, compares each successful command's write evidence with the firmware transfer counters, verifies trial and restoration independently, and stops on lost continuity. Restoration covers stable settings and prior initialization state. Flags consumed by reads and elapsed conversion phase cannot be restored.
 
 Before each trial command that can change the device, two counter snapshots bracket the identity read. The runner requires one additional combined read and checks for unexplained data-write attempts between its own mutations. It also compares the command-local write count with the full increase between guards, including on a correlated refusal. It checks counters again after the baseline, trial and restoration readbacks. An unexplained write or a changed identity, even in a failed command's reply, ends the trial. A volatile suite passes only when the primary change and restoration both pass.
+
+### Locked scratch campaign
+
+The [dedicated v2 route](cli-protocol.md#locked-scratch-write) can hide a
+factory traceability word until reload. Rehearse on the disposable host
+fixture or inspect the plan offline. The dedicated executable takes `--protocol 2 --scratch-word INDEX` directly. Its fake arms one selected word and refuses all other data writes.
+
+```text
+python -B tools/hil_tmp11x_runner.py --fixture <tmp11x_cli_dedicated_fixture> --library 1.0.0 --protocol 2 scratch-write 3 42330 acknowledge-traceability-loss
+python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --scratch-write 3 42330 acknowledge-traceability-loss
+```
+
+In serial mode this selection runs alone. For this example the original
+scope must include `observe`, `volatile`, `traceability-loss`, exclusive
+access and `scratch_write=3 42330` (JSON string `"3 42330"`). Reviewed
+prose also binds `["3","42330","acknowledge-traceability-loss"]` at the
+top level. Use canonical decimal strings. The [image](firmware-cli-handoff.md#protocol-2-receipts)
+must independently admit observation, scratch and traceability loss.
+No accepted v1 image qualifies.
+
+The runner checks live capabilities, the bus, ownership and a complete
+compatible ID, lock and data scan. It flushes `scratch-preimage.json`
+before rechecking holds, the image, the original and any review.
+After a possible write it checks the counter changes and reads the
+shadows again while scope and session continuity hold. All other words
+must match the preimage. A failed transfer remains a failure even on
+matching readback. Keep the transcript and any partial result if the
+session breaks. Do not retry or infer unit continuity from the words.
+The selection requests no restoration or programming cycles.
 
 ### Stage 41 volatile campaigns and finite soaks
 

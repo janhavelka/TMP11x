@@ -25,6 +25,7 @@ from hil_tmp11x_images import check_image_routes, selects_reset
 from hil_tmp11x_adoption import candidate_settings
 from hil_tmp11x_observations import TMP116_MODELS
 from hil_tmp11x_reset import run_reset_unverified
+from hil_tmp11x_scratch import run_scratch, validate_scratch
 from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_power_on import WITNESS, validate_power_on
 from hil_tmp11x_protocol import MODELS, ProtocolError, integer
@@ -41,8 +42,8 @@ CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # Both reset paths require volatile AND addressed-reset. A legacy volatile-reset
 # token can appear in existing grants but cannot supply either permission.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
-                 "addressed-reset", *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("adopt", "retained_temp", "trigger_only", "reset_unverified", "power_on_image", "compare_defaults",
+                 "addressed-reset", "traceability-loss", *("volatile-" + name for name in CAMPAIGN_NAMES)}
+SELECTIONS = ("adopt", "retained_temp", "trigger_only", "reset_unverified", "scratch_write", "power_on_image", "compare_defaults",
               "soak_ready", "campaign", "soak_oneshot", "soak_watch",
               "expect_absent", "repeat", "reboot_recovery", "reboot_command", "restore_baseline", "restore_witness")
 # Bound only when a watch soak is selected, because both have defaults.
@@ -71,7 +72,7 @@ def _unique_pairs(pairs):
 
 
 def reviewed_prose_scope(raw, source, review, args):
-    scope_keys = {*GRANT_FIELDS, "exclusive", "trace_plan"}
+    scope_keys = {*GRANT_FIELDS, "exclusive", "trace_plan", "scratch_write"}
     structured = False
     for line in source.splitlines():
         key, separator, _ = line.partition("=")
@@ -145,7 +146,7 @@ def check_grant(raw, args, review=None):
             fields = _unique_pairs(tuple(part.strip() for part in line.split("=", 1))
                                    for line in source.splitlines() if line.strip())
             evidence = {"method": "key-value"}
-        scope_fields = {*GRANT_FIELDS, "exclusive"}
+        scope_fields = {*GRANT_FIELDS, "exclusive", "scratch_write"}
         if review is None:
             scope_fields.add("trace_plan")
         if not isinstance(fields, dict) or set(fields) - scope_fields:
@@ -178,6 +179,13 @@ def check_grant(raw, args, review=None):
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        scratch = getattr(args, "scratch_write", None)
+        if scratch:
+            index, raw_word = validate_scratch(args.model, scratch)
+            if not exclusive or not {"volatile", "traceability-loss"}.issubset(campaigns):
+                raise Blocked("scratch-write requires volatile, traceability-loss and exclusive scope")
+            if fields.get("scratch_write") != f"{index} {raw_word}":
+                raise Blocked("grant must name the exact scratch_write index and raw value")
         if selects_reset(args) and (not exclusive or not {"volatile", "addressed-reset"}.issubset(campaigns)):
             raise Blocked("addressed reset requires volatile, addressed-reset and exclusive scope")
         if getattr(args, "trigger_only", None) and (not exclusive or "volatile" not in campaigns):
@@ -450,6 +458,7 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     retained = getattr(args, "retained_temp", False)
     trigger = getattr(args, "trigger_only", None)
     reset = getattr(args, "reset_unverified", False)
+    scratch = getattr(args, "scratch_write", None)
     try:
         check_image_routes(args, summary["image"])
     except ValueError as error:
@@ -459,25 +468,39 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     if retained and not adopt:
         raise Blocked("retained TEMP requires explicit adoption")
     summary["active_suite"] = "reset-unverified" if reset else "power-on-image" if witness else "observe"
+    if scratch:
+        summary["active_suite"] = "scratch-write"
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address,
                               protocol=summary["image"]["protocol"])
     session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=wire.limit)
     # A prior connection's captured, checksummed bootstrap must not satisfy this opening.
     await session.connect(bootstrap_id=1 + secrets.randbelow(0xffffffff))
     summary["session"] = session.session
-    if reset:
-        result = await run_reset_unverified(session, verify_scope=verify_scope, bus_hz=args.bus_hz,
-                                            address_mask=summary["image"]["address_mask"])
+    if reset or scratch:
+        if scratch:
+            def save_preimage(record):
+                summary["scratch_write"] = record
+                write_json(run / "scratch-preimage.json", dict(record, selection=scratch, image=summary["image"],
+                                                               fixture=summary["fixture"], grant_sha256=summary["grant_sha256"]))
+
+            result = await run_scratch(session, scratch, verify_scope=verify_scope, save_preimage=save_preimage,
+                                       bus_hz=args.bus_hz, address_mask=summary["image"]["address_mask"])
+            summary["scratch_write"] = result
+            if not result["ok"]:
+                summary["error"] = result["error"]
+        else:
+            result = await run_reset_unverified(session, verify_scope=verify_scope, bus_hz=args.bus_hz,
+                                                address_mask=summary["image"]["address_mask"])
+            summary["reset_unverified"] = result
+            if not result["ok"]:
+                summary["error"] = "reset-unverified stopped at " + result.get("issue", result["identity"])["status"]
         summary["bus"] = result["bus"]
-        summary["reset_unverified"] = result
         pending = wire.port.read(1024)
         if pending:
             wire.record("rx", pending)
         if wire.input or pending:
             raise ProtocolError("unexpected trailing serial bytes")
-        summary["suites"]["reset-unverified"] = summary["primary"] = "PASS" if result["ok"] else "FAIL"
-        if not result["ok"]:
-            summary["error"] = "reset-unverified stopped at " + result.get("issue", result["identity"])["status"]
+        summary["suites"][summary["active_suite"]] = summary["primary"] = "PASS" if result["ok"] else "FAIL"
         return result["ok"]
     bus = (await session.observe("bus")).terminal
     summary["bus"] = bus
@@ -938,6 +961,8 @@ def parser():
                    help="assert no outstanding conversion at shutdown adoption, issue once and read CONFIG once")
     p.add_argument("--reset-unverified", action="store_true",
                    help="issue one addressed reset on an uninitialized v2 target without replay or readback")
+    p.add_argument("--scratch-write", nargs=3, metavar=("INDEX", "RAW", "ACK"),
+                   help="write one locked shadow on a dedicated v2 image, ACK must be acknowledge-traceability-loss")
     p.add_argument("--adopt", nargs=9, metavar=("MODE", "CYCLE", "AVG", "LOW", "HIGH", "ALERT", "POL", "PIN", "OFFSET"),
                    help="v2 only, verify and adopt this live profile after observation without register writes")
     p.add_argument("--trial-cycle", type=int, choices=range(8), help="opt in to a volatile cycle change and restoration")
@@ -1010,6 +1035,17 @@ def execute(args):
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
                                  if mutating(args) else "none"}
     args.trace_plan = build_trace_plan(args)
+    if args.scratch_write:
+        validate_scratch(args.model, args.scratch_write)
+        if (args.adopt or args.expect_absent or args.trace_plan or args.poll_ready or profile_mutation(args)
+                or args.power_on_image or args.reset_unverified or args.soak_ready is not None
+                or args.soak_watch is not None or args.repeat != 1):
+            raise Blocked("--scratch-write runs alone")
+        plan.update(required_protocol=2, scratch_scope=["observe", "volatile", "exclusive", "traceability-loss"],
+                    commands=["version (bootstrap)", "version", "bus", "caps", "jobs", "xfer", "unique-id", "xfer",
+                              "scratch-write " + " ".join(args.scratch_write), "xfer", "unique-id", "xfer"],
+                    read_effects="Reads identity, lock and data shadows without acknowledging CONFIG or TEMP flags.",
+                    restoration_scope="One volatile word until reload. No retry, restoration, unlock or NVM debit.")
     if selects_reset(args):
         if args.model in TMP116_MODELS:
             raise Blocked("TMP116/N has no addressed reset")
@@ -1102,7 +1138,10 @@ def execute(args):
             "fail on a sensor status, a step above 1 C, a value outside 0..60 C or unattributed writes",
         ]
         plan["watch_soaks"] = [step for step in plan["watch_soaks"] if step]
-    if mutating(args):
+    if args.scratch_write:
+        plan["before_each_mutation"] = ["check live scratch capability and idle jobs", "check and save preimage",
+                                        "recheck outstanding restorations, image and exclusive grant"]
+    elif mutating(args):
         plan["before_each_mutation"] = ["check outstanding unit restorations", "verify original grant", "version", "bus", "xfer", "identity", "xfer",
                                         "confirm exclusive scope"]
     if args.restore_baseline:
@@ -1177,7 +1216,7 @@ def execute(args):
         raw = original if args.grant == "-" else grant_bytes(args.grant)
         if raw != original:
             raise Blocked("original fixture authorization changed during this session")
-        if ((args.trigger_only or selects_reset(args)) and review is not None and
+        if ((args.trigger_only or args.scratch_write or selects_reset(args)) and review is not None and
                 grant_bytes(args.grant_interpretation, label="grant interpretation") != review):
             raise Blocked("grant interpretation changed during this session")
         return check_grant(raw, args, review)
@@ -1217,8 +1256,10 @@ def execute(args):
             raise Blocked(f"outstanding restoration check for {args.fixture}: {ids}")
         return None
 
-    def verify_reset_scope():
+    def verify_single_write_scope():
         check_hold()
+        if args.scratch_write and accepted_image(args) != image:
+            raise Blocked("scratch image admission changed during this session")
         return verify_scope()
 
     check_hold()
@@ -1249,6 +1290,8 @@ def execute(args):
         suites = {"power-on-image": "NOT RUN"}
     if args.reset_unverified:
         suites = {"reset-unverified": "NOT RUN"}
+    if args.scratch_write:
+        suites = {"scratch-write": "NOT RUN"}
     if args.expect_absent:
         suites = {"absent": "NOT RUN"}
     if args.restore_baseline:
@@ -1272,6 +1315,9 @@ def execute(args):
     if args.reset_unverified:
         summary["applicable_rows"] = ["R11", "F12"]
         summary["unresolved"] = ["Addressed reset reload, EUN and bus availability are unverified"]
+    if args.scratch_write:
+        summary["applicable_rows"] = ["R14" if args.model in TMP116_MODELS else "R15", "F13", "X01"]
+        summary["unresolved"] = ["Shadow readback cannot establish factory provenance or NVM contents"]
     wire = None
     try:
         with (run / "transcript.jsonl").open("x", encoding="ascii", newline="\n") as transcript:
@@ -1283,7 +1329,7 @@ def execute(args):
                 try:
                     disposition = restoration.Disposition(archive / group / run_id / restoration.DISPOSITION,
                                                           unit, image["address_mask"]) if mutating(args) else None
-                    scope = verify_reset_scope if args.reset_unverified else verify_scope
+                    scope = verify_single_write_scope if args.reset_unverified or args.scratch_write else verify_scope
                     ok = asyncio.run(run_session(args, wire, summary, run, scope,
                                                  disposition=disposition, held=held))
                 finally:

@@ -11,7 +11,8 @@ import tempfile
 INVENTORY = Path(__file__).resolve().parents[1] / "docs/accepted-images.json"
 CHIP_IDS = {"esp32s2": 2, "esp32s3": 9, "esp32p4": 18}
 V1_CLASSES = ("observe", "volatile-cycle", "trace")
-CLI_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "retained-temp")
+SCRATCH_CLASSES = ("scratch-write", "traceability-loss")
+CLI_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "retained-temp", *SCRATCH_CLASSES)
 PROFILE_TAG = b"TMP11X-CLI:"
 FIELDS = {"source", "protocol", "backend", "target", "profile", "address_mask", "bus_hz",
           "route_classes", "elf_sha256", "bin_sha256"}
@@ -29,6 +30,7 @@ CLI_PROFILES = {
     ("Arduino", "esp32s3", "boundary"): (3, 1000),
     ("Arduino", "esp32s3", "address"): (8, 100000),
     ("Arduino", "esp32s3", "retained"): (8, 100000),
+    ("Arduino", "esp32s3", "dedicated"): (8, 100000),
     ("Arduino", "esp32s3", "bench"): (8, 400000),
     ("IDF", "esp32s2", "basic"): (1, 100000),
     ("IDF", "esp32s2", "address"): (8, 100000),
@@ -36,6 +38,7 @@ CLI_PROFILES = {
     ("IDF", "esp32s3", "two-address"): (3, 100000),
     ("IDF", "esp32s3", "address"): (8, 100000),
     ("IDF", "esp32s3", "retained"): (8, 100000),
+    ("IDF", "esp32s3", "dedicated"): (8, 100000),
     ("IDF", "esp32s3", "bench"): (8, 400000),
 }
 
@@ -66,6 +69,9 @@ def verify_build_profile(row, backend, profile, protocol=1):
     retained = profile == "retained"
     if retained != ("retained-temp" in row["route_classes"]) or (retained and protocol != 2):
         raise ValueError("retained-temp permission differs from build definitions")
+    dedicated = profile == "dedicated"
+    if (dedicated and protocol != 2) or any((name in row["route_classes"]) != dedicated for name in SCRATCH_CLASSES):
+        raise ValueError("scratch permissions differ from build definitions")
     if protocol == 1 and set(row["route_classes"]) not in ({"observe", "volatile-cycle"}, set(V1_CLASSES)):
         raise ValueError("invalid image route classes for build definitions")
 
@@ -85,9 +91,12 @@ def _check_linked_profile(image, row, elf):
     # Debug information may repeat the same declaration. Reject conflicting tags.
     if elf is not None and (tag not in elf or elf.count(PROFILE_TAG) != elf.count(tag)):
         raise ValueError("linked CLI profile differs between ELF and BIN")
-    # Grammar strings are shared even when a route is disabled. Their presence
-    # is necessary for the declared commands but never enables a capability.
+    # A dedicated build must contain the command and its literal acknowledgement.
+    # Neither may be compiled into ordinary or retained applications.
     image = image.replace(tag, b"\0")
+    for marker in (b"scratch-write\0", b"SHADOW RAW acknowledge-traceability-loss\0", b"scratch_write\0"):
+        if (marker in image) != (row["profile"] == "dedicated"):
+            raise ValueError("scratch grammar differs from linked CLI profile")
     commands = {"observe": ("unique-id", "adopt", "power-on-image", "compare-defaults"),
                 "volatile-cycle": ("cycle", "oneshot"), "trigger-only": ("trigger-only",),
                 "addressed-reset": ("reset", "reset-unverified"), "retained-temp": ("read-retained",)}
@@ -146,7 +155,7 @@ def _check_record(row):
     if (not isinstance(classes, list) or "observe" not in classes
             or any(name not in supported for name in classes) or len(set(classes)) != len(classes)):
         raise ValueError("invalid image route classes")
-    if row["protocol"] == 2 or row["profile"] == "retained":
+    if row["protocol"] == 2 or row["profile"] in ("retained", "dedicated"):
         verify_build_profile(row, row["backend"], row["profile"], row["protocol"])
 
 
@@ -209,7 +218,8 @@ def profile_mutation(args):
 
 def mutating(args):
     """Include single commands in exclusive port and outstanding restoration checks."""
-    return profile_mutation(args) or bool(getattr(args, "trigger_only", None) or getattr(args, "reset_unverified", False))
+    return profile_mutation(args) or bool(getattr(args, "trigger_only", None) or getattr(args, "reset_unverified", False)
+                                          or getattr(args, "scratch_write", None))
 
 
 def selects_reset(args):
@@ -221,6 +231,9 @@ def check_image_routes(args, image):
     classes = image["route_classes"]
     if "observe" not in classes:
         raise ValueError("selected image lacks the observe class")
+    if getattr(args, "scratch_write", None) and (
+            image["protocol"] != 2 or image.get("profile") != "dedicated" or not set(SCRATCH_CLASSES) <= set(classes)):
+        raise ValueError("scratch-write requires a dedicated protocol 2 image with scratch-write and traceability-loss")
     if (getattr(args, "trace_sweep", None) or getattr(args, "avg_timing", None) == "trace") and "trace" not in classes:
         raise TraceUnavailable("the selected image has no qualified trace route")
     if profile_mutation(args) and "volatile-cycle" not in classes:

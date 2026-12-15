@@ -21,6 +21,9 @@ FIELDS = {"fixture": "s2 fixture", "port": "COM17", "model": "TMP117", "address"
           "route": "direct", "peers": "none", "campaigns": "observe"}
 ADOPT = "continuous 0 1 0 0 alert low threshold unmanaged".split()
 SHUTDOWN = ["shutdown", *ADOPT[1:]]
+SCRATCH = ["3", "42330", "acknowledge-traceability-loss"]
+SCRATCH_SCOPE = {**FIELDS, "campaigns": "observe,volatile,traceability-loss", "exclusive": "yes",
+                 "scratch_write": "3 42330"}
 WITNESS = "witnessed-reload same-target stable-power exclusive no-writes".split()
 DEFAULTS = "15 continuous 2 1 0 0 alert low threshold 0".split()
 
@@ -97,6 +100,10 @@ class SerialTests(unittest.TestCase):
         if "retained-temp" in routes:
             target, profile, mask = "esp32s3", "retained", 8
             payload[12] = 9
+        if "scratch-write" in routes:
+            target, profile, mask = "esp32s3", "dedicated", 8
+            payload[12] = 9
+            payload.extend(b"scratch-write\0scratch_write\0SHADOW RAW acknowledge-traceability-loss\0")
         tag = f"TMP11X-CLI:2:Arduino:{target}:{profile}:{mask}:100000:"
         payload.extend(tag.encode() + ",".join(sorted(routes)).encode() + b"\0")
         self.args.image.write_bytes(payload + sha256(payload).digest())
@@ -259,6 +266,117 @@ class SerialTests(unittest.TestCase):
                     patch.object(hil.restoration, "outstanding", return_value=[(self.root, {"baseline_sha256": "open"})]):
                 self.assertEqual(hil.main(self.argv + ["--reset-unverified"]), 2)
             opened.assert_not_called()
+
+    def test_scratch_scope(self):
+        argv = self.argv + ["--scratch-write", *SCRATCH]
+        args = hil.parser().parse_args(argv)
+        prose = b"One exclusive TMP117 observation and volatile scratch of word 3 to 42330, traceability loss allowed."
+        review = dict(grant_sha256=sha256(prose).hexdigest(), note="one scratch word", bus_hz=100000,
+                      scratch_write=SCRATCH, poll_ready=False, trial_cycle=None)
+        for change in ({}, {"campaigns": "observe,volatile"}, {"campaigns": "observe,traceability-loss,volatile-cycle"},
+                       {"campaigns": "volatile,traceability-loss"}, {"exclusive": "no"}, {"scratch_write": "2 42330"},
+                       {"scratch_write": "3 0"}, {"scratch_write": ""}):
+            scope = {**SCRATCH_SCOPE, **change}
+            for raw, manual in ((grant(scope), None), (json.dumps(scope).encode(), None),
+                                (prose, json.dumps(dict(review, scope=scope)).encode())):
+                if change:
+                    with self.assertRaises(hil.Blocked):
+                        hil.check_grant(raw, args, manual)
+                else:
+                    self.assertEqual(hil.check_grant(raw, args, manual)["scope"]["scratch_write"], "3 42330")
+        for source, change in ((prose + b" Changed", {}), (prose, {"scratch_write": None}),
+                               (prose, {"scratch_write": ["3", "0", SCRATCH[2]]}),
+                               (prose, {"scratch_write": [3, 42330, SCRATCH[2]]})):
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(source, args, json.dumps({**review, **change, "scope": SCRATCH_SCOPE}).encode())
+
+        self.original.write_bytes(grant(SCRATCH_SCOPE))
+        with patch.object(hil, "open_port") as opened, contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(hil.main(argv), 2)  # v1
+            self.install_v2("volatile-cycle", "addressed-reset")
+            self.assertEqual(hil.main(argv), 2)
+            for extra in (["--trial-cycle", "0"], ["--repeat", "2"], ["--reset-unverified"],
+                          ["--adopt", *ADOPT], ["--poll-ready"], ["--campaign", "jobs"]):
+                self.assertEqual(hil.main(["dry-run", "--model", "TMP117", "--scratch-write", *SCRATCH, *extra]), 2)
+            for index, raw, ack in (("4", "0", SCRATCH[2]), ("1", "65536", SCRATCH[2]), ("3", "0", "yes"),
+                                    ("01", "0", SCRATCH[2]), ("1", "01", SCRATCH[2])):
+                self.assertEqual(hil.main(["dry-run", "--model", "TMP117", "--scratch-write", index, raw, ack]), 2)
+            opened.assert_not_called()
+
+    def test_scratch_replay(self):
+        self.install_v2("scratch-write", "traceability-loss")
+        argv = self.argv + ["--scratch-write", *SCRATCH]
+        argv[argv.index("esp32s2")] = "esp32s3"
+        argv[argv.index("0x48")] = "0x4B"
+        argv[argv.index("GND")] = "SCL"
+        stored = Path(__file__).with_name("cli") / "scratch.golden"
+        lines = [line.rsplit(" *", 1)[0] for line in stored.read_text().splitlines()]
+        bootstrap = lines[1].replace("req=1 ", "req=55 ").replace("last_req=1", "last_req=0")
+        prose = b"Exclusive volatile scratch with observation, traceability loss and one word only."
+        review = self.root / "review.json"
+        scope = dict(SCRATCH_SCOPE, address=75)
+        app = self.args.image.read_bytes()
+        # Record sequence after the bootstrap replaces the announcement.
+        changes = {"no-cap": (5, "scratch_write=1", "scratch_write=0"),
+                   "saturation": (7, "data_writes=0", "data_writes=4294967294"),
+                   "busy": (9, "raw=0 at=102 unlocked=0 busy=0", "raw=16384 at=102 unlocked=0 busy=1"),
+                   "writes": (14, "data_writes=0", "data_writes=1"),
+                   "guard": (19, "raw=0 at=119 unlocked=0", "raw=32768 at=119 unlocked=1"),
+                   "prefix": (16, "raw=4369", "raw=0"), "counts": (21, "reads=10", "reads=9"),
+                   "callback": (20, "transfer_status=OK", "transfer_status=I2C_TIMEOUT"),
+                   "lost-ack": (20, "status=OK", "status=I2C_TIMEOUT"),
+                   "unchanged": (26, "raw=42330", "raw=17476"), "neighbor": (24, "raw=4369", "raw=1")}
+        for fault, expected, sent in (("", 0, 1), ("original", 2, 0), ("review", 2, 0), ("image", 2, 0),
+                                      ("no-cap", 1, 0), ("saturation", 1, 0), ("busy", 1, 0), ("writes", 1, 0), ("guard", 1, 1),
+                                      ("prefix", 1, 1), ("counts", 1, 1), ("callback", 1, 1),
+                                      ("lost-ack", 1, 1), ("unchanged", 1, 1), ("neighbor", 1, 1)):
+            self.args.image.write_bytes(app)
+            self.original.write_bytes(prose)
+            review.write_text(json.dumps(dict(grant_sha256=sha256(prose).hexdigest(), scope=scope, note="one word",
+                                               bus_hz=100000, poll_ready=False, trial_cycle=None, scratch_write=SCRATCH)))
+            records = []
+            for i, line in enumerate([bootstrap, *lines[1:]], 2):
+                body = line.replace("addr=72", "addr=75").replace("authorized_mask=1", "authorized_mask=8")
+                body = body.replace("target=native", "target=esp32s3").replace("host-fixture", self.firmware)
+                body = body.replace("scripted", self.elf)
+                if fault in changes and (changes[fault][0] == i or (fault == "saturation" and i == 14)):
+                    _, old, new = changes[fault]
+                    self.assertIn(old, body)
+                    body = body.replace(old, new)
+                tokens = body.split()
+                tokens[2] = "seq=" + str(i)
+                raw = " ".join(tokens).encode()
+                records.append(raw + b" *" + checksum(raw) + b"\n")
+
+            changed = {"original": self.original, "review": review, "image": self.args.image}.get(fault)
+
+            class Port(FakePort):
+                def read(self, size):
+                    chunk = super().read(size)
+                    if changed and b" req=7 cmd=xfer " in chunk:
+                        changed.write_bytes(b"withdrawn")
+                    return chunk
+
+            port = Port(records)
+            with self.subTest(fault=fault), patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
+                    patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
+                    patch.object(hil.secrets, "randbelow", return_value=54), patch.object(hil, "open_port", return_value=port), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                rc = hil.main(argv + ["--grant-interpretation", str(review)])
+                path = Path(json.loads(out.getvalue())["summary"])
+                summary = json.loads(path.read_text())
+                self.assertEqual(rc, expected, summary.get("error"))
+                self.assertEqual(port.frames.count(b" scratch-write "), sent)
+                if sent or changed:
+                    saved = json.loads(path.with_name("scratch-preimage.json").read_text())
+                    self.assertEqual(saved["preimage"]["rows"][-1]["raw"], "17476")
+                    self.assertEqual(saved["before"]["data_writes"], "0")
+                if fault in ("", "lost-ack", "unchanged", "neighbor"):
+                    result = summary["scratch_write"]
+                    self.assertEqual(result["readback_match"], fault in ("", "lost-ack"))
+                    self.assertEqual(result["ok"], not fault)
+                    self.assertEqual(result["final"]["data_writes"], "1")
+                    self.assertEqual(summary["restoration"], "NOT RUN")
 
     def test_reset_unverified_serial_replay(self):
         # Join the compiled golden boot with a random session-zero bootstrap before request 1.

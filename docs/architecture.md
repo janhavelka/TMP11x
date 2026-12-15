@@ -54,6 +54,10 @@ routes. The [ordinary board profile](../examples/common/ObservationProfile.h)
 supplies the linked declaration, protocol, transport permissions and bus
 settings. Binding must succeed before the CLI advertises any addresses.
 The runner checks image classes and fixture authorization separately.
+Only the dedicated build compiles the [scratch grammar and dispatch](cli-protocol.md#locked-scratch-write).
+The driver captures originals and checks the lock immediately before the
+write. The [runner](../tools/hil_tmp11x_scratch.py) also captures its own
+preimage before dispatch and compares a separate readback in the same session.
 
 ## Which code decides each register action
 

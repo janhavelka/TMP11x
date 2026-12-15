@@ -62,7 +62,7 @@ constexpr std::size_t deviceCount = sizeof(addresses) / sizeof(addresses[0]);
 // Bind and discovery bit i selects 0x48 + i.
 constexpr std::uint8_t addressMask = (1U << (TMP11X_ADDRESS - 0x48)) | (TMP11X_SECOND_SENSOR ? 2U : 0U);
 constexpr tmp11x_cli::ObservationProfile profile{"IDF", CONFIG_IDF_TARGET, TMP11X_CLI_PROFILE, addressMask, sclHz};
-static_assert(profile.validFrames(), "Retained TEMP requires direct S3 0x4B at 100 kHz");
+static_assert(profile.validFrames(), "Check dedicated CLI flag and direct S3 0x4B 100 kHz profile");
 
 struct Bus : demo::MasterTransfers {
   i2c_master_bus_handle_t bus{};

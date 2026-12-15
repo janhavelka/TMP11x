@@ -14,6 +14,7 @@ from hil_tmp11x_power_on import check_comparison, check_power_on, validate_power
 from hil_tmp11x_soak import run_ready_soak
 from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_reset import run_reset_unverified
+from hil_tmp11x_scratch import run_scratch, validate_scratch
 from hil_tmp11x_adoption import ADMISSION_ERRORS, candidate_settings, check_adoption
 from hil_tmp11x_observations import (
     SCAN_COMMANDS, TMP116_MODELS, TRANSPORT_ERRORS, check_config, check_identity as _check_identity,
@@ -815,7 +816,7 @@ class ObservationSession:
             if command == "stop" or (command == "job" and args[0] == "result"):
                 if record["type"] != "operation" or rows:
                     raise ProtocolError("unexpected record while waiting for operation terminal")
-            elif record["type"] != "row" or command not in SCAN_COMMANDS | {"trace-page", "reset-unverified"}:
+            elif record["type"] != "row" or command not in SCAN_COMMANDS | {"trace-page", "reset-unverified", "scratch-write"}:
                 raise ProtocolError("unexpected record while waiting for request terminal")
             rows.append(record)
 
@@ -917,11 +918,16 @@ class _ClockedFixtureInput:
 
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
-                           stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False):
+                           stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
+                           scratch_word=None):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if protocol != 1:
         options += ["--protocol", str(protocol)]
+    if scratch_word is not None:
+        if protocol != 2 or retained_temp:
+            raise ValueError("scratch requires the dedicated protocol 2 fixture")
+        options += ["--scratch-word", str(scratch_word)]
     if retained_temp:
         if protocol != 2:
             raise ValueError("retained TEMP requires protocol 2")
@@ -968,9 +974,15 @@ async def _fixture_command(args):
     async with compiled_fixture(args.fixture, args.model, args.library, protocol=args.protocol,
                                 live_clock=job or polling or args.command in ("watch", "adopt", "power-on-image", "reset-unverified"),
                                 stimulus="continuous" if polling else "shutdown" if args.trigger_only else None,
-                                retained_temp=args.retained_temp) as session:
+                                retained_temp=args.retained_temp,
+                                scratch_word=args.arguments[0] if args.command == "scratch-write" else None) as session:
         await session.connect()
-        if args.command == "reset-unverified":
+        if args.command == "scratch-write":
+            evidence = await run_scratch(session, args.arguments, bus_hz=100000, address_mask=1,
+                                         verify_scope=lambda: session.expected.target == "native",
+                                         save_preimage=None)
+            ok = evidence["ok"]
+        elif args.command == "reset-unverified":
             evidence = await run_reset_unverified(session, verify_scope=lambda: None, bus_hz=100000, address_mask=1)
             ok = evidence["ok"]
         elif polling:
@@ -1001,7 +1013,7 @@ async def _fixture_command(args):
         else:
             reply = await session.observe(args.command)
             ok = reply.terminal["status"] == "OK"
-        if not polling and args.command != "reset-unverified":
+        if not polling and args.command not in ("reset-unverified", "scratch-write"):
             evidence = asdict(reply)
         if args.retained_temp and ok:
             result = await session.run_retained_temp()
@@ -1035,7 +1047,7 @@ def main():
     parser.add_argument("--compare-defaults", nargs=10, metavar="FIELD", help="mask and profile for power-on-image")
     parser.add_argument("command", nargs="?", default="observe",
                         choices=(*OBSERVATIONS, "observe", "adopt", "power-on-image", "reset-unverified",
-                                 "job", "watch", "poll-ready"))
+                                 "scratch-write", "job", "watch", "poll-ready"))
     parser.add_argument("arguments", nargs="*", help="watch count and interval, profile, reload assertions or job arguments")
     args = parser.parse_args()
     adoption = args.command == "adopt" or (args.command == "job" and args.arguments[:1] == ["adopt"])
@@ -1045,8 +1057,13 @@ def main():
         parser.error("--trigger-only quiescent requires adopt shutdown alone")
     if args.command == "reset-unverified" and args.model in TMP116_MODELS:
         parser.error("TMP116/N has no addressed reset")
-    if (args.command in ("unique-id", "power-on-image", "reset-unverified") or adoption) and args.protocol != 2:
+    if (args.command in ("unique-id", "power-on-image", "reset-unverified", "scratch-write") or adoption) and args.protocol != 2:
         parser.error(f"{'adopt' if adoption else args.command} requires --protocol 2")
+    if args.command == "scratch-write":
+        try:
+            validate_scratch(args.model, args.arguments)
+        except ValueError as error:
+            parser.error(str(error))
     if args.command == "power-on-image":
         try:
             validate_power_on(args.model, args.arguments, args.compare_defaults)
@@ -1070,7 +1087,7 @@ def main():
         parser.error("job options require the job command")
     elif args.command == "watch" and len(args.arguments) != 2:
         parser.error("watch requires count and interval in milliseconds")
-    elif args.command not in ("watch", "adopt", "power-on-image") and args.arguments:
+    elif args.command not in ("watch", "adopt", "power-on-image", "scratch-write") and args.arguments:
         parser.error("unexpected observation arguments")
     try:
         return asyncio.run(_fixture_command(args))

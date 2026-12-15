@@ -58,7 +58,7 @@ To admit a new image, take the source SHA, target, backend and profile directly
 from the reviewed link job. Keep the matching ELF and map beside the BIN.
 Supply `--backend Arduino` or `--backend IDF` and the job's `--profile` on
 import. Both backends share S3 bus settings for a given profile. The v2
-`address` and `retained` jobs even share the same target, mask and rate
+`address`, `retained` and `dedicated` jobs share the same target, mask and rate
 within a backend. Copying selectors from the receipt defeats the independent
 check. The example below imports a v1 IDF S3 `address` build.
 
@@ -90,6 +90,7 @@ Changing the name alone does not configure the addresses or rate.
 | Arduino | S2 and S3 | `default` (default), `boundary`, `bench`. S3 also supports `address`. |
 | Native IDF | S2 and S3 | `basic` (default), `address`. S3 also supports `two-address` and `bench`. |
 | Both | S3 only | `retained` enables a two-byte TEMP receive at `0x4B`, 100 kHz. |
+| Both | S3 only | `dedicated` adds [locked scratch](cli-protocol.md#locked-scratch-write) at `0x4B`, 100 kHz. It keeps retained TEMP, programming and bus-wide transfers disabled. |
 
 All 13 ordinary jobs declare the same five classes. For an IDF S3
 `address` build from clean source, produce and then independently
@@ -100,7 +101,7 @@ python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target es
 python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --from-receipt <image-receipt.json> --record docs/accepted-images.json
 ```
 
-For either opt-in job, use `--profile retained` and **add**
+For either retained TEMP job, use `--profile retained` and **add**
 `--route-class retained-temp` to both commands. Set the actual backend.
 Select `TMP11X_CLI_PROFILE=retained`, `TMP11X_ADDRESS=0x4B`,
 `TMP11X_SECOND_SENSOR=0` and `TMP11X_SCL_HZ=100000` at build time.
@@ -108,6 +109,16 @@ Use Arduino's `esp32s3fixture` environment or IDF's `basic` project
 with `sdkconfig.defaults` and `sdkconfig.fixture`. Verify the complete
 4 MiB set with `python -B tools/check_fixture_flash.py <build-directory> <backend> retained <full-source-sha>`
 after the link job creates its manifest with `--record`.
+
+For locked scratch select `TMP11X_CLI_PROFILE=dedicated` with the same
+address, rate, second-sensor and fixture settings. Arduino also needs
+`-DTMP11X_CLI_DEDICATED=1` in the project source flags. IDF sets this
+definition for the dedicated component. The compile-time check rejects
+disagreement with the profile. Start from the ordinary commands above,
+select the backend, use `--profile dedicated` and add
+`--route-class scratch-write --route-class traceability-loss` on both
+creation and import. Use `dedicated` as the flash checker profile.
+Uploading or operating this image requires separate fixture authority.
 
 The checker defaults to protocol 1 for the existing commands. For v2,
 pass `--protocol 2` and repeat `--route-class` for the job's full class
@@ -130,16 +141,19 @@ TMP11X-CLI:2:IDF:esp32s3:address:8:100000:addressed-reset,observe,trace,trigger-
 The fields after the prefix are protocol, backend, target, profile, mask,
 rate and comma-separated classes. Every image needs `observe`. The current
 v2 checker also accepts `volatile-cycle`, `trace`, `trigger-only`,
-`addressed-reset` and `retained-temp`. Only the `retained` profile
-can declare `retained-temp` and it must do so. Shared command strings
-can remain linked when an operation is disabled. They cannot establish
-the selected protocol or grant access to a route.
+`addressed-reset`, `retained-temp`, `scratch-write` and `traceability-loss`.
+Only the `retained` profile declares `retained-temp`. Only the `dedicated`
+profile declares the last two classes and both are required. The checker
+also verifies that the scratch command, consent grammar and capability
+strings are present only in dedicated v2 applications.
 
 The checker compares the declaration across both files. The serial runner
 checks the selected BIN again before port open and checks the requested
 classes again before bootstrap. Live capability and fixture grant checks
 still apply. [Local verification](reports/prompt_61.md#retained-temp-board-profiles)
 imported all 13 clean ordinary receipts into a separate test inventory.
+[Both direct S3 pairs](reports/prompt_61.md#dedicated-locked-scratch)
+also passed local import at `3954ae7`, including the retained profiles.
 The [accepted inventory](accepted-images.json) still contains only v1.
 
 ### Earlier builds

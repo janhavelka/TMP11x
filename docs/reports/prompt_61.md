@@ -625,13 +625,88 @@ Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0.
 | `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_fixture.exe --library 1.0.0 --protocol 2 --retained-temp adopt continuous 0 1 0 0 alert low threshold unmanaged` | Host TMP117 at 0x48 passed. After the ordinary read, combined reads and pointer writes stayed at seven, data writes stayed at zero and retained attempts rose from zero to one. See `fixture.log`. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages, anchors and local links. All 70 stages, 40 regressions and whitespace passed. |
 
+## Dedicated locked scratch
+
+The previous subject and 28 paths matched
+`3954ae74058521e538f6918a778db9f3fd40d629` over `44ce630`. Wrapper
+receipt `20261215-023211-native-53020` passed 57/57 on those edits.
+The run log records commit at 02:33:37 and main equal to origin/main
+at 02:33:40 Prague time. No deferred changes.
+
+### Clean retained receipts
+
+Archived logs in `build/p61/retained/dirty-44ce630`. At clean `3954ae7`,
+reran `.\build\p61\retained\arduino.ps1` and `.\build\p61\retained\idf.ps1`
+as above. Both S3 address and retained profiles linked on each backend.
+`python -B build/p61/retained/clean_links.py` checked all 15 job selectors,
+produced the four [v2 receipts](../firmware-cli-handoff.md#protocol-2-receipts)
+and imported each using independent selectors. It ran
+`python -B tools/check_fixture_flash.py <dir> <backend> <profile> <sha>`
+with `--record`, then without it. All four flash sets passed.
+The separate `build/p61/retained/clean-3954ae7.json` has SHA-256
+`2f5f75d6b07656d1ecae4a30fb4c37686e4f2b00dd76853da402b75f75c9664b`.
+See `clean-links.log` beside it. The [accepted inventory](../accepted-images.json)
+still holds 52 v1 records including four with trace.
+
+### Source and behavior
+
+Rechecked SBOS740A pp.17,24,29–31, SNOSD82D pp.18,25,30–32 and
+SNIS236 pp.20,32,37–39. Locked writes affect volatile shadows. The
+TMP117 and TMP119 maps reserve 07 hex for OFFSET despite the overview's
+four-word claim. The [one-based map](../variants.md#eeprom-shadow-and-traceability)
+and unknown provenance still apply. The clean local TMP1x2 checkout at
+`0d5b1ab` rejects firmware restarts. Firmware identity cannot prove
+physical unit continuity or authorize a write.
+
+On edits over `3954ae7`, [dedicated firmware](../../examples/common/ObservationProfile.h)
+and a separate host target compile the [grammar](../../examples/common/Tmp11xCli.cpp)
+and [dispatch](../../examples/common/CliOperations.cpp). Only
+`i2cScratchWrite` is enabled among optional transfers. Ordinary and
+retained builds exclude the command. The CLI reports the
+[driver's original words](../../src/Scratch.cpp), final guard, operation
+status and callback status separately. No programming session, unlock,
+reload, restore, retry or NVM debit.
+
+The [serial gate](../../tools/hil_tmp11x_serial.py) binds one exact
+index and value in addition to observation, volatile, exclusive and
+traceability-loss authority. The [runner](../../tools/hil_tmp11x_scratch.py)
+requires the dedicated image classes and live capability on serial.
+It saves all words before dispatch, rechecks holds, image and grant,
+and compares the driver's original rows and a separate readback.
+Keep an ambiguous write failed even if the requested word appears.
+See the [protocol](../cli-protocol.md#locked-scratch-write) and
+[campaign](../testing.md#locked-scratch-campaign).
+
+### Focused checks
+
+Reused the [Release configuration](#compiled-fixture-framing) with
+CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10. Logs and new board
+outputs are in `build/p61/scratch`. The initial serial fault test
+selected a data row instead of EEPROM_UL. Corrected its injection
+position and repeated the replay and combined tests.
+
+```powershell
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_sync_api_test tmp11x_register_transport_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_trigger_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_reset_test tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_programming_test tmp11x_power_on_image_test tmp11x_scratch_test tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_header_checks
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep|sync_api_cpp|register_transport_cpp|arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp|trigger_cpp|unverified_reset_cpp|reset_outcomes_cpp|reset_cpp|configuration_jobs_cpp|adoption_cpp|programming_cpp|power_on_image_cpp|firmware_image_regressions|scratch_cpp|cli_scratch_cpp|hil_runner_scratch)$' --output-on-failure --no-tests=error
+```
+
+| Check | Result |
+| --- | --- |
+| Release commands above | 20 targets, headers and 27/27 tests passed. [CLI traces](../../test/cli/scratch.cpp) cover every mapped word, absent consent, conflicting owners, changed ID, guard order, a refused START, a late ACK and a timeout with effect. [Pipe tests](../../test/cli/test_scratch.py) check both golden exchanges, all 20 model/index combinations and every short-read position on TMP117. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B tools/test_check_firmware_image.py` | 70, 50 and 15 passed. JSON, key-value and reviewed prose checked. Withdrawn originals, changed interpretations, image changes, counter saturation, a busy preimage and absent live capability stopped dispatch. Replays rejected inconsistent originals, a bad guard, a hidden write, changed neighbors and false callback evidence. |
+| `python -B tools/hil_tmp11x_runner.py --fixture build/p61/host/tmp11x_cli_dedicated_fixture.exe --library 1.0.0 --protocol 2 scratch-write 3 42330 acknowledge-traceability-loss` | TMP117 word 3 at 08 hex changed from 17476 to 42330. Fifteen combined reads and one data write. The documented dry-run also passed. |
+| `.\build\p61\scratch\arduino.ps1`, `.\build\p61\scratch\idf.ps1` | Repeated the [board commands](#edited-source-links) in this directory for S3 `address`, `retained` and `dedicated`, address 0x4B, second 0 and 100000 Hz. Arduino flags add `-DTMP11X_CLI_DEDICATED=1` for dedicated and 0 otherwise. IDF selects the definition in CMake. Six links passed on Arduino 3.3.11 and IDF 5.5.5. Managed PlatformIO 6.2.0 used installed esptool 5.3.0 after offline refresh lacked access to the shared uv cache. |
+| `python -B build/p61/scratch/check_links.py` | Verified Bash syntax and selectors for 17 CLI jobs. All six linked declarations, ELF/BIN checks and scratch grammar checks passed. Wrong profile, protocol and retained class failed. Production refused all six dirty images. Digests in `links.log`. |
+| `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, six-model ledger, 35 ledger regressions and nine package regressions passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages, 40 promptset regressions and whitespace passed. |
+
 ## Remaining work
 
-Rebuild both S3 pairs on clean source, import their four receipts into a
-separate inventory and check the flash sets. Next, isolate the dedicated
-profile and its first locked scratch route. Follow the [stage 60 handoff](prompt_60.md#stage-61-integration-handoff)
-for preimages, consent, programming history and restoration.
-Both `hil-runner-v2` and `cli-full-features` remain open, including
-dedicated firmware, grant intersections, per-unit reservations, transcripts
-and forbidden-transfer tests. Full native, UBSan trap, package, firmware
-and exact final commit CI evidence remain outstanding. No hardware access.
+Rebuild the six S3 profiles on clean source and check independent import
+and flash sets before editing board inputs again. Both `hil-runner-v2`
+and `cli-full-features` remain open. Next integrate the durable per-unit
+reservations and programming paths from the [stage 60 handoff](prompt_60.md#stage-61-integration-handoff).
+Segment routes, grants, transcripts and forbidden-transfer checks remain.
+Independent review, full native, UBSan trap, package, all firmware links
+and exact final commit CI are still due. No hardware access.

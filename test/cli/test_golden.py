@@ -62,6 +62,20 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "scratch":
+        rows = [r for r in records if r["type"] == "row"]
+        assert ends[2]["scratch_write"] == "1"
+        assert [int(r["ptr"]) for r in rows] == [15, 4, 5, 6, 8, 15, 5, 6, 8, 4, 15, 4, 5, 6, 8]
+        assert [int(r["raw"]) for r in rows if r["ptr"] == "8"] == [17476, 17476, 42330]
+        assert ends[7]["attempted"] == "1" and ends[7]["transfer_status"] == ends[7]["status"] == "OK"
+        assert [(r["reads"], r["data_writes"]) for r in ends if r["cmd"] == "xfer"] == [
+            ("0", "0"), ("5", "0"), ("10", "1"), ("15", "1")]
+    elif name == "scratch-fault":
+        assert ends[0]["status"] == "INVALID_PARAM" and ends[1]["reads"] == ends[1]["data_writes"] == "0"
+        assert [r["ptr"] for r in records if r["type"] == "row"] == ["15", "5", "6", "7", "8"]
+        assert ends[2]["status"] == "I2C_SHORT_TRANSFER" and ends[2]["failed_ptr"] == "4"
+        assert ends[2]["transfer_status"] == "null" and ends[2]["attempted"] == ends[3]["data_writes"] == "0"
+        assert ends[3]["reads"] == "6"
     elif name == "reset-unverified":
         preflight, = (r for r in records if r["type"] == "row")
         assert preflight["last_config_source"] == "7" and preflight["alert_loss"] == "1"

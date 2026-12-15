@@ -52,6 +52,34 @@ struct Fixture {
     if (!device.bind(config).ok()) std::abort();
   }
 
+#if TMP11X_CLI_DEDICATED
+  // The fake independently permits exactly one selected data word after a guard.
+  std::uint8_t scratchPointer{};
+  bool enableScratch(unsigned index) {
+    const bool four = chip.model == TMP11x::Model::TMP116 || chip.model == TMP11x::Model::TMP116N;
+    if (!index || index > (four ? 4u : 3u)) return false;
+    scratchPointer = !four && index == 3 ? 8 : static_cast<std::uint8_t>(4 + index);
+    chip.generalCallImage = chip.words;
+    chip.armScratch(scratchPointer);
+    // The scenario grants no other data writes, even through a valid setter.
+    config.i2cWrite = [](std::uint8_t, const std::uint8_t*, std::size_t, std::uint32_t, void*) {
+      return TMP11x::Status::Error(TMP11x::Err::I2C_NOT_STARTED, "Scratch fixture only");
+    };
+    config.i2cScratchWrite = [](std::uint8_t addr, const std::uint8_t* tx, std::size_t length,
+                                std::uint32_t timeout, void* user) {
+      auto& f = *static_cast<Fixture*>(user);
+      if (!f.scratchPointer || length != 3 || tx[0] != f.scratchPointer) {
+        return TMP11x::Status::Error(TMP11x::Err::I2C_NOT_STARTED, "Fixture word not armed");
+      }
+      f.scratchPointer = 0;
+      auto status = TMP11x::test::FakeTmp11xBus::write(addr, tx, length, timeout, &f.bus);
+      if (!status.is(TMP11x::Err::I2C_NOT_STARTED)) f.increment(f.counts.dataWrites);
+      return status;
+    };
+    return device.bind(config).ok();
+  }
+#endif
+
   tmp11x_cli::Platform platform(std::uint64_t session) {
     tmp11x_cli::Platform p{};
     p.session = session;
@@ -146,7 +174,11 @@ struct Fixture {
     }
     if (f.absent) return TMP11x::Status::Error(TMP11x::Err::I2C_NACK_ADDR, "No device at address");
     f.injectShortRead();
-    return TMP11x::test::FakeTmp11xBus::writeRead(addr, tx, length, rx, capacity, timeout, &f.bus);
+    const auto status = TMP11x::test::FakeTmp11xBus::writeRead(addr, tx, length, rx, capacity, timeout, &f.bus);
+#if TMP11X_CLI_DEDICATED
+    if (!status.ok()) f.scratchPointer = 0;  // A read fault stops the fake's commissioning scenario.
+#endif
+    return status;
   }
 
   static TMP11x::Status receive(std::uint8_t addr, std::uint8_t* rx, std::size_t length,

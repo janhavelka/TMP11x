@@ -25,7 +25,8 @@ commands below. V2 also offers
 [verify-only adoption](#verify-only-adoption),
 [retained TEMP](#retained-temp), [trigger-only one-shot](#trigger-only-one-shot),
 [unverified addressed reset](#unverified-addressed-reset) and
-[witnessed power-on capture](#witnessed-power-on-capture). A checksummed request with
+[witnessed power-on capture](#witnessed-power-on-capture). Dedicated v2
+builds add [locked scratch](#locked-scratch-write). A checksummed request with
 the other version's prefix produces an `envelope` error in the selected
 format before any command runs or the request watermark advances.
 See the [requests](../test/cli/protocol2.in) and [expected replies](../test/cli/protocol2.golden).
@@ -117,6 +118,7 @@ In the table, `model` is exactly TMP116, TMP116N, TMP117, TMP117M, TMP117N or TM
 | `oneshot ms`, `reset` | Explicit bounded guarded one-shot, or typed model-gated addressed reset. One-shot requires desired shutdown and its own guarded baseline. |
 | `reset-unverified` (v2) | Issue one addressed reset on a bound, uninitialized TMP117/M/N or TMP119 with UNKNOWN trust and no unresolved dirty fields. No arguments. |
 | `trigger-only` (v2) | Issue one guarded one-shot in verified shutdown. No arguments, automatic mode change, wait for conversion or sample transfer. |
+| `scratch-write SHADOW RAW acknowledge-traceability-loss` (dedicated v2 only) | One volatile data word under exclusive ownership. Use a one-based shadow index and an unsigned decimal word from 0 to 65535. |
 | `job start kind ms` | Kind is init/recover/read/tryfresh/oneshot. The finite operation deadline starts at admission and includes time spent waiting for the host. |
 | `job start configure ms mode code samples low-counts high-counts comparator polarity pin offset-value` | Full desired profile in the same units and domains as the individual settings commands, using the existing binding. |
 | `power-on-image witnessed-reload same-target stable-power exclusive no-writes` (v2) | Capture the reloaded words before initialization. All five assertions are required literally. |
@@ -213,6 +215,40 @@ shot. A premature retrigger, intervening TEMP read, uncertain destructive
 read or lost trust can leave `ready=1 trigger_ready=0`. A failed read
 omits attribution. These commands never publish a sample. Use the existing
 managed `oneshot ms` for a new guarded acquisition with a conversion wait.
+
+### Locked scratch write
+
+**A scratch write can hide a factory ID word until reload.** Save the
+[raw shadow words](cli-observations.md#raw-unique-id-words) before dispatch.
+Hold exclusive access to the same powered sensor through readback.
+Only [dedicated builds](firmware-cli-handoff.md#protocol-2-receipts) include
+the command. Check `caps scratch_write=1` for the bound callback.
+Ordinary and retained builds return `cmd=null status=INVALID_PARAM`.
+The literal final argument is mandatory on every request.
+
+On TMP116/N, indices 1–4 select 05, 06, 07 and 08 hex. On TMP117/M/N
+and TMP119, indices 1–3 select 05, 06 and 08. Index 4 fails locally.
+The [driver](api-contracts.md#locked-scratch) reads DEVICE_ID, establishes
+startup readiness, reads every data shadow and finally reads EEPROM_UL.
+Only a locked, idle guard permits one write via `i2cScratchWrite`.
+The command never writes 04, reads CONFIG or TEMP, retries or reloads.
+
+The reply uses the `unique-id` row fields in **transfer order**, with
+EEPROM_UL last. Keep the completed prefix, `shadows`, `failed_ptr` and
+`provenance=UNKNOWN` even on failure. A failed pointer can have a row
+when a complete word arrived late or blocked the write. The terminal
+echoes `selected_shadow` and `requested_raw`. The write callback's
+`transfer_status` and `transfer_detail` are null before dispatch.
+`attempted=1` means a write may have reached the sensor. A proven
+`I2C_NOT_STARTED` leaves it zero. Check the separate operation status,
+adapter counters and `route_may_clear=0`. A late OK callback can accompany
+`OPERATION_TIMEOUT`. A matching readback cannot erase that failure.
+
+The [runner](testing.md#locked-scratch-campaign) uses separate `unique-id`
+requests before dispatch and after a possible write. Compare all words
+and retain partial evidence. No automatic restore or endurance debit.
+See the [successful exchange](../test/cli/scratch.golden) and
+[failed guard](../test/cli/scratch-fault.golden).
 
 ### Retained TEMP
 

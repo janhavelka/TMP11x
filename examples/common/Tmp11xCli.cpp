@@ -55,6 +55,10 @@ bool argument(Word term, Word word) {
   if (term == "CYCLE") return inRange(word, 0, 7);
   if (term == "AVG") return word == "1" || word == "8" || word == "32" || word == "64";
   if (term == "COUNT") return inRange(word, -32768, 32767);
+#if TMP11X_CLI_DEDICATED
+  if (term == "SHADOW") return inRange(word, 1, 4);
+  if (term == "RAW") return inRange(word, 0, UINT16_MAX);
+#endif
   if (term == "FIELDS") return inRange(word, 1, 15);
   if (term == "OFFSET") return word == "unmanaged" || inRange(word, -32768, 32767);
   if (term == "ALERT") return word == "alert" || word == "therm";
@@ -84,6 +88,9 @@ constexpr Route routes[] = {
     {"read", "--fresh", true}, {"identity", "", true}, {"config", "", true},
     {"status", "", true}, {"dump", "", true}, {"eeprom", "", true}, {"discover", "", true},
     {"unique-id", "", true, Protocol::V2},
+#if TMP11X_CLI_DEDICATED
+    {"scratch-write", "SHADOW RAW acknowledge-traceability-loss", false, Protocol::V2},
+#endif
     {"read-retained", "", true, Protocol::V2},
     {"trigger-only", "", false, Protocol::V2},
     {"reset-unverified", "", false, Protocol::V2},
@@ -339,6 +346,9 @@ void Cli::completeLine() {
           const auto binding = currentBinding();
           reply_.terminal.flag("retained_temp", device_.isBound() && binding.i2cReceive &&
               binding.receiveScope != TMP11x::ReceiveScope::ALERT_RESPONSE_ONLY);
+#if TMP11X_CLI_DEDICATED
+          reply_.terminal.flag("scratch_write", device_.isBound() && binding.i2cScratchWrite);
+#endif
         }
       }
     } else {

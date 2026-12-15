@@ -47,13 +47,15 @@ def fixture_check(image):
             "--target", "esp32s3", "--revision", revision, "--cli"]
 
 
-def fixture_v2(image, tag=V2_TAG, *, profile="retained", elf_tag=None, omit=None):
+def fixture_v2(image, tag=V2_TAG, *, profile="retained", elf_tag=None, omit=None, scratch=False):
     """Keep the shared route table even for a missing or narrower board declaration."""
     check = fixture_check(image)
     elf = b"\x7fELFcli" + (tag if elf_tag is None else elf_tag)
     payload = fixture_application(elf, "a" * 40)[1]
     payload.extend(b"unique-id\0adopt\0power-on-image\0compare-defaults\0cycle\0oneshot\0"
                    b"trigger-only\0reset\0reset-unverified\0read-retained\0")
+    if scratch:
+        payload.extend(b"scratch-write\0scratch_write\0SHADOW RAW acknowledge-traceability-loss\0")
     if omit:
         payload = payload.replace(omit + b"\0", b"")
     payload.extend(tag)
@@ -296,6 +298,41 @@ class FirmwareImageTests(unittest.TestCase):
                                      *TRACE_ROUTES], capture_output=True)
             self.assertIn(b"retained-temp permission", result.stderr)
             self.assertFalse(receipt.exists())
+
+    def test_scratch_isolated_to_dedicated_job(self):
+        routes = [*V2_ROUTES[:-1], "scratch-write", "traceability-loss"]
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "firmware.bin"
+            receipt = image.with_name("receipt.json")
+            inventory = image.with_name("inventory.json")
+
+            def create(profile, classes, scratch, omit=None):
+                tag = f"TMP11X-CLI:2:IDF:esp32s3:{profile}:8:100000:" + ",".join(sorted(classes))
+                check = fixture_v2(image, tag.encode() + b"\0", profile=profile, scratch=scratch, omit=omit)
+                return [*check, "--protocol", "2", *route_options(classes)]
+
+            settings = ["--record", receipt, "--address-mask", "8", "--bus-hz", "100000"]
+            for profile, classes, scratch, omit in (
+                    ("address", V2_ROUTES[:-1], True, None),
+                    ("retained", V2_ROUTES, True, None), ("address", routes, True, None),
+                    ("dedicated", routes[:-1], True, None), ("dedicated", routes[:-2] + routes[-1:], True, None),
+                    ("dedicated", routes, False, None), ("dedicated", routes, True, b"scratch-write"),
+                    ("dedicated", routes, True, b"SHADOW RAW acknowledge-traceability-loss")):
+                cmd = create(profile, classes, scratch, omit)
+                result = subprocess.run([*cmd, *settings], capture_output=True)
+                self.assertIn(b"scratch", result.stderr)
+                self.assertFalse(receipt.exists())
+            command = create("dedicated", routes, True)
+            subprocess.run([*command, *settings], capture_output=True, check=True)
+            load = [*command, "--from-receipt", receipt, "--record", inventory]
+            for selector in ("address", "retained"):
+                altered = [selector if token == "dedicated" else token for token in load]
+                self.assertNotEqual(subprocess.run(altered, capture_output=True).returncode, 0)
+                self.assertFalse(inventory.exists())
+            subprocess.run(load, capture_output=True, check=True)
+            self.assertEqual(load_inventory(inventory), load_inventory(receipt))
 
     def test_v2_first_import_and_runner_recheck(self):
         build = ROOT / "build"
