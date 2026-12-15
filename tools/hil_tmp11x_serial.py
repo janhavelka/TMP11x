@@ -21,7 +21,7 @@ from datetime import datetime, timezone
 from uuid import uuid4
 
 from hil_tmp11x_images import INVENTORY, TraceUnavailable, accepted_image as match_image, mutating, profile_mutation
-from hil_tmp11x_images import check_reset_image, selects_reset
+from hil_tmp11x_images import check_image_routes, selects_reset
 from hil_tmp11x_adoption import candidate_settings
 from hil_tmp11x_observations import TMP116_MODELS
 from hil_tmp11x_reset import run_reset_unverified
@@ -450,17 +450,14 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     retained = getattr(args, "retained_temp", False)
     trigger = getattr(args, "trigger_only", None)
     reset = getattr(args, "reset_unverified", False)
-    if selects_reset(args):
-        try:
-            check_reset_image(args, summary["image"])
-        except ValueError as error:
-            raise Blocked(str(error)) from error
+    try:
+        check_image_routes(args, summary["image"])
+    except ValueError as error:
+        raise Blocked(str(error)) from error
     if trigger:
-        require_trigger(args, summary["image"])
+        require_trigger(args)
     if retained and not adopt:
         raise Blocked("retained TEMP requires explicit adoption")
-    if adopt or witness:
-        require_v2_observation(summary["image"], retained)
     summary["active_suite"] = "reset-unverified" if reset else "power-on-image" if witness else "observe"
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address,
                               protocol=summary["image"]["protocol"])
@@ -986,21 +983,10 @@ def parser():
     return p
 
 
-def require_v2_observation(image, retained=False):
-    if image["protocol"] != 2 or "observe" not in image["route_classes"]:
-        raise Blocked("selected operation requires a protocol 2 observation image")
-    if retained and "retained-temp" not in image["route_classes"]:
-        raise Blocked("selected image lacks the retained-temp class")
-
-
-def require_trigger(args, image=None):
+def require_trigger(args):
     if (args.trigger_only != "quiescent" or not args.adopt or args.adopt[0] != "shutdown"
             or getattr(args, "retained_temp", False) or profile_mutation(args)):
         raise Blocked("--trigger-only quiescent requires --adopt shutdown alone")
-    if image is not None:
-        require_v2_observation(image)
-        if "trigger-only" not in image["route_classes"]:
-            raise Blocked("selected image lacks the trigger-only class")
 
 
 def observation_commands(protocol, adopt=None, retained=False):
@@ -1201,10 +1187,6 @@ def execute(args):
     except TraceUnavailable as error:
         print(json.dumps({"physical": "NOT RUN", "reason": str(error)}))
         return 3
-    if args.adopt or args.power_on_image:
-        require_v2_observation(image, args.retained_temp)
-    if args.trigger_only:
-        require_trigger(args, image)
     plan.setdefault("commands", observation_commands(image["protocol"]))
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]

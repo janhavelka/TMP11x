@@ -75,7 +75,7 @@ below before running them.
 | `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
 | `package_consumers` | Build and run the native example from a source snapshot, an extracted archive and a moved installation. Check the installed headers, static library, license, CMake files and dependency-free imported target. |
 | `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths, extra reference, CLI or test files, and README links to files absent from the archive. |
-| `firmware_image_regressions` | Check historical profile exceptions, [explicit route declarations and link job selection](firmware-cli-handoff.md#accepted-firmware-builds), altered receipts on first import, malformed inventories, embedded ELF and BIN identity and image route restrictions. |
+| `firmware_image_regressions` | Check historical profile exceptions, [link job selection](firmware-cli-handoff.md#accepted-firmware-builds), [protocol 2 declarations](firmware-cli-handoff.md#protocol-2-receipts) in both ELF and BIN, altered first imports, mixed inventories, flash sets and image route restrictions. |
 | `doxygen_public` | Generate a fresh public reference with fatal documentation warnings. Verify every published member description and anchor, all local links and the input inventory. |
 | `doxygen_regressions` | Reject an undocumented member in a real Doxygen build, missing HTML targets or anchors, empty API descriptions and out-of-scope inputs. |
 | `version_generator_check` | Compare `Version.h`, the ESP-IDF version and the Doxygen project number with `library.json` using the generator's check command. |
@@ -87,6 +87,12 @@ below before running them.
 Run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library <linked-version>` to verify the default observation campaign. The runner reads the actual ID, verifies the capabilities of the selected BOM model, decodes CONFIG flags, reads TEMP, then verifies the model-specific EEPROM scan and full register dump. Each command has a following passive counter snapshot. A successful direct-route campaign makes 19 combined word reads for TMP116/N and 18 for the four other models, with zero sensor data writes since boot. A short transfer stops dependent commands and retains the final counters, complete rows and possible read-clear effects. Limits and supported offset in the dump use signed counts of 1/128 °C. All observations are sequential.
 
 ### Serial acquisition and dry-run
+
+For offline image checks run `python -B tools/test_check_firmware_image.py`
+and `python -B test/test_hil_serial.py`. Synthetic v2 tests keep the shared
+command table visible while narrowing the image classes. Missing classes
+must stop the selection before port open. A passing test does not qualify
+a board image. All currently admitted applications use v1.
 
 Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B --poll-ready` to print the observation and polling plan offline. Use `serial --help` for the physical arguments. Only serial mode imports pyserial. Select the application BIN and use its inventory row for the firmware SHA, target, ELF digest, allowed addresses, rate and campaign classes. The attached firmware must already have the selected BOM model and address bound. Before the first sensor request, the runner checks the BIN and its embedded identity, the live bootstrap and the bus rate and address mask. [Accepted images](accepted-images.json) · [Firmware handoff](firmware-cli-handoff.md#matching-an-image)
 

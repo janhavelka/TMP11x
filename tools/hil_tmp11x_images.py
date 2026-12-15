@@ -10,12 +10,88 @@ import tempfile
 
 INVENTORY = Path(__file__).resolve().parents[1] / "docs/accepted-images.json"
 CHIP_IDS = {"esp32s2": 2, "esp32s3": 9, "esp32p4": 18}
-CLI_CLASSES = ("observe", "volatile-cycle", "trace")
+V1_CLASSES = ("observe", "volatile-cycle", "trace")
+CLI_CLASSES = (*V1_CLASSES, "trigger-only", "addressed-reset", "retained-temp")
+PROFILE_TAG = b"TMP11X-CLI:"
 FIELDS = {"source", "protocol", "backend", "target", "profile", "address_mask", "bus_hz",
           "route_classes", "elf_sha256", "bin_sha256"}
 
 
-def verify_bin(image, target, source, elf_sha256, cli, *, trace=None):
+# Independent expectations for .github/workflows/ci.yml and scripts/ci_idf.py.
+# Receipt production checks the values passed by each job against this table.
+# Imports select the job independently of the receipt, even for identical bus settings.
+# Values are (address mask, SCL Hz).
+CLI_PROFILES = {
+    ("Arduino", "esp32s2", "default"): (1, 100000),
+    ("Arduino", "esp32s2", "boundary"): (8, 39063),
+    ("Arduino", "esp32s2", "bench"): (8, 400000),
+    ("Arduino", "esp32s3", "default"): (1, 100000),
+    ("Arduino", "esp32s3", "boundary"): (3, 1000),
+    ("Arduino", "esp32s3", "address"): (8, 100000),
+    ("Arduino", "esp32s3", "bench"): (8, 400000),
+    ("IDF", "esp32s2", "basic"): (1, 100000),
+    ("IDF", "esp32s2", "address"): (8, 100000),
+    ("IDF", "esp32s3", "basic"): (1, 100000),
+    ("IDF", "esp32s3", "two-address"): (3, 100000),
+    ("IDF", "esp32s3", "address"): (8, 100000),
+    ("IDF", "esp32s3", "bench"): (8, 400000),
+}
+
+# Earlier S2 boundary jobs selected 0x48. The local 74fb5da S3 address
+# build ran at 400 kHz. Scope these exceptions to the exact linked ELFs
+# recorded in docs/firmware-cli-handoff.md.
+EARLY_S2_BOUNDARY = {
+    "b56c9eb962c737bf2c26b1bee6ad6b044ba8dd57c87926a875cc04ba870f3ba2",
+    "2cfd64e002f13a78d3a9b86f946a08fd96005f6639936b2e83c77f9a5d3812da",
+    "219cd433b0f5bc4d1f3841dddb593fd7f8b5bf0807fe57bb2555c82e8c126521",
+    "e39b9b9d0a6abf85d7c17ee683ff1b8941cd6ead9f55ae6f89ab0c8de9ed7162",
+}
+EARLY_S3_ADDRESS_400 = "4de308a511779fc65fcb8d7d75681c405c714ccf0396229354b1d29af15f4f1b"
+
+
+def verify_build_profile(row, backend, profile, protocol=1):
+    """Check a linked CLI receipt against the selected build job."""
+    job = (backend, row["target"], profile)
+    expected = CLI_PROFILES.get(job)
+    if row["elf_sha256"] in EARLY_S2_BOUNDARY:
+        expected = (1, 39063) if protocol == 1 and job == ("Arduino", "esp32s2", "boundary") else None
+    elif row["elf_sha256"] == EARLY_S3_ADDRESS_400:
+        expected = (8, 400000) if protocol == 1 and job == ("Arduino", "esp32s3", "address") else None
+    if (row["protocol"] != protocol or row["backend"] != backend or row["profile"] != profile
+            or expected != (row["address_mask"], row["bus_hz"])):
+        raise ValueError("CLI protocol, backend, profile, address mask or rate differs from build definitions")
+    if protocol == 1 and set(row["route_classes"]) not in ({"observe", "volatile-cycle"}, set(V1_CLASSES)):
+        raise ValueError("invalid image route classes for build definitions")
+
+
+def _check_linked_profile(image, row, elf):
+    """Only the board configuration can attest to the selected protocol and adapter permissions."""
+    if row["protocol"] == 1:
+        if PROFILE_TAG in image or (elf is not None and PROFILE_TAG in elf):
+            raise ValueError("linked CLI profile cannot be admitted as protocol 1")
+        return
+    fields = ("protocol", "backend", "target", "profile", "address_mask", "bus_hz")
+    classes = row["route_classes"]
+    values = [str(row[key]) for key in fields] + [",".join(sorted(classes))]
+    tag = PROFILE_TAG + ":".join(values).encode("ascii") + b"\0"
+    if image.count(PROFILE_TAG) != 1 or tag not in image:
+        raise ValueError("missing, ambiguous or mismatched linked CLI profile")
+    # Debug information may repeat the same declaration. Reject conflicting tags.
+    if elf is not None and (tag not in elf or elf.count(PROFILE_TAG) != elf.count(tag)):
+        raise ValueError("linked CLI profile differs between ELF and BIN")
+    # Grammar strings are shared even when a route is disabled. Their presence
+    # is necessary for the declared commands but never enables a capability.
+    image = image.replace(tag, b"\0")
+    commands = {"observe": ("unique-id", "adopt", "power-on-image", "compare-defaults"),
+                "volatile-cycle": ("cycle", "oneshot"), "trigger-only": ("trigger-only",),
+                "addressed-reset": ("reset", "reset-unverified"), "retained-temp": ("read-retained",)}
+    for name in classes:
+        for command in commands.get(name, ()):
+            if command.encode("ascii") + b"\0" not in image:
+                raise ValueError(f"linked CLI lacks command {command}")
+
+
+def verify_bin(image, target, source, elf_sha256, cli, *, record=None, elf=None):
     """Verify the descriptor, clean source stamp and esptool trailer of an unsigned BIN."""
     if image[:1] != b"\xe9" or int.from_bytes(image[12:14], "little") != CHIP_IDS[target]:
         raise ValueError(f"image header does not identify {target}")
@@ -23,6 +99,7 @@ def verify_bin(image, target, source, elf_sha256, cli, *, trace=None):
         raise ValueError("application descriptor does not match the linked ELF")
     if image[23] != 1 or hashlib.sha256(image[:-32]).digest() != image[-32:]:
         raise ValueError("missing or invalid appended BIN SHA-256")
+    image = image[:-32]
     stamp = source.encode("ascii")
     if stamp + b"\0" not in image or stamp + b"-dirty\0" in image:
         raise ValueError("image lacks the clean source revision")
@@ -30,9 +107,11 @@ def verify_bin(image, target, source, elf_sha256, cli, *, trace=None):
         for field in (b"route_may_clear", b"ready_at_admission", b"write_attempts"):
             if field + b"\0" not in image:
                 raise ValueError(f"image lacks CLI field {field.decode()}")
-        if trace is not None:
+        if record is not None:
+            _check_linked_profile(image, record, elf)
+            trace = "trace" in record["route_classes"]
             for marker in (b"trace-ready", b"trace-page", b"trace-release", b"max_separation_us"):
-                if (marker + b"\0" in image) != trace:
+                if (trace or record["protocol"] == 1) and (marker + b"\0" in image) != trace:
                     raise ValueError(f"trace class disagrees with binary marker {marker.decode()}")
 
 
@@ -53,13 +132,16 @@ def _check_record(row):
         raise ValueError("unsupported CLI backend or target")
     if not isinstance(row["profile"], str) or not re.fullmatch(r"[a-z0-9][a-z0-9_-]*", row["profile"]):
         raise ValueError("invalid CLI profile name")
-    for key, low, high in (("protocol", 1, 1), ("address_mask", 1, 15), ("bus_hz", 1, 400000)):
+    for key, low, high in (("protocol", 1, 2), ("address_mask", 1, 15), ("bus_hz", 1, 400000)):
         if type(row[key]) is not int or not low <= row[key] <= high:
             raise ValueError(f"invalid image {key}")
     classes = row["route_classes"]
+    supported = V1_CLASSES if row["protocol"] == 1 else CLI_CLASSES
     if (not isinstance(classes, list) or "observe" not in classes
-            or any(name not in CLI_CLASSES for name in classes) or len(set(classes)) != len(classes)):
+            or any(name not in supported for name in classes) or len(set(classes)) != len(classes)):
         raise ValueError("invalid image route classes")
+    if row["protocol"] == 2:
+        verify_build_profile(row, row["backend"], row["profile"], 2)
 
 
 def _parse_inventory(raw):
@@ -109,7 +191,7 @@ def append_record(path, row):
 
 
 class TraceUnavailable(ValueError):
-    """The selected historical image has no verified trace route."""
+    """The selected image has no verified trace route."""
 
 
 def profile_mutation(args):
@@ -128,18 +210,28 @@ def selects_reset(args):
     return getattr(args, "reset_unverified", False) or "reset" in (getattr(args, "campaign", None) or ())
 
 
-def check_reset_image(args, image):
-    if not selects_reset(args):
-        return
+def check_image_routes(args, image):
+    """Enforce image scope before port open and before the first session request."""
     classes = image["route_classes"]
-    # Historical verified reset is part of the v1 volatile campaign. It cannot issue reset-unverified.
-    if not getattr(args, "reset_unverified", False):
-        if not {"observe", "volatile-cycle"}.issubset(classes):
-            raise ValueError("verified reset requires observation and volatile-cycle routes")
-        if image["protocol"] == 1:
-            return
-    if image["protocol"] != 2 or not {"observe", "addressed-reset"}.issubset(classes):
-        raise ValueError("addressed reset requires a protocol 2 image with observe and addressed-reset")
+    if "observe" not in classes:
+        raise ValueError("selected image lacks the observe class")
+    if (getattr(args, "trace_sweep", None) or getattr(args, "avg_timing", None) == "trace") and "trace" not in classes:
+        raise TraceUnavailable("the selected image has no qualified trace route")
+    if profile_mutation(args) and "volatile-cycle" not in classes:
+        raise ValueError("volatile-cycle route is outside the accepted image")
+    # Historical verified reset is part of the v1 volatile campaign.
+    if selects_reset(args) and (image["protocol"] != 1 or getattr(args, "reset_unverified", False)):
+        if image["protocol"] != 2 or "addressed-reset" not in classes:
+            raise ValueError("addressed reset requires a protocol 2 image with observe and addressed-reset")
+    trigger = getattr(args, "trigger_only", None)
+    retained = getattr(args, "retained_temp", False)
+    if trigger or retained or getattr(args, "adopt", None) or getattr(args, "power_on_image", None):
+        if image["protocol"] != 2:
+            raise ValueError("selected operation requires a protocol 2 observation image")
+        if retained and "retained-temp" not in classes:
+            raise ValueError("selected image lacks the retained-temp class")
+        if trigger and "trigger-only" not in classes:
+            raise ValueError("selected image lacks the trigger-only class")
 
 
 def accepted_image(args, inventory=INVENTORY):
@@ -152,17 +244,9 @@ def accepted_image(args, inventory=INVENTORY):
             or not 0x48 <= args.address <= 0x4b or not row["address_mask"] & (1 << (args.address - 0x48))
             or args.route != "direct"):
         raise ValueError("source, target, bus rate, route or address differs from the accepted image")
-    # Protocol-v1 images carry every volatile setter route under the volatile-cycle class.
     image = args.image.read_bytes()
     if hashlib.sha256(image).hexdigest() != row["bin_sha256"]:
         raise ValueError("selected application BIN SHA-256 differs from the accepted image")
-    verify_bin(image, row["target"], row["source"], row["elf_sha256"], cli=True, trace="trace" in row["route_classes"])
-    if (getattr(args, "trace_sweep", None) or getattr(args, "avg_timing", None) == "trace") and "trace" not in row["route_classes"]:
-        raise TraceUnavailable("the selected image has no qualified trace route")
-    if profile_mutation(args) and "volatile-cycle" not in row["route_classes"]:
-        raise ValueError("volatile-cycle route is outside the accepted image")
-    check_reset_image(args, row)
-    if getattr(args, "trigger_only", None) and (row["protocol"] != 2 or
-            not {"observe", "trigger-only"}.issubset(row["route_classes"])):
-        raise ValueError("trigger-only requires a protocol 2 image with observe and trigger-only")
+    verify_bin(image, row["target"], row["source"], row["elf_sha256"], cli=True, record=row)
+    check_image_routes(args, row)
     return {**row, "inventory_sha256": hashlib.sha256(raw).hexdigest(), "path": str(args.image.resolve())}

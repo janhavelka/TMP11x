@@ -68,6 +68,7 @@ class SerialTests(unittest.TestCase):
         payload[32:36] = bytes.fromhex("3254cdab")
         payload[0xb0:0xd0] = bytes.fromhex(self.elf)
         payload.extend(self.firmware.encode() + b"\0route_may_clear\0ready_at_admission\0write_attempts\0")
+        self.payload = payload
         image.write_bytes(payload + sha256(payload).digest())
         self.handoff.write_text("test firmware handoff")
         inventory = self.root / "docs" / "accepted-images.json"
@@ -86,6 +87,50 @@ class SerialTests(unittest.TestCase):
                      "--build", self.elf, "--target", "esp32s2", "--image", str(image), "--timeout", "2",
                      "--output", str(self.root / "raw")]
         self.args = hil.parser().parse_args(self.argv)
+
+    def install_v2(self, *classes):
+        routes = ["observe", *classes]
+        payload = self.payload + b"unique-id\0adopt\0power-on-image\0compare-defaults\0cycle\0oneshot\0"
+        payload.extend(b"trigger-only\0reset\0reset-unverified\0read-retained\0")
+        payload.extend(b"trace-ready\0trace-page\0trace-release\0max_separation_us\0")
+        payload.extend(b"TMP11X-CLI:2:Arduino:esp32s2:default:1:100000:" + ",".join(sorted(routes)).encode() + b"\0")
+        self.args.image.write_bytes(payload + sha256(payload).digest())
+        row, = json.loads(hil.INVENTORY.read_text())
+        row.update(protocol=2, route_classes=routes, bin_sha256=hil.digest(self.args.image))
+        hil.INVENTORY.write_text(json.dumps([row]))
+
+    def test_v2_image_intersections_before_open(self):
+        self.original.write_bytes(grant({**FIELDS, "exclusive": "yes",
+                                         "campaigns": "observe,volatile,volatile-cycle,addressed-reset"}))
+        self.install_v2()
+        for options in ([], ["--adopt", *ADOPT], ["--power-on-image", *WITNESS]):
+            self.assertEqual(hil.accepted_image(hil.parser().parse_args(self.argv + options))["protocol"], 2)
+        with patch.object(hil, "open_port") as opened:
+            for options, missing, other in (
+                    (["--adopt", *ADOPT, "--retained-temp"], "retained-temp", ["trigger-only"]),
+                    (["--adopt", *SHUTDOWN, "--trigger-only", "quiescent"], "trigger-only", ["volatile-cycle"]),
+                    (["--reset-unverified"], "addressed-reset", ["volatile-cycle"]),
+                    (["--campaign", "reset"], "addressed-reset", ["volatile-cycle"]),
+                    (["--campaign", "reset"], "volatile-cycle", ["addressed-reset"]),
+                    (["--trial-cycle", "2"], "volatile-cycle", ["trigger-only"])):
+                with self.subTest(options=options, missing=missing):
+                    self.install_v2(*other)
+                    with contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(hil.main(self.argv + options), 2)
+                    self.assertIn(missing, json.loads(out.getvalue())["reason"])
+                    self.install_v2(*other, missing)
+                    row = hil.accepted_image(hil.parser().parse_args(self.argv + options))
+                    self.assertIn(missing, row["route_classes"])
+            self.install_v2("volatile-cycle")
+            self.args.trace_sweep = "guarded"
+            with self.assertRaises(hil.TraceUnavailable):
+                hil.accepted_image(self.args)
+            self.install_v2("trace")
+            with self.assertRaisesRegex(hil.Blocked, "volatile-cycle"):
+                hil.accepted_image(self.args)
+            self.args.trace_sweep = "bind-only"
+            hil.accepted_image(self.args)
+            opened.assert_not_called()
 
     def test_exact_grant_or_visible_message(self):
         for raw in (grant(FIELDS), json.dumps({**FIELDS, "address": 72, "campaigns": ["observe"]}).encode()):
@@ -174,9 +219,9 @@ class SerialTests(unittest.TestCase):
                 with self.assertRaises(hil.Blocked):
                     hil.check_grant(source, args, json.dumps({**review, **change}).encode())
             with self.assertRaisesRegex(ValueError, "addressed-reset"):
-                hil.check_reset_image(args, {"protocol": 2, "route_classes": ["observe", "volatile-cycle"]})
+                hil.check_image_routes(args, {"protocol": 2, "route_classes": ["observe", "volatile-cycle"]})
             with self.assertRaises(ValueError):
-                hil.check_reset_image(args, {"protocol": 2, "route_classes": ["addressed-reset"]})
+                hil.check_image_routes(args, {"protocol": 2, "route_classes": ["addressed-reset"]})
             if args.campaign:
                 self.assertEqual(hil.accepted_image(args)["protocol"], 1)
             else:
@@ -200,8 +245,8 @@ class SerialTests(unittest.TestCase):
                           ["--power-on-image", *WITNESS], ["--repeat", "2"], ["--soak-watch", "1"]):
                 with contextlib.redirect_stdout(io.StringIO()):
                     self.assertEqual(hil.main(dry + extra), 2)
-            image = {"protocol": 2, "route_classes": ["observe", "addressed-reset"], "address_mask": 1}
-            with patch.object(hil, "accepted_image", return_value=image), contextlib.redirect_stdout(io.StringIO()), \
+            self.install_v2("addressed-reset")
+            with contextlib.redirect_stdout(io.StringIO()), \
                     patch.object(hil.restoration, "outstanding", return_value=[(self.root, {"baseline_sha256": "open"})]):
                 self.assertEqual(hil.main(self.argv + ["--reset-unverified"]), 2)
             opened.assert_not_called()
@@ -218,7 +263,7 @@ class SerialTests(unittest.TestCase):
             body = " ".join(tokens).replace("host-fixture", self.firmware).replace("scripted", self.elf)
             raw = body.replace("target=native", "target=esp32s2").encode()
             records.append(raw + b" *" + checksum(raw) + b"\n")
-        image = {"protocol": 2, "route_classes": ["observe", "addressed-reset"], "address_mask": 1}
+        self.install_v2("addressed-reset")
         prose = b"Exclusive TMP117 volatile and observe scope, one unverified addressed reset."
         review = self.root / "review.json"
         scope = {**FIELDS, "exclusive": True, "campaigns": ["observe", "volatile", "addressed-reset"]}
@@ -239,7 +284,7 @@ class SerialTests(unittest.TestCase):
             with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
                     patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
                     patch.object(hil.secrets, "randbelow", return_value=54), patch.object(hil, "open_port", return_value=port), \
-                    patch.object(hil, "accepted_image", return_value=image), contextlib.redirect_stdout(io.StringIO()) as out:
+                    contextlib.redirect_stdout(io.StringIO()) as out:
                 rc = hil.main(self.argv + ["--reset-unverified", "--grant-interpretation", str(review)])
             summary = json.loads(Path(json.loads(out.getvalue())["summary"]).read_text())
             self.assertEqual(rc, 2 if withdraw else 0, summary.get("error"))
@@ -507,7 +552,7 @@ class SerialTests(unittest.TestCase):
 
             with patch.object(port, "write", slow_write), patch.object(loop, "time", lambda: clock() + elapsed):
                 with self.assertRaises(asyncio.TimeoutError):
-                    await hil.run_session(self.args, wire, {"image": {"protocol": 1}}, self.root, lambda: None)
+                    await hil.run_session(self.args, wire, {"image": hil.accepted_image(self.args)}, self.root, lambda: None)
 
         asyncio.run(run())
         intent, accepted = (json.loads(line) for line in transcript.getvalue().splitlines())
@@ -708,6 +753,8 @@ class SerialTests(unittest.TestCase):
         wire = hil.SerialWire(port, io.StringIO())
         summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN",
                    "image": {"address_mask": 1, "protocol": protocol, "route_classes": ["observe"]}}
+        if trial_cycle is not None or campaign:
+            summary["image"]["route_classes"].append("volatile-cycle")
         if trace_caps is not None:
             args.trace_sweep = "guarded"
             args.trace_plan = {"cells": [{"limits": {"max_clock_us": 10}, "interval_us": 1000}]}

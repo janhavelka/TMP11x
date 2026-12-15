@@ -47,6 +47,11 @@ the library target. The source archive can carry standalone examples alongside
 the library. Test doubles, host scripts and vendor PDFs stay in the development
 checkout. [Native testing](testing.md), [toolchain and package plan](toolchain-and-package-plan.md).
 
+The [image checker and serial runner](firmware-cli-handoff.md#protocol-2-receipts)
+share the build profile table and BIN validation. V2 admission requires a
+linked board declaration because the CLI command table includes disabled
+routes. The runner checks image classes and fixture authorization separately.
+
 ## Which code decides each register action
 
 The private `src/ModelDescriptor.h` holds the two model profiles and declares

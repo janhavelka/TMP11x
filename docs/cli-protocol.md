@@ -5,7 +5,8 @@ The host fixture and the Arduino and native ESP-IDF consoles run the same C++17 
 ## Runner protocol selection
 
 The Python runner uses the admitted image's protocol for bootstrap, later
-commands and reconnects. All currently admitted images use v1. The Python
+commands and reconnects. It checks [v2 image declarations](firmware-cli-handoff.md#protocol-2-receipts)
+before opening the port. All currently admitted images use v1. The Python
 framing functions default to v1 for existing callers and accept an explicit
 integer `protocol=2` for offline v2 testing.
 

@@ -457,11 +457,63 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_firmware_image.py`, `python -B tools/test_check_package.py` | Six-model ledger, 35 ledger regressions, nine image checks and nine package regressions passed. |
 | `python -B scripts/check_promptset.py`, `git diff --check HEAD` | 70 stages and whitespace passed. |
 
+## Protocol 2 image admission
+
+The previous request matched all 40 paths and the subject of
+`46eedfaa639a3d82530f965cef45528784f0cd4a` over `f1b6806`.
+Wrapper receipt `20261215-014222-native-39268` passed 57/57 on those
+edits. The run log records commit at 01:43:59 and main equal to
+origin/main at 01:44:02 Prague time. The checks below cover edits over
+`46eedfa`. No deferred changes. The unrelated local settings file stayed
+outside the work.
+
+The [shared parser](../../examples/common/Tmp11xCli.cpp) contains v2
+commands even when [Arduino](../../examples/arduino/main.cpp) and
+[native IDF](../../examples/esp_idf/basic/main/main.cpp) select the v1
+default. Both still use an empty `BusFrames` policy. A string search
+alone could falsely qualify the retained receive path. The clean local
+TMP1x2 checkout remained at `0d5b1ab`. Its firmware identity check
+does not establish these TMP11x capabilities. This slice changes no
+register actions or silicon assumptions.
+
+For `hil-runner-v2`, the [checker](../../tools/check_firmware_image.py)
+uses the [shared image definitions](../../tools/hil_tmp11x_images.py)
+for the 13 jobs and five v1 ELF exceptions. Protocol 2 requires independent
+job and class selection at creation and first import. The
+[linked declaration](../firmware-cli-handoff.md#protocol-2-receipts)
+binds both files to the same job, mask, rate and classes. The
+[flash checker](../../tools/check_fixture_flash.py) validates the same
+bytes it hashed. The [serial runner](../../tools/hil_tmp11x_serial.py)
+checks the BIN and enforces image classes before port open, then checks
+the classes again before bootstrap. V1 verified reset retains its
+volatile-cycle route and the named reset grant. No image grants an action.
+The [inventory](../accepted-images.json) remains unchanged.
+
+Python 3.12.10, CMake 4.0.1 and MinGW GCC 15.1.0. Repeated the two
+[Release build commands](#unverified-addressed-reset) above, including the
+header checks. Added the image suite to the focused test selection.
+
+```powershell
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep|sync_api_cpp|register_transport_cpp|arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp|trigger_cpp|unverified_reset_cpp|reset_outcomes_cpp|reset_cpp|configuration_jobs_cpp|adoption_cpp|programming_cpp|power_on_image_cpp|firmware_image_regressions)$' --output-on-failure --no-tests=error
+```
+
+| Focused check | Result |
+| --- | --- |
+| Release commands above | 17 executable targets and header checks built. 24/24 passed. Logs under `build/p61/inventory-{build,headers,ctest}.log`. |
+| `python -B tools/test_check_firmware_image.py` | 12 passed. All 52 v1 rows checked, four with trace. Synthetic v2 tests cover missing and conflicting declarations, protocol substitution, mismatched job settings or classes, first import, a mixed inventory and flash manifest refusal. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py` | 70 and 48 passed. Narrow v2 classes block disallowed actions even with a matching grant. The reset replay now uses a synthetic BIN and inventory through the real image selector. |
+| `python -B build/p61/inventory-v2/checked-replay.py`, `python -B build/p61/inventory-v2/history.py` | Replayed the [earlier checks](#receipt-import) in a separate directory. All 13 stage 60 receipts matched byte for byte. Seven historical S3 imports matched, including two records extracted from the inventory. No new firmware links. |
+| `python -B tools/check_fixture_flash.py <dir> <backend> <profile> 47de01bbf27e56115a9bc16c66d6ec6cc711f695` | Four archived Arduino and IDF address and bench sets under `build/p69/ci-47de01b` passed. Digests in `build/p61/inventory-v2/flash.log`. |
+| `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version`, `python -B tools/check_doxygen.py` | 14 pinned PDF hashes matched. Managed PlatformIO 6.2.0. Doxygen 1.13.2 passed 140 pages, anchors and local links. |
+| `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | Six-model ledger, 35 ledger regressions and nine package regressions passed. |
+| `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | 70 stages, 40 regressions and whitespace passed. |
+
 ## Remaining work
 
-Next, extend image receipt validation and runner admission together for
-protocol 2. Bind the declared classes to the actual profile and linked
-capabilities. Preserve historical v1 rows, including stage 69 trace images.
+Next, derive the linked declaration and protocol from the Arduino and
+IDF board settings and verify the corresponding jobs. Keep optional
+permissions off by default. Only synthetic tests qualify the v2 format
+so far. Preserve historical v1 rows, including stage 69 trace images.
 Both `hil-runner-v2` and `cli-full-features` remain open, including
 dedicated firmware, grant intersections, per-unit reservations, transcripts
 and forbidden-transfer tests. Full native, UBSan trap, package, firmware

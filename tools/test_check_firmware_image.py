@@ -11,11 +11,17 @@ import tempfile
 from types import SimpleNamespace
 import unittest
 
-from check_firmware_image import verify_build_profile
-from hil_tmp11x_images import INVENTORY, accepted_image, load_inventory
+from hil_tmp11x_images import INVENTORY, accepted_image, load_inventory, verify_build_profile
 
 ROOT = Path(__file__).resolve().parents[1]
 TRACE_ROUTES = ["--route-class", "observe", "--route-class", "volatile-cycle", "--route-class", "trace"]
+V2_ROUTES = ["observe", "volatile-cycle", "trace", "addressed-reset", "trigger-only", "retained-temp"]
+V2_TAG = (b"TMP11X-CLI:2:IDF:esp32s3:address:8:100000:"
+          b"addressed-reset,observe,retained-temp,trace,trigger-only,volatile-cycle\0")
+
+
+def route_options(classes):
+    return [arg for name in classes for arg in ("--route-class", name)]
 
 
 def fixture_application(elf, revision):
@@ -41,6 +47,21 @@ def fixture_check(image):
             "--target", "esp32s3", "--revision", revision, "--cli"]
 
 
+def fixture_v2(image, tag=V2_TAG, *, elf_tag=None, omit=None):
+    """Keep the shared route table even for a missing or narrower board declaration."""
+    check = fixture_check(image)
+    elf = b"\x7fELFcli" + (tag if elf_tag is None else elf_tag)
+    payload = fixture_application(elf, "a" * 40)[1]
+    payload.extend(b"unique-id\0adopt\0power-on-image\0compare-defaults\0cycle\0oneshot\0"
+                   b"trigger-only\0reset\0reset-unverified\0read-retained\0")
+    if omit:
+        payload = payload.replace(omit + b"\0", b"")
+    payload.extend(tag)
+    image.with_suffix(".elf").write_bytes(elf)
+    image.write_bytes(payload + hashlib.sha256(payload).digest())
+    return [*check, "--backend", "IDF", "--profile", "address"]
+
+
 def fixture_table(entries):
     rows = b"".join(struct.pack("<HBBII16sI", 0x50aa, kind, sub, start, size, name, 0)
                     for kind, sub, start, size, name in entries)
@@ -53,7 +74,10 @@ class FirmwareImageTests(unittest.TestCase):
         rows = {r["elf_sha256"]: r for r in load_inventory(INVENTORY)}
         for row in rows.values():
             with self.subTest(elf=row["elf_sha256"]):
-                verify_build_profile(row, row["backend"], row["profile"])
+                verify_build_profile(row, row["backend"], row["profile"], row["protocol"])
+        historical = [row for row in rows.values() if row["protocol"] == 1]
+        self.assertEqual(len(historical), 52)
+        self.assertEqual(sum("trace" in row["route_classes"] for row in historical), 4)
         bench = rows["945c1d895de3c2689cd91bc0aa60cf3fefe555b792d859665d235a579922fb74"]
         self.assertEqual((bench["source"], bench["address_mask"], bench["bus_hz"], bench["backend"]),
                          ("0e3db4c7796a0e5312c30718352111b4325f0252", 8, 100000, "IDF"))
@@ -75,7 +99,7 @@ class FirmwareImageTests(unittest.TestCase):
             else:
                 continue
             with self.subTest(elf=row["elf_sha256"]), self.assertRaisesRegex(ValueError, "build definitions"):
-                verify_build_profile(changed, "Arduino", row["profile"])
+                verify_build_profile(changed, "Arduino", row["profile"], row["protocol"])
 
     def test_receipt_import_and_image_selection(self):
         build = ROOT / "build"
@@ -162,7 +186,7 @@ class FirmwareImageTests(unittest.TestCase):
                                     (["observe", "trace", "trace"], b"invalid image route classes"),
                                     (["observe", "trace", "unknown"], b"invalid choice")):
                 with self.subTest(classes=classes):
-                    options = [arg for name in classes for arg in ("--route-class", name)]
+                    options = route_options(classes)
                     result = subprocess.run([*create, *options], capture_output=True)
                     self.assertNotEqual(result.returncode, 0)
                     self.assertIn(reason, result.stderr)
@@ -213,6 +237,109 @@ class FirmwareImageTests(unittest.TestCase):
                     self.assertIn(b"build definitions", result.stderr)
                     self.assertFalse(inventory.exists())
 
+    def test_v2_creation_checks_linked_capabilities(self):
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "firmware.bin"
+            receipt = image.with_name("receipt.json")
+            create = ["--record", receipt, "--address-mask", "8", "--bus-hz", "100000"]
+            options = ["--protocol", "2", *route_options(V2_ROUTES)]
+            for tag, elf, omit in ((b"", None, None), (V2_TAG, b"", None), (b"", V2_TAG, None),
+                                   (V2_TAG, V2_TAG + V2_TAG.replace(b"IDF", b"Arduino"), None),
+                                   (V2_TAG * 2, None, None), (V2_TAG[:-1], None, None),
+                                   (V2_TAG.replace(b"IDF", b"Arduino"), None, None),
+                                   (V2_TAG.replace(b"address:", b"bench:"), None, None),
+                                   (V2_TAG.replace(b"esp32s3", b"esp32s2"), None, None),
+                                   (V2_TAG.replace(b":8:", b":1:"), None, None),
+                                   (V2_TAG.replace(b"100000", b"400000"), None, None),
+                                   (V2_TAG.replace(b"retained-temp,", b""), None, None),
+                                   (V2_TAG, None, b"trigger-only"), (V2_TAG, None, b"reset-unverified"),
+                                   (V2_TAG, None, b"max_separation_us"), (V2_TAG, None, b"read-retained"),
+                                   (V2_TAG, None, b"unique-id"), (V2_TAG, None, b"cycle")):
+                with self.subTest(tag=tag, elf=elf, omit=omit):
+                    check = fixture_v2(image, tag, elf_tag=elf, omit=omit)
+                    result = subprocess.run([*check, *create, *options], capture_output=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertFalse(receipt.exists())
+            check = fixture_v2(image)
+            for flags in (TRACE_ROUTES, ["--protocol", "1", *TRACE_ROUTES], ["--protocol", "2", *TRACE_ROUTES],
+                          [*options, "--route-class", "observe"]):
+                result = subprocess.run([*check, *create, *flags], capture_output=True)
+                self.assertNotEqual(result.returncode, 0)
+                self.assertFalse(receipt.exists())
+            # A matching tag cannot change the independent profile table.
+            check = fixture_v2(image, V2_TAG.replace(b"100000", b"400000"))
+            result = subprocess.run([*check, *create[:-1], "400000", *options], capture_output=True)
+            self.assertIn(b"build definitions", result.stderr)
+            self.assertFalse(receipt.exists())
+
+    def test_v2_first_import_and_runner_recheck(self):
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "firmware.bin"
+            receipt = image.with_name("receipt.json")
+            inventory = image.with_name("inventory.json")
+            check = fixture_v2(image)
+            options = ["--protocol", "2", *route_options(V2_ROUTES)]
+            subprocess.run([*check, "--record", receipt, "--address-mask", "8", "--bus-hz", "100000",
+                            *options], check=True, capture_output=True)
+            row, = load_inventory(receipt)
+            self.assertEqual(row["protocol"], 2)
+            self.assertEqual(row["route_classes"], V2_ROUTES)
+            args = SimpleNamespace(firmware=row["source"], target=row["target"], build=row["elf_sha256"],
+                                   image=image, address=0x4b, bus_hz=100000, route="direct", trial_cycle=None)
+            load = [*check, "--from-receipt", receipt, "--record", inventory]
+            for flags in ([], ["--protocol", "2"], options[:-2], [*options, "--route-class", "trace"],
+                          [*options, "--address-mask", "8"], [*options, "--bus-hz", "100000"]):
+                with self.subTest(flags=flags):
+                    self.assertNotEqual(subprocess.run([*load, *flags], capture_output=True).returncode, 0)
+                    self.assertFalse(inventory.exists())
+            for change in ({"protocol": 1, "route_classes": V2_ROUTES[:3]}, {"backend": "Arduino"},
+                           {"profile": "bench", "bus_hz": 400000}, {"address_mask": 1}, {"bus_hz": 400000},
+                           *({"route_classes": [r for r in V2_ROUTES if r != name]} for name in V2_ROUTES)):
+                with self.subTest(change=change):
+                    receipt.write_text(json.dumps([{**row, **change}]))
+                    result = subprocess.run([*load, *options], capture_output=True)
+                    self.assertEqual(result.returncode, 1, result.stderr)
+                    self.assertFalse(inventory.exists())
+                    with self.assertRaises(ValueError):
+                        accepted_image(args, receipt)
+            # Even matching the importer's classes to a narrowed receipt must fail against the link.
+            receipt.write_text(json.dumps([{**row, "route_classes": V2_ROUTES[:-1]}]))
+            self.assertIn(b"linked CLI profile", subprocess.run([*load, *options[:-2]], capture_output=True).stderr)
+            self.assertFalse(inventory.exists())
+            receipt.write_text(json.dumps([row]))
+            for _ in range(2):
+                subprocess.run([*load, "--protocol", "2", *route_options(reversed(V2_ROUTES))],
+                               check=True, capture_output=True)
+            self.assertEqual(load_inventory(inventory), [row])
+            self.assertEqual(accepted_image(args, inventory)["route_classes"], V2_ROUTES)
+
+    def test_v2_narrow_profile_alongside_v1(self):
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "firmware.bin"
+            receipt = image.with_name("receipt.json")
+            inventory = image.with_name("inventory.json")
+            inventory.write_bytes(INVENTORY.read_bytes())
+            tag = b"TMP11X-CLI:2:IDF:esp32s3:address:8:100000:observe\0"
+            check = [*fixture_v2(image, tag), "--protocol", "2", "--route-class", "observe"]
+            subprocess.run([*check, "--record", receipt, "--address-mask", "8", "--bus-hz", "100000"],
+                           check=True, capture_output=True)
+            load = [*check, "--record", inventory, "--from-receipt", receipt]
+            subprocess.run(load, check=True, capture_output=True)
+            row, = load_inventory(receipt)
+            self.assertEqual(load_inventory(inventory), [*load_inventory(INVENTORY), row])
+            # Even the matching import selector and a visible read-retained command cannot enable the adapter.
+            receipt.write_text(json.dumps([{**row, "route_classes": ["observe", "retained-temp"]}]))
+            prior = inventory.read_bytes()
+            result = subprocess.run([*load, "--route-class", "retained-temp"], capture_output=True)
+            self.assertIn(b"linked CLI profile", result.stderr)
+            self.assertEqual(inventory.read_bytes(), prior)
+
     def test_archived_idf_flash_set(self):
         revision = "a" * 40
         elf = b"\x7fELFcli"
@@ -246,6 +373,13 @@ class FirmwareImageTests(unittest.TestCase):
                             *TRACE_ROUTES],
                            check=True, capture_output=True)
             check = [sys.executable, "-B", ROOT / "tools/check_fixture_flash.py", out, "IDF", "address", revision]
+            receipt = out / "image-receipt.json"
+            original = receipt.read_bytes()
+            receipt.write_bytes(original.replace(b'"protocol": 1', b'"protocol": 2'))
+            refused = subprocess.run([*check, "--record"], capture_output=True)
+            self.assertIn(b"linked CLI profile", refused.stderr)
+            self.assertFalse((out / "flash-set.json").exists())
+            receipt.write_bytes(original)
             subprocess.run([*check, "--record"], check=True, capture_output=True)
             subprocess.run(check, check=True, capture_output=True)
             self.assertNotEqual(subprocess.run([*check[:-2], "bench", revision], capture_output=True).returncode, 0)
@@ -310,9 +444,10 @@ class FirmwareImageTests(unittest.TestCase):
             path.write_bytes(b"[" * 11000 + b"]" * 11000)
             with self.assertRaisesRegex(ValueError, "nesting limit"):
                 load_inventory(path)
-            for key, value in (("protocol", 2), ("protocol", True), ("bus_hz", 0), ("address_mask", 16),
+            for key, value in (("protocol", 3), ("protocol", True), ("protocol", 2.0), ("bus_hz", 0), ("address_mask", 16),
                                ("source", "bad"), ("elf_sha256", 1), ("bin_sha256", None),
-                               ("backend", "minimal"), ("route_classes", ["observe", "bus-wide"])):
+                               ("backend", "minimal"), ("route_classes", ["observe", "bus-wide"]),
+                               *(("route_classes", ["observe", name]) for name in V2_ROUTES[3:])):
                 path.write_text(json.dumps([{**row, key: value}]))
                 with self.subTest(key=key, value=value), self.assertRaises(ValueError):
                     load_inventory(path)

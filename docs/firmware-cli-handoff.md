@@ -40,7 +40,7 @@ route or, on v2, also requires `addressed-reset`. Both paths require
 `observe`, `volatile`, `addressed-reset` and exclusive access in the grant.
 Neither an image declaration nor a previous volatile trial authorizes reset.
 
-Use the session header or passive session-zero `version` bootstrap. Match `protocol=1`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
+Use the session header or passive session-zero `version` bootstrap. Match the inventory's `protocol`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
 
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
 
@@ -67,7 +67,7 @@ python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revis
 
 The [checker](../tools/check_firmware_image.py) verifies the selected job,
 address mask, SCL rate and route classes on receipt creation and import.
-Keep its profile table in sync with the [Arduino workflow](../.github/workflows/ci.yml)
+Keep the [shared profile table](../tools/hil_tmp11x_images.py) in sync with the [Arduino workflow](../.github/workflows/ci.yml)
 and [IDF builds](../scripts/ci_idf.py). Four earlier S2 boundary builds used
 mask 1 and the [74fb5da S3 address build](#arduino-s3-400-khz-bench-image-at-74fb5da)
 used 400 kHz. Only their exact ELF hashes qualify for those settings.
@@ -75,7 +75,43 @@ Import also checks the linked files, clean source stamp, target, embedded ELF
 identity, CLI markers and BIN trailer before appending. Review the inventory
 diff. Reimporting an identical record is safe.
 
-The latest hosted checkpoint linked seven CLI and five compatibility images on
+### Protocol 2 receipts
+
+The checker defaults to protocol 1 for the existing commands. For v2,
+pass `--protocol 2` and repeat `--route-class` for the job's full class
+list on **both** creation and import. Get these values from the reviewed
+build settings. On import the job selectors must agree with the receipt.
+The profile table supplies the expected mask and rate. Pass `--address-mask`
+and `--bus-hz` only when creating the receipt. The five historical ELF
+exceptions apply only to v1.
+
+The board must derive a NUL-terminated ASCII declaration from the same
+settings that select `Platform::protocol`, the target, adapter permissions
+and exposed routes. Keep it in the linked ELF and exactly once in the
+application BIN. The layout uses decimal mask and Hz and an ASCII-sorted
+list of distinct class names. For example, the synthetic observation test uses
+
+```text
+TMP11X-CLI:2:IDF:esp32s3:address:8:100000:observe
+```
+
+The fields after the prefix are protocol, backend, target, profile, mask,
+rate and comma-separated classes. Every image needs `observe`. The current
+v2 checker also accepts `volatile-cycle`, `trace`, `trigger-only`,
+`addressed-reset` and `retained-temp` independently. Declare `retained-temp`
+only when the board enables that receive path. Shared command strings
+can remain linked when an operation is disabled. They cannot establish
+the selected protocol or grant access to a route.
+
+The checker compares the declaration across both files. The serial runner
+checks the selected BIN again before port open and checks the requested
+classes again before bootstrap. Live capability and fixture grant checks
+still apply. Only synthetic tests exercise this format so far. The
+[accepted inventory](accepted-images.json) contains only v1 applications.
+
+### Earlier builds
+
+The stage 43 hosted checkpoint linked seven CLI and five compatibility images on
 `208715c`. [Stage 43 image receipts](#hosted-images-at-208715c)
 
 All seven protocol-v1 profiles linked from clean source at `64115f5702c74998560db733f97045cfffbb77ae`. Each application BIN embeds that source revision and its ELF digest. The four Arduino profiles use managed PlatformIO Core 6.2.0, pioarduino 55.03.311 and Arduino 3.3.11. The three native profiles use ESP-IDF 5.5.5. Both use Espressif GCC 14.2.0 (20260121). [Stage 55 acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance)

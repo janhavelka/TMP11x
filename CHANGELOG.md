@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+The firmware checker and serial runner now validate protocol 2 receipts
+against the linked board profile and route classes. All 52 accepted v1
+images retain their existing classes, including four with trace support.
+
 Added `reset-unverified` to the v2 host CLI and runner.
 `resetUnverified(ResetEvidence&)` preserves preflight reads and physical
 issuance across errors. A change of compatible revision now stops either

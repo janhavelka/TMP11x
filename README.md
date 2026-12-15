@@ -68,6 +68,9 @@ The same console supports retained jobs, finite watch and passive transfer count
 [Board wiring and transport limits](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md) and
 [Firmware image identities](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md).
 
+All admitted board images use v1. The runner checks
+[v2 image capabilities](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md#protocol-2-receipts)
+before opening a serial port.
 The host fixture also supports `--protocol 2`. Its `unique-id` command
 reads the [current EEPROM shadows](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-observations.md#raw-unique-id-words).
 Their contents can change and cannot authenticate a unit.

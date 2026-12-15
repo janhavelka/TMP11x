@@ -49,11 +49,14 @@ def describe(directory, backend, profile, revision):
             raise ValueError("IDF flasher arguments disagree with the S3 fixture layout")
 
     records = {}
+    linked = {}
     for path in files:
         data = (directory / path).read_bytes()
         if not data:
             raise ValueError(f"empty build artifact {path}")
         records[path] = {"size": len(data), "sha256": sha256(data).hexdigest()}
+        if path in (app, name + ".elf"):
+            linked[path] = data
         if path in offsets:
             records[path]["offset"] = hex(offsets[path])
     if records[table]["sha256"] != TABLE_DIGEST[backend]:
@@ -63,8 +66,8 @@ def describe(directory, backend, profile, revision):
     elf_sha256 = records[name + ".elf"]["sha256"]
     if elf_sha256 != rows[0]["elf_sha256"] or records[app]["sha256"] != rows[0]["bin_sha256"]:
         raise ValueError("image receipt does not match the linked ELF and application")
-    image = (directory / app).read_bytes()
-    verify_bin(image, "esp32s3", revision, elf_sha256, cli=True, trace=True)
+    image = linked[app]
+    verify_bin(image, "esp32s3", revision, elf_sha256, cli=True, record=rows[0], elf=linked[name + ".elf"])
     loader = (directory / boot).read_bytes()
     if (len(loader) < 56 or loader[0] != 0xe9 or loader[12:14] != b"\x09\x00"
             or loader[23] != 1 or loader[-32:] != sha256(loader[:-32]).digest()):
