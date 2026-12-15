@@ -7,6 +7,7 @@ import io
 import json
 import os
 from pathlib import Path
+import re
 import sys
 import tempfile
 from types import SimpleNamespace
@@ -20,7 +21,9 @@ from test_hil_serial import grant
 from test_check_firmware_image import fixture_program, PROGRAM_ROUTES
 from check_fixture_flash import describe
 from hil_tmp11x_power_on import WITNESS
-from hil_tmp11x_program_serial import _admitted, _finish, _program, _reservation, finish_pending, verify_boot
+from hil_tmp11x_program_serial import (
+    _admitted, _finish, _program, _reservation, finish_pending, program_and_restore, verify_boot,
+)
 from hil_tmp11x_restoration import encoded
 
 
@@ -73,7 +76,7 @@ class Port:
         self.is_open = False
 
 
-class SerialBoot(unittest.TestCase):
+class SerialFixture(unittest.TestCase):
     def setUp(self):
         work = tempfile.TemporaryDirectory(dir=ROOT / "build")
         self.addCleanup(work.cleanup)
@@ -315,6 +318,84 @@ class SerialBoot(unittest.TestCase):
         self.assertIn(old, " ".join(lines))
         self.responses[req] = b"".join(frame(body.replace(old, new)) for body in lines)
 
+    def wrap_clock(self, origin):
+        ticks = re.compile(r"\b(at|last_at|first_at|last_config_at|guard_at|last_possible_write_ms|next_poll_at)=(\d+)")
+
+        def shift(match):
+            return f"{match[1]}={(int(match[2]) - origin) % 2**32}"
+
+        for i, reply in enumerate(self.responses):
+            self.responses[i] = b"".join(frame(ticks.sub(shift, line.decode().split(" *")[0]))
+                                         for line in reply.splitlines())
+
+    def paired_frames(self, mask, profiles, *, skip=False):
+        # Record actual Q2/R2 bytes on private fixture pipes. Keep the
+        # fixture's first-use exchange completely outside the serial double.
+        self.responses = [self.port.reply]
+        self.port.after_write = self.respond
+        requests = []
+
+        async def record():
+            async with native.runner.compiled_fixture(native.EXE, self.args.model, self.args.library, protocol=2,
+                                                      direct_program=True, program_mask=mask, program_pair=True) as session:
+                challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
+                await session._send(frame("A2 " + challenge[3:] + " 12 provision 1 CLEAN"))
+                await session.connect()
+                # The bench accepts a power event only on its second boot.
+                # Start it CLEAN before recording any of the serial requests.
+                session = await native.program._bench_restart(session)
+                challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
+                await session._send(frame("A2 " + challenge[3:] + " 37 open 1 CLEAN"))
+                await session.connect()
+
+                async def request(cmd):
+                    wire = frame(f"Q2 37 {len(self.responses)} {cmd}")
+                    requests.append(wire)
+                    await session._send(wire)
+                    lines = []
+                    while True:
+                        line = await session.reader.readline()
+                        row = session.decoder.decode_line(line)
+                        lines.append(line)
+                        if row["type"] == "end":
+                            self.responses.append(b"".join(lines))
+                            return row["status"]
+
+                for cmd in ("caps", "job auto 0", "xfer"):
+                    self.assertEqual(await request(cmd), "OK")
+                image = "power-on-image " + " ".join(WITNESS)
+                for token, settings in enumerate(profiles, 1):
+                    for cmd in (image, "xfer", "job start program 30000 " + settings, "xfer"):
+                        self.assertEqual(await request(cmd), "OK")
+                    while True:
+                        status = await request(f"job program-step {token} confirm-nonvolatile")
+                        self.assertEqual(await request("xfer"), "OK")
+                        if status != "IN_PROGRESS":
+                            self.assertEqual(status, "OK")
+                            break
+                    self.assertEqual(await request(f"job result {token}"), "OK")
+                    self.assertEqual(await request("xfer"), "OK")
+                    if skip:
+                        self.assertEqual(await request(image), "OK")
+                        self.assertEqual(await request("xfer"), "OK")
+                        continue
+                    idle = len(self.responses)
+                    self.assertEqual(await request(f"program-idle {token} same-target exclusive sole-alias"), "OK")
+                    self.assertEqual(await request("xfer"), "OK")
+                    await session._send(b"\x02")
+                    self.assertEqual(await session.reader.read(1), b"\x02")
+                    reload = f"program-reload {token} {idle} witnessed-power-cycle same-target stable-power exclusive no-writes"
+                    for cmd in ("xfer", reload, "xfer", image, "xfer"):
+                        self.assertEqual(await request(cmd), "OK")
+
+        async def capture():
+            await asyncio.wait_for(record(), 15)
+
+        asyncio.run(capture())
+        return requests
+
+
+class SerialBoot(SerialFixture):
     def test_witnessed_reload(self):
         self.finish_script(extra=3)
         self.port.chunk = 49
@@ -368,11 +449,7 @@ class SerialBoot(unittest.TestCase):
         self.held()
         self.finish_script()
         # Wrap between the terminal idle observation and the new guard.
-        for n, field in ((36, "at=126"), (36, "at=130"), (36, "at=134"), (36, "at=138"),
-                         (36, "at=142"), (36, "last_possible_write_ms=180"), (36, "last_at=190"),
-                         (41, "last_possible_write_ms=180"), (41, "last_config_at=150"), (41, "guard_at=209")):
-            name, tick = field.split("=")
-            self.alter(n, field, f"{name}={(int(tick) - 200) % 2**32}")
+        self.wrap_clock(200)
         self.assertTrue(self.dispatch(finish=True, cycle=self.cycle)["finish"]["verified"])
 
     def test_interword_wait_after_shutdown(self):
@@ -564,6 +641,7 @@ class SerialBoot(unittest.TestCase):
 
     def test_first_alert_during_shutdown(self):
         for change in (None, ("first_at=150", "first_at=null"), ("first_at=150", "first_at=141"),
+                       ("first_at=150", "first_at=149"), ("first_mode=1", "first_mode=0"),
                        ("first_at=150", "first_at=151"), ("first_source=9", "first_source=8"),
                        ("first_generation=0", "first_generation=19"), ("mixed=1", "mixed=0")):
             self.finish_script()
@@ -587,6 +665,24 @@ class SerialBoot(unittest.TestCase):
                         self.dispatch(finish=True, cycle=self.cycle)
                     self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
                     self.held()
+
+    def test_single_shutdown_cannot_lose_low(self):
+        self.finish_script()
+        self.alter(4, "raw=58368", "raw=41984")
+        for req in (4, 41):
+            self.alter(req, "pending_low=1", "pending_low=0")
+        self.alter(36, "observed_flags=0", "observed_flags=16384")
+        with self.assertRaises(ValueError):
+            self.dispatch(finish=True, cycle=self.cycle)
+        self.assertEqual(self.record()["controller"]["intent"]["action"], "release")
+
+    def test_program_scan_chronology_and_trust(self):
+        for old, new in (("at=126", "at=121"), ("last_trust=DIRTY", "last_trust=VERIFIED")):
+            self.job_script()
+            self.alter(36, old, new)
+            with self.subTest(field=old), self.assertRaises(ValueError):
+                self.dispatch()
+            self.held()
 
     def test_reload_mismatch_and_changed_postimage(self):
         for mismatch in (True, False):
@@ -905,54 +1001,6 @@ class SerialBoot(unittest.TestCase):
                 budget._check_writes(visit, "program", entry)
 
     def test_compiled_pointer_seven(self):
-        # Record actual Q2/R2 bytes on private fixture pipes. Keep the
-        # fixture's first-use exchange completely outside the serial double.
-        async def record(model, start):
-            async with native.runner.compiled_fixture(native.EXE, model, self.args.library, protocol=2,
-                                                      direct_program=True, program_mask=mask, program_pair=True) as session:
-                challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
-                await session._send(frame("A2 " + challenge[3:] + " 12 provision 1 CLEAN"))
-                await session.connect()
-                # The bench accepts a power event only on its second boot.
-                # Start it CLEAN before recording any of the serial requests.
-                session = await native.program._bench_restart(session)
-                challenge = (await session.reader.readline()).decode("ascii").split(" *")[0]
-                await session._send(frame("A2 " + challenge[3:] + " 37 open 1 CLEAN"))
-                await session.connect()
-
-                async def request(cmd):
-                    wire = frame(f"Q2 37 {len(self.responses)} {cmd}")
-                    requests.append(wire)
-                    await session._send(wire)
-                    lines = []
-                    while True:
-                        line = await session.reader.readline()
-                        row = session.decoder.decode_line(line)
-                        lines.append(line)
-                        if row["type"] == "end":
-                            self.responses.append(b"".join(lines))
-                            return row["status"]
-
-                for cmd in ("caps", "job auto 0", "xfer", "power-on-image " + " ".join(WITNESS), "xfer",
-                            start, "xfer"):
-                    self.assertEqual(await request(cmd), "OK")
-                while True:
-                    status = await request("job program-step 1 confirm-nonvolatile")
-                    self.assertEqual(await request("xfer"), "OK")
-                    if status != "IN_PROGRESS":
-                        self.assertEqual(status, "OK")
-                        break
-                self.assertEqual(await request("job result 1"), "OK")
-                self.assertEqual(await request("xfer"), "OK")
-                idle = len(self.responses)
-                self.assertEqual(await request("program-idle 1 same-target exclusive sole-alias"), "OK")
-                self.assertEqual(await request("xfer"), "OK")
-                await session._send(b"\x02")
-                self.assertEqual(await session.reader.read(1), b"\x02")
-                for cmd in ("xfer", f"program-reload 1 {idle} witnessed-power-cycle same-target stable-power exclusive no-writes",
-                            "xfer", "power-on-image " + " ".join(WITNESS), "xfer"):
-                    self.assertEqual(await request(cmd), "OK")
-
         cases = [(m, 128) for m in sorted(budget.MODELS)] + [("TMP117", 2)]
         for model, mask in cases:
             data = model in ("TMP116", "TMP116N")
@@ -965,25 +1013,34 @@ class SerialBoot(unittest.TestCase):
             vars(self.args).update(scope, mode="program-dispatch", acknowledge_traceability_loss=data, job_timeout_ms=30000)
             self.seed(dict(self.clean, model=model, controller=dict(self.clean["controller"], model=model)))
             self.reset_port(frame(f"B2 31 {UNIT} {model} 75 100000"), model=model)
-            self.responses = [self.port.reply]
-            self.port.after_write = self.respond
-            requests = []
             profile = ("0 shutdown 0 1 0 0 alert low threshold unmanaged keep keep 65535 keep "
                        "confirm-nonvolatile acknowledge-traceability-loss" if data else
                        "8 shutdown 0 1 0 0 alert low threshold -1 keep keep keep keep confirm-nonvolatile preserve")
             if mask == 2:
                 profile = "1 shutdown 0 1 0 0 therm low threshold unmanaged keep keep keep keep confirm-nonvolatile preserve"
-            async def capture():
-                await asyncio.wait_for(record(model, "job start program 30000 " + profile), 15)
+            original = profile.replace("65535", "13107").replace(" -1 ", " 13107 ").replace(" therm ", " alert ")
             with self.subTest(model=model, mask=mask):
-                asyncio.run(capture())
+                requests = self.paired_frames(mask, (profile, original))
                 recorded = self.responses.copy()
-                job = self.dispatch(finish=True, cycle=self.cycle)
+                job = asyncio.run(program_and_restore(self.args, self.log, witness=WITNESS, power_cycle=self.cycle))
                 self.assertTrue(job["finish"]["verified"])
+                self.assertTrue(job["closed"])
+                self.assertEqual((self.opens, self.port.is_open), (1, False))
+                self.assertEqual((job["log_generation"], job["log_state"]), (7, "CLEAN"))
                 self.assertFalse(self.responses)
                 self.assertEqual(self.port.sent.splitlines(keepends=True)[1:], requests)
                 self.assertEqual(job["plan"]["completed"], mask)
-                self.assertEqual(self.record()["visits"][0]["charged"], {"1" if mask == 2 else "7": 2})
+                record_after = self.record()
+                self.assertEqual(self.pin.read_bytes(), self.checkpoint(record_after))
+                visit, = record_after["visits"]
+                self.assertTrue(visit["closed"])
+                self.assertEqual(visit["charged"], {"1" if mask == 2 else "7": 2})
+                self.assertEqual(visit["journal"], job["restore_finish"]["journal"])
+                self.assertEqual(visit["restore"], job["restore_finish"]["result"])
+                self.assertEqual(visit["restore"]["issued"], mask)
+                self.assertEqual(visit["journal"]["restore"]["writes"][0]["writes"], 3)
+                self.assertEqual(visit["journal"]["restore"]["release"]["cycle"]["token"], "2")
+                self.assertEqual(budget._capture(model, visit["before"]), budget._capture(model, visit["restore"]["after"]))
                 self.assertEqual(len(job["journal"]["program"]["terminal"]["originals"]), 6 if data else 2)
                 if mask == 2:
                     reload = job["finish"]["reload"]
@@ -1272,6 +1329,12 @@ class SerialBoot(unittest.TestCase):
 
             for phase, job in (("program", jobs), ("restore", jobs["restoration"])):
                 entry = template["journal"][phase]
+                if phase == "restore":
+                    with self.assertRaises(ValueError):
+                        save(dict(entry, token=1, terminal=None))
+                    with self.assertRaises(ValueError):
+                        save(dict(entry, admission_request=journal["program"]["terminal"]["result_request"],
+                                  terminal=None))
                 save(dict(entry, terminal=None))
                 for action, reply in (("poll", job["steps"][0]["reply"]), ("result", job["result"]["terminal"])):
                     owner.prepare(visit, phase, journal, action, int(reply["req"]))

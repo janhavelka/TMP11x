@@ -280,7 +280,9 @@ checks the unit's protected history, reserves programming and restoration
 cycles and takes the manual job result on a port double. The
 [reload test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#serial-program-reload)
 requires a separate power-cycle witness after idle and checks the full
-power-on image. Both charges stay open until verified restoration.
+power-on image. The [restoration test](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#serial-program-restoration)
+checks a fresh image before starting the second job on the original
+stream. Both charges stay open until verified restoration.
 Ordinary serial campaigns reject those profiles. No physical programming
 has been qualified.
 

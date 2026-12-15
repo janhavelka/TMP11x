@@ -2545,17 +2545,88 @@ new full native run, commit and upstream verification.
 | Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned hashes and six model maps. Passed 35 ledger and nine package regression tests. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed Doxygen and links, 70 stages, 40 promptset tests and whitespace. |
 
+## Serial PROGRAM restoration
+
+The wrapper accepted the 18 reload paths over `87793f8` in
+`20261215-141545-native-39276` with 75/75 native tests. History and
+`runs.log` confirm `fabb0209be381346bf2dccb1e62cbfe7ada80327` and
+`main` equal to `origin/main` at 14:19:58 Prague on 2026-12-15.
+Reused the entry audit and stage 60 handoff. Rechecked the pinned
+pages under [direct verification](#direct-verification-and-accounting),
+the [program sequence](../../src/Programming.cpp), CLI observations
+and the fixed-clock host rehearsal. The clean TMP1x2 reference at
+`0d5b1ab` also leaves interrupted restoration inconclusive.
+
+The [serial owner](../../tools/hil_tmp11x_program_serial.py) now runs
+both jobs on one exclusive stream in offline tests. Require an external
+cycle callback before opening if any selected target differs from the
+restoration plan. Reservation requires the original image to match the
+restoration targets. Compare a fresh full capture with the verified
+programming image before the [ledger](../../tools/hil_tmp11x_budget.py)
+accepts a restoration preimage. Check each image's time, transfer counts
+and retained flags. Reload verification alone cannot start restoration.
+
+Both jobs use the same manual dispatch and verification checks. Start
+the second write sequence at shutdown with the restoration targets.
+Preserve cumulative counters, the first journal, both debits and the
+original session. Continue checking the live grant, firmware archive,
+unit ledger and independent checkpoint through each fragment. Require
+a separate idle request and owner witness after each possible unlock.
+Two full skips need four image captures and no power cycle. A complete
+mismatch can leave the controller CLEAN with the visit still open.
+Only verified restoration closes the visit and credits skipped words.
+After a restart, a saved PENDING restoration can finish verification
+without sending any job command. Never resume writes.
+
+### Restoration review
+
+Two fresh parallel read-only reviews covered protected history and
+wire evidence. Reproduced the following findings against the working
+diff over `fabb020` and checked the fixes.
+
+- A copied first job could serve as a skipped restoration with rebuilt
+  digests. A saved PENDING restoration also accepted a repeated token
+  or admission request. The [owner](../../tools/hil_tmp11x_owner.py)
+  now requires the original verified first job, a distinct second token
+  and admission after the first job's final CLEAN transition. Check
+  this when saving and reopening. The regression logs are
+  `duplicate-red.log`, `restart-red.log` and `admission-red.log`.
+  The three cases passed in `restart-green.log` and `admission-green.log`.
+- Reject original observations older than the preimage and impossible
+  configuration trust on the last job read. Shift the entire timeline
+  in the wrap test. A single shutdown CONFIG followed by the final
+  guard proves which HIGH and LOW flags must persist. Check the first
+  event's mode and time without inferring the same certainty across
+  extra BUSY reads. Five assertions failed in `evidence-red.log`.
+  The expanded seven-test subset passed in `evidence-green.log`.
+
+### Restoration checks
+
+Tested the changes to `hil-runner-v2` against the existing
+`cli-full-features` protocol with Python 3.12.10, CMake 4.0.1 and
+MinGW GCC 15.1.0. Managed `.\scripts\pio.cmd --version` reported
+Core 6.2.0. Logs and expanded command files are in `build/p61/restore`.
+The wrapper owns the standard native run, commit and upstream verification.
+
+| Commands | Evidence |
+| --- | --- |
+| `python -B build/p61/restore/focused.py configure build headers`, then `python -B build/p61/restore/focused.py ctest` | Passed 30 Release targets and isolated headers in `build/p61/host`, then 46/46 in 311.00 s. Serial dispatch and restoration passed in 72.20 s and 50.52 s. No overlapping checks. |
+| `.\build\p61\restore\trap.ps1` | Passed 9/9 focused Release tests under UBSan trap in `build/p61/unit/trap` in 169.95 s. |
+| `python -B build/p61/reload/publication/reader.py`, `python -B build/p61/reload/slow_setup.py` | Reproduced Windows error 5. The second rename succeeded with one boot claim, eight Q2, one release and both holds. Four delayed setup cases passed. |
+| Archive and example commands from [serial reload checks](#serial-reload-checks) and `python -B build/p61/restore/real_sets.py` for the pair | Both clean Arduino and IDF S3 archives passed on the port double. Each pair matched 133 Q2 with 66 reads and eight writes. The ledger and checkpoint agreed at generation 7 CLEAN with two charges each for pointers 2 and 8. Ordinary admission refused both archives. Ten other sets refused PROGRAM. Both direct segment examples and all 52 v1 rows including four with trace passed. |
+| Image, runner, serial, serial segment and budget commands from [storage checks](#storage-checks) | Passed 20, 70, 50, eight and 16 tests respectively. |
+| Reference, register, ledger and package commands from [storage checks](#storage-checks) | Verified all 14 pinned hashes and six model maps. Passed 35 ledger and nine package regression tests. |
+| `python -B test/test_hil_program_serial.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v`, `python -B test/test_hil_program_restore.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v` | Passed 58 and 12 tests. Replayed both jobs at pointer 7 across six models and CONFIG on TMP117. Checked mixed skips, full skips, clock wrap, altered images, stale witnesses, interruption, grant revocation during a fragment, checkpoint reconstruction and closure after a PENDING restart. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 passed 140 pages and local links. Passed 70 stages, 40 promptset tests and whitespace. |
+
 ## Remaining work
 
 Both `hil-runner-v2` and `cli-full-features` remain open.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Serial programming still needs separate
-owner installation of the local records and first enrollment. Continue
-on the original stream after verified programming. Capture a fresh
-restoration preimage, dispatch the reserved second job, verify its own
-reload and close only on full restoration. Integrate the operator
-selection, external witness source and evidence output. A new PENDING
-boot may verify only the saved result.
+owner installation of the local records and first enrollment.
+Integrate operator selection, the external witness source and evidence
+output. A new PENDING boot may verify only the saved result.
 Preserve both holds on interruption. Recheck grant,
 image and scope before every mutation.
 General-call reload during PROGRAM requires its own segment authority,

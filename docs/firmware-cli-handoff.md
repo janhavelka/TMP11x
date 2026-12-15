@@ -233,9 +233,11 @@ the original grant, unit history and complete firmware archive before
 every request fragment through retrieval. The [reload test](testing.md#serial-program-reload)
 keeps those checks through power verification and the full capture.
 Only the sensor may be power cycled during that exchange. The S3 and
-its USB session must stay up. A new PENDING boot needs a fresh idle
-check and witness. Lost replies retain the charges. No physical dispatch
-command is enabled.
+its USB session must stay up through [restoration](testing.md#serial-program-restoration).
+Compare a fresh capture before starting the second job. Obtain a new
+witness after each possible unlock. A new PENDING boot needs a fresh
+idle check and witness and can only verify the saved result. Lost
+replies retain the charges. No physical dispatch command is enabled.
 
 The [segment fixture](testing.md#segment-rehearsal) has its own native
 target. Every board profile rejects `TMP11X_CLI_SEGMENT=1`. The checker

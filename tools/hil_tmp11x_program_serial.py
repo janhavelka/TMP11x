@@ -1,4 +1,4 @@
-"""Exclusive S3 PROGRAM admission, dispatch and witnessed readback. No CLI or enrollment path."""
+"""Exclusive S3 PROGRAM, witnessed readback and paired restoration. No CLI or enrollment path."""
 
 from contextlib import asynccontextmanager, closing
 from copy import deepcopy
@@ -160,7 +160,7 @@ async def _reservation(args, transcript, *, witness, dispatch=False):
             raise ProtocolError("incomplete PROGRAM preimage")
         before = _scan_words(capture.capture, {})
         visit = budget.reserve(owner.path, owner.grant, before, journaled=True, owner=owner)
-        yield session, owner, visit, capture, evidence
+        yield session, owner, visit, capture, dict(evidence, before=before)
 
 
 def _fields(end, names):
@@ -227,7 +227,7 @@ def _read_effects(rows, events):
 
     if not events.endswith("R") or physical != "OK" or "write_refused_detail" in op:
         expect(op, last_raw="null")
-        return
+        return checks
     raw = integer(op, "last_raw", 0, 65535)
     integer(op, "last_at", 0, U32_MAX)
     pointer = integer(op, "last_ptr", 1, 15)
@@ -240,44 +240,54 @@ def _read_effects(rows, events):
     elif pointer not in (1, 4) or (checks == 1 and pointer != 1):
         raise ProtocolError("unexpected PROGRAM shutdown read")
     cleared = (0x2000 if raw & 0x10 else 0xe000) if pointer == 1 else 0
-    expect(op, last_cleared=cleared, last_startup_proven=1, last_generation=0)
+    expect(op, last_cleared=cleared, last_startup_proven=1, last_generation=0,
+           last_trust="DIRTY" if writes else "UNKNOWN")
     if pointer == 1 and (raw & 0xe000 & ~int(op["observed_flags"]) or cleared & ~int(op["cleared"])):
         raise ProtocolError("missing PROGRAM flags")
+    return checks
 
 
 async def _take(session, token):
     return await session._request("job", "result", token, program_result=True)
 
 
-async def _dispatch(session, owner, visit, capture, timeout_ms):
+async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, finish=None):
     """Take one result. Never restart, release a charge or infer a reload here."""
-    scope = owner.grant["scope"]
-    targets = budget.check_plan(scope)[0]
-    before = {row["ptr"]: int(row["raw"]) for row in capture.capture.rows}
+    restoring = finish is not None
+    phase = "restore" if restoring else "program"
+    targets = budget.check_plan(owner.grant["scope"])[1 if restoring else 0]
+    before = {row["ptr"]: int(row["raw"]) for row in capture.rows} if restoring else original
     target = before["15"]
     order, pending = _order(owner.model, targets, before)
     selection = _selection(owner.model, targets, len(order) > 2)
-    journal = {}
+    journal = finish["journal"].copy() if restoring else {}
+    initial = session._last_counts["reads"], session._last_counts["data_writes"]
 
     def check(entry=None):
-        update = None if entry is None else dict(program=entry)
-        budget.check_reservation(owner.path, owner.grant, visit, before, journal=journal, update=update, owner=owner)
+        update = None if entry is None else {**journal, phase: entry}
+        budget.check_reservation(owner.path, owner.grant, visit, original, journal=journal, update=update, owner=owner,
+                                 program=finish["result"] if restoring else None,
+                                 before_restore=before if restoring else None)
         if update is not None:
             journal.update(update)
 
+    if owner.finish_only or owner.session != session.session or owner.state != "CLEAN":
+        raise ProtocolError("PROGRAM dispatch requires the original clean session")
     check()
     start = await session._bounded(session._request, "job", "start", "program", str(timeout_ms), *selection)
     admission = start.terminal
     _fields(admission, "token kind read_kind")
-    # First job on a fresh direct boot, following only the five capture requests.
-    expect(admission, req=6, status="OK", detail=0, id=target, kind="PROGRAM", read_kind="null", token=1)
+    # Each admission immediately follows the fresh image and its counters.
+    expect(admission, req=int(capture.terminal["req"]) + 2, status="OK", detail=0, id=target,
+           kind="PROGRAM", read_kind="null", token=2 if restoring else 1)
     token = admission["token"]
     reads, writes = await _counts(session, target)
-    expect(capture.after_capture, reads=reads, data_writes=writes)
+    if (reads, writes) != initial:
+        raise ProtocolError("PROGRAM admission caused traffic")
     entry = dict(session=admission["session"], token=int(token), admission_request=int(admission["req"]),
                  timeout_ms=timeout_ms, writes=[], terminal=None)
     check(entry)
-    owner.prepare(visit, "program", journal, "poll", session.last_request + 1)
+    owner.prepare(visit, phase, journal, "poll", session.last_request + 1)
 
     events, steps = "", []
     due = intent = None
@@ -288,12 +298,14 @@ async def _dispatch(session, owner, visit, capture, timeout_ms):
         # Cover the next write from its earliest possible poll through any
         # further BUSY reads. Never count those reads as a new location.
         since = len(events.rsplit("W", 1)[-1])
-        minimum = len(order) if not writes else (2 if writes == 1 else 1)
+        # Adapter counters span both jobs. The write order starts over.
+        index = writes - initial[1]
+        minimum = len(order) if not index else (2 if index == 1 else 1)
         # A stale wait hint must never suppress a durable intent.
-        possible = bool(pending) and writes < 2 + len(pending) and since >= minimum
+        possible = bool(pending) and index < 2 + len(pending) and since >= minimum
         eligible = possible and due is None
         if possible and intent is None:
-            intent = _write_intent(session, writes, pending, targets, before, len(steps) + 1, reads, writes)
+            intent = _write_intent(session, index, pending, targets, before, len(steps) + 1, reads, writes)
             entry = dict(entry, writes=[*entry["writes"], intent])
             check(entry)
         else:
@@ -316,11 +328,11 @@ async def _dispatch(session, owner, visit, capture, timeout_ms):
         counts = await _counts(session, target)
         delta = counts[0] - reads, counts[1] - writes
         if delta == (0, 1):
-            if not eligible or (writes < 2 and next_due is not None):
+            if not eligible or (index < 2 and next_due is not None):
                 raise ProtocolError("unexpected PROGRAM write")
             events += "W"
         elif delta == (1, 0):
-            if not writes and (since >= minimum or next_due is not None):
+            if not index and (since >= minimum or next_due is not None):
                 raise ProtocolError("unexpected PROGRAM original scan")
             events += "R"
         elif delta != (0, 0) or (active and (due is None or next_due != due)) or status == "OK":
@@ -328,7 +340,7 @@ async def _dispatch(session, owner, visit, capture, timeout_ms):
         if status == "I2C_NOT_STARTED" and (not eligible or delta != (0, 0)):
             raise ProtocolError("unexpected PROGRAM refusal")
         reads, writes = counts
-        expect(control, write_possible=int(writes > 0))
+        expect(control, write_possible=int(writes > initial[1]))
         if active and (len(events) >= 256 or (not pending and len(events) == len(order))):
             raise ProtocolError("PROGRAM continued beyond its dispatch limit or a complete skip")
         if not steps:
@@ -344,7 +356,7 @@ async def _dispatch(session, owner, visit, capture, timeout_ms):
             break
         due = next_due
 
-    owner.prepare(visit, "program", journal, "result", session.last_request + 1)
+    owner.prepare(visit, phase, journal, "result", session.last_request + 1)
     taken = await session._bounded(_take, session, token)
     if await _counts(session, target) != (reads, writes):
         raise ProtocolError("PROGRAM retrieval caused traffic")
@@ -354,7 +366,9 @@ async def _dispatch(session, owner, visit, capture, timeout_ms):
     if "write_refused_detail" in op and (not eligible or delta != (0, 0)):
         raise ProtocolError("refusal outside a possible PROGRAM write")
     plan = _check_result(taken, control, owner.model, targets, before, events, variable=True)
-    _read_effects(taken.rows, events)
+    shutdown_reads = _read_effects(taken.rows, events)
+    if len(taken.rows) > 1 and (int(taken.rows[1]["at"]) - int(capture.rows[-1]["at"])) & 0x80000000:
+        raise ProtocolError("PROGRAM job predates its preimage")
     if status == "OK":
         ticks = [int(row["at"]) for row in taken.rows[1:]]
         if plan["issued"]:
@@ -367,11 +381,12 @@ async def _dispatch(session, owner, visit, capture, timeout_ms):
         _check_write_wait(history, history["originals"][-1]["at_ms"])
     history["last_read_ms"] = int(op["last_at"]) if "last_at" in op else None
     history["observed_flags"] = int(op["observed_flags"])
-    history["preimage_alerts"] = {k: capture.capture.terminal[k] for k in _ALERT_FIELDS.split()}
+    history["shutdown_reads"] = shutdown_reads
+    history["preimage_alerts"] = {k: capture.terminal[k] for k in _ALERT_FIELDS.split()}
     check(dict(entry, terminal=history))
     owner.acknowledge(end, journal)
     return dict(admission=admission, steps=steps, result=asdict(taken), plan=plan, journal=journal,
-                visit=visit, preimage=asdict(capture), log_generation=owner.generation, log_state=owner.state)
+                visit=visit, log_generation=owner.generation, log_state=owner.state)
 
 
 @asynccontextmanager
@@ -382,8 +397,8 @@ async def _program(args, transcript, *, witness):
         raise serial.Blocked("invalid PROGRAM job deadline")
     async with _reservation(args, transcript, witness=witness, dispatch=True) as admitted:
         session, owner, visit, capture, evidence = admitted
-        job = await _dispatch(session, owner, visit, capture, args.job_timeout_ms)
-        yield session, owner, dict(evidence, **job)
+        job = await _dispatch(session, owner, visit, capture.capture, args.job_timeout_ms, original=evidence["before"])
+        yield session, owner, dict(evidence, preimage=asdict(capture), **job)
 
 
 _ALERT_FIELDS = ("pending_high pending_low alert_loss mixed therm_high last_config_at last_config_source "
@@ -480,12 +495,17 @@ def _check_new_flags(previous, current, raw, *, shutdown=None):
     # A BUSY retry can include THERM flags. The job union limits what
     # shutdown could add, without proving that either event was latched.
     possible = shutdown["observed_flags"] if shutdown else 0
+    # Exactly CONFIG and the final guard before unlock prove a single
+    # matching shutdown ALERT sample. Its HIGH/LOW bits must be retained.
+    definite = possible & 0xc000 if shutdown and shutdown["shutdown_reads"] == 2 else 0
     captured = raw & 0xc000 if raw is not None and not raw & 0x10 else 0
     pending = 0
     for key, mask in (("pending_high", 0x8000), ("pending_low", 0x4000)):
         if current[key] == "1":
             pending |= mask
-        if not possible & mask:
+        if definite & mask:
+            expect(current, **{key: 1})
+        elif not possible & mask:
             expect(current, **{key: int(previous.get(key) == "1" or bool(captured & mask))})
     # This stream never adopts or initializes a profile. Every retained
     # event therefore has unknown trust and generation zero.
@@ -494,7 +514,11 @@ def _check_new_flags(previous, current, raw, *, shutdown=None):
         return
     expect(current, first_generation=0, first_source=current["last_config_source"])
     first = integer(current, "first_at", 0, U32_MAX)
-    if captured and current["first_at"] == current["last_config_at"]:
+    if definite:
+        expect(current, first_mode=1)
+        if raw is None:
+            expect(current, first_at=current["last_config_at"])
+    elif captured and current["first_at"] == current["last_config_at"]:
         expect(current, first_mode=(0, 1, 0, 2)[(raw >> 10) & 3])
         return
     if not pending & possible or (first - shutdown["originals"][-1]["at_ms"]) & 0x80000000:
@@ -563,21 +587,19 @@ def _scan_words(capture, previous):
     return words
 
 
-async def _postimage(session, target, counts, tick, proof):
+async def _capture_image(session, target, counts, tick, previous):
+    """Capture on a live boot, carrying forward counters, time and retained flags."""
     capture = await session._bounded(session._request, "power-on-image", *WITNESS)
     reads, writes = await _counts(session, target)
     if writes != counts[1]:
-        raise ProtocolError("write during PROGRAM postimage")
+        raise ProtocolError("write during PROGRAM image capture")
     check_power_on(capture, str(target), session.expected.model, reads - counts[0], programming=True)
     expect(capture.terminal, id=target)
-    previous = (proof["reload"]["rows"][1] if "reload" in proof else
-                proof["journal"][proof["phase"]]["terminal"]["preimage_alerts"])
     words = _scan_words(capture, previous)
     first = int(capture.rows[0]["at"])
     if (first - tick) & 0x80000000:
-        raise ProtocolError("invalid PROGRAM postimage timestamps")
-    proof.update(capture=asdict(capture), reads=reads, writes=writes)
-    return words
+        raise ProtocolError("invalid PROGRAM image timestamps")
+    return words, capture, (reads, writes)
 
 
 async def _finish(session, owner, *, power_cycle):
@@ -608,7 +630,9 @@ async def _finish(session, owner, *, power_cycle):
     else:
         return proof
 
-    after = await _postimage(session, visit["before"]["15"], counts, tick, proof)
+    previous = proof["reload"]["rows"][1] if "reload" in proof else history["preimage_alerts"]
+    after, capture, counts = await _capture_image(session, visit["before"]["15"], counts, tick, previous)
+    proof.update(capture=asdict(capture), reads=counts[0], writes=counts[1])
     args = owner.path, owner.grant, visit["id"]
     if history["issued"]:
         post = budget.trace_words(owner.model, after)
@@ -624,6 +648,38 @@ async def _finish(session, owner, *, power_cycle):
         result = budget.reconcile(*args, phase, after=after, journal=journal, owner=owner, **masks)
         proof.update(result=result, verified=result["verified"])
     return proof
+
+
+async def program_and_restore(args, transcript, *, witness, power_cycle):
+    """Run both reserved jobs on one exclusive boot. Only verified restoration closes the visit."""
+    args = deepcopy(args)
+    # Equal selections can only skip, since reservation checks the original
+    # stored values against every restoration target before admitting a job.
+    if not callable(power_cycle) and args.program_words != args.restore_words:
+        raise serial.Blocked("external PROGRAM power-cycle witness required")
+    async with _program(args, transcript, witness=witness) as (session, owner, evidence):
+        finish = await _finish(session, owner, power_cycle=power_cycle)
+        evidence.update(finish=finish, closed=False, log_generation=owner.generation, log_state=owner.state)
+        if not finish["verified"]:
+            return evidence
+
+        # Do not reuse the postimage as permission for the second job.
+        # Keep both holds until a new full scan matches the verified image.
+        original = evidence["before"]
+        visit = evidence["visit"]
+        journal = finish["journal"]
+        budget.check_reservation(owner.path, owner.grant, visit, original, program=finish["result"],
+                                 journal=journal, owner=owner)
+        last = finish["capture"]
+        fresh, capture, counts = await _capture_image(session, original["15"], (finish["reads"], finish["writes"]),
+                                                       int(last["rows"][-1]["at"]), last["terminal"])
+        budget.begin_restore(owner.path, owner.grant, visit, fresh, journal=journal, owner=owner)
+        evidence["restore_preimage"] = dict(capture=asdict(capture), reads=counts[0], writes=counts[1])
+        restore = await _dispatch(session, owner, visit, capture, args.job_timeout_ms, original=original, finish=finish)
+        restored = await _finish(session, owner, power_cycle=power_cycle)
+        evidence.update(restoration=restore, restore_finish=restored, closed=restored["verified"],
+                        log_generation=owner.generation, log_state=owner.state)
+        return evidence
 
 
 async def finish_pending(args, transcript, *, power_cycle):

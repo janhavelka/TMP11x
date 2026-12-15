@@ -325,6 +325,16 @@ A failed job keeps its original outcome even if every word now matches.
 Only a successful job and a verified image can satisfy that phase of the
 reservation. A full skip uses the original power witness and a new scan.
 
+On the original session, [restoration](testing.md#serial-program-restoration)
+requires another complete capture. Compare the ID and every stable word
+with the verified programming image before recording the restoration
+preimage. Keep the original reservation and the first job's journal.
+Start the write order again with the restoration targets while retaining
+cumulative adapter counts. Validate the second token and request order
+at admission and when rebuilding the protected history, even if both
+jobs skipped every word. Only verified restoration closes the visit.
+A fresh PENDING boot may finish the saved job but cannot start another.
+
 ## Which code decides each register action
 
 The private `src/ModelDescriptor.h` holds the two model profiles and declares

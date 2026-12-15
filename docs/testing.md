@@ -67,6 +67,7 @@ below before running them.
 | `hil_runner_owner` | [Rehearse direct dispatch](#direct-owner-rehearsal) on all six models. Check first enrollment, lost replies, stale history, reboot correlation, release and held charges. |
 | `hil_runner_boot` | [Replace the controller](../test/test_hil_boot.py) on the same powered fake, reopen the S3 partition and verify programming and restoration on all six models. Interrupt boot, power evidence and readback. |
 | `hil_runner_program_serial` | [Verify boot and reservation](#serial-program-boot) on a port double. Check the archive, grant, unit checkpoint, interrupted writes, pending history and paired closure. |
+| `hil_runner_program_restore` | [Restore on the original stream](#serial-program-restoration). Check fresh capture, separate witnesses, interruption, held charges and closure. |
 | `hil_runner_program` | [Run the PROGRAM fixture](../test/test_hil_program.py) through native pipes on six models. Check grants, reservations, stale counters, step traffic and partial results. |
 | `hil_runner_program_pair` | Check [write evidence](#programming-rehearsal), process loss on both sides of each location request, reloads and verified restoration. |
 | `hil_runner_program_restart` | Check [controller replacement](cli-protocol.md#host-controller-restart), both clock epochs, interrupted jobs, altered boot evidence and partial reload on the same powered fake. |
@@ -486,8 +487,30 @@ cannot latch either event. A first event during programming has source
 9, generation zero and mixed or unknown attribution. Check its time
 against the shutdown interval or the actual reload CONFIG read.
 
-Only a verified restoration can close the visit. Serial restoration,
-operator integration and physical qualification remain open.
+### Serial PROGRAM restoration
+
+Run `hil_runner_program_restore` under CTest or pass the compiled
+`tmp11x_cli_direct_program_fixture` to
+[`test/test_hil_program_restore.py`](../test/test_hil_program_restore.py).
+The serial double replays both jobs recorded from the native fixture.
+Compare every Q2 with the recording. Keep provisioning, controller
+restart and simulated power events on private fixture pipes.
+
+Check four images on one stream. Verify the first result and postimage,
+then require another matching preimage before admitting restoration.
+Carry forward transfer counts, CONFIG observations and the clock through
+wrap. A single shutdown CONFIG followed by the final guard before unlock
+proves that any observed HIGH or LOW came from ALERT mode. Require
+each such flag in the retained history. Extra reads can include THERM
+samples, so the union alone cannot prove which flags latched.
+
+Require distinct ordered jobs even for two full skips. Exercise mixed
+skips, changed unselected words, stale counters, lost replies and grant
+revocation between fragments. Reject reuse of the first cycle witness.
+Keep both charges until verified restoration, including the final scan.
+Then credit only proven skips. After a restart, verify a saved PENDING
+restoration without sending any job command. Operator integration and
+physical qualification remain open.
 
 ### Direct owner rehearsal
 

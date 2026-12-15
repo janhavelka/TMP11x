@@ -61,6 +61,9 @@ counter changes, repeated guard reads and the returned plan.
 Added offline verification of a retrieved or restored PROGRAM result.
 The serial owner checks a separate power-cycle witness, locked readback
 and a full power-on image. A restart cannot resume writes.
+Added offline restoration on the same exclusive session. Require a
+fresh matching capture, a distinct job and independent verification
+before closing the visit or crediting skipped locations.
 Ordinary serial campaigns keep these images blocked.
 Added `--program-layout-only` to check the reserved flash regions
 offline without creating an image receipt or flash manifest.

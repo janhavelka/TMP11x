@@ -489,6 +489,14 @@ read can acknowledge flags. Check `route_may_clear` against the issued
 mask and retain the alert history across the following power-on scan.
 Never use a tick saved on another controller to time a new wait.
 
+The [paired serial test](testing.md#serial-program-restoration) uses
+token 1 for programming and token 2 for restoration on the same boot.
+After verified programming, repeat `power-on-image` and `xfer` before
+admitting restoration. Compare the new capture with the verified image.
+Counters span both jobs. The write mask and `write_possible` belong to
+one job. A possible second unlock requires its own idle request and
+external witness. A complete skip requires only a fresh postimage.
+
 A failed journal check returns `EEPROM_UNSAFE` with `program_blocked=1`
 and blocks further bus traffic for the rest of the boot. On a failed
 poll confirmation the CLI cancels the job before the transfer. Take

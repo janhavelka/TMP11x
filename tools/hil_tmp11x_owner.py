@@ -68,6 +68,17 @@ def _check_release(reply, step, entry, visit, *, protected):
            log_generation=step["generation"], log_state="CLEAN")
 
 
+def _check_restore_admission(visit, entry):
+    """Protected restoration is the next job on the original boot, even for two skips."""
+    first = visit["journal"]["program"]
+    steps = visit["log"]["program"]
+    if (visit["before_restore"] is None or not visit["program"] or visit["program"]["verified"] is not True
+            or first["token"] != 1 or entry["token"] != 2 or not steps or steps[-1]["state"] != "CLEAN"
+            or steps[-1]["session"] != visit["session"] or "direct_boot" in first
+            or entry["admission_request"] <= steps[-1]["request"]):
+        raise ValueError("restoration requires a distinct job after verification on the original boot")
+
+
 def _check_history(record):
     """Reconstruct the committed generation from the program and restore journals."""
     head = record["controller"]
@@ -90,6 +101,8 @@ def _check_history(record):
         for phase in ("program", "restore"):
             entry = visit["journal"].get(phase)
             steps = log.get(phase, [])
+            if "protected" in record and phase == "restore" and entry:
+                _check_restore_admission(visit, entry)
             if entry and len(steps) < 3 and {"release", "reload", "direct_boot"} & entry.keys():
                 raise ValueError("premature controller release evidence")
             if phase not in log:
@@ -405,6 +418,8 @@ class Owner:
             if (intent or entry["writes"] or entry["terminal"] is not None or self.state != "CLEAN"
                     or set(entry) - {"session", "token", "admission_request", "timeout_ms", "writes", "terminal"}):
                 raise ValueError("expected admission before dispatch")
+            if phase == "restore":
+                _check_restore_admission(visit, entry)
             return
         if (self.state != "DISPATCH"
                 or encoded(dict(old, writes=entry["writes"], terminal=entry["terminal"])) != encoded(entry)
