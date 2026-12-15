@@ -23,6 +23,7 @@ from uuid import uuid4
 from hil_tmp11x_images import INVENTORY, TraceUnavailable, accepted_image as match_image, mutating, profile_mutation
 from hil_tmp11x_images import check_image_routes, selects_reset
 from hil_tmp11x_adoption import candidate_settings
+import hil_tmp11x_budget as cycles
 from hil_tmp11x_observations import TMP116_MODELS
 from hil_tmp11x_reset import run_reset_unverified
 from hil_tmp11x_scratch import run_scratch, validate_scratch
@@ -35,7 +36,9 @@ import hil_tmp11x_restoration as restoration
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
-GRANT_FIELDS = ("fixture", "port", "model", "address", "route", "peers", "campaigns")
+FIXTURE_FIELDS = ("fixture", "port", "model", "address", "route", "peers")
+GRANT_FIELDS = (*FIXTURE_FIELDS, "campaigns")
+SCOPE_FIELDS = {*GRANT_FIELDS, "exclusive", "scratch_write", "physical_unit", *cycles.PROGRAM_FIELDS}
 # Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
 # volatile (stage 41 campaigns, the one-shot soak and trigger-only), upload and power-cycle.
 CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
@@ -43,7 +46,8 @@ CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # token can appear in existing grants but cannot supply either permission.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  "addressed-reset", "traceability-loss", *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("adopt", "retained_temp", "trigger_only", "reset_unverified", "scratch_write", "power_on_image", "compare_defaults",
+SELECTIONS = ("physical_unit", *cycles.PROGRAM_FIELDS,
+              "adopt", "retained_temp", "trigger_only", "reset_unverified", "scratch_write", "power_on_image", "compare_defaults",
               "soak_ready", "campaign", "soak_oneshot", "soak_watch",
               "expect_absent", "repeat", "reboot_recovery", "reboot_command", "restore_baseline", "restore_witness")
 # Bound only when a watch soak is selected, because both have defaults.
@@ -72,7 +76,7 @@ def _unique_pairs(pairs):
 
 
 def reviewed_prose_scope(raw, source, review, args):
-    scope_keys = {*GRANT_FIELDS, "exclusive", "trace_plan", "scratch_write"}
+    scope_keys = {*SCOPE_FIELDS, "trace_plan"}
     structured = False
     for line in source.splitlines():
         key, separator, _ = line.partition("=")
@@ -146,7 +150,7 @@ def check_grant(raw, args, review=None):
             fields = _unique_pairs(tuple(part.strip() for part in line.split("=", 1))
                                    for line in source.splitlines() if line.strip())
             evidence = {"method": "key-value"}
-        scope_fields = {*GRANT_FIELDS, "exclusive", "scratch_write"}
+        scope_fields = SCOPE_FIELDS.copy()
         if review is None:
             scope_fields.add("trace_plan")
         if not isinstance(fields, dict) or set(fields) - scope_fields:
@@ -169,7 +173,8 @@ def check_grant(raw, args, review=None):
             campaigns = [name.strip() for name in campaigns.split(",")]
         if not isinstance(campaigns, list) or not all(isinstance(name, str) for name in campaigns):
             raise ValueError("invalid campaign list")
-        if set(campaigns) - GRANT_CLASSES:
+        programming = getattr(args, "program_words", None) is not None
+        if set(campaigns) - GRANT_CLASSES - ({"nonvolatile"} if programming else set()):
             raise Blocked("unsupported campaign qualification or restriction in grant")
         if "observe" not in campaigns:
             raise Blocked("observation is outside the grant")
@@ -180,6 +185,21 @@ def check_grant(raw, args, review=None):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
         scratch = getattr(args, "scratch_write", None)
+        if programming or scratch or "physical_unit" in fields or getattr(args, "physical_unit", None) is not None:
+            cycles.check_unit(fields.get("physical_unit"))
+            if fields["physical_unit"] != getattr(args, "physical_unit", None):
+                raise Blocked("grant and selected physical unit differ")
+        if programming:
+            if scratch or "scratch_write" in fields:
+                raise Blocked("programming and locked scratch require separate selections")
+            for name in cycles.PROGRAM_FIELDS:
+                if fields.get(name) != getattr(args, name):
+                    raise Blocked(f"grant and selected {name} differ")
+            cycles.check_plan({**fields, "campaigns": campaigns})
+            evidence["grant_sha256"] = hashlib.sha256(raw).hexdigest()
+            evidence["interpretation_sha256"] = hashlib.sha256(review).hexdigest() if review else None
+        elif set(cycles.PROGRAM_FIELDS).intersection(fields):
+            raise Blocked("programming fields require a programming selection")
         if scratch:
             index, raw_word = validate_scratch(args.model, scratch)
             if not exclusive or not {"volatile", "traceability-loss"}.issubset(campaigns):
@@ -924,24 +944,33 @@ CAMPAIGN_PLAN = {
 }
 
 
-def parser():
+def parser(*, budget_only=False):
     p = argparse.ArgumentParser(description=__doc__)
-    p.add_argument("mode", choices=("dry-run", "serial"))
+    p.add_argument("mode", choices=("program-budget",) if budget_only else ("dry-run", "serial"))
     p.add_argument("--grant", help="original user-written grant path, or - for the visible original message")
     p.add_argument("--grant-interpretation", type=Path,
                    help="reviewed prose scope and original digest in a separate JSON file (see docs/testing.md)")
     p.add_argument("--fixture", help="board/fixture identifier in the grant")
+    p.add_argument("--physical-unit", help="stable owner label for this device across fixture moves")
     p.add_argument("--port", help="explicit physical USB serial port")
-    p.add_argument("--baud", type=int)
     p.add_argument("--model", choices=sorted(MODELS))
     p.add_argument("--address", type=lambda s: int(s, 0), choices=range(72, 76))
     p.add_argument("--route", choices=("direct",))
     p.add_argument("--peers", help="exact bus participants from the grant; use none for an isolated device")
+    p.add_argument("--bus-hz", type=int)
+    if budget_only:
+        p.set_defaults(poll_ready=False, trial_cycle=None)
+        p.add_argument("--ledger", type=Path, required=True, help="existing owner ledger, read only")
+        p.add_argument("--program-words", required=True, help="ordered pointer:raw pairs separated by commas")
+        p.add_argument("--restore-words", required=True, help="original stored words in the same format")
+        p.add_argument("--cycle-budget", required=True, help="cumulative pointer:ceiling pairs")
+        p.add_argument("--reload", required=True, choices=("power-cycle",))
+        return p
+    p.add_argument("--baud", type=int)
     p.add_argument("--package")
     p.add_argument("--supply", help="measured supply including units")
     p.add_argument("--add0", help="ADD0 wiring")
     p.add_argument("--alert", help="ALERT wiring")
-    p.add_argument("--bus-hz", type=int)
     p.add_argument("--library", help="expected linked library version")
     p.add_argument("--firmware", help="expected firmware source SHA")
     p.add_argument("--build", help="expected application ELF SHA-256")
@@ -1030,6 +1059,15 @@ def observation_commands(protocol, adopt=None, retained=False):
 
 
 def execute(args):
+    if args.mode == "program-budget":
+        required = (*FIXTURE_FIELDS, "grant", "physical_unit", "bus_hz")
+        if not all(getattr(args, name) for name in required) or args.bus_hz <= 0:
+            raise Blocked("budget preview requires the grant, physical unit, full fixture scope and positive bus Hz")
+        review = grant_bytes(args.grant_interpretation, label="grant interpretation") if args.grant_interpretation else None
+        grant = check_grant(grant_bytes(args.grant), args, review)
+        estimate = cycles.preview(args.ledger, grant["scope"])
+        print(json.dumps(dict(mode=args.mode, physical="NOT RUN", reserved=False, estimate=estimate)))
+        return 0
     plan = {"trial_cycle": args.trial_cycle,
             "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
@@ -1041,7 +1079,7 @@ def execute(args):
                 or args.power_on_image or args.reset_unverified or args.soak_ready is not None
                 or args.soak_watch is not None or args.repeat != 1):
             raise Blocked("--scratch-write runs alone")
-        plan.update(required_protocol=2, scratch_scope=["observe", "volatile", "exclusive", "traceability-loss"],
+        plan.update(required_protocol=2, scratch_scope=["observe", "volatile", "exclusive", "traceability-loss", "physical_unit"],
                     commands=["version (bootstrap)", "version", "bus", "caps", "jobs", "xfer", "unique-id", "xfer",
                               "scratch-write " + " ".join(args.scratch_write), "xfer", "unique-id", "xfer"],
                     read_effects="Reads identity, lock and data shadows without acknowledging CONFIG or TEMP flags.",
@@ -1176,6 +1214,8 @@ def execute(args):
         return 0
     required = ("grant", "fixture", "port", "baud", "model", "address", "route", "peers", "package", "supply",
                 "add0", "alert", "bus_hz", "library", "firmware", "build", "target", "image", "timeout", "output")
+    if args.scratch_write:
+        required += ("physical_unit",)
     missing = [key for key in required if getattr(args, key) is None or getattr(args, key) == ""]
     if missing:
         raise Blocked("serial mode requires " + ", ".join("--" + key.replace("_", "-") for key in missing))
@@ -1378,7 +1418,7 @@ def execute(args):
 
 
 def main(argv):
-    args = parser().parse_args(argv)
+    args = parser(budget_only=argv[:1] == ["program-budget"]).parse_args(argv)
     try:
         return execute(args)
     except (ValueError, OSError, subprocess.SubprocessError) as error:

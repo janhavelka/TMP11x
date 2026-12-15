@@ -23,7 +23,7 @@ ADOPT = "continuous 0 1 0 0 alert low threshold unmanaged".split()
 SHUTDOWN = ["shutdown", *ADOPT[1:]]
 SCRATCH = ["3", "42330", "acknowledge-traceability-loss"]
 SCRATCH_SCOPE = {**FIELDS, "campaigns": "observe,volatile,traceability-loss", "exclusive": "yes",
-                 "scratch_write": "3 42330"}
+                 "physical_unit": "device-17", "scratch_write": "3 42330"}
 WITNESS = "witnessed-reload same-target stable-power exclusive no-writes".split()
 DEFAULTS = "15 continuous 2 1 0 0 alert low threshold 0".split()
 
@@ -268,14 +268,15 @@ class SerialTests(unittest.TestCase):
             opened.assert_not_called()
 
     def test_scratch_scope(self):
-        argv = self.argv + ["--scratch-write", *SCRATCH]
+        argv = self.argv + ["--physical-unit", "device-17", "--scratch-write", *SCRATCH]
         args = hil.parser().parse_args(argv)
-        prose = b"One exclusive TMP117 observation and volatile scratch of word 3 to 42330, traceability loss allowed."
+        prose = b"One exclusive TMP117 device-17 observation and volatile scratch of word 3 to 42330, traceability loss allowed."
         review = dict(grant_sha256=sha256(prose).hexdigest(), note="one scratch word", bus_hz=100000,
-                      scratch_write=SCRATCH, poll_ready=False, trial_cycle=None)
+                      physical_unit="device-17", scratch_write=SCRATCH, poll_ready=False, trial_cycle=None)
         for change in ({}, {"campaigns": "observe,volatile"}, {"campaigns": "observe,traceability-loss,volatile-cycle"},
                        {"campaigns": "volatile,traceability-loss"}, {"exclusive": "no"}, {"scratch_write": "2 42330"},
-                       {"scratch_write": "3 0"}, {"scratch_write": ""}):
+                       {"scratch_write": "3 0"}, {"scratch_write": ""}, {"physical_unit": "device-18"},
+                       {"physical_unit": None}, {"physical_unit": ""}):
             scope = {**SCRATCH_SCOPE, **change}
             for raw, manual in ((grant(scope), None), (json.dumps(scope).encode(), None),
                                 (prose, json.dumps(dict(review, scope=scope)).encode())):
@@ -285,6 +286,7 @@ class SerialTests(unittest.TestCase):
                 else:
                     self.assertEqual(hil.check_grant(raw, args, manual)["scope"]["scratch_write"], "3 42330")
         for source, change in ((prose + b" Changed", {}), (prose, {"scratch_write": None}),
+                               (prose, {"physical_unit": "other-unit"}),
                                (prose, {"scratch_write": ["3", "0", SCRATCH[2]]}),
                                (prose, {"scratch_write": [3, 42330, SCRATCH[2]]})):
             with self.assertRaises(hil.Blocked):
@@ -305,14 +307,14 @@ class SerialTests(unittest.TestCase):
 
     def test_scratch_replay(self):
         self.install_v2("scratch-write", "traceability-loss")
-        argv = self.argv + ["--scratch-write", *SCRATCH]
+        argv = self.argv + ["--physical-unit", "device-17", "--scratch-write", *SCRATCH]
         argv[argv.index("esp32s2")] = "esp32s3"
         argv[argv.index("0x48")] = "0x4B"
         argv[argv.index("GND")] = "SCL"
         stored = Path(__file__).with_name("cli") / "scratch.golden"
         lines = [line.rsplit(" *", 1)[0] for line in stored.read_text().splitlines()]
         bootstrap = lines[1].replace("req=1 ", "req=55 ").replace("last_req=1", "last_req=0")
-        prose = b"Exclusive volatile scratch with observation, traceability loss and one word only."
+        prose = b"Exclusive volatile scratch for device-17 with observation, traceability loss and one word only."
         review = self.root / "review.json"
         scope = dict(SCRATCH_SCOPE, address=75)
         app = self.args.image.read_bytes()
@@ -333,7 +335,8 @@ class SerialTests(unittest.TestCase):
             self.args.image.write_bytes(app)
             self.original.write_bytes(prose)
             review.write_text(json.dumps(dict(grant_sha256=sha256(prose).hexdigest(), scope=scope, note="one word",
-                                               bus_hz=100000, poll_ready=False, trial_cycle=None, scratch_write=SCRATCH)))
+                                               bus_hz=100000, poll_ready=False, trial_cycle=None, scratch_write=SCRATCH,
+                                               physical_unit="device-17")))
             records = []
             for i, line in enumerate([bootstrap, *lines[1:]], 2):
                 body = line.replace("addr=72", "addr=75").replace("authorized_mask=1", "authorized_mask=8")
@@ -369,6 +372,7 @@ class SerialTests(unittest.TestCase):
                 self.assertEqual(port.frames.count(b" scratch-write "), sent)
                 if sent or changed:
                     saved = json.loads(path.with_name("scratch-preimage.json").read_text())
+                    self.assertEqual(saved["fixture"]["physical_unit"], "device-17")
                     self.assertEqual(saved["preimage"]["rows"][-1]["raw"], "17476")
                     self.assertEqual(saved["before"]["data_writes"], "0")
                 if fault in ("", "lost-ack", "unchanged", "neighbor"):

@@ -59,6 +59,15 @@ The driver captures originals and checks the lock immediately before the
 write. The [runner](../tools/hil_tmp11x_scratch.py) also captures its own
 preimage before dispatch and compares a separate readback in the same session.
 
+The [programming ledger](../tools/hil_tmp11x_budget.py) belongs to the host.
+It keys each visit by an owner-assigned physical unit and charges register
+pointers. A changed fixture, address or raw shadow cannot reset the count.
+The [offline check](testing.md#programming-budget) reads the ledger.
+Writers hold an exclusive file lock through the budget check, file flush,
+sync and atomic replacement. A pending visit prevents a second reservation
+after the file lock is released. Ownership, reload and power-on capture
+qualification remain separate campaign responsibilities.
+
 ## Which code decides each register action
 
 The private `src/ModelDescriptor.h` holds the two model profiles and declares

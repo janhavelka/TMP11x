@@ -13,6 +13,13 @@ Added `scratch-write` to the dedicated protocol 2 fixture and S3 builds.
 The runner captures all data shadows before and after a possible write
 and checks the exact authorized index and value. Locked scratch can
 obscure a factory ID until reload. It consumes no programming cycles.
+Serial scratch now requires the same physical unit label in the grant
+and in `--physical-unit`.
+
+Added an offline `program-budget` check and a host ledger for paired
+programming and restoration reservations. The ledger keeps charges
+across unit moves and lost acknowledgements. Firmware programming
+commands remain unavailable.
 
 The firmware checker and serial runner now validate protocol 2 receipts
 against the linked board profile and route classes. All 52 accepted v1

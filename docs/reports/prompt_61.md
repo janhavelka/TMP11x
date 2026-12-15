@@ -701,12 +701,90 @@ ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operati
 | `python -B scripts/check_references.py`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, six-model ledger, 35 ledger regressions and nine package regressions passed. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages, 40 promptset regressions and whitespace passed. |
 
+## Per-unit programming budget
+
+The previous subject and 43 paths matched
+`f7137385bd421d12b0719f4907a57b5edf202b6a` over `3954ae7`. Wrapper
+receipt `20261215-030531-native-64224` passed 59/59 on those edits.
+The run log records commit at 03:07:00 and main equal to origin/main
+at 03:07:03 Prague time. No deferred changes.
+
+### Clean dedicated receipts
+
+Saved 24 logs in `build/p61/scratch/dirty-3954ae7`. Before editing,
+repeated `.\build\p61\scratch\arduino.ps1` and
+`.\build\p61\scratch\idf.ps1` at clean `f713738`. The first shell treated
+the managed executable banner on stderr as a terminating error. Running
+the script with normal PowerShell error handling passed all three
+Arduino links. All three native IDF links passed too.
+
+`python -B build/p61/scratch/clean_links.py` checked 17 CLI job selectors
+and produced the six direct S3 receipts for `address`, `retained` and
+`dedicated`. Each passed [independent import](../firmware-cli-handoff.md#protocol-2-receipts)
+and `python -B tools/check_fixture_flash.py <dir> <backend> <profile> <sha>`
+with `--record`, then without it. See `build/p61/scratch/clean-links.log`.
+The separate `clean-f713738.json` in that directory has SHA-256
+`bba21a9b2d88530e8aa8c5bfcb42f91cc348d5bac45f57d4dc54a5866fce30aa`.
+The [accepted inventory](../accepted-images.json) retains all 52 v1
+records including four with trace. No flash or serial access.
+
+### Ledger and scope
+
+Rechecked the [pinned tables](../reference/manifest.json) in SBOS740A
+pp.6,17,24,29, SNOSD82D pp.7,18,25,30 and SNIS236 pp.8,20,32,37.
+All give 1,000 writes minimum and 50,000 typical without defining the
+scope. The [owner policy](../eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
+tracks the device total and uses per-location ceilings. All mapped data
+words remain protected despite the sparse TMP117/TMP119 map. The clean
+local TMP1x2 checkout at `0d5b1ab` treats firmware restart as lost
+session state. Its firmware identity cannot identify a physical unit.
+
+On edits over `f713738`, [grant checks](../../tools/hil_tmp11x_serial.py)
+bind the owner's label to scratch and the [offline programming estimate](../testing.md#programming-budget).
+The estimate checks both exact word lists, ceilings, exclusive access,
+observation, nonvolatile and power-cycle authority, plus traceability
+loss for any data pointer. Scratch consumes no cycles.
+
+The [ledger](../../tools/hil_tmp11x_budget.py) stores a complete preimage
+and both charges under an exclusive lock before returning a visit ID.
+Publication uses the existing flushed and synced temporary file and atomic
+replacement. POSIX also syncs the directory. Host power-loss durability
+on Windows remains unmeasured. Both sessions retain their ID, shadow and
+setting words around the reload, plus issued, skipped, failed and ambiguous
+masks. A matching image cannot refund a possible write. Missing evidence
+keeps the unit on hold. The ledger contains no driver pointers or authority
+to resume writes. The owner must protect one authoritative copy.
+
+### Budget checks
+
+Used CMake 4.0.1, MinGW GCC 15.1.0 and Python 3.12.10. Logs are in
+`build/p61/budget`. The first direct test found a name collision with the
+serial byte budget in `execute`. Renamed the module import and repeated
+the CLI subprocess and registered tests.
+
+```powershell
+cmake -S . -B build/p61/host -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_cli_fixture tmp11x_cli_parser_test tmp11x_cli_operations_test tmp11x_cli_trace_test tmp11x_sync_api_test tmp11x_register_transport_test tmp11x_arduino_adapter_test tmp11x_idf_adapter_test tmp11x_shared_bus_test tmp11x_trigger_test tmp11x_unverified_reset_test tmp11x_reset_outcomes_test tmp11x_reset_test tmp11x_configuration_jobs_test tmp11x_adoption_test tmp11x_programming_test tmp11x_power_on_image_test tmp11x_scratch_test tmp11x_cli_dedicated_fixture tmp11x_cli_scratch_test
+cmake --build build/p61/host --config Release --parallel 6 --target tmp11x_header_checks
+ctest --test-dir build/p61/host -C Release -j 3 -R '^(cli_parser_cpp|cli_operations_cpp|cli_trace_cpp|cli_golden|hil_runner_fixture|hil_runner_unit|hil_runner_serial|hil_runner_trial|hil_runner_campaigns|hil_runner_trace_sweep|sync_api_cpp|register_transport_cpp|arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp|trigger_cpp|unverified_reset_cpp|reset_outcomes_cpp|reset_cpp|configuration_jobs_cpp|adoption_cpp|programming_cpp|power_on_image_cpp|firmware_image_regressions|scratch_cpp|cli_scratch_cpp|hil_runner_scratch|hil_runner_budget)$' --output-on-failure --no-tests=error
+```
+
+| Check | Result |
+| --- | --- |
+| Release commands above | 20 targets and header checks passed. Both runs passed 28/28, including the new `hil_runner_budget` suite. Final run 75.83 s in `ctest-final.log`. |
+| `python -B test/test_hil_budget.py -v` | [14 tests](../../test/test_hil_budget.py) passed. Two spawned processes competed for one unit. One reserved and exited abruptly. The other was refused. Restart, fixture moves, changed ID words, early exhaustion, a lost ACK, verified skips, failed sync or replace, stale lock, mismatched reload and understated history all retained the required charges or hold. |
+| [Budget example](../testing.md#programming-budget) | With a synthetic host scope on stdin, the command reported seven historical charges and two requested cycles each at pointers 2 and 3. `reserved=false`, ledger bytes unchanged. See `example.log`. |
+| `python -B test/test_hil_runner.py`, `python -B test/test_hil_serial.py`, `python -B tools/test_check_firmware_image.py` | 70, 50 and 15 passed. Scratch requires the named unit in JSON, key-value and reviewed prose. Replayed serial evidence retains the unit with the preimage. |
+| `python -B scripts/check_references.py`, `.\scripts\pio.cmd --version`, `python -B tools/check_register_ledger.py`, `python -B tools/test_check_register_ledger.py`, `python -B tools/test_check_package.py` | 14 pinned hashes, managed PlatformIO 6.2.0, six models, 35 ledger regressions and nine package regressions passed. |
+| `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Doxygen 1.13.2 verified 140 pages and local links. All 70 stages, 40 regressions and whitespace passed. |
+
 ## Remaining work
 
-Rebuild the six S3 profiles on clean source and check independent import
-and flash sets before editing board inputs again. Both `hil-runner-v2`
-and `cli-full-features` remain open. Next integrate the durable per-unit
-reservations and programming paths from the [stage 60 handoff](prompt_60.md#stage-61-integration-handoff).
+Both `hil-runner-v2` and `cli-full-features` remain open. The ledger tests
+call the write-side API directly. Only the read-only preview is exposed
+by the runner. Connect the [stage 60 programming job](prompt_60.md#stage-61-integration-handoff)
+to dedicated CLI dispatch, reservations, per-write evidence, fresh grant
+and image checks, interrupted history and witnessed reload verification.
 Segment routes, grants, transcripts and forbidden-transfer checks remain.
 Independent review, full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

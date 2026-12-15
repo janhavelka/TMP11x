@@ -211,7 +211,7 @@ the target and route. Bind a clock and the optional `i2cScratchWrite` hook.
 Example adapters leave [scratch disabled by default](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#optional-bus-frames).
 Only the dedicated S3 CLI builds include [`scratch-write`](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md#locked-scratch-write).
 The serial runner requires explicit traceability-loss consent, an exact
-word and value in the grant, exclusive access and a saved preimage.
+unit, word and value in the grant, exclusive access and a saved preimage.
 
 Call `writeEepromScratch(index, value, TMP11x::TraceabilityLoss::ACKNOWLEDGE, result)`
 with the same one-based index as `readEepromWord`. The driver checks ID
@@ -249,12 +249,15 @@ See [image eligibility](https://github.com/janhavelka/TMP11x/blob/main/docs/api-
 ### Commission power-on defaults once
 
 Keep programming out of the boot path. For a separately authorized visit,
-reserve a cycle for each selected word, hold exclusive access and stable
+reserve each program and restoration cycle, hold exclusive access and stable
 power, and bind a clock and the optional `i2cSessionWrite` callback.
 Use `programPowerOnDefaults(settings, fields, result)` with a
 `TMP11x::SettingsField` mask and a `TMP11x::OperationResult`. Select CONFIG
 only for shutdown startup. A qualified image lets the driver skip matches.
 Without that image every selected word can consume endurance.
+The [offline budget check](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#programming-budget)
+compares a proposed visit with the owner's per-unit history. It opens no
+port and reserves no cycles.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to
 `startProgram(request, nowMs, timeoutMs, token)`, poll and take the result.

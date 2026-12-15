@@ -62,6 +62,7 @@ below before running them.
 | `cli_trace_cpp` | Exercise the firmware-timed CONFIG trace through the shared CLI on six BOM selections, including contention, `stop`, transfer faults and argument bounds. |
 | `cli_scratch_cpp` | Check all 20 model and shadow combinations, guard order, consent, ownership, refusal before START, late ACK and ambiguous write effects. |
 | `hil_runner_scratch` | Compare [literal dedicated transcripts](../test/cli/scratch.golden), reject scratch in the ordinary executable and check completed and partial scans over fixture pipes. |
+| `hil_runner_budget` | Run [host ledger tests](../test/test_hil_budget.py) with two competing processes, runner loss, failed storage, moved units, changed ID words, ambiguous writes, verified skips and restoration holds. Also check offline estimates against all three grant formats. |
 | `acquisition_cpp` | Trace guarded fresh reads, diagnostic consumption and drift. Check offset attribution, both saturated TEMP endpoints, one trigger, both permitted MOD readbacks, BUSY guard renewal, sparse polling, wrap, work limits, timeout and abandoned shots. |
 | `trigger_cpp` | Check six-model trigger-only traces, prelatched and late READY, retriggers, shared ALERT, route and polarity drift, destructive reads, ambiguous and late writes, lifecycle interlocks and managed-shot boundaries. |
 | `unverified_reset_cpp` | Check six-model reset admission, live command encoding, identity and startup, guard renewal, destructive CONFIG reads, late and ambiguous callbacks and the retained wait across recovery and rebind. |
@@ -117,6 +118,8 @@ For prose, read the original grant directly and review the dry-run against every
 | `campaign` | Optional. The authorized list of volatile campaigns in run order, for example `["mode", "offset"]`. Required with `--campaign` and must match it. |
 | `reset_unverified` | JSON true only with standalone `--reset-unverified`. Include `observe`, `volatile`, `addressed-reset` and exclusive access in `scope`. |
 | `scratch_write` | Only for [locked scratch](#locked-scratch-campaign). The top-level list contains the three exact CLI strings. The separate `scope.scratch_write` names the index and raw value. |
+| `physical_unit` | Required for serial scratch and [programming budget](#programming-budget) checks. Use the same exact owner label in the selection and scope. |
+| `program_words`, `restore_words`, `cycle_budget`, `reload` | For a programming budget check, bind all four strings at the top level and in `scope`. |
 | `soak_interval_ms`, `soak_window` | Required with a watch or one-shot soak: the authorized interval and samples per counter window. |
 | `note` | Explain how the selected fixture and actions satisfy the original restrictions. If the planned sequence exceeds them, stop. |
 
@@ -145,7 +148,8 @@ python -B tools/hil_tmp11x_runner.py --fixture <tmp11x_cli_dedicated_fixture> --
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --scratch-write 3 42330 acknowledge-traceability-loss
 ```
 
-In serial mode this selection runs alone. For this example the original
+In serial mode this selection runs alone. Pass `--physical-unit <label>`
+matching the grant's `physical_unit`. For this example the original
 scope must include `observe`, `volatile`, `traceability-loss`, exclusive
 access and `scratch_write=3 42330` (JSON string `"3 42330"`). Reviewed
 prose also binds `["3","42330","acknowledge-traceability-loss"]` at the
@@ -162,6 +166,59 @@ must match the preimage. A failed transfer remains a failure even on
 matching readback. Keep the transcript and any partial result if the
 session breaks. Do not retry or infer unit continuity from the words.
 The selection requests no restoration or programming cycles.
+
+### Programming budget
+
+Use the [runner](../tools/hil_tmp11x_runner.py) to check a proposed pair
+of programming and restoration sessions offline. The following example
+checks THIGH and TLOW with power-cycle reloads. The command opens no port,
+makes no reservation and issues no writes. No firmware profile currently
+admits programming.
+
+```text
+python -B tools/hil_tmp11x_runner.py program-budget --ledger <owner-ledger> --grant <original-grant-path> --physical-unit <label> --fixture <board> --port <port> --model TMP117 --address 0x4B --route direct --peers none --bus-hz 100000 --program-words 2:1200,3:500 --restore-words 2:1000,3:400 --cycle-budget 2:4,3:4 --reload power-cycle
+```
+
+In addition to the direct fixture fields, require `exclusive=yes`,
+`observe`, `nonvolatile` and `power-cycle`. The selection must match the
+grant in JSON, key-value or [reviewed prose](#serial-acquisition-and-dry-run).
+For reviewed prose also set `poll_ready` to false and `trial_cycle` to null.
+
+| Grant field | Meaning |
+| --- | --- |
+| `physical_unit` | Stable, case-sensitive inventory label assigned by the owner. Start with an ASCII letter or digit and use at most 64 letters, digits, dots, underscores or hyphens. Keep it across fixture and port changes. Never derive it from a device ID or shadow word. |
+| `program_words`, `restore_words` | Two strings with the same register pointers, each in increasing order. Separate decimal pointer and unsigned 16-bit value with a colon. Use commas between pairs, no spaces or leading zeros. Restoration must match the captured stored values before reservation. |
+| `cycle_budget` | Same pointers, each paired with its cumulative write ceiling. The example allows at most four writes at each pointer including recorded history. Both sessions must fit before unlock. A new fixture or grant file does not reset spent cycles. |
+| `reload` | Only `power-cycle` for this preview. The grant must cover both reloads. |
+
+Use pointers 1 for stored CONFIG, 2 for THIGH, 3 for TLOW and 5–8 for
+the remaining words. CONFIG must encode shutdown start in both sessions.
+Pointer 7 selects OFFSET on TMP117/M/N and TMP119. On TMP116/N it selects
+EEPROM3. Every data selection requires `traceability-loss`. Per-location
+ceilings are owner policy. Track the whole-device total separately under
+the [commissioning policy](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults).
+
+Keep one authoritative [ledger](../tools/hil_tmp11x_budget.py) on durable
+local storage shared by the runners for this unit, independent of run
+archives. The owner's provisioning call `enroll(path, unit, model, prior)`
+accepts a Python `Path` and a dictionary of known prior counts for **all**
+seven decimal pointer strings. Never provision a replacement from missing
+or uncertain history. Only enrollment can create a ledger. A successful
+preview reports `reserved=false`, previous charges, the device total and
+the requested two cycles per location. Repeat the check under lock when
+reserving. A preview cannot authorize dispatch.
+
+The host tests exercise the reservation API directly. `reserve` records
+the checked grant, both debits and a complete power-on capture before
+the first session. `reconcile` records terminal masks and readback after
+a witnessed reload. `begin_restore` records a fresh matching preimage
+under the same grant once before the second session. A second verified
+reload closes the visit. Keep issued bits charged even after a timeout
+and matching readback. Only a proven skip can remove a debit. An open
+visit blocks the next reservation for that unit. On a stale lock, damaged
+record or lost evidence, stop and preserve the files for owner review.
+Never replay a write from the ledger. The checksum detects accidental
+changes. The owner must protect the file against rollback and replacement.
 
 ### Stage 41 volatile campaigns and finite soaks
 

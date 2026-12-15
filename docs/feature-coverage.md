@@ -48,6 +48,12 @@ All 18 local firmware profiles linked with optional frames disabled.
 The host tests exercised the opt-in write paths. Earlier remote results
 do not cover these changes. Physical programming remains untested.
 
+For X01 the [host ledger tests](../test/test_hil_budget.py) check
+program and restoration reservations across process loss, target moves
+and changed shadow contents. [Clean S3 receipts](reports/prompt_61.md#per-unit-programming-budget)
+cover the dedicated scratch profile. The offline budget check adds no
+programming route to firmware.
+
 For F05, F14, F15 and F18, [stage 58 focused tests](reports/prompt_58.md#clean-source-acceptance)
 check passive startup, EEPROM and READY evidence and the service hint on
 all six models. They also cover first and later pre-START write refusals,

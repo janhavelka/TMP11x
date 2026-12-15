@@ -1,0 +1,270 @@
+"""Durable per-unit endurance accounting for paired PROGRAM and restoration sessions."""
+
+from contextlib import contextmanager
+import json
+import os
+import re
+from uuid import uuid4
+
+from hil_tmp11x_observations import TMP116_MODELS, decode_id, shadow_pointers
+from hil_tmp11x_power_on import POINTERS
+from hil_tmp11x_protocol import MODELS, U32_MAX
+from hil_tmp11x_restoration import digest, encoded, replace_json
+
+
+LOCATIONS = ("1", "2", "3", "5", "6", "7", "8")
+PROGRAM_FIELDS = ("program_words", "restore_words", "cycle_budget", "reload")
+
+
+def check_unit(unit):
+    if not isinstance(unit, str) or not re.fullmatch(r"[A-Za-z0-9][A-Za-z0-9_.-]{0,63}", unit):
+        raise ValueError("expected an owner-assigned physical_unit label")
+
+
+def _pairs(text, maximum):
+    """Canonical decimal register pointer:value pairs, in increasing pointer order."""
+    if not isinstance(text, str) or not text:
+        raise ValueError("missing programming locations")
+    result = {}
+    for pair in text.split(","):
+        if not re.fullmatch(r"[1235678]:(0|[1-9][0-9]{0,9})", pair):
+            raise ValueError("invalid programming location or value")
+        ptr, value = pair.split(":")
+        if (result and ptr <= next(reversed(result))) or int(value) > maximum:
+            raise ValueError("duplicate, unordered or out-of-range programming selection")
+        result[ptr] = int(value)
+    return result
+
+
+def check_plan(scope):
+    """Validate both sessions, including the cost and traceability of restoration."""
+    check_unit(scope.get("physical_unit"))
+    model = scope.get("model")
+    if model not in MODELS or scope.get("reload") != "power-cycle":
+        raise ValueError("programming budget requires a model and power-cycle reload")
+    if scope.get("exclusive") is not True and scope.get("exclusive") != "yes":
+        raise ValueError("programming requires exclusive ownership")
+    campaigns = scope.get("campaigns")
+    if not isinstance(campaigns, list) or not {"observe", "nonvolatile", "power-cycle"}.issubset(campaigns):
+        raise ValueError("missing observation, nonvolatile or reload authority")
+    program = _pairs(scope.get("program_words"), 65535)
+    restore = _pairs(scope.get("restore_words"), 65535)
+    limits = _pairs(scope.get("cycle_budget"), U32_MAX)
+    if program.keys() != restore.keys() or program.keys() != limits.keys():
+        raise ValueError("program, restoration and budget must name the same locations")
+    for words in (program, restore):
+        if "1" in words and words["1"] & ~0x03fc != 0x0400:
+            raise ValueError("CONFIG requires stored bits only and shutdown start in both sessions")
+    if any(str(ptr) in program for ptr in shadow_pointers(model)) and "traceability-loss" not in campaigns:
+        raise ValueError("programming a data word requires traceability-loss permission")
+    return program, restore, limits
+
+
+@contextmanager
+def _locked(path):
+    # A crash while publishing leaves an explicit hold. Never break a lock automatically.
+    lock = path.with_name(path.name + ".lock")
+    with lock.open("xb"):
+        pass
+    try:
+        yield
+    finally:
+        lock.unlink()
+
+
+def _publish(path, units):
+    # Reuse the runner's same-directory temporary file, flush, fsync and atomic replacement.
+    replace_json(path, {"version": 1, "units": units, "sha256": digest(encoded(units))})
+    if os.name == "posix":
+        fd = os.open(path.parent, os.O_RDONLY)
+        try:
+            os.fsync(fd)
+        finally:
+            os.close(fd)
+
+
+def _load(path):
+    if path.is_symlink() or path.stat().st_nlink != 1 or not path.is_file():
+        raise ValueError("use a single regular ledger file")
+    raw = path.read_bytes()
+    try:
+        data = json.loads(raw)
+    except RecursionError as exc:
+        raise ValueError("damaged programming ledger") from exc
+    # Compare canonical bytes too, so duplicate keys cannot override a charge.
+    if (not isinstance(data, dict) or set(data) != {"version", "units", "sha256"}
+            or type(data["version"]) is not int or data["version"] != 1 or not isinstance(data["units"], dict)
+            or data["sha256"] != digest(encoded(data["units"])) or raw != encoded(data)):
+        raise ValueError("damaged programming ledger")
+    return data["units"]
+
+
+def _check_prior(model, prior):
+    if (model not in MODELS or not isinstance(prior, dict) or set(prior) != set(LOCATIONS)
+            or any(type(n) is not int or not 0 <= n <= U32_MAX for n in prior.values())):
+        raise ValueError("invalid prior unit history")
+
+
+def enroll(path, unit, model, prior):
+    """Owner provisioning only. Require explicit previous counts for all seven locations."""
+    check_unit(unit)
+    _check_prior(model, prior)
+    with _locked(path):
+        units = _load(path) if path.exists() or path.is_symlink() else {}
+        if unit in units:
+            raise ValueError("physical unit already enrolled")
+        units[unit] = dict(model=model, prior=prior, visits=[])
+        _publish(path, units)
+
+
+def _unit(units, scope):
+    record = units.get(scope["physical_unit"])
+    if not isinstance(record, dict) or record.get("model") != scope["model"]:
+        raise ValueError("physical unit absent or model changed")
+    _check_prior(record["model"], record.get("prior"))
+    if not isinstance(record.get("visits"), list):
+        raise ValueError("missing programming visits")
+    return record
+
+
+def _completed_charges(visit, scope):
+    """Reconstruct both debits before trusting the cost of a completed visit."""
+    history = visit["grant"]["scope"]
+    if history["physical_unit"] != scope["physical_unit"] or history["model"] != scope["model"]:
+        raise ValueError("programming history belongs to another unit")
+    program, restore, _ = check_plan(history)
+    counts = dict.fromkeys(program, 0)
+    for phase, preimage, targets in (("program", "before", program), ("restore", "before_restore", restore)):
+        result = visit[phase]
+        if result["verified"] is not True or not _verified(scope["model"], visit[preimage], targets, result):
+            raise ValueError("inconsistent completed programming visit")
+        for ptr in counts:
+            counts[ptr] += bool(result["issued"] & (1 << int(ptr)))
+    if encoded(counts) != encoded(visit["charged"]):
+        raise ValueError("cycle charges differ from issued writes")
+    return counts
+
+
+def _budget(units, scope, limits):
+    record = _unit(units, scope)
+    spent = record["prior"].copy()
+    for visit in record["visits"]:
+        if not isinstance(visit, dict) or visit.get("closed") is not True:
+            raise ValueError("outstanding programming reservation for this unit")
+        try:
+            counts = _completed_charges(visit, scope)
+        except (KeyError, TypeError, AttributeError) as exc:
+            raise ValueError("incomplete programming history") from exc
+        for ptr, count in counts.items():
+            spent[ptr] += count
+    for ptr, limit in limits.items():
+        if spent[ptr] + 2 > limit:
+            raise ValueError(f"insufficient program and restoration budget at pointer {ptr}")
+    return dict(physical_unit=scope["physical_unit"], spent=spent, device_total=sum(spent.values()),
+                reserve={ptr: 2 for ptr in limits}, ceilings=limits)
+
+
+def preview(path, scope):
+    """Read-only estimate. A concurrent reservation can invalidate it immediately."""
+    if path.with_name(path.name + ".lock").exists():
+        raise ValueError("programming ledger is locked")
+    _, _, limits = check_plan(scope)
+    return _budget(_load(path), scope, limits)
+
+
+def _capture(model, words):
+    """Require a complete qualified power-on capture supplied by the campaign."""
+    if (not isinstance(words, dict) or set(words) != {str(p) for p in POINTERS}
+            or any(type(w) is not int or not 0 <= w <= 65535 for w in words.values())):
+        raise ValueError("incomplete raw power-on capture")
+    group = "TMP116" if model in TMP116_MODELS else "TMP117_LIKE"
+    if decode_id(words["15"])[0] != group or words["4"] & 0xc000 or words["1"] & 0x1000:
+        raise ValueError("incompatible ID, unlocked or busy capture")
+    return {p: words[p] if p != "1" else words[p] & 0x07fc for p in LOCATIONS}
+
+
+def reserve(path, grant, before):
+    """Publish both possible debits before unlocking. Never reopen an unfinished visit."""
+    scope = grant["scope"]
+    with _locked(path):
+        units = _load(path)
+        _, restore, limits = check_plan(scope)
+        cost = _budget(units, scope, limits)
+        original = _capture(scope["model"], before)
+        if any(original[p] != word for p, word in restore.items()):
+            raise ValueError("restoration differs from captured stored words")
+        visit = dict(id=uuid4().hex, grant=grant, cost=cost, charged=cost["reserve"].copy(),
+                     before=before, program=None, before_restore=None, restore=None, closed=False)
+        _unit(units, scope)["visits"].append(visit)
+        _publish(path, units)
+        return visit["id"]
+
+
+def _pending(units, grant, visit_id):
+    visits = _unit(units, grant["scope"])["visits"]
+    if not visits or visits[-1]["id"] != visit_id or encoded(visits[-1]["grant"]) != encoded(grant):
+        raise ValueError("programming reservation or grant changed")
+    visit = visits[-1]
+    if visit["closed"] or visit["restore"] is not None:
+        raise ValueError("programming visit already ended")
+    return visit
+
+
+def begin_restore(path, grant, visit_id, before):
+    """Consume the reserved restoration once, under the same checked grant and a new capture."""
+    model = grant["scope"]["model"]
+    with _locked(path):
+        units = _load(path)
+        visit = _pending(units, grant, visit_id)
+        result = visit["program"]
+        if not result or not result["verified"] or visit["before_restore"] is not None:
+            raise ValueError("restoration unavailable or already started")
+        previous = result["after"]
+        if _capture(model, before) != _capture(model, previous) or previous["15"] != before["15"]:
+            raise ValueError("changed preimage before restoration")
+        visit["before_restore"] = before
+        _publish(path, units)
+
+
+def _verified(model, before, targets, result):
+    """Check stored values independently of callback success or failure."""
+    after = result["after"]
+    original = _capture(model, before)
+    observed = _capture(model, after)
+    selected = sum(1 << int(p) for p in targets)
+    issued, skipped = result["issued"], result["skipped"]
+    failed, ambiguous = result["failed"], result["ambiguous"]
+    if (any(type(m) is not int or m < 0 or m & ~selected for m in (issued, skipped, ambiguous, failed))
+            or skipped & (issued | failed) or ambiguous & ~(issued & failed)
+            or any(skipped & (1 << int(p)) and original[p] != w for p, w in targets.items())):
+        raise ValueError("inconsistent programming masks")
+    return (after["15"] == before["15"] and observed == {**original, **targets}
+            and (issued | skipped) == selected)
+
+
+def reconcile(path, grant, visit_id, phase, *, issued, skipped, ambiguous, failed, after):
+    """Record a terminal ProgramPlan and witnessed reload. No write can be resumed here.
+
+    With no trustworthy terminal result or readback, leave the original hold intact.
+    An issued bit always counts, including failed writes and matching ambiguous readback.
+    """
+    scope = grant["scope"]
+    program, restore, _ = check_plan(scope)
+    with _locked(path):
+        units = _load(path)
+        visit = _pending(units, grant, visit_id)
+        if phase != ("program" if visit["program"] is None else "restore"):
+            raise ValueError("unexpected programming result")
+        before = visit["before"] if phase == "program" else visit["before_restore"]
+        targets = program if phase == "program" else restore
+        result = dict(issued=issued, skipped=skipped, ambiguous=ambiguous, failed=failed, after=after)
+        result["verified"] = _verified(scope["model"], before, targets, result)
+        visit[phase] = result
+        # A matching reload can establish the image even after a lost ACK. Only a
+        # proven skip can remove a debit. The dispatch failure remains in the record.
+        if result["verified"]:
+            for ptr in targets:
+                if skipped & (1 << int(ptr)):
+                    visit["charged"][ptr] -= 1
+            visit["closed"] = phase == "restore"
+        _publish(path, units)
