@@ -174,8 +174,7 @@ class Direct(SerialSetup):
                 self.original.write_bytes(b"withdrawn")
             return port
 
-        with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
-                patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
+        with patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
                 patch.object(hil.secrets, "randbelow", return_value=54), patch.object(hil, "open_port", open_fake), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             rc = hil.main(argv + ["--grant-interpretation", str(path)])

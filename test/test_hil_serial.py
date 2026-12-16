@@ -80,9 +80,10 @@ class SerialSetup(unittest.TestCase):
             "protocol": 1, "address_mask": 1, "bus_hz": 100000, "route_classes": ["observe", "volatile-cycle"],
             "elf_sha256": self.elf, "bin_sha256": hil.digest(image),
         }]))
-        inventory_patch = patch.object(hil, "INVENTORY", inventory)
-        inventory_patch.start()
-        self.addCleanup(inventory_patch.stop)
+        # A failed mock session can publish a transcript even before the first reply.
+        fixture_paths = patch.multiple(hil, ROOT=self.root, HANDOFF=self.handoff, INVENTORY=inventory)
+        fixture_paths.start()
+        self.addCleanup(fixture_paths.stop)
         self.argv = ["serial", "--grant", str(self.original), "--fixture", FIELDS["fixture"], "--port", "COM17",
                      "--baud", "115200", "--model", "TMP117", "--address", "0x48", "--route", "direct",
                      "--peers", "none", "--package", "WSON", "--supply", "3.3 V", "--add0", "GND",
@@ -370,7 +371,7 @@ class SerialTests(SerialSetup):
                     return chunk
 
             port = Port(records)
-            with self.subTest(fault=fault), patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
+            with self.subTest(fault=fault), \
                     patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
                     patch.object(hil.secrets, "randbelow", return_value=54), patch.object(hil, "open_port", return_value=port), \
                     contextlib.redirect_stdout(io.StringIO()) as out:
@@ -428,8 +429,7 @@ class SerialTests(SerialSetup):
                     return chunk
 
             port = Port(records)
-            with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
-                    patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
+            with patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
                     patch.object(hil.secrets, "randbelow", return_value=54), patch.object(hil, "open_port", return_value=port), \
                     contextlib.redirect_stdout(io.StringIO()) as out:
                 rc = hil.main(self.argv + ["--reset-unverified", "--grant-interpretation", str(review)])
@@ -593,6 +593,7 @@ class SerialTests(SerialSetup):
             self.original.write_bytes(prose + b" Withdrawn.")
             return image
         with patch.object(hil, "accepted_image", change_grant), patch.object(hil, "open_port") as open_port, \
+                patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(hil.main(self.argv + ["--poll-ready", "--grant-interpretation", str(review)]), 2)
         open_port.assert_not_called()
@@ -616,6 +617,7 @@ class SerialTests(SerialSetup):
             return image
 
         with patch.object(hil, "accepted_image", withdraw), patch.object(hil, "open_port") as opening, \
+                patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout=self.firmware)), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(hil.main(self.argv + ["--grant-interpretation", str(review)]), 2)
         opening.assert_not_called()
@@ -666,8 +668,7 @@ class SerialTests(SerialSetup):
                                      "poll_ready": False, "trial_cycle": None}))
         port = FakePort([b"noise", b" PASS\n"])
         revision = type("Revision", (), {"stdout": "a" * 40})()
-        with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
-                patch.object(hil.subprocess, "run", return_value=revision), patch.object(hil, "open_port", return_value=port), \
+        with patch.object(hil.subprocess, "run", return_value=revision), patch.object(hil, "open_port", return_value=port), \
                 contextlib.redirect_stdout(io.StringIO()) as out:
             self.assertEqual(hil.main(self.argv + ["--grant-interpretation", str(review)]), 1)
         self.assertTrue(port.closed)
@@ -745,8 +746,7 @@ class SerialTests(SerialSetup):
                     hil.write_json(run / "baseline.json", {"cycle": 2})
                 raise KeyboardInterrupt
 
-            with self.subTest(during_trial=during_trial), patch.object(hil, "ROOT", self.root), \
-                    patch.object(hil, "HANDOFF", self.handoff), patch.object(hil, "run_session", interrupted), \
+            with self.subTest(during_trial=during_trial), patch.object(hil, "run_session", interrupted), \
                     patch.object(hil, "open_port", return_value=port), \
                     patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout="a" * 40)), \
                     contextlib.redirect_stdout(io.StringIO()) as output:
@@ -765,7 +765,7 @@ class SerialTests(SerialSetup):
                 self.assertEqual("baseline.json" in hashes, during_trial)
 
         # A later operator selecting a different acquisition disk still encounters the legacy preimage.
-        with patch.object(hil, "ROOT", self.root), patch.object(hil, "open_port") as open_port, \
+        with patch.object(hil, "open_port") as open_port, \
                 contextlib.redirect_stdout(io.StringIO()) as output:
             self.assertEqual(hil.main(self.argv + ["--trial-cycle", "3", "--output", str(self.root / "other")]), 2)
         open_port.assert_not_called()
@@ -847,8 +847,7 @@ class SerialTests(SerialSetup):
             async def connect(self, bootstrap_id): pass
             async def observe(self, command):
                 return SimpleNamespace(terminal={"status": "OK", "bus_hz": "100000", "authorized_mask": "1"})
-        with patch.object(hil, "ROOT", self.root), patch.object(hil, "HANDOFF", self.handoff), \
-                patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout="f" * 40)), \
+        with patch.object(hil.subprocess, "run", return_value=SimpleNamespace(stdout="f" * 40)), \
                 patch.object(hil, "open_port", return_value=FakePort([])), \
                 patch("hil_tmp11x_runner.ObservationSession", return_value=Connected()), \
                 patch.object(hil.restoration, "restore", return_value=outcome), \
