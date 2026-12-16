@@ -46,6 +46,11 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Accepted firmware builds
 
+Keep the selected BIN and inventory unchanged for a mutating serial run.
+The runner checks both digests again at authorization boundaries and
+before resuming a short serial write. Keep locally imported review
+receipts separate from the [accepted inventory](accepted-images.json).
+
 The runner reads one record per accepted application from the [CLI image inventory](accepted-images.json). Each record ties both file digests to the exact source, backend, target, protocol, build profile, address mask, bus rate and available campaign classes. The mask uses bits 0 through 3 for addresses 0x48 through 0x4B. Historical profiles retain the configuration used to link those artifacts. The initial inventory includes seven local CLI builds, the stage 40 image and seven CLI builds from each of three hosted revisions. The [Arduino S3 bench image](#arduino-s3-bench-image-at-c563ed1) and its [400 kHz variant](#arduino-s3-400-khz-bench-image-at-74fb5da) were added on 2026-12-07. The [hosted images at 35af3ec](#hosted-images-at-35af3ec) followed on 2026-12-08 and include CI's 400 kHz `0x4B` bench profile. The minimal and P4 applications have separate compatibility receipts.
 
 CI uploads an `image-receipt.json` beside each CLI ELF, BIN and map. For a local link, use the actual build definitions and repeat `--route-class` once for each class supported by the image. Current Arduino and ESP-IDF CLI jobs use the [protocol 2 commands](#protocol-2-receipts) below. The earlier stage 40 native image used these two v1 classes.

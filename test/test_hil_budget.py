@@ -16,6 +16,7 @@ from unittest.mock import patch
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
 import hil_tmp11x_budget as budget
+from hil_tmp11x_program import _selection
 import hil_tmp11x_serial as hil
 
 
@@ -74,6 +75,24 @@ class ProgrammingBudget(unittest.TestCase):
 
     def visit(self):
         return json.loads(self.ledger.read_bytes())["units"][UNIT]["visits"][-1]
+
+    def test_partial_therm_uses_signed_captured_limits_before_debit(self):
+        initial = self.ledger.read_bytes()
+        for high, target in ((1000, 499), (1000, 65535), (499, 1000)):
+            grant = self.checked(program_words=f"2:{target}", restore_words=f"2:{high}", cycle_budget="2:2")
+            with self.subTest(high=high, target=target), self.assertRaisesRegex(ValueError, "THERM"):
+                budget.reserve(self.ledger, grant, {**BEFORE, "1": 1040, "2": high})
+            self.assertEqual(self.ledger.read_bytes(), initial)
+        # ALERT permits crossed thresholds.
+        grant = self.checked(program_words="2:499", restore_words="2:1000", cycle_budget="2:2")
+        budget.reserve(self.ledger, grant, BEFORE)
+
+    def test_partial_therm_keeps_unselected_high(self):
+        before = {**BEFORE, "1": 1024}
+        grant = self.checked(program_words="1:1040,3:1", restore_words="1:1024,3:500", cycle_budget="1:2,3:2")
+        budget.reserve(self.ledger, grant, before)
+        self.assertEqual(_selection("TMP117", {"1": 1040, "3": 1}, before)[:7],
+                         ("3", "shutdown", "0", "1", "1", "1000", "therm"))
 
     def record(self, token, phase="program", **changes):
         result = dict(issued=MASK, skipped=0, failed=0, ambiguous=0, after=AFTER if phase == "program" else BEFORE)

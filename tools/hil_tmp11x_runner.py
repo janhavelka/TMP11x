@@ -8,7 +8,9 @@ import sys
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field, replace
 
-from hil_tmp11x_protocol import ENVELOPE, MODELS, U32_MAX, ProtocolError, ReplyDecoder, encode_request, integer
+from hil_tmp11x_protocol import (
+    ENVELOPE, MODELS, U32_MAX, U64_MAX, ProtocolError, ReplyDecoder, encode_request, integer, require_scope,
+)
 from hil_tmp11x_polling import run_polling
 from hil_tmp11x_power_on import check_comparison, check_power_on, validate_power_on
 from hil_tmp11x_soak import run_ready_soak
@@ -517,8 +519,8 @@ class ObservationSession:
         generation = integer(settings, "generation", 0, U32_MAX)
         initial = await query("xfer")
         before = self._direct_observation_counts(initial)
-        if verify_scope:
-            verify_scope()
+        if verify_scope is not None:
+            require_scope(verify_scope)
         ordinary = await query("read")
         after = await query("xfer")
         counts = self._direct_observation_counts(after)
@@ -526,8 +528,8 @@ class ObservationSession:
         result = RetainedReply(initial, ordinary, after)
         if ordinary["status"] != "OK":
             return result
-        if verify_scope:
-            verify_scope()
+        if verify_scope is not None:
+            require_scope(verify_scope)
         result.retained = await query("read-retained")
         result.final = await query("xfer", allow_retained=True)
         if self._direct_observation_counts(result.final) != counts:
@@ -569,8 +571,8 @@ class ObservationSession:
                 expect(initial, general_calls=0, alert_responses=0)
             if set(initial) != fields or prior != "null" or any(before.values()) or self._retained_reads:
                 raise ProtocolError("expected untouched direct counters")
-        if verify_scope:
-            verify_scope()
+        if verify_scope is not None:
+            require_scope(verify_scope)
         capture = await self._request("power-on-image", *witness)
         after = (await self._request("xfer")).terminal
         expect(after, id=capture.terminal["id"])
@@ -586,8 +588,8 @@ class ObservationSession:
         check_power_on(capture, prior, self.expected.model, counts["reads"] - before["reads"])
         result = PowerOnReply(initial, capture, after)
         if selection and result.ok:
-            if verify_scope:
-                verify_scope()
+            if verify_scope is not None:
+                require_scope(verify_scope)
             end = (await self._request("compare-defaults", capture.terminal["req"], *compare)).terminal
             final = (await self._request("xfer")).terminal
             expect(final, id=capture.terminal["id"])
@@ -611,8 +613,8 @@ class ObservationSession:
         initial = (await self._request("xfer")).terminal
         expect(initial, id=prior)
         before = self._direct_observation_counts(initial)
-        if verify_scope:
-            verify_scope()
+        if verify_scope is not None:
+            require_scope(verify_scope)
         reply = await perform(*args)
         final = (await self._request("xfer")).terminal
         reads = self._direct_observation_counts(final)["reads"] - before["reads"]
@@ -695,6 +697,13 @@ class ObservationSession:
             self._last_counts = counts
         except ProtocolError as error:
             self._counter_error = str(error)
+
+    def require_mutation_capacity(self, *, reads, rows=0):
+        """After a checked v2 xfer, allow for the write and three follow-up commands."""
+        if (self.last_request + 4 > U32_MAX or self.decoder.previous_seq + 4 + rows > U64_MAX
+                or self._last_counts["reads"] + self._retained_reads + reads >= U32_MAX
+                or self._last_counts["data_writes"] + 1 >= U32_MAX):
+            raise ProtocolError("insufficient ID or transfer counter headroom for mutation evidence")
 
     def _direct_observation_counts(self, record):
         if record["status"] != "OK":

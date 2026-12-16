@@ -36,6 +36,16 @@ def _pairs(text, maximum):
     return result
 
 
+def signed_counts(raw):
+    return raw if raw < 32768 else raw - 65536
+
+
+def _check_limits(words):
+    if {"1", "2", "3"} <= words.keys() and words["1"] & 0x10:
+        if signed_counts(words["3"]) > signed_counts(words["2"]):
+            raise ValueError("THERM low limit exceeds high limit")
+
+
 def check_plan(scope, *, allow_reset=False):
     """Validate both sessions. Only previews and protected owners may select reset."""
     check_unit(scope.get("physical_unit"))
@@ -62,6 +72,7 @@ def check_plan(scope, *, allow_reset=False):
     if program.keys() != restore.keys() or program.keys() != limits.keys():
         raise ValueError("program, restoration and budget must name the same locations")
     for words in (program, restore):
+        _check_limits(words)
         if "1" in words and words["1"] & ~0x03fc != 0x0400:
             raise ValueError("CONFIG requires stored bits only and shutdown start in both sessions")
     if any(str(ptr) in program for ptr in shadow_pointers(model)) and "traceability-loss" not in campaigns:
@@ -246,11 +257,15 @@ def reserve(path, grant, before, *, journaled=False, owner=None):
     """Publish both possible debits before unlocking. Never reopen an unfinished visit."""
     scope = grant["scope"]
     with _transaction(path, grant, owner) as (units, save):
-        _, restore, limits = check_plan(scope, allow_reset=owner is not None and owner.reset)
+        program, restore, limits = check_plan(scope, allow_reset=owner is not None and owner.reset)
         cost = _budget(units, scope, limits)
         visit = dict(id=uuid4().hex, grant=grant, cost=cost, charged=cost["reserve"].copy(),
                      before=before, program=None, before_restore=None, restore=None, closed=False)
         _check_images(scope["model"], restore, visit)
+        if {"1", "2", "3"} & program.keys():
+            # Validate both effective profiles before reserving either debit.
+            _check_limits({**before, **program})
+            _check_limits(before)  # Restoration matches the captured words.
         if journaled:
             visit["journal"] = {}
         if "controller" in units[scope["physical_unit"]]:

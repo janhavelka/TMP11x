@@ -234,7 +234,7 @@ class DirectOwner(unittest.TestCase):
         self.owner.prepare(self.visit, "program", self.journal, "release", 2, idle=idle, witnessed=True)
         return dict(common, cmd="program-reload", req="2", idle_req="1", checked="260", mismatched="0",
                     reloaded_locked="1", eeprom_unsafe="0", log_generation="4", log_state="CLEAN",
-                    id="279", raw="279", compatible="1", guard_raw="0", guard_at="15", failed_ptr="null",
+                    id="279", raw="279", compatible="1", guard_raw="16383", guard_at="15", failed_ptr="null",
                     readback_2="1200", readback_8="42330")
 
     def test_restart_release_and_reconciliation(self):
@@ -245,7 +245,7 @@ class DirectOwner(unittest.TestCase):
                     "log_generation", "session", "reloaded_locked", "detail", "mismatched"):
             rejected = deepcopy(self.owner)
             with self.subTest(key=key), self.assertRaises(ValueError):
-                rejected.acknowledge(dict(reply, **{key: "9"}), self.journal)
+                rejected.acknowledge(dict(reply, **{key: "32768" if key == "guard_raw" else "9"}), self.journal)
             with self.assertRaises(ValueError):
                 rejected.acknowledge(reply, self.journal)
         self.assertEqual(self.record()["controller"]["intent"]["action"], "release")

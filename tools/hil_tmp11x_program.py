@@ -6,7 +6,7 @@ import hil_tmp11x_budget as budget
 from hil_tmp11x_owner import Owner
 from hil_tmp11x_adoption import candidate_settings
 from hil_tmp11x_observations import (
-    TRANSPORT_ERRORS, check_alert_history, expect, identity_fields, nullable_integer, shadow_pointers,
+    TRANSPORT_ERRORS, check_alert_history, check_idle_guard, expect, identity_fields, nullable_integer, shadow_pointers,
 )
 from hil_tmp11x_power_on import WITNESS, check_power_on
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, U64_MAX, integer
@@ -19,25 +19,30 @@ def _mask(pointers):
     return sum(1 << int(p) for p in pointers)
 
 
-def _selection(model, targets, consent):
+def _check_consent(model, targets, consent):
+    if consent != any(str(p) in targets for p in shadow_pointers(model)):
+        raise ValueError("traceability acknowledgement must match the selected data words")
+
+
+def _selection(model, targets, before):
     """Translate a validated raw grant into the CLI's settings and model-index domains."""
     pointers = shadow_pointers(model)
     data = [str(targets.get(str(p), "keep")) for p in pointers]
-    if consent != any(word != "keep" for word in data):
-        raise ValueError("traceability acknowledgement must match the selected data words")
+    consent = any(word != "keep" for word in data)
     if len(data) == 3:
         data.append("keep")
 
-    def counts(p):
-        raw = targets.get(p, 0)
-        return str(raw if raw < 32768 else raw - 65536)
-
     fields = sum(bit for p, bit in (("1", 1), ("3", 2), ("2", 4)) if p in targets)
+    effective = {**before, **targets} if fields else targets
+
+    def counts(p):
+        return str(budget.signed_counts(effective.get(p, 0)))
+
     offset = "unmanaged"
     if "7" in targets and 7 not in pointers:
         fields |= 8
         offset = counts("7")
-    config = targets.get("1", 0x0400)
+    config = effective.get("1", 0x0400)
     profile = ("shutdown", str(config >> 7 & 7), AVERAGING[config >> 5 & 3],
                counts("3"), counts("2"), COMPARATORS[config >> 4 & 1], POLARITIES[config >> 3 & 1],
                PINS[config >> 2 & 1], offset)
@@ -66,7 +71,11 @@ def _originals(rows, end, model, order, before, reads, outcome):
         raise ProtocolError("excess PROGRAM originals")
     tick = None
     for index, (ptr, row) in enumerate(zip(order, rows)):
-        expect(row, type="row", ptr=ptr, raw=before[str(ptr)])
+        expect(row, type="row", ptr=ptr)
+        if ptr == 4:
+            check_idle_guard(row, "raw")
+        else:
+            expect(row, raw=before[str(ptr)])
         now = integer(row, "at", 0, U32_MAX)
         if tick is not None and (now - tick) & 0x80000000:
             raise ProtocolError("original observations out of order")
@@ -187,7 +196,8 @@ def _check_result(reply, control, model, targets, before, events, *, variable=Fa
     if issued and completed == issued and not refused:
         if not events.endswith("R") or op["last_physical_status"] != "OK":
             raise ProtocolError("completed location lacks an idle read")
-        expect(op, last_ptr=4, last_raw=32768, last_startup_proven=1)
+        expect(op, last_ptr=4, last_startup_proven=1)
+        check_idle_guard(op, "last_raw", unlocked=True)
         if not 8 <= ((integer(op, "last_at", 0, U32_MAX) - last) & U32_MAX) <= 0x7fffffff:
             raise ProtocolError("idle observation precedes the programming wait")
     if outcome in TRANSPORT_ERRORS:
@@ -220,7 +230,9 @@ def _check_result(reply, control, model, targets, before, events, *, variable=Fa
     if outcome == "OK" or idle:
         if outcome not in ("OK", "OPERATION_TIMEOUT") or not complete or refused:
             raise ProtocolError("terminal PROGRAM history lacks the final poll")
-        expect(op, last_ptr=4, last_raw=32768 if idle else before["4"], last_startup_proven=1,
+        if not idle:
+            expect(op, last_raw=rows[-1]["raw"])
+        expect(op, last_ptr=4, last_startup_proven=1,
                cleared=0xe000 if idle else 0, possible_cleared=0)
         if issued != completed or failed or (idle and unlock != "OK"):
             raise ProtocolError("successful PROGRAM lacks timely idle proof")
@@ -414,7 +426,7 @@ def _check_reload(reply, job, model, cycle, reads, *, restart=None, direct=False
     else:
         expect(end, raw="null")
     if 4 in prefix:
-        expect(end, guard_raw=0)
+        check_idle_guard(end, "guard_raw")
         guard = integer(end, "guard_at", 0, U32_MAX)
         # The fixed clock advances only during driver calls. Both the
         # timed idle check and reload have 1000 ms budgets. Their waits
@@ -583,8 +595,7 @@ async def run_fixture(args, verify, *, short_at=None):
             or not 1 <= args.job_timeout_ms <= 0x7fffffff
             or (args.cancel_after_steps is not None and args.cancel_after_steps < 0)):
         raise ValueError("invalid fixture selection, confirmation or deadline")
-    selection = _selection(args.model, targets, args.acknowledge_traceability_loss)
-    restoration = _selection(args.model, restore, args.acknowledge_traceability_loss)
+    _check_consent(args.model, targets, args.acknowledge_traceability_loss)
 
     def check_grant():
         if encoded(verify()) != encoded(grant):
@@ -645,7 +656,8 @@ async def run_fixture(args, verify, *, short_at=None):
                         visit=visit, closed=False, preimage=asdict(capture))
         initial = int(capture.after_capture["reads"]), 0
         expected_token = 1
-        for phase, words, command in (("program", targets, selection), ("restore", restore, restoration)):
+        for phase, words in (("program", targets), ("restore", restore)):
+            command = _selection(args.model, words, before_restore or before)
             job = await session._bounded(_dispatch, session, args, words, command, before_restore or before,
                                          initial, check, expected_token, owner, visit, journal, phase)
             if owner:

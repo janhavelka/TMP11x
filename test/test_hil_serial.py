@@ -386,6 +386,7 @@ class SerialTests(SerialSetup):
                     self.assertEqual(saved["before"]["data_writes"], "0")
                 if fault in ("", "lost-ack", "unchanged", "neighbor"):
                     result = summary["scratch_write"]
+                    self.assertIn("readback_match", result, summary.get("error"))
                     self.assertEqual(result["readback_match"], fault in ("", "lost-ack"))
                     self.assertEqual(result["ok"], not fault)
                     self.assertEqual(result["final"]["data_writes"], "1")
@@ -407,16 +408,22 @@ class SerialTests(SerialSetup):
         prose = b"Exclusive TMP117 volatile and observe scope, one unverified addressed reset."
         review = self.root / "review.json"
         scope = {**FIELDS, "exclusive": True, "campaigns": ["observe", "volatile", "addressed-reset"]}
-        for withdraw in (None, self.original, review):
+        for withdraw in (None, self.original, review, "fragment", self.args.image):
             self.original.write_bytes(prose)
             review.write_text(json.dumps({"grant_sha256": sha256(prose).hexdigest(), "scope": scope,
                                          "note": "one reset", "bus_hz": 100000, "reset_unverified": True,
                                          "poll_ready": False, "trial_cycle": None}))
 
             class Port(FakePort):
+                def write(self, data):
+                    count = super().write(data)
+                    if withdraw == "fragment" and self.frames.endswith(b"Q2 37 10 "):
+                        review.write_bytes(b"withdrawn")
+                    return count
+
                 def read(self, size):
                     chunk = super().read(size)
-                    if withdraw and b" req=9 cmd=xfer " in chunk:
+                    if isinstance(withdraw, Path) and b" req=9 cmd=xfer " in chunk:
                         withdraw.write_bytes(b"withdrawn")
                     return chunk
 
@@ -429,6 +436,8 @@ class SerialTests(SerialSetup):
             summary = json.loads(Path(json.loads(out.getvalue())["summary"]).read_text())
             self.assertEqual(rc, 2 if withdraw else 0, summary.get("error"))
             self.assertEqual(port.frames.count(b" reset-unverified "), int(not withdraw))
+            if withdraw == "fragment":
+                self.assertTrue(port.frames.endswith(b"Q2 37 10 "))
             self.assertEqual(summary["suites"], {"reset-unverified": "BLOCKED" if withdraw else "PASS"})
             if not withdraw:
                 self.assertEqual(summary["reset_unverified"]["issue"]["command_word"], "1026")
@@ -593,6 +602,25 @@ class SerialTests(SerialSetup):
         self.assertEqual(summary["grant_interpretation"]["method"], "reviewed-prose")
         self.assertTrue(summary["grant_interpretation"]["poll_ready"])
         self.assertIn("changed", summary["error"])
+
+    def test_withdrawn_observation_review_blocks_port_open(self):
+        prose = b"Observe the isolated fixture."
+        self.original.write_bytes(prose)
+        review = self.root / "review.json"
+        review.write_text(json.dumps({"grant_sha256": sha256(prose).hexdigest(), "note": "observe only",
+                                     "scope": FIELDS, "bus_hz": 100000, "poll_ready": False, "trial_cycle": None}))
+
+        def withdraw(args):
+            image = hil.match_image(args, hil.INVENTORY)
+            review.write_bytes(b"withdrawn")
+            return image
+
+        with patch.object(hil, "accepted_image", withdraw), patch.object(hil, "open_port") as opening, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hil.main(self.argv + ["--grant-interpretation", str(review)]), 2)
+        opening.assert_not_called()
+        summary = json.loads(Path(json.loads(out.getvalue())["summary"]).read_text())
+        self.assertIn("interpretation changed", summary["error"])
 
     def test_dry_run_and_denied_grants_never_open(self):
         with patch.object(hil, "open_port", side_effect=AssertionError), contextlib.redirect_stdout(io.StringIO()) as out:

@@ -144,6 +144,7 @@ async def _issue(session, verify_scope, bus_hz, address_mask):
         return evidence
     expect(identity, status="OK", compatible=1, trust="UNKNOWN", generation=generation)
     previous = integer(identity, "at", 0, U32_MAX)
+    session.require_mutation_capacity(reads=256, rows=1)
     if verify_scope() is False:
         raise ProtocolError("reset mutation scope denied")
     reply = await session._request("reset-unverified")

@@ -14,6 +14,12 @@ class ProtocolError(ValueError):
     """Malformed frame or loss of stream continuity."""
 
 
+def require_scope(verify):
+    """A verifier may raise on denial or return an explicit False."""
+    if verify() is False:
+        raise ProtocolError("operation scope denied")
+
+
 def checksum(body: bytes) -> bytes:
     value = 2166136261
     for byte in body:

@@ -121,6 +121,17 @@ a board image. All currently admitted applications use v1. New Arduino
 and native ESP-IDF CLI links must pass the [v2 receipt checks](firmware-cli-handoff.md#protocol-2-receipts)
 on clean source before admission.
 
+Keep the original grant and any reviewed interpretation available through
+the last observation. In a mutating serial session, the runner also compares
+the inventory and BIN hashes before continuing a short write. Test withdrawal
+between fragments. The runner must stop before sending the terminating LF.
+Treat a partial frame as lost continuity and retain its transcript.
+
+For scratch, unverified addressed reset and trigger-only, test a session one
+request ID, reply sequence number or aggregate read short of the full
+operation. The preflight must stop before the mutation. Include the retained
+TEMP count in the read total and reserve room for all follow-up records.
+
 Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B --poll-ready` to print the observation and polling plan offline. Use `serial --help` for the physical arguments. Only serial mode imports pyserial. Select the application BIN and use its inventory row for the firmware SHA, target, ELF digest, allowed addresses, rate and campaign classes. Ordinary campaigns require the selected BOM model and address already bound. The [direct segment campaign](#direct-serial-segment) binds the BOM model itself. Before the first sensor request, the runner checks the BIN and its embedded identity, the live bootstrap and the bus rate and address mask. [Accepted images](accepted-images.json) · [Firmware handoff](firmware-cli-handoff.md#matching-an-image)
 
 ```text
@@ -499,6 +510,10 @@ uncertain. Extra reads can separate the two requests. No passive
 counter names a physical register. Check the issued mask, targets
 and original words against the reservation and driver order. Keep
 the final operation row for read-clear effects and callback evidence.
+
+Preserve the complete EEPROM_UL words. Check EUN and BUSY in bits 15 and
+14 for each observation. The unused low bits can differ between reads.
+Two fields describing the same read must agree on the entire word.
 
 Inject extra guard reads, repeated wake ticks, timeout, lost serial
 replies, failed I2C acknowledgements and changed authority during a
@@ -894,6 +909,10 @@ also requires explicit reset confirmation and independent evidence.
 
 Use pointers 1 for stored CONFIG, 2 for THIGH, 3 for TLOW and 5–8 for
 the remaining words. CONFIG must encode shutdown start in both sessions.
+When changing CONFIG or either limit, combine the selected words with the
+captured values before reserving cycles. In THERM mode both the programmed
+and restored profiles require signed TLOW at or below signed THIGH. A budget
+preview cannot check an omitted word before capture.
 Pointer 7 selects OFFSET on TMP117/M/N and TMP119. On TMP116/N it selects
 EEPROM3. Every data selection requires `traceability-loss`. Per-location
 ceilings are owner policy. Track the whole-device total separately under

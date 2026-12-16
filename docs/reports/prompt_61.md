@@ -3177,12 +3177,75 @@ other protected suites.
 | `python -B build/p61/reset-cli/real_sets.py clean1` | Replayed the [clean reset archives](#clean-s3-reset-receipts) through the operator after the preflight fix. Both matched all 135 Q2, requests 64 and 130, 66 reads, eight writes, both witness files and generation 7 CLEAN. Rechecked the digests against the files. The tracked inventory matched HEAD byte for byte with 52 v1 entries including four with trace. |
 | `python -B tools/check_doxygen.py`, `python -B scripts/check_promptset.py`, `python -B scripts/test_check_promptset.py`, `git diff --check HEAD` | Passed 140 Doxygen pages and local links, 70 stages, 40 promptset tests and whitespace. Checked the new test separately for whitespace and Python 3.10 syntax. |
 
+## Phase c independent review
+
+Reviewed the 164-file change from `ea522d7903099e23b000e531f0ea641043c1e4e7`
+through `922cc94d9bb517f137aa8f408d4b7b57686f5c08` against the
+[input evidence](#input-evidence). The last commit matched all 20 requested
+paths and the subject over `76b77b0`. The wrapper recorded whitespace,
+configure, build and 83/83 native tests on those edits in
+`20261215-183128-native-64852`. It confirmed main equal to origin/main
+at 18:35:51 Prague time on December 15. No prior edits were deferred.
+This receipt predates the review fixes.
+
+Two fresh read-only reviews ran in parallel. One covered the shared CLI,
+adapters, model exclusions, read effects and observation and segment
+transcripts. The other covered PROGRAM, owner records, paired charges,
+uncertain writes, restart and release. The lead checked the findings on
+the diff, reproduced failures and integrated the fixes. Cross-checks
+included the [job definitions](../../.github/workflows/ci.yml), 13 Arduino
+and 12 IDF CLI profiles, receipt import, linked route restrictions and
+the [PROGRAM flash layout](../firmware-cli-handoff.md#program-flash-layout).
+The 52 accepted v1 rows still include four trace rows. No v2 review
+inventory was promoted.
+
+Rechecked SBOS740A pp. 6, 13–14, 17–18, 20–21, 24 and 29–30,
+SNOSD82D pp. 7, 18–19, 21–22, 25 and 30–32 and SNIS236 pp. 8,
+20–21, 23–24, 32 and 37–39 against the [register ledger](../registers/tmp11x.json).
+The 7 ms programming interval and 1,000-write minimum are unchanged.
+Per-location ceilings remain owner policy. Clean TMP1x2 `0d5b1ab`
+supports bounded transport and inconclusive outcomes in
+`src/BusOperations.cpp:17` and `tools/hil_tmp1x2_runner.py:140`.
+No sibling history or device qualification transfers to this unit.
+
+### Findings and fixes
+
+| Reproduced failure | Correction and regression |
+| --- | --- |
+| The runner rejected idle EEPROM_UL words with nonzero unused bits, including a completed write with raw 49151. | [PROGRAM](../../tools/hil_tmp11x_program.py) and [owner release](../../tools/hil_tmp11x_owner.py) validate a canonical 16-bit word and mask EUN and BUSY. Preserve raw originals and reload values. The [paired reset replay](../../test/test_hil_program_reset.py) accepts changed unused bits and rejects BUSY, wrong lock state and overflow. |
+| A partial THERM selection could cross an untouched limit or reject a valid pair against a fabricated zero. | [Reservation](../../tools/hil_tmp11x_budget.py) checks signed limits in both effective images before publishing either debit. Fixture and serial commands use captured unselected settings with the original field mask. [Tests](../../test/test_hil_budget.py) include a negative high, a crossed restoration and ALERT mode. |
+| Scratch, trigger and unverified reset could consume the last request ID before readback. | After the last preflight counter snapshot the [runner](../../tools/hil_tmp11x_runner.py) checks four requests, all reply rows, one write and aggregate reads including retained TEMP. [Nine boundary cases](../../test/test_hil_runner.py) stop before dispatch when one count short. |
+| Trigger and direct segment helpers continued on explicit denial. An interpretation could also change after admission or during a fragmented serial frame. | Reject explicit False. [Serial admission](../../tools/hil_tmp11x_serial.py) rechecks reviewed bytes, image and inventory hashes, and includes trigger in the standalone restoration check. [Port doubles](../../test/test_hil_serial.py) stop before LF on withdrawal. PROGRAM keeps its separate protected owner check. |
+
+### Review checks
+
+Python 3.12.10 with `-B` on the working tree over `922cc94`. Used
+the existing `build/p61/host/tmp11x_cli_*_fixture.exe` doubles and logs
+under `build/p61/review/`. The managed `scripts/pio.cmd --version`
+reported PlatformIO Core 6.2.0. No native build or serial port was opened
+by the review.
+
+| Command | Result |
+| --- | --- |
+| `python -B build/p61/review/replays.py` | Passed 20 budget, 10 owner, 28 fixture PROGRAM, 58 PROGRAM serial, 12 restoration, 12 operator, 13 paired reset, nine reset operator and four delayed setup tests. Windows contention, grant examples and archive exclusions passed. |
+| `python -B build/p61/review/routes.py` and `python -B build/p61/review/final/routes.py` | Six-model fixture and 39 campaign tests passed. Intermediate serial and boot failures are detailed below. The second run passed all 28 PROGRAM tests. |
+| `python -B build/p61/review/repeat.py test/test_hil_serial_segment.py test/test_hil_serial.py test/test_hil_runner.py test/test_hil_budget.py tools/test_check_firmware_image.py scripts/check_references.py tools/check_register_ledger.py tools/test_check_register_ledger.py tools/test_check_package.py` | Passed nine serial segment, 51 serial, 71 runner, 20 budget, 21 image, 35 ledger and nine package regression tests. Verified 14 pinned hashes and six model maps. |
+| `python -B build/p61/review/boundaries.py` | Passed 11 boot and six segment tests and repeated the reserved-bit pair. Replayed both clean Arduino and IDF archives for each reload method. Each power-cycle run matched 133 Q2 and each reset run 135 Q2. All reached generation 7 CLEAN with 66 reads and eight writes on doubles. |
+| `python -B build/p61/review/repeat.py scripts/check_promptset.py scripts/test_check_promptset.py tools/check_doxygen.py` and `git diff --check HEAD` | Passed 70 stages, 40 promptset tests, 140 Doxygen pages and whitespace. All 18 edited Python files parsed with the Python 3.10 grammar. The accepted inventory matched the stage baseline byte for byte. |
+
+The first routes pass lost scratch readback in a lost-ACK case. The
+case passed alone. An intermediate send signature broke three boot test
+interceptors. Routing every fragment through full authorization also
+changed the trigger callback count and a segment replay expired. Removed
+the signature change. The serial transport now rechecks only the admitted
+files between fragments. Restoration scans stay at authorization
+boundaries. The final focused runs above passed with the original
+deadlines and callback counts.
+
 ## Remaining work
 
-Both `hil-runner-v2` and `cli-full-features` are ready for independent
-stage review. Review the full range from `ea522d7` through the operator
-checkpoint, including the [input evidence](#input-evidence), receipt
-imports, ordinary exclusions and protected history.
+Phase d owns acceptance of the reviewed `hil-runner-v2` and
+`cli-full-features` changes after the wrapper checks and syncs them.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Serial programming still needs separate
 owner installation of the local records and first enrollment.
@@ -3194,5 +3257,5 @@ General-call reload during PROGRAM now has clean S3 receipts and
 operator replay through both protected jobs. Never resume a reset
 visit after restart. Stage 64 owns physical effects under a separate
 fixture grant.
-Independent review, full native, UBSan trap, package, all firmware links
+Full native, UBSan trap, package, all firmware links
 and exact final commit CI are still due. No hardware access.

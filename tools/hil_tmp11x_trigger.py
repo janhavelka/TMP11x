@@ -2,7 +2,7 @@
 
 from hil_tmp11x_adoption import candidate_settings, packed_config
 from hil_tmp11x_observations import TRANSPORT_ERRORS, check_config, check_identity, expect
-from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
+from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer, require_scope
 
 
 def _tick(record, key, previous):
@@ -82,14 +82,15 @@ async def _issue(session, adoption, candidate, verify_scope, bus_hz, address_mas
     before = session._direct_observation_counts(initial)
     if before != adopted_counts:
         raise ProtocolError("unexpected traffic after adoption")
-    verify_scope()
+    require_scope(verify_scope)
     identity = await query("identity")
     check_identity(identity, target, session.expected.model)
     expect(identity, status="OK", compatible=1, trust="VERIFIED", generation=generation, startup_proven=1)
     at = _tick(identity, "at", int(adoption["config_at"]))
     preflight = await counters()
     expect(preflight, reads=before["reads"] + 1, data_writes=0)
-    verify_scope()
+    session.require_mutation_capacity(reads=2)
+    require_scope(verify_scope)
     issue = await query("trigger-only")
     after = await counters()
     completed = _check_issue(issue, int(after["reads"]) - int(preflight["reads"]),
@@ -99,7 +100,7 @@ async def _issue(session, adoption, candidate, verify_scope, bus_hz, address_mas
         return evidence
 
     # One explicit destructive read. No polling, TEMP transfer or completion inference.
-    verify_scope()
+    require_scope(verify_scope)
     config = evidence["config"] = await query("config")
     final = evidence["final"] = await counters()
     expect(final, reads=int(after["reads"]) + 1, data_writes=1)

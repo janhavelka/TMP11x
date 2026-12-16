@@ -9,7 +9,7 @@ import re
 import secrets
 
 import hil_tmp11x_budget as budget
-from hil_tmp11x_observations import expect
+from hil_tmp11x_observations import check_idle_guard, expect
 from hil_tmp11x_protocol import U32_MAX, U64_MAX, checksum, integer
 from hil_tmp11x_restoration import digest, encoded
 
@@ -153,9 +153,10 @@ def _check_release(reply, step, phase, visit, *, protected):
         if (raw ^ history["words"][str(p)]) & (0x07fc if p == 1 else 0xffff):
             mismatch |= 1 << p
     integer(reply, "guard_at", 0, U32_MAX)
+    check_idle_guard(reply, "guard_raw")
     expect(reply, cmd="program-reload", type="end", req=step["request"], session=step["session"],
            model=scope["model"], addr=75, token=token, checked=issued, id=target,
-           raw=target, compatible=1, guard_raw=0, failed_ptr="null", mismatched=mismatch, detail=mismatch,
+           raw=target, compatible=1, failed_ptr="null", mismatched=mismatch, detail=mismatch,
            reloaded_locked=1, eeprom_unsafe=0, status="CONFIG_MISMATCH" if mismatch else "OK",
            log_generation=step["generation"], log_state="CLEAN")
 

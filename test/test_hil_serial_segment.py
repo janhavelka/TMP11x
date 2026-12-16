@@ -241,6 +241,16 @@ class Direct(SerialSetup):
                 self.replay(action, withdrawal=source, expected=2, sent=False)
         self.replay(SCAN, withdrawal="inventory", expected=2, sent=False)
 
+    def test_explicit_denial_before_dispatch(self):
+        direct = hil.run_direct
+
+        async def deny(session, args, result, verify):
+            grants = iter((True, True, False))
+            return await direct(session, args, result, lambda: next(grants))
+
+        with patch.object(hil, "run_direct", deny):
+            self.replay(RESET, expected=1, sent=False)
+
     def test_bad_evidence(self):
         for change in ((0, "esp32s3", "esp32s2"), (1, "authorized_mask=8", "authorized_mask=9"),
                        (2, "FREE", "ACTIVE"), (3, "id=null", "id=279"), (4, "alert_response=1", "alert_response=0"),

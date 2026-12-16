@@ -2,6 +2,7 @@
 
 import asyncio
 import json
+import re
 import sys
 import time
 import unittest
@@ -10,11 +11,12 @@ from pathlib import Path
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
-from hil_tmp11x_protocol import ProtocolError, checksum, encode_request, iter_replies
+from hil_tmp11x_protocol import ProtocolError, U32_MAX, U64_MAX, checksum, encode_request, iter_replies
 from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read
 from hil_tmp11x_observations import check_config
 from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_reset import run_reset_unverified
+from hil_tmp11x_scratch import run_scratch
 from hil_tmp11x_polling import (check_clear_sequence, check_ready_spacing, clear_experiments, elapsed_ms,
                                  nominal_cycle_ms)
 
@@ -299,6 +301,40 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
         await session.connect()
         return await run_reset_unverified(session, bus_hz=100000, address_mask=1, verify_scope=verify_scope)
 
+    async def test_mutation_requires_capacity_through_final_evidence(self):
+        for action, request, reads, extra_rows in (("scratch", 8, 10, 10), ("reset-unverified", 10, 256, 1),
+                                                  ("trigger-only", 12, 2, 0)):
+            lines = golden(action + ".golden").splitlines()
+            prefix = [line.split(b" *")[0] for line in lines[1:] if int(line.split()[3][4:]) < request]
+            prior_reads = int(re.search(rb" reads=(\d+)", prefix[-1])[1])
+            # Join a running session one ID or one counter increment short.
+            for limit in ("request", "sequence", "reads"):
+                with self.subTest(action=action, limit=limit):
+                    watermark = U32_MAX - request - 2 if limit == "request" else 0
+                    seq = U64_MAX - len(prefix) - 3 - extra_rows if limit == "sequence" else 2
+                    retained = U32_MAX - prior_reads - reads if limit == "reads" else 0
+                    bodies = [V2_JOIN.split(b" *")[0].replace(b"last_req=1", f"last_req={watermark}".encode())]
+                    for body in prefix:
+                        body = re.sub(rb"req=(\d+)", lambda m: f"req={int(m[1]) + watermark}".encode(), body)
+                        bodies.append(body.replace(b"retained_reads=0", f"retained_reads={retained}".encode()))
+                    data = b"".join(frame(re.sub(rb" seq=\d+", f" seq={i}".encode(), body))
+                                    for i, body in enumerate(bodies, seq))
+                    session = self.stream(data, protocol=2)
+                    await session.connect(bootstrap_id=94)
+                    options = dict(bus_hz=100000, address_mask=1, verify_scope=lambda: True)
+                    profile = "shutdown 0 1 0 0 alert low threshold unmanaged".split()
+                    if action == "trigger-only":
+                        adoption = await session.run_adopt(*profile)
+                    with self.assertRaisesRegex(ProtocolError, "headroom"):
+                        if action == "scratch":
+                            await run_scratch(session, ("3", "42330", "acknowledge-traceability-loss"),
+                                              save_preimage=None, **options)
+                        elif action == "trigger-only":
+                            await run_trigger_only(session, adoption, profile, quiescent="quiescent", **options)
+                        else:
+                            await run_reset_unverified(session, **options)
+                    self.assertEqual(len(session.writer.sent), request)  # Bootstrap plus preflight only.
+
     async def test_unverified_reset_issuance_and_loss(self):
         reset = await self.reset()
         self.assertTrue(reset["ok"])
@@ -386,6 +422,10 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
             self.assertEqual(len(self.shot_session.writer.sent), 13)
 
     async def test_trigger_rechecks_scope_and_evidence(self):
+        grants = iter((True, False, True))
+        with self.assertRaisesRegex(ProtocolError, "scope denied"):
+            await self.trigger(verify_scope=lambda: next(grants))
+        self.assertEqual(len(self.shot_session.writer.sent), 11)
         with self.assertRaisesRegex(ProtocolError, "traffic after adoption"):
             await self.trigger([(9, b"pointer_writes=6", b"pointer_writes=7"), (9, b"reads=6", b"reads=7")])
         self.assertEqual(len(self.shot_session.writer.sent), 9)

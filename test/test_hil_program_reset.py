@@ -180,13 +180,27 @@ class ResetPair(PairedFixture):
                         self.run_pair()
                     self.assertEqual(self.opens, 0)
 
+    def test_reserved_guard_bits_are_preserved_across_reset(self):
+        self.setup_pair()
+        result = self.resets[0] - 4
+        self.alter(result, "EEPROM_UL ptr=4 raw=0", "EEPROM_UL ptr=4 raw=16383")
+        self.alter(result, "last_raw=32768", "last_raw=49151")
+        self.alter(self.resets[0] + 2, "guard_raw=0", "guard_raw=123")
+        self.assertTrue(self.run_pair()["closed"])
+        entry = self.record()["visits"][0]["journal"]["program"]
+        self.assertEqual(entry["terminal"]["originals"][-1]["raw"], 16383)
+        self.assertEqual(entry["reload"]["guard_raw"], "123")
+
     def test_false_evidence_stops_the_pair(self):
         for offset, old, new in (
+                (-4, "last_raw=32768", "last_raw=16383"), (-4, "last_raw=32768", "last_raw=49152"),
+                (-4, "EEPROM_UL ptr=4 raw=0", "EEPROM_UL ptr=4 raw=32768"),
                 (-2, "idle_verified=1", "idle_verified=0"), (-1, "general_calls=0", "general_calls=1"),
                 (0, "attempted=1", "attempted=0"), (0, "aggregate_ack=1", "aggregate_ack=0"),
                 (0, "log_generation=3", "log_generation=4"), (1, "general_calls=1", "general_calls=0"),
                 (1, "alert_responses=0", "alert_responses=1"), (1, "data_writes=4", "data_writes=5"),
-                (2, "reset_req=", "idle_req="), (2, "guard_raw=0", "guard_raw=1"),
+                (2, "reset_req=", "idle_req="), (2, "guard_raw=0", "guard_raw=16384"),
+                (2, "guard_raw=0", "guard_raw=32768"), (2, "guard_raw=0", "guard_raw=65536"),
                 (2, "checked=260", "checked=4"), (2, "readback_8=42330", "readback_8=42331"),
                 (3, "general_calls=1", "general_calls=2"), (4, "alert_loss=1", "alert_loss=0")):
             with self.subTest(offset=offset, field=old):

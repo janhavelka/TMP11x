@@ -4,7 +4,7 @@ from dataclasses import asdict, replace
 
 from hil_tmp11x_images import SEGMENT_PROFILES, profile_mutation
 from hil_tmp11x_observations import TMP116_MODELS, TRANSPORT_ERRORS, check_identity, expect
-from hil_tmp11x_protocol import MODELS, ProtocolError, U32_MAX, U64_MAX, integer
+from hil_tmp11x_protocol import MODELS, ProtocolError, U32_MAX, U64_MAX, integer, require_scope
 
 
 def validate_direct(args):
@@ -141,7 +141,7 @@ async def run_direct(session, args, result, verify):
     result["bus"] = (await session.observe("bus")).terminal
     expect(result["bus"], status="OK", id=prior, bus_hz=args.bus_hz, authorized_mask=8)
     expect((await session.observe("jobs")).terminal, status="OK", id=prior, state="FREE", token="null")
-    verify()
+    require_scope(verify)
     session.expected = replace(session.expected, model=args.model)
     result["bind"] = (await session._bounded(session._request, "bind", args.model, "75")).terminal
     expect(result["bind"], status="OK", id="null")
@@ -156,7 +156,7 @@ async def run_direct(session, args, result, verify):
                                        calls_left=int(reset), receives_left=args.capacity or 0)
     if (receives if reset else calls):
         raise ProtocolError("unselected segment counter is nonzero")
-    verify()
+    require_scope(verify)
     identity = result["identity"] = (await session.observe("identity")).terminal
     before = result["before"] = (await session.observe("xfer")).terminal
     check_identity(identity, "null", args.model)
@@ -169,7 +169,7 @@ async def run_direct(session, args, result, verify):
         raise ProtocolError("expected exactly one identity read before dispatch")
 
     async def dispatch():
-        verify()
+        require_scope(verify)
         return await session._request(*_command(args))
 
     reply = await session._bounded(dispatch)

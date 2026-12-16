@@ -27,6 +27,12 @@ def expect(fields, **expected):
             raise ProtocolError(f"{fields['cmd']} returned inconsistent {key}")
 
 
+def check_idle_guard(record, key, *, unlocked=False):
+    """Only EUN and BUSY carry lock and readiness evidence in EEPROM_UL."""
+    if integer(record, key, 0, 0xffff) & 0xc000 != (0x8000 if unlocked else 0):
+        raise ProtocolError("unexpected EEPROM_UL lock or busy state")
+
+
 def decode_id(raw):
     group, revision = "UNKNOWN", "null"
     if raw == 0x1116:

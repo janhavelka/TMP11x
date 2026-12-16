@@ -121,8 +121,7 @@ async def _issue(session, arguments, selected, raw, bus_hz, address_mask, verify
         evidence["error"] = "incomplete or unsafe scratch preimage"
         return evidence
     original = [int(row["raw"]) for row in pre.rows[2:]]
-    if prior + 1 >= U32_MAX or int(before["reads"]) + int(before["retained_reads"]) + 2 * len(pre.rows) >= U32_MAX:
-        raise ProtocolError("scratch write and readback would saturate counters")
+    session.require_mutation_capacity(reads=2 * len(pre.rows), rows=2 * len(pre.rows))
     # The disposable native fixture keeps its copy in the result. Physical
     # sessions must finish saving the complete prefix before checking scope.
     if save_preimage is None:

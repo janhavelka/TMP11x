@@ -14,7 +14,7 @@ from hil_tmp11x_observations import (
 )
 from hil_tmp11x_owner import Owner, check_cycle, cycle_request, reset_request
 from hil_tmp11x_power_on import WITNESS, check_power_on, validate_power_on
-from hil_tmp11x_program import _check_result, _order, _selection, _terminal_history, _write_intent
+from hil_tmp11x_program import _check_consent, _check_result, _order, _selection, _terminal_history, _write_intent
 from hil_tmp11x_protocol import ENVELOPE, ProtocolError, U32_MAX, integer
 from hil_tmp11x_restoration import encoded
 from hil_tmp11x_runner import ExpectedTarget, ObservationSession
@@ -90,9 +90,8 @@ async def _admitted(args, transcript, *, mode="program-boot", record=None):
     reset = grant["scope"]["reload"] == "general-call-reset"
     if reset != (getattr(args, "confirm_general_call_reset", False) is True) or (reset and mode != "program-dispatch"):
         raise serial.Blocked("PROGRAM reset requires separate same-boot confirmation")
-    targets, restore, _ = budget.check_plan(grant["scope"], allow_reset=reset)
-    for words in (targets, restore):
-        _selection(args.model, words, args.acknowledge_traceability_loss)
+    targets, _, _ = budget.check_plan(grant["scope"], allow_reset=reset)
+    _check_consent(args.model, targets, args.acknowledge_traceability_loss)
     image = _image(args)
     expected = ExpectedTarget(args.library, image["source"], image["elf_sha256"],
                               image["target"], args.model, args.address, protocol=2, program_reset=reset)
@@ -296,7 +295,7 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
     before = {row["ptr"]: int(row["raw"]) for row in capture.rows} if restoring else original
     target = before["15"]
     order, pending = _order(owner.model, targets, before)
-    selection = _selection(owner.model, targets, len(order) > 2)
+    selection = _selection(owner.model, targets, before)
     journal = finish["journal"].copy() if restoring else {}
     initial = session._last_counts["reads"], session._last_counts["data_writes"]
 

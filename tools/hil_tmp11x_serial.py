@@ -354,6 +354,7 @@ class SerialWire:
         self.input = bytearray()
         self.output = b""
         self.before_write = None
+        self.before_continue = None
         self.bytes = 0
         self.requests = 0
         self.lines = 0
@@ -405,6 +406,9 @@ class SerialWire:
                 self.output = self.output[count:]
             # Yield even on progress so short writes cannot monopolize the deadline.
             await asyncio.sleep(0 if count else .005)
+            if self.output and self.before_continue is not None:
+                # The remaining fragment can contain the LF that dispatches the command.
+                self.before_continue()
         self.requests += 1
 
 
@@ -1379,15 +1383,7 @@ def execute(args):
         raise Blocked("--archive-raw needs an --output directory outside the repository")
     original = grant_bytes(args.grant)
     review = grant_bytes(args.grant_interpretation, label="grant interpretation") if args.grant_interpretation else None
-    def verify_scope():
-        raw = original if args.grant == "-" else grant_bytes(args.grant)
-        if raw != original:
-            raise Blocked("original fixture authorization changed during this session")
-        if ((args.trigger_only or args.scratch_write or args.segment_action or selects_reset(args)) and review is not None and
-                grant_bytes(args.grant_interpretation, label="grant interpretation") != review):
-            raise Blocked("grant interpretation changed during this session")
-        return check_grant(raw, args, review)
-    interpretation = verify_scope()
+    interpretation = check_grant(original, args, review)
     try:
         image = accepted_image(args)
     except TraceUnavailable as error:
@@ -1423,10 +1419,25 @@ def execute(args):
             raise Blocked(f"outstanding restoration check for {args.fixture}: {ids}")
         return None
 
+    def verify_files():
+        # Compare admitted bytes on short writes without rescanning restoration history.
+        if args.grant != "-" and grant_bytes(args.grant) != original:
+            raise Blocked("original fixture authorization changed during this session")
+        if review is not None and grant_bytes(args.grant_interpretation, label="grant interpretation") != review:
+            raise Blocked("grant interpretation changed during this session")
+        if mutating(args):
+            try:
+                if digest(INVENTORY) != image["inventory_sha256"] or digest(args.image) != image["bin_sha256"]:
+                    raise Blocked("image admission changed during this session")
+            except OSError as error:
+                raise Blocked("cannot recheck image admission") from error
+
+    def verify_scope():
+        verify_files()
+        return check_grant(original, args, review)
+
     def verify_single_write_scope():
         check_hold()
-        if (args.scratch_write or args.segment_action) and accepted_image(args) != image:
-            raise Blocked("image admission changed during this session")
         return verify_scope()
 
     check_hold()
@@ -1494,12 +1505,15 @@ def execute(args):
     wire = None
     try:
         with (run / "transcript.jsonl").open("x", encoding="ascii", newline="\n") as transcript:
-            scope = verify_single_write_scope if args.reset_unverified or args.scratch_write or args.segment_action else verify_scope
+            single = args.reset_unverified or args.scratch_write or args.segment_action or args.trigger_only
+            scope = verify_single_write_scope if single else verify_scope
             scope()
             with host_timer_resolution(summary), open_port(args) as port:
                 held = check_hold()
                 summary["physical"] = "FAIL"
                 wire = SerialWire(port, transcript, budget)
+                if mutating(args):
+                    wire.before_continue = verify_files
                 try:
                     disposition = restoration.Disposition(archive / group / run_id / restoration.DISPOSITION,
                                                           unit, image["address_mask"]) if mutating(args) else None
