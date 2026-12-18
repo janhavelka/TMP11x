@@ -5,7 +5,10 @@
 namespace tmp11x_cli {
 namespace {
 using State = ProgramJournal::State;
-using namespace ::TMP11x;
+using ::TMP11x::Err;
+using ::TMP11x::Model;
+using ::TMP11x::ProgramPlan;
+using ::TMP11x::errorName;
 
 bool validUnit(std::string_view label) {
   if (label.empty() || label.size() > 64) return false;

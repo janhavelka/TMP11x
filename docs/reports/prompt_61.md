@@ -1,6 +1,7 @@
 # Stage 61 — CLI and HIL runner integration
 
-**PARTIAL, 2026-12-15.** Started on main at
+**PARTIAL, 2026-12-16.** [Clang repair awaiting acceptance](#clang-repair).
+Started on main at
 `ea522d7903099e23b000e531f0ea641043c1e4e7`. The stage 60 closure
 matched the requested subject and four documentation paths over
 `b703673`. Wrapper receipt `20261214-064457-docs-45432` passed. The run
@@ -3242,10 +3243,73 @@ files between fragments. Restoration scans stay at authorization
 boundaries. The final focused runs above passed with the original
 deadlines and callback counts.
 
+## Clang repair
+
+The recovered phase c request matched all 24 paths and the subject of
+`ea6af9b` over `922cc94`. Wrapper receipt `20261216-124712-native-62732`
+passed 83/83 on those edits. The wrapper confirmed main equal to
+origin/main at 12:51:42 Prague time. The follow-up `c34476c` scoped the
+serial doubles' root, handoff and inventory to temporary paths even on
+early failure. The first acceptance launcher stopped during CTest without
+a verdict. The replacement clean-source receipt
+`20261216-131205-acceptance-76208` passed whitespace, Release configure,
+build and 83/83 tests in 269.82 s in `build/agent-loop/local-verification/host`.
+HEAD and origin/main both resolved to
+`c34476c35cea26ea13027cfcaaef3bdaedc6ace0`.
+
+[Push CI](https://github.com/janhavelka/TMP11x/actions/runs/49790224453)
+**failed** on that revision. Checked the terminal jobs, steps and logs.
+
+| Job | Result before repair |
+| --- | --- |
+| [Clang 18.1.3](https://github.com/janhavelka/TMP11x/actions/runs/49790224453/job/153395599985) | Failed building both direct PROGRAM libraries. Eight references in each compile could name either the namespace or its same-named class. Tests did not run. |
+| [GCC 13.3.0](https://github.com/janhavelka/TMP11x/actions/runs/49790224453/job/153395600149) | Passed seven individual tests and 76 remaining tests with fatal UBSan, Python 3.12.10 and CMake 4.0.2. |
+| [PlatformIO package](https://github.com/janhavelka/TMP11x/actions/runs/49790224453/job/153395599501) | Core 6.2.0 packed and checked the archive and relocated installation. The pinned standalone S3 sketch linked. |
+| Arduino [S2](https://github.com/janhavelka/TMP11x/actions/runs/49790224453/job/153395600040) and [S3](https://github.com/janhavelka/TMP11x/actions/runs/49790224453/job/153395600384) | Passed 3 and 10 image checks with eight S3 flash manifests. |
+| ESP-IDF 5.5.5 [S2](https://github.com/janhavelka/TMP11x/actions/runs/49790224453/job/153395599956), [S3](https://github.com/janhavelka/TMP11x/actions/runs/49790224453/job/153395600116) and [P4](https://github.com/janhavelka/TMP11x/actions/runs/49790224453/job/153395599852) | Passed 3, 11 and 3 image checks with eight S3 flash manifests. The two minimal builds and three P4 builds have no CLI receipt. |
+
+Replaced the namespace directive in the [journal](../../examples/common/ProgramJournal.cpp)
+with four explicit declarations. This keeps the driver class out of
+unqualified lookup. The codec, state transitions and public signatures
+are unchanged. Existing CMake targets compile the file twice in CI.
+
+### Repair checks
+
+Local logs and diagnostic scripts are under `build/p61/d-c34476c`.
+
+- LLVM 23.1.1 `clang-tidy` compiler diagnostics reproduced all eight
+  ambiguities for each profile before the change and passed both after it.
+  Used C++17, the MinGW sysroot, `TMP11X_CLI_DEDICATED=1`,
+  `TMP11X_CLI_PROGRAM=1` and both values of `TMP11X_CLI_PROGRAM_RESET`.
+  The wider `cli-clang.py` diagnostic pass used the CMake defines and
+  includes plus `-idirafter` with `g++ -print-file-name=include`.
+  It passed 63 of 69 combinations. Six compilations of
+  `test/cli/fixture.cpp` were inconclusive because the bundled tool
+  lacks matching Windows intrinsic headers. Older Clang headers were
+  incompatible and a clangd 14 probe was stopped after 149 CPU seconds.
+- CMake 4.0.1 and MinGW GCC 15.1.0 rebuilt both direct PROGRAM test and
+  fixture pairs and the golden transcript dependencies. No concurrent
+  build during CTest. The nine selected tests passed in 121.56 s.
+
+```powershell
+cmake -S . -B build/p61/unit/trap -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DCMAKE_CXX_FLAGS=-fsanitize=undefined -fsanitize-undefined-trap-on-error" -DCMAKE_EXPORT_COMPILE_COMMANDS=ON
+cmake --build build/p61/unit/trap --config Release --parallel 4 --target tmp11x_cli_direct_program_test tmp11x_cli_direct_program_fixture tmp11x_cli_program_reset_test tmp11x_cli_program_reset_fixture tmp11x_cli_program_fixture tmp11x_cli_segment_fixture tmp11x_cli_dedicated_fixture tmp11x_cli_fixture
+ctest --test-dir build/p61/unit/trap -C Release -R '^cli_(direct_program_cpp|program_reset_cpp|program_golden|program_reset_golden)$|^hil_runner_(owner|boot|program_reset_cli|program_cli|program_reset)$' --output-on-failure --no-tests=error
+```
+
+Python 3.12.10 `python -B build/p61/d-c34476c/matrix.py` checked the
+expanded Arduino commands and captured IDF arguments for all 25 CLI
+profiles against their masks, rates and classes. The tracked inventory
+still matches the stage base with 52 v1 rows including four with trace.
+`python -B scripts/check_references.py` verified 14 pinned PDFs.
+Local `scripts/pio.cmd --version` reported Core 6.2.0.
+
 ## Remaining work
 
-Phase d owns acceptance of the reviewed `hil-runner-v2` and
-`cli-full-features` changes after the wrapper checks and syncs them.
+Phase d remains open for a new clean-source acceptance receipt and
+terminal CI on the exact repair commit after wrapper synchronization.
+Repeat full UBSan trap, package and firmware verification and import
+the new receipts into separate v2 inventories. Recheck the S3 flash sets.
 The tracked inventory has no v2 rows. Direct serial actions therefore
 stay blocked before port open. Serial programming still needs separate
 owner installation of the local records and first enrollment.
@@ -3257,5 +3321,4 @@ General-call reload during PROGRAM now has clean S3 receipts and
 operator replay through both protected jobs. Never resume a reset
 visit after restart. Stage 64 owns physical effects under a separate
 fixture grant.
-Full native, UBSan trap, package, all firmware links
-and exact final commit CI are still due. No hardware access.
+No hardware access.
