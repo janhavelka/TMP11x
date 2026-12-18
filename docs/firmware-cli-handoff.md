@@ -83,6 +83,13 @@ diff. Reimporting an identical record is safe.
 
 ### Protocol 2 receipts
 
+[Stage 61](reports/prompt_61.md#hosted-jobs-and-receipt-review) verified
+13 Arduino and 12 IDF receipts at `6f5cdda`. All 16 S3 fixture sets passed
+offline checks. For a build review, direct each import to a fresh inventory
+under `build/`. Select the route classes from the job configuration
+independently of the receipt. Keep the 52 accepted v1 rows unchanged
+until a separate image admission decision. No v2 image was promoted.
+
 The [observation profile](../examples/common/ObservationProfile.h) supplies
 the protocol, transport permissions, target, rate and authorized address
 mask. `TMP11X_CLI_PROFILE` names the build job. In Arduino source flags

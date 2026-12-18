@@ -1262,6 +1262,13 @@ of that six-model fixture to the exported library.
 
 ## Hosted software checkpoint
 
+The [stage 61 checkpoint](reports/prompt_61.md#phase-d-acceptance) exercised
+83 tests in both Release and UBSan trap builds. To reproduce the trap
+run with GCC, use a separate Release build directory and add
+`-DCMAKE_CXX_FLAGS="-fsanitize=undefined -fsanitize-undefined-trap-on-error"`
+at configure time. Build all targets before running CTest. Compare the
+registered test names and results with the ordinary Release build.
+
 The CI workflow runs on pushes, pull requests and manual dispatches. GCC 13
 with fatal UBSan and Clang 18 each run the Release CTest suite. Seven named
 CLI and runner tests run individually, followed by every other registered

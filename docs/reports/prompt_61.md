@@ -1,6 +1,6 @@
 # Stage 61 — CLI and HIL runner integration
 
-**PARTIAL, 2026-12-16.** [Clang repair awaiting acceptance](#clang-repair).
+**COMPLETE, 2026-12-18.** [Software acceptance](#phase-d-acceptance) covers the CLI, firmware and host runner. Physical qualification remains separate.
 Started on main at
 `ea522d7903099e23b000e531f0ea641043c1e4e7`. The stage 60 closure
 matched the requested subject and four documentation paths over
@@ -3304,21 +3304,88 @@ still matches the stage base with 52 v1 rows including four with trace.
 `python -B scripts/check_references.py` verified 14 pinned PDFs.
 Local `scripts/pio.cmd --version` reported Core 6.2.0.
 
-## Remaining work
+## Phase d acceptance
 
-Phase d remains open for a new clean-source acceptance receipt and
-terminal CI on the exact repair commit after wrapper synchronization.
-Repeat full UBSan trap, package and firmware verification and import
-the new receipts into separate v2 inventories. Recheck the S3 flash sets.
-The tracked inventory has no v2 rows. Direct serial actions therefore
-stay blocked before port open. Serial programming still needs separate
-owner installation of the local records and first enrollment.
-The operator commands have offline coverage only. On a power-cycle
-plan a new PENDING boot may verify only the saved result.
-Preserve both holds on interruption. Recheck grant,
-image and scope before every mutation.
-General-call reload during PROGRAM now has clean S3 receipts and
-operator replay through both protected jobs. Never resume a reset
-visit after restart. Stage 64 owns physical effects under a separate
-fixture grant.
-No hardware access.
+The five-file repair `6f5cddad5dcb0b9edf5423994984bf36ff9ac1cc`
+matches the interrupted turn's request on `c34476c`. Both main and
+origin/main resolved to the repair after push. Only the name lookup in
+the PROGRAM journal changed in compiled code. The local TMP1x2 checkout
+was clean at `0d5b1ab` and matched its remote HEAD.
+
+### Host and package checks
+
+On December 18, native receipt `20261218-102738-native-29152` passed
+83/83 in 232.67 s before commit. Clean-source acceptance receipt
+`20261218-103204-acceptance-7784` passed the same 83 tests in 223.30 s
+at the repair SHA. The full UBSan trap run passed 83/83 in 223.58 s.
+All 63 C++ flag files in the trap build contained
+`-fsanitize=undefined -fsanitize-undefined-trap-on-error -O3 -DNDEBUG`.
+Both suites covered the compiled CLI, golden transcripts, offline operator and
+serial fixtures, permission failures, interrupted programming, ledger,
+version, package and public documentation. The hosted Clang build below
+also covers the six inconclusive Windows diagnostic probes.
+
+Used MinGW GCC 15.1.0, CMake 4.0.1, Python 3.12.10 and the managed
+PlatformIO Core 6.2.0. Reused the [trap configuration](#repair-checks).
+Ran each suite with no concurrent build. Logs are under `build/p61/close/`.
+
+```powershell
+cmake -S . -B build/agent-loop/local-verification/host -G "MinGW Makefiles" -DCMAKE_BUILD_TYPE=Release -DTMP11X_BUILD_TESTS=ON
+cmake --build build/agent-loop/local-verification/host --config Release --parallel 4
+ctest --test-dir build/agent-loop/local-verification/host -C Release -j 4 --output-on-failure --no-tests=error
+cmake --build build/p61/unit/trap --config Release --parallel 4
+ctest --test-dir build/p61/unit/trap -C Release -j 4 --output-on-failure --no-tests=error
+.\scripts\pio.cmd pkg pack . --output build/package/TMP11x-61-6f5cdda.tar.gz
+python -B tools/check_package.py --archive build/package/TMP11x-61-6f5cdda.tar.gz
+python -B scripts/check_references.py
+python -B scripts/check_promptset.py
+git diff --check ea522d7..HEAD
+```
+
+The package matched all 51 files. Source, extracted and relocated
+consumers ran version 1.0.0. All 14 reference
+PDFs matched the manifest. The 70-stage promptset and whitespace checks passed.
+
+### Hosted jobs and receipt review
+
+All eight [push jobs](https://github.com/janhavelka/TMP11x/actions/runs/50267059420)
+passed at `6f5cdda`. Checked the run SHA, job steps and logs. GCC ran the
+promptset and reference checks. Each PlatformIO job ran its matching steps.
+Both host jobs used Python 3.12.10, CMake 4.0.2 and Doxygen 1.13.2.
+
+| Job | Verified result |
+| --- | --- |
+| [Clang 18.1.3](https://github.com/janhavelka/TMP11x/actions/runs/50267059420/job/155039631366) | Both PROGRAM profiles compiled. All 83 tests passed. |
+| [GCC 13.3.0](https://github.com/janhavelka/TMP11x/actions/runs/50267059420/job/155039631508) | All 83 tests passed with fatal UBSan. |
+| [PlatformIO package](https://github.com/janhavelka/TMP11x/actions/runs/50267059420/job/155039631263) | Core 6.2.0 checked the packed archive and linked the standalone S3 sketch from its pinned GitHub dependency. |
+| Arduino [S2](https://github.com/janhavelka/TMP11x/actions/runs/50267059420/job/155039630914) and [S3](https://github.com/janhavelka/TMP11x/actions/runs/50267059420/job/155039631247) | 3 and 10 CLI images, eight S3 flash sets. |
+| ESP-IDF 5.5.5 [S2](https://github.com/janhavelka/TMP11x/actions/runs/50267059420/job/155039631613), [S3](https://github.com/janhavelka/TMP11x/actions/runs/50267059420/job/155039631457) and [P4](https://github.com/janhavelka/TMP11x/actions/runs/50267059420/job/155039631404) | 2 and 10 CLI images, eight S3 flash sets, two minimal applications and three P4 applications. |
+
+Downloaded the five firmware artifacts with `gh run download 50267059420`.
+Checked all 30 BIN, ELF and map sets with
+[`check_firmware_image.py`](../../tools/check_firmware_image.py).
+Selected the backend, target, profile and expected route classes from
+the [job definitions](../firmware-cli-handoff.md#protocol-2-receipts)
+independently of each receipt. Imported all 25 CLI receipts using
+`--from-receipt` into separate fresh v2 inventories. Rechecked the
+16 S3 manifests with [`check_fixture_flash.py`](../../tools/check_fixture_flash.py)
+without `--record`. All 30 ELF/BIN digest pairs and 16 manifest digests matched
+the hosted logs. The 52 tracked v1 rows, including four trace rows,
+match the stage input.
+
+### Handoff
+
+Stage [63](../prompts/63_audit-59-61.md) can review `cli-full-features`
+in the [shared CLI](../../examples/common/Tmp11xCli.cpp) and
+`hil-runner-v2` in the [runner](../../tools/hil_tmp11x_runner.py),
+[serial admission](../../tools/hil_tmp11x_serial.py) and
+[programming budget](../../tools/hil_tmp11x_budget.py).
+The evidence commit changes documentation only. Its exact CI and sync
+result belong in the final handoff.
+
+No hardware was accessed. The accepted inventory still blocks v2-only
+serial actions before port open. PROGRAM also requires owner installation,
+unit enrollment, appropriate grants and a verified restoration path.
+Preserve both holds on interruption. A new boot may verify a saved
+power-cycle result but must never resume a reset visit.
+Stage 64 owns physical qualification.
