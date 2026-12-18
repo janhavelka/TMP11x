@@ -1,7 +1,7 @@
 # 70 — Qualify conversion timing and DATA_READY loss with the firmware trace
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [69](69_firmware-ready-trace.md), [41](41_hil-volatile-soak.md).
+Prerequisites: [69](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/69_firmware-ready-trace.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md).
 Produces: `ready-timing-hil-record`.
 Consumes: `ready-trace`, `volatile-hil-record`, `hil-runner-campaigns`, `hil-runner-images`.
 
@@ -19,7 +19,7 @@ historical runs; keep their INCONCLUSIVE beside the new result.
 ## Source audit
 
 Read stage 69's report and tests, then the stage 41
-[report](../reports/prompt_41.md) and its unattended records for
+[report](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_41.md) and its unattended records for
 [COM3](../hil/2026-12-10-likal-coils-u2-com3/README.md) and
 [COM18](../hil/2026-12-10-likal-coils-com18/README.md). Also read the stage
 40 [soak record](../hil/2026-12-07-likal-coils-u2-com3/README.md), including

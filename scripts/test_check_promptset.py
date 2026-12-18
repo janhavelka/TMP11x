@@ -60,7 +60,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertEqual(validate(self.root), [])
 
     def test_missing_stage(self):
-        (self.root / "docs/prompts/57_verify-only-adoption.md").unlink()
+        (self.root / "docs/prompts/63_audit-59-61.md").unlink()
         self.assertTrue(any("missing stage file" in s for s in validate(self.root)))
 
     def test_forward_dependency(self):
@@ -97,7 +97,7 @@ class PromptsetCheckerTests(unittest.TestCase):
                 path.write_text(original, encoding="utf-8")
 
     def test_missing_required_section(self):
-        path = self.root / "docs/prompts/57_verify-only-adoption.md"
+        path = self.root / "docs/prompts/63_audit-59-61.md"
         path.write_text(path.read_text(encoding="utf-8").replace("## Source audit", "## Sources"), encoding="utf-8")
         self.assertTrue(any("missing heading Source audit" in s for s in validate(self.root)))
 
@@ -145,14 +145,14 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertTrue(any("bad dependencies" in s for s in validate(self.root)))
 
     def test_title_mismatch(self):
-        path = self.root / "docs/prompts/57_verify-only-adoption.md"
+        path = self.root / "docs/prompts/63_audit-59-61.md"
         path.write_text(path.read_text(encoding="utf-8").replace(
-            "# 57 — Implement verify-only adoption of an already configured sensor", "# 57 — Wrong task"),
+            "# 63 — Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)", "# 63 — Wrong task"),
             encoding="utf-8")
         self.assertTrue(any("title differs" in s for s in validate(self.root)))
 
     def test_empty_stage(self):
-        (self.root / "docs/prompts/57_verify-only-adoption.md").write_text("", encoding="utf-8")
+        (self.root / "docs/prompts/63_audit-59-61.md").write_text("", encoding="utf-8")
         self.assertTrue(any("title differs" in s for s in validate(self.root)))
 
     def edit_handoff(self, stage, field, value, sync_prose=True):
@@ -276,6 +276,36 @@ class PromptsetCheckerTests(unittest.TestCase):
         relative = re.sub(r"\(https://[^)]*\)", "(1_ecosystem-core-audit.md)", row)
         path.write_text(text.replace(row, relative), encoding="utf-8")
         self.assertTrue(any("prompt 1: README index differs" in s for s in validate(self.root)))
+
+    def test_agentcore_skips_exactly_the_retired_stages(self):
+        path = self.root / "docs/prompts/SEQUENCE.json"
+        original = path.read_text(encoding="utf-8")
+        for stage, flag in ((1, None), (61, False), (63, True), (63, "false")):
+            with self.subTest(stage=stage, flag=flag):
+                info = json.loads(original)
+                item = next(p for p in info["prompts"] if p["id"] == stage)
+                if flag is None:
+                    del item["archived"]
+                else:
+                    item["archived"] = flag
+                path.write_text(json.dumps(info), encoding="utf-8")
+                self.assertIn(f"prompt {stage}: archived must match retired", validate(self.root))
+
+    def test_retired_commit_is_specific_to_the_stage(self):
+        path = self.root / "docs/prompts/SEQUENCE.json"
+        info = json.loads(path.read_text(encoding="utf-8"))
+        item = next(p for p in info["prompts"] if p["id"] == 61)
+        history = self.root / "docs/development-history.md"
+        text = history.read_text(encoding="utf-8")
+        wrong = text.replace(item["retired_commit"] + "/docs/reports/prompt_61.md",
+                             info["retired_commit"] + "/docs/reports/prompt_61.md")
+        history.write_text(wrong, encoding="utf-8")
+        self.assertTrue(any("retired path named outside a permalink" in s and "prompt_61.md" in s
+                            for s in validate(self.root)))
+        history.write_text(text, encoding="utf-8")
+        item["retired_commit"] = "bad"
+        path.write_text(json.dumps(info), encoding="utf-8")
+        self.assertIn("prompt 61: expected a 40-digit lowercase retired_commit", validate(self.root))
 
     def test_retired_manifest_fields(self):
         path = self.root / "docs/prompts/SEQUENCE.json"

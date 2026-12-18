@@ -31,25 +31,38 @@ RETIRED_BASE = "https://github.com/janhavelka/TMP11x/blob/{commit}/"
 COMMIT = re.compile(r"[0-9a-f]{40}")
 
 
-def retired_stages(seq: dict, errors: list[str]) -> tuple[set[int], str]:
-    """Return retired stage IDs and the permalink base of the last commit holding them."""
-    retired = {item["id"] for item in seq.get("prompts", []) if isinstance(item, dict)
-               and type(item.get("id")) is int and item.get("retired") is True}
+def retired_stages(seq: dict, errors: list[str]) -> dict[int, str]:
+    """Map each retired stage to the last revision containing its prompt and report."""
+    default = seq.get("retired_commit")
+    retired = {}
     for item in seq.get("prompts", []):
-        if isinstance(item, dict) and "retired" in item and item["retired"] is not True:
-            errors.append(f"prompt {item.get('id')!r}: retired must be true when present")
-    commit = seq.get("retired_commit")
-    if not retired:
-        if commit is not None:
-            errors.append("retired_commit without retired stages")
-        return retired, ""
-    if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+        if not isinstance(item, dict) or type(item.get("id")) is not int:
+            continue
+        n = item["id"]
+        is_retired = item.get("retired") is True
+        if "retired" in item and not is_retired:
+            errors.append(f"prompt {n}: retired must be true when present")
+        # AgentCore filters on archived before checking file existence.
+        if item.get("archived", False) is not is_retired:
+            errors.append(f"prompt {n}: archived must match retired")
+        if not is_retired:
+            if "retired_commit" in item:
+                errors.append(f"prompt {n}: retired_commit on an open stage")
+            continue
+        commit = item.get("retired_commit", default)
+        if not isinstance(commit, str) or not COMMIT.fullmatch(commit):
+            if "retired_commit" in item:
+                errors.append(f"prompt {n}: expected a 40-digit lowercase retired_commit")
+            commit = ""
+        retired[n] = RETIRED_BASE.format(commit=commit)
+    if retired and (not isinstance(default, str) or not COMMIT.fullmatch(default)):
         errors.append("retired stages need a 40-digit lowercase retired_commit")
-        return retired, ""
-    return retired, RETIRED_BASE.format(commit=commit)
+    if not retired and default is not None:
+        errors.append("retired_commit without retired stages")
+    return retired
 
 
-def retired_mentions(root: Path, base: str, names: set[str]) -> list[str]:
+def retired_mentions(root: Path, names: dict[str, str]) -> list[str]:
     """Reject relative or plain-text references to retired prompts and reports."""
     errors: list[str] = []
     if not names:
@@ -60,10 +73,10 @@ def retired_mentions(root: Path, base: str, names: set[str]) -> list[str]:
         if path == root / "docs/prompts/SEQUENCE.json" or "hil" in path.relative_to(root).parts:
             continue
         text = path.read_text(encoding="utf-8")
-        if base:
-            text = re.sub(re.escape(base) + r"[^\s)\"'>]*", "", text)
-        for match in sorted(set(pattern.findall(text))):
-            errors.append(f"retired path named outside a permalink: {path.relative_to(root)} -> {match}")
+        for match in pattern.finditer(text):
+            name = match.group()
+            if not text.endswith(names[name], 0, match.end()):
+                errors.append(f"retired path named outside a permalink: {path.relative_to(root)} -> {name}")
     return errors
 
 
@@ -274,15 +287,15 @@ def validate(root: Path) -> list[str]:
     if set(stages) != STAGE_IDS or len(ps) != len(STAGE_IDS):
         errors.append("manifest must contain every stage ID exactly once")
     positions = {n: position for position, n in enumerate(stages)}
-    retired, retired_base = retired_stages(seq, errors)
+    retired = retired_stages(seq, errors)
     errors.extend(validate_handoffs(docs, stages, positions))
     errors.extend(validate_coverage(root))
     page_counts, page_errors = pdf_page_counts(root)
     errors.extend(page_errors)
     allnames: set[str] = set()
-    retired_names: set[str] = set()
+    retired_names: dict[str, str] = {}
     filenames = {n: item.get("file") for n, item in stages.items()}
-    targets = {n: (f"{retired_base}docs/prompts/{name}" if n in retired else name)
+    targets = {n: (f"{retired[n]}docs/prompts/{name}" if n in retired else name)
                for n, name in filenames.items()}
     index_path = docs / "README.md"
     index_rows = {}
@@ -318,7 +331,8 @@ def validate(root: Path) -> list[str]:
         file = docs / name
         title = item.get("title")
         if n in retired:
-            retired_names.add(name)
+            retired_names[name] = targets[n]
+            retired_names[f"prompt_{n}.md"] = f"{retired[n]}docs/reports/prompt_{n}.md"
             if file.exists() or (root / f"docs/reports/prompt_{n}.md").exists():
                 errors.append(f"prompt {n}: retired stage file or report still present")
             if not isinstance(kind, str) or kind not in {"software", "physical", "ci", "audit"}:
@@ -392,8 +406,7 @@ def validate(root: Path) -> list[str]:
                 if (len(page_values) != 1 or not re.fullmatch(r"[0-9]{1,6}", page) or count is None
                         or not 1 <= int(page) <= count):
                     errors.append(f"invalid PDF page anchor: {p.relative_to(root)} -> {href}#{fragment}")
-    errors.extend(retired_mentions(root, retired_base, retired_names | {
-        f"prompt_{n}.md" for n in retired}))
+    errors.extend(retired_mentions(root, retired_names))
     return errors
 
 

@@ -418,7 +418,7 @@ IDF doubles, verify one byte `06` to address zero, one segment attempt,
 unchanged data-write count and no journal advance on reset. Check lost
 ACK and refusal after reboot even with fresh identity and idle evidence.
 Exercise the [counter limits](../test/cli/program_reset.cpp) before
-dispatch. The [linked profiles](reports/prompt_61.md#s3-program-reset-profile)
+dispatch. The [linked profiles](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#s3-program-reset-profile)
 have separate receipt and flash checks. None of these tests opens a port.
 
 ### Protected PROGRAM reset rehearsal
@@ -1262,7 +1262,7 @@ of that six-model fixture to the exported library.
 
 ## Hosted software checkpoint
 
-The [stage 61 checkpoint](reports/prompt_61.md#phase-d-acceptance) exercised
+The [stage 61 checkpoint](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#phase-d-acceptance) exercised
 83 tests in both Release and UBSan trap builds. To reproduce the trap
 run with GCC, use a separate Release build directory and add
 `-DCMAKE_CXX_FLAGS="-fsanitize=undefined -fsanitize-undefined-trap-on-error"`

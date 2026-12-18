@@ -26,7 +26,7 @@ Qualify read-only behavior first. Move to volatile configuration and recovery
 trials when the fixture and scope support them. Extend physical coverage to other
 exact parts when a consumer needs those claims. The planned software coverage
 for all six BOM models still applies.
-[Board record](board-integration.md#fixture-evidence) · [Read-only qualification](prompts/40_hil-readonly.md) · [Volatile qualification](prompts/41_hil-volatile-soak.md)
+[Board record](board-integration.md#fixture-evidence) · [Read-only qualification](prompts/40_hil-readonly.md) · [Volatile qualification](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md)
 
 ## How should the first shared-bus board address its sensors?
 
@@ -112,7 +112,7 @@ If the product needs both threshold wake and fresh samples, reserve the pin
 for threshold wake and have that owner service conversion readiness over I²C
 at the required cadence.
 
-[Board wiring](board-integration.md#pins-and-add0-straps) · [Alert behavior](device-behavior.md) · [Physical alert evidence](prompts/41_hil-volatile-soak.md)
+[Board wiring](board-integration.md#pins-and-add0-straps) · [Alert behavior](device-behavior.md) · [Physical alert evidence](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md)
 
 ## Who owns a temperature correction?
 

@@ -83,7 +83,7 @@ diff. Reimporting an identical record is safe.
 
 ### Protocol 2 receipts
 
-[Stage 61](reports/prompt_61.md#hosted-jobs-and-receipt-review) verified
+[Stage 61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#hosted-jobs-and-receipt-review) verified
 13 Arduino and 12 IDF receipts at `6f5cdda`. All 16 S3 fixture sets passed
 offline checks. For a build review, direct each import to a fresh inventory
 under `build/`. Select the route classes from the job configuration
@@ -239,7 +239,7 @@ It requires the independently selected digest of the complete
 `flash-set.json` in addition to the application identity. Keep the
 original grant, reviewed interpretation when used, inventory and
 archive available for rereading throughout the exchange.
-The [paired reservation test](reports/prompt_61.md#protected-paired-reservations)
+The [paired reservation test](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#protected-paired-reservations)
 continues on that stream only for a CLEAN unit. Keep the enrolled
 ledger and independent checkpoint available for every update. The
 [manual dispatch test](testing.md#serial-program-dispatch) also checks
@@ -270,7 +270,7 @@ only on the original boot. Start the independent observer before
 dispatch. A power-cycle plan alone permits `program-finish`. Keep the
 native executable and its `--reset-pair` option out of firmware.
 
-At `76b77b0` both [clean reset archives](reports/prompt_61.md#program-reset-operator)
+At `76b77b0` both [clean reset archives](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#program-reset-operator)
 passed creation, full flash checks and import into a separate review
 inventory. The port double exercised both archives. These checks leave
 the tracked inventory and physical admission unchanged.
@@ -288,24 +288,24 @@ and BIN again before bootstrap, bind, identity and the segment command.
 The checker compares the declaration across both files. The serial runner
 checks the selected BIN again before port open and checks the requested
 classes again before bootstrap. Live capability and fixture grant checks
-still apply. [Local verification](reports/prompt_61.md#retained-temp-board-profiles)
+still apply. [Local verification](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#retained-temp-board-profiles)
 imported all 13 clean ordinary receipts into a separate test inventory.
-[Both direct S3 pairs](reports/prompt_61.md#dedicated-locked-scratch)
+[Both direct S3 pairs](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#dedicated-locked-scratch)
 also passed local import at `3954ae7`, including the retained profiles.
-At `f713738`, [all six direct S3 receipts](reports/prompt_61.md#per-unit-programming-budget)
+At `f713738`, [all six direct S3 receipts](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#per-unit-programming-budget)
 including the dedicated builds passed independent import and flash-set
 verification. At `79ef7fd` all six passed again with the
-[PROGRAM exclusion checks](reports/prompt_61.md#program-runner-rehearsal).
-At `56b4320` the [six clean S3 links](reports/prompt_61.md#host-write-journal)
+[PROGRAM exclusion checks](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#program-runner-rehearsal).
+At `56b4320` the [six clean S3 links](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#host-write-journal)
 also excluded the idle, simulated power cycle and reload commands.
-At `88403e1` the [six clean S3 receipts](reports/prompt_61.md#host-segment-actions)
+At `88403e1` the [six clean S3 receipts](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#host-segment-actions)
 passed import and flash-set verification with the restart and segment
 confirmation strings absent.
 At `973c893` all six passed again. At `c0ef83d` all ten clean S3
-receipts passed [import and flash-set verification](reports/prompt_61.md#direct-serial-segment),
+receipts passed [import and flash-set verification](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#direct-serial-segment),
 including both backends for `broadcast` and `ara`. The local test
 inventory conveys no physical authorization.
-At `a1f6f86` both [clean PROGRAM receipts](reports/prompt_61.md#serial-program-boot)
+At `a1f6f86` both [clean PROGRAM receipts](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#serial-program-boot)
 passed import and manifest verification in a separate review inventory.
 Neither the [budget check](testing.md#programming-budget) nor the
 [host rehearsal](testing.md#programming-rehearsal) grants image permissions.
@@ -508,7 +508,7 @@ and `-DTMP11X_SCL_HZ=400000`, then flash the 4 MB table as above.
 ## Stage 42 package consumer
 
 The standalone S3 Arduino sketch reads the linked version and TMP117 capabilities.
-The sketch linked locally from the independently packed `64115f5` archive. WinError 10013 blocked the local dependency download. The hosted S3 job later fetched the pinned GitHub revision `96634524` and linked the standalone sketch. [Local package acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance), [hosted package result](reports/prompt_43.md#phase-d-acceptance-on-7861da5)
+The sketch linked locally from the independently packed `64115f5` archive. WinError 10013 blocked the local dependency download. The hosted S3 job later fetched the pinned GitHub revision `96634524` and linked the standalone sketch. [Local package acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance), [hosted package result](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_43.md#phase-d-acceptance-on-7861da5)
 
 ## Shared-core compatibility links
 
@@ -540,7 +540,7 @@ carry source revision `00a1e7a7468f61dbb251d586a1df04cc2f50c74b`.
 The five hosted firmware jobs passed for `85b41cdfe331635b1ab6cbd14e96132e78391f80`.
 All twelve BINs carried that revision. Each job uploaded the corresponding ELF,
 BIN and map files. The overall run failed during host tool installation.
-[Job results](reports/prompt_43.md#phase-c-review)
+[Job results](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_43.md#phase-c-review)
 
 | Hosted profile | ELF SHA-256 | BIN SHA-256 |
 | --- | --- | --- |
@@ -562,7 +562,7 @@ BIN and map files. The overall run failed during host tool installation.
 The five firmware jobs linked these profiles on
 `7861da506badff6536accf6cbf948686180cb52f`. Each job checked the embedded
 revision, target, ELF digest and appended BIN SHA-256, then uploaded the ELF,
-BIN and map files. [Run and job results](reports/prompt_43.md#phase-d-acceptance-on-7861da5)
+BIN and map files. [Run and job results](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_43.md#phase-d-acceptance-on-7861da5)
 
 | Hosted profile | ELF SHA-256 | BIN SHA-256 |
 | --- | --- | --- |
@@ -585,7 +585,7 @@ The final stage 43 push run built each profile from
 `208715c34b7e8e320be593c616f58643beb6ba11`. The checker verified the
 target, source revision, embedded ELF digest and appended BIN SHA-256. The
 five target jobs uploaded the corresponding ELF, BIN and map files.
-[Stage 43 acceptance and job logs](reports/prompt_43.md#phase-d-acceptance)
+[Stage 43 acceptance and job logs](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_43.md#phase-d-acceptance)
 
 | Hosted profile | ELF SHA-256 | BIN SHA-256 |
 | --- | --- | --- |
@@ -663,7 +663,7 @@ keeps its 48 earlier rows and adds these four receipts in table order.
 All four builds predate release 1.0.0. For a live session with one of
 these images use `--library 0.1.0`, the full build revision above for
 `--firmware` and that row's ELF SHA-256 for `--build`. The
-[host rehearsal](reports/prompt_69.md#archive-import-and-host-rehearsal)
+[host rehearsal](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_69.md#archive-import-and-host-rehearsal)
 verified the IDF `bench` BIN and emulated its source and ELF identity
 over pipes. The host executable reported its own linked version, 1.0.0.
 

@@ -9,9 +9,33 @@ after the owner's 2026-12-05 direction; 66 and 67 generalize the HIL runner.
 qualify conversion timing with it ([independent review](../reports/audit-prompts-69-70.md)).
 Stage 44 closes after them. Stage 68 runs last, on the owner's request.
 
-Finished stages were retired on 2026-12-11 after a per-stage audit. Their rows
-link to the prompt at the last commit that contains it; the
-[development history](../development-history.md) also links their reports.
+## Running with AgentCore
+
+For the next software audit, open **Run prompts**, select `docs/prompts`
+and click **Choose prompts…**. AgentCore 0.6.0 preselects all open prompts.
+Clear that selection and pick only [63_audit-59-61.md](63_audit-59-61.md).
+It appears fifth because the first four stages still need hardware evidence.
+AgentCore follows manifest order. Match filenames to the
+[progress table](PROGRESS.md) and check prerequisites before each run.
+
+| Stage IDs | Scope and prerequisites |
+| --- | --- |
+| 34, 35 | Finish adapter timing and post-fault measurements with a logic analyzer. |
+| 40, 70 | Use authorized fixtures for the remaining read-only and READY timing work. Preserve the COM18 restoration hold. |
+| 63 | Audit the completed bus, EEPROM and CLI work in stages 59–61. |
+| 64, 65 | Qualify explicitly authorized physical actions after 63, then audit the evidence. |
+| 44 | Perform the final independent review with the available physical evidence. |
+| 68 | Start only on the owner's explicit request once all other stages are COMPLETE or CLOSED. |
+
+The manifest keeps all stage IDs and dependencies. Completed entries have
+both `retired: true` and `archived: true` so AgentCore skips them. Each
+`retired_commit` on an entry overrides the manifest default. The
+[development history](../development-history.md) links the original prompts
+and reports. For offline reading, use `git show <commit>:docs/prompts/<file>`
+or `git show <commit>:docs/reports/prompt_<id>.md` from a checkout with history.
+
+## Stage index
+
 Start with [START_HERE.md](START_HERE.md), load [COMMON.md](COMMON.md) for each
 stage, and verify actual artifacts and tests when resuming from
 [PROGRESS.md](PROGRESS.md). The preparation audits and the
@@ -92,7 +116,7 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 34 | [Implement Arduino/PlatformIO adapters and reusable example](34_arduino-examples.md) | 27, 30, 33, 51 | software |
 | 35 | [Implement native ESP-IDF examples and framework adapter](35_idf-examples.md) | 27, 30, 33, 51 | software |
 | 36 | [Qualify clean ESP32-P4 integration and shared-bus consumer](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md) | 33, 35 | software |
-| 52 | [Audit firmware adapters and P4 integration (prompts 34–36)](52_audit-34-36.md) | 34, 35 | audit |
+| 52 | [Audit firmware adapters and P4 integration (prompts 34–36)](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/52_audit-34-36.md) | 34, 35 | audit |
 | 37 | [Create one shared bounded diagnostic CLI engine](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/37_cli-baseline.md) | 27, 28, 30, 33, 51 | software |
 | 38 | [Add full safe configuration, job and diagnostic CLI routes](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/38_cli-device-operations.md) | 22, 23, 24, 25, 26, 28, 29, 30, 31, 37 | software |
 | 39 | [Implement correlated Python HIL runner and finite campaigns](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/39_python-hil-runner.md) | 37, 38 | software |
@@ -100,20 +124,20 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 40 | [Qualify read-only TMP11x hardware identity and measurement](40_hil-readonly.md) | 39, 53 | physical |
 | 42 | [Finish packaged consumers, public Doxygen and user documentation](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/42_package-docs.md) | 33, 34, 35, 38, 39, 52, 53 | software |
 | 55 | [Audit package and documentation (prompt 42)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/55_audit-42.md) | 42 | audit |
-| 43 | [Run one dedicated remote CI integration checkpoint](43_ci-checkpoint.md) | 33, 35, 42, 55 | ci |
+| 43 | [Run one dedicated remote CI integration checkpoint](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/43_ci-checkpoint.md) | 33, 35, 42, 55 | ci |
 | 66 | [Generalize the HIL runner image gate and add a read-only polling campaign](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/66_hil-runner-images.md) | 39, 43 | software |
 | 67 | [Add the stage 41 runner campaigns and close the stage 66 runner gaps](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/67_hil-runner-campaigns.md) | 66, 31 | software |
-| 41 | [Qualify volatile settings, recovery and finite hardware soak](41_hil-volatile-soak.md) | 31, 39, 40, 66, 67 | physical |
-| 54 | [Audit physical qualification evidence (prompts 40–41)](54_audit-40-41.md) | 40, 41 | audit |
-| 69 | [Add a firmware-timed DATA_READY trace and model-specific timing verdicts](69_firmware-ready-trace.md) | 67, 38 | software |
+| 41 | [Qualify volatile settings, recovery and finite hardware soak](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md) | 31, 39, 40, 66, 67 | physical |
+| 54 | [Audit physical qualification evidence (prompts 40–41)](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/54_audit-40-41.md) | 40, 41 | audit |
+| 69 | [Add a firmware-timed DATA_READY trace and model-specific timing verdicts](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/69_firmware-ready-trace.md) | 67, 38 | software |
 | 70 | [Qualify conversion timing and DATA_READY loss with the firmware trace](70_hil-ready-timing.md) | 69, 41 | physical |
-| 56 | [Extend the silicon policy and API contract to every chip feature](56_full-feature-contract.md) | 5, 7, 8, 9, 43 | software |
-| 57 | [Implement verify-only adoption of an already configured sensor](57_verify-only-adoption.md) | 56, 19, 25, 27, 29, 32 | software |
-| 58 | [Improve owner-loop integration for shared-bus consumers](58_owner-loop-integration.md) | 57, 28, 31, 42 | software |
-| 62 | [Audit full-feature contract, adoption and owner-loop integration (prompts 56–58)](62_audit-56-58.md) | 56, 57, 58 | audit |
-| 59 | [Implement general-call reset, SMBus alert response and pointer-retained reads](59_bus-level-commands.md) | 56, 58, 62, 22 | software |
-| 60 | [Implement EEPROM programming, power-on defaults and general-purpose words](60_eeprom-programming.md) | 59, 24, 25 | software |
-| 61 | [Expose the full feature set in the CLI, HIL runner and examples](61_cli-runner-full-features.md) | 60, 38, 39, 53, 66 | software |
+| 56 | [Extend the silicon policy and API contract to every chip feature](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/56_full-feature-contract.md) | 5, 7, 8, 9, 43 | software |
+| 57 | [Implement verify-only adoption of an already configured sensor](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/57_verify-only-adoption.md) | 56, 19, 25, 27, 29, 32 | software |
+| 58 | [Improve owner-loop integration for shared-bus consumers](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/58_owner-loop-integration.md) | 57, 28, 31, 42 | software |
+| 62 | [Audit full-feature contract, adoption and owner-loop integration (prompts 56–58)](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/62_audit-56-58.md) | 56, 57, 58 | audit |
+| 59 | [Implement general-call reset, SMBus alert response and pointer-retained reads](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/59_bus-level-commands.md) | 56, 58, 62, 22 | software |
+| 60 | [Implement EEPROM programming, power-on defaults and general-purpose words](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/60_eeprom-programming.md) | 59, 24, 25 | software |
+| 61 | [Expose the full feature set in the CLI, HIL runner and examples](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md) | 60, 38, 39, 53, 66 | software |
 | 63 | [Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)](63_audit-59-61.md) | 59, 60, 61 | audit |
 | 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63 | physical |
 | 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](65_audit-64.md) | 64 | audit |
@@ -122,12 +146,11 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 
 ## Completion policy
 
-Hardware prompts 40–41 and physical evidence audit 54 are fixture-gated.
-If the required evidence is unavailable, record the physical work as BLOCKED
+If the required evidence is unavailable, record physical work as BLOCKED
 or NOT RUN and continue eligible software work. Firmware builds require
-the matching target toolchains. Stage 43 owns the first deliberate remote CI
-checkpoint. Stage 44 reruns that procedure for CI-covered fixes before closure
-and reconciles required software and physical evidence.
+the matching target toolchains. Stage 43 established the CI checkpoint.
+Stage 44 repeats it for CI-covered fixes before closure and reconciles
+software and physical evidence.
 Stage 40 additionally requires one current fully linked observation image from
 a stage 34 **or** 35 backend after the final stage 38 CLI integration, matching
 the runner protocol/build identity, and an authorized fixture. It does not

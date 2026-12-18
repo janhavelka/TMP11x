@@ -1,7 +1,7 @@
 # 64 — Qualify adoption, EEPROM programming and bus-wide commands on hardware
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [41](41_hil-volatile-soak.md), [61](61_cli-runner-full-features.md), [63](63_audit-59-61.md).
+Prerequisites: [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md), [63](63_audit-59-61.md).
 Produces: `nonvolatile-hil-record`.
 Consumes: `volatile-hil-record`, `cli-full-features`, `hil-runner-v2`, `eeprom-programming`, `bus-commands`, `audit-59-61`.
 

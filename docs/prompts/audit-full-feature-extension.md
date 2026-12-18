@@ -4,7 +4,7 @@ Review the eleven prompts added in `a15b6654c406e821083544d7adc3ac207bd20b26` on
 
 ## Assignment
 
-1. Read root AGENTS.md, COMMON.md, PROGRESS.md, the affected prompts in manifest order, and the stage 56 intake. Compare this audit's base with the current checkout. The intake describes proposed behavior. Use the actual source and the pinned PDF for each silicon family to adjudicate it. [Execution order](SEQUENCE.json) · [Intake](../reports/prompt_56.md) · [Reference manifest](../reference/manifest.json)
+1. Read root AGENTS.md, COMMON.md, PROGRESS.md, the affected prompts in manifest order, and the stage 56 intake. Compare this audit's base with the current checkout. The intake describes proposed behavior. Use the actual source and the pinned PDF for each silicon family to adjudicate it. [Execution order](SEQUENCE.json) · [Intake](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_56.md) · [Reference manifest](../reference/manifest.json)
 2. For each numbered stage below, record **confirmed**, **qualified**, **already corrected** or **rejected** against each finding, with the code symbol, document page or trace that decided it. For a qualified finding, state exactly which model, operation or evidence supports it. A behavior left open by TI can stay open with an explicit operating restriction and a named evidence owner.
 3. Correct the confirmed instructions in their owning prompts and carry those corrections through dependent acceptance criteria, HANDOFFS, SEQUENCE, shared contracts and coverage rows wherever affected. Preserve dated reports as history. Add a dated response here with the changed paths and remaining questions. This assignment covers the plans and their consistency checks. Leave driver implementation, release actions, fixture operations and numbered-stage completion to their owners.
 
@@ -20,7 +20,7 @@ The sequence is workable. Keep the separate adoption operation, application owne
 
 **66.3 · Polling evidence.** The stage 40 script sampled an already-running sensor. The compiled host fixture seeds READY once and injects conversions on an explicit one-shot write. Advancing its clock alone cannot produce recurring continuous conversions. Give the fixture a deterministic, opt-in continuous stimulus and qualify the campaign using observed MOD/CONV/AVG. Include shutdown, a conversion between consecutive reads, and a cycle faster than the serial polling loop. Bound run time, record READY spacings as observations, and label ambiguous read-to-clear cases inconclusive. Use complete, unsaturated same-session counters to establish zero sensor data writes. A TEMP value or a nominal period cannot count missed conversions. Timing tables are on pp. 27 / 28 / 35. [Compiled fixture](../../test/cli/Fixture.h) · [Bench campaign](../hil/2026-12-05-likal-coils-u2-com3/bench/stage40_bench.py)
 
-**41 · Scope of the handoff.** Inventory and read-only polling remove two obstacles. The current serial runner offers observation and a volatile cycle trial. Stage 41 also calls for averaging, limits, offset, recovery, restoration and a finite soak. For each claimed campaign, name the runner entry point or assign its missing implementation and offline verification. Treat 40's partial record as usable input to the *software* work in 66. Physical mutation still needs exact target identification and the applicable grant. COM3 at 0x4B returned 0x0117 on a populated bus, and the BOM sources disagree about U2. Image acceptance cannot resolve that discrepancy. [Stage 41](41_hil-volatile-soak.md) · [Physical record](../reports/prompt_40.md#physical-session-2026-12-05)
+**41 · Scope of the handoff.** Inventory and read-only polling remove two obstacles. The current serial runner offers observation and a volatile cycle trial. Stage 41 also calls for averaging, limits, offset, recovery, restoration and a finite soak. For each claimed campaign, name the runner entry point or assign its missing implementation and offline verification. Treat 40's partial record as usable input to the *software* work in 66. Physical mutation still needs exact target identification and the applicable grant. COM3 at 0x4B returned 0x0117 on a populated bus, and the BOM sources disagree about U2. Image acceptance cannot resolve that discrepancy. [Stage 41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md) · [Physical record](../reports/prompt_40.md#physical-session-2026-12-05)
 
 ## 56 — Freeze a contract the hardware and adapters can meet
 
@@ -116,7 +116,7 @@ against the delivered runner.
 
 **Changed paths.** Prompts 41, 44, 56–65 and new 67; SEQUENCE.json, README,
 HANDOFFS, PROGRESS, COMMON (grant classes, CI batching), ENGINEERING,
-FULL_COVERAGE, `docs/feature-coverage.md`, `docs/reports/prompt_56.md`,
+FULL_COVERAGE, `docs/feature-coverage.md`, [stage 56 report](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_56.md),
 `docs/owner-operations.md`, `docs/open-questions.md`,
 `docs/board-integration.md`, `docs/reports/index.md`, CHANGELOG,
 `scripts/check_promptset.py` and its regressions.

@@ -2,7 +2,7 @@
   "version": 2,
   "scope": "New standalone TMP11x C++17 library: TMP116/TMP116N, TMP117/TMP117M/TMP117N, TMP119",
   "execution_order": "Read prompts in array order among eligible stages. IDs are stable identifiers. Blocked physical or SDK evidence remains open; proceed with independent work.",
-  "state": "Release 1.0.0 shipped 2026-12-11. Retired stages are finished; their prompts and reports are at retired_commit. Open stages continue in array order.",
+  "state": "Release 1.0.0 shipped 2026-12-11. AgentCore skips archived entries. Retired prompts and reports use the entry’s retired_commit when present, otherwise the manifest default.",
   "prompts": [
     {
       "id": 1,
@@ -15,7 +15,8 @@
         "ecosystem-audit"
       ],
       "consumes": [],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 2,
@@ -32,7 +33,8 @@
       "consumes": [
         "ecosystem-audit"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 3,
@@ -51,7 +53,8 @@
         "ecosystem-audit",
         "tooling-plan"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 4,
@@ -69,7 +72,8 @@
       "consumes": [
         "ti-archive"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 5,
@@ -90,7 +94,8 @@
         "ti-archive",
         "variant-contract"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 6,
@@ -111,7 +116,8 @@
         "register-validator",
         "ti-archive"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 7,
@@ -134,7 +140,8 @@
         "behavior-contract",
         "register-validator"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 45,
@@ -167,7 +174,8 @@
         "behavior-vectors",
         "safety-policy"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 8,
@@ -197,7 +205,8 @@
         "feature-ledger",
         "audit-1-7"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 9,
@@ -218,7 +227,8 @@
         "behavior-contract",
         "safety-policy"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 46,
@@ -237,7 +247,8 @@
         "api-contract",
         "owner-contract"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 10,
@@ -263,7 +274,8 @@
         "register-validator",
         "audit-8-9"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 11,
@@ -286,7 +298,8 @@
         "variant-contract",
         "register-ledger"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 12,
@@ -313,7 +326,8 @@
         "value-types",
         "build-foundation"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 13,
@@ -338,7 +352,8 @@
         "register-transport",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 14,
@@ -365,7 +380,8 @@
         "identity-engine",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 15,
@@ -389,7 +405,8 @@
         "binding-api",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 16,
@@ -419,7 +436,8 @@
         "transport-health",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 17,
@@ -448,7 +466,8 @@
         "temperature-codec",
         "behavior-vectors"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 47,
@@ -485,7 +504,8 @@
         "latest-read-engine",
         "config-codec"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 18,
@@ -523,7 +543,8 @@
         "register-fake",
         "audit-10-17"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 19,
@@ -550,7 +571,8 @@
         "behavior-vectors",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 48,
@@ -570,7 +592,8 @@
         "sync-initialize-recover",
         "config-trust"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 20,
@@ -599,7 +622,8 @@
         "register-fake",
         "audit-18-19"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 21,
@@ -628,7 +652,8 @@
         "behavior-vectors",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 49,
@@ -647,7 +672,8 @@
         "conversion-settings",
         "sync-acquisition"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 22,
@@ -679,7 +705,8 @@
         "register-fake",
         "audit-20-21"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 23,
@@ -714,7 +741,8 @@
         "register-fake",
         "audit-20-21"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 24,
@@ -745,7 +773,8 @@
         "register-fake",
         "audit-20-21"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 25,
@@ -776,7 +805,8 @@
         "offset-feature",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 26,
@@ -809,7 +839,8 @@
         "readonly-eeprom",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 27,
@@ -843,7 +874,8 @@
         "diagnostics",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 50,
@@ -870,7 +902,8 @@
         "diagnostics",
         "sync-api"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 28,
@@ -897,7 +930,8 @@
         "register-fake",
         "audit-22-27"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 29,
@@ -922,7 +956,8 @@
         "job-lifecycle",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 30,
@@ -948,7 +983,8 @@
         "configuration-jobs",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 31,
@@ -976,7 +1012,8 @@
         "measurement-jobs",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 32,
@@ -1012,7 +1049,8 @@
         "fault-closure",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 33,
@@ -1048,7 +1086,8 @@
         "feature-ledger",
         "register-fake"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 51,
@@ -1075,7 +1114,8 @@
         "variant-fixtures",
         "native-qualification"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 34,
@@ -1148,7 +1188,8 @@
         "native-qualification",
         "idf-adapter-source"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 52,
@@ -1166,7 +1207,10 @@
       "consumes": [
         "arduino-adapter-source",
         "idf-adapter-source"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 37,
@@ -1194,7 +1238,8 @@
         "version-tools",
         "audit-28-33"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 38,
@@ -1231,7 +1276,8 @@
         "fault-closure",
         "host-test-entrypoint"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 39,
@@ -1252,7 +1298,8 @@
         "firmware-cli-handoff",
         "host-test-entrypoint"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 53,
@@ -1275,7 +1322,8 @@
         "firmware-cli-handoff",
         "hil-runner"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 40,
@@ -1330,7 +1378,8 @@
         "audit-34-36",
         "audit-37-39"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 55,
@@ -1348,7 +1397,8 @@
         "package-qualification",
         "package-doc-tools"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 43,
@@ -1378,7 +1428,10 @@
         "arduino-adapter-source",
         "firmware-cli-handoff",
         "audit-42"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 66,
@@ -1398,7 +1451,8 @@
         "firmware-cli-handoff",
         "ci-record"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 67,
@@ -1419,7 +1473,8 @@
         "cli-complete",
         "fault-closure"
       ],
-      "retired": true
+      "retired": true,
+      "archived": true
     },
     {
       "id": 41,
@@ -1443,7 +1498,10 @@
         "fault-closure",
         "hil-runner-images",
         "hil-runner-campaigns"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 54,
@@ -1461,7 +1519,10 @@
       "consumes": [
         "readonly-hil-record",
         "volatile-hil-record"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 69,
@@ -1483,7 +1544,10 @@
         "cli-complete",
         "firmware-cli-handoff",
         "ci-record"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 70,
@@ -1528,7 +1592,10 @@
         "api-contract",
         "owner-contract",
         "ci-record"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 57,
@@ -1555,7 +1622,10 @@
         "configuration-jobs",
         "variant-fixtures",
         "register-fake"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 58,
@@ -1578,7 +1648,10 @@
         "fault-closure",
         "package-qualification",
         "register-fake"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 62,
@@ -1598,7 +1671,10 @@
         "full-feature-contract",
         "adopt-api",
         "consumer-integration"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 59,
@@ -1622,7 +1698,10 @@
         "limits-alert",
         "variant-fixtures",
         "register-fake"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 60,
@@ -1646,7 +1725,10 @@
         "full-feature-contract",
         "variant-fixtures",
         "register-fake"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 61,
@@ -1675,7 +1757,10 @@
         "hil-runner",
         "audit-37-39",
         "hil-runner-images"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2b075011b5fe0012608c101d3aef4f9c535bf880"
     },
     {
       "id": 63,

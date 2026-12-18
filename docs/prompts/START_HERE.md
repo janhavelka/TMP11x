@@ -5,6 +5,9 @@ starts at stage 10. Check [PROGRESS.md](PROGRESS.md) and actual artifacts before
 resuming. The intended PCB uses TMP117. The planned `TMP11x` driver also covers
 TMP116/TMP116N, TMP117M/TMP117N and TMP119; TMP114/TMP118 remain excluded.
 
+For AgentCore, use [the prompt folder and stage picker](README.md#running-with-agentcore).
+Check the open work and its evidence gates before selecting a prompt.
+
 ## Copy/paste: prepare or refresh this repository
 
 ```text
