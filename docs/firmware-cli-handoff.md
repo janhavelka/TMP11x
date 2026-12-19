@@ -43,7 +43,8 @@ Neither an image declaration nor a previous volatile trial authorizes reset.
 Use the session header or passive session-zero `version` bootstrap. Match the inventory's `protocol`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
 
 On Arduino, the observation console requires exclusive ownership of I²C0
-from boot. If the controller is already running, fails to open or reports
+from boot. If the random session ID is zero, the board starts neither
+Wire nor the CLI. If the controller is already running, fails to open or reports
 a different configured rate, `bus` reports a null rate and zero mask.
 `xfer` returns `UNSUPPORTED`. Never treat that response as a zero-write
 record. A later boot starts a separate history.
@@ -51,6 +52,23 @@ record. A later boot starts a separate history.
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
 
 ## Local Arduino links on 2026-12-19
+
+The [flash pin and observation review](reports/prompt_34.md#flash-pin-and-observation-review)
+rebuilt the six protocol 2 images on
+`bf521dda6ff51fee852d50a34d6910cd4d979b25-dirty` with library 1.0.0.
+Both targets reject quad SPI flash pins in the Wire configuration.
+These are local link checks only. The accepted inventory is unchanged.
+
+| PlatformIO target and profile | Rate and address | BIN bytes | ELF SHA-256 (build ID) | Application BIN SHA-256 |
+|---|---|---:|---|---|
+| esp32s2dev default | 100 kHz, 0x48 | 397216 | `6372fe104e32774dbdcdd4e06d6251ce756692801696706e2b04ec31db5f9deb` | `436fe84343746e368aed07f4eadc69c360722c60bf90e828565d17c37d68761d` |
+| esp32s3dev default | 100 kHz, 0x48 | 402000 | `f2843599b9ea5be922cbbdd99024a40bc53f006c7666c8f9d99ba0581b8e1882` | `95499aeadbd5f2a1dbedb8cae42f50261befc5937c5a0f30e71735bcae7eea0d` |
+| esp32s2dev boundary | 39,063 Hz, 0x4B | 397216 | `fada1ec3158dd49c6d8a6c8fe4d797b9255130b6ead2b8b1b59a5ad5c2aa26a7` | `7ed7bbdb0187d7de7359a6490ac061bbf20f82e56e4f4babdcfc2cb2d807afb9` |
+| esp32s3dev boundary | 1 kHz, 0x48 and 0x49 | 402000 | `dc4c1c79abe45b4f273b8208d1c5a080d34a2c15889a704b1a8b21b54e4de969` | `a852936c6dd8d259128af89cad189a4d4dd7f07753510508301467f940c64fcb` |
+| esp32s3program program | 100 kHz, 0x4B | 391456 | `ae458931fd37ee0c90242506cbc826a5eb01162361053773d719fff7d48223e2` | `99c6a92703ff1a6242f790d41c9749dcf356696789a3e52baf7c54b9bb583bbc` |
+| esp32s3programreset program-reset | 100 kHz, 0x4B | 393312 | `7d8c1955d869598b4e54c996af8ce55d2722c35267b14c6b63edf3e87b736cad` | `00c28537c2ba2afc251148236c1bb806fbabe06d43380e0a638a81b5967fab69` |
+
+### Earlier links before the flash pin check
 
 The [session and USB pin review](reports/prompt_34.md#session-and-usb-pin-review)
 rebuilt six protocol 2 images with library 1.0.0 on

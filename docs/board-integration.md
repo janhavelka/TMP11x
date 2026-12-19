@@ -254,8 +254,10 @@ The example selects 100 kHz. Set `TMP11X_SDA`, `TMP11X_SCL` and
 must be distinct integer GPIO numbers or GPIO enumerators for output-capable
 pins on the selected chip. GPIO19 and GPIO20 carry USB D− and D+ on
 both boards. Assigning either to Wire can prevent bus startup or disconnect
-the console. The build rejects both pins and checks the full GPIO values
-before Wire stores them as signed 8-bit pin numbers.
+the console. GPIO27–32 connect to quad SPI flash on the selected profiles.
+The build rejects these flash and USB pins and checks the full GPIO values
+before Wire stores them as signed 8-bit pin numbers. Check any additional
+module reservations, including PSRAM, against the actual board.
 The pinned Arduino HAL also enables internal pullups. Include them in the
 effective resistance when sizing the external pullups. The S3
 profile accepts 1,000–400,000 Hz. The S2 profile accepts 39,063–400,000 Hz
@@ -268,10 +270,13 @@ with `CORE_DEBUG_LEVEL=0` and silences ESP-IDF logging at runtime. On S3 it
 also routes ROM `ets_printf` output to UART0 only. Unsolicited text on the
 console would split checksummed records.
 
-Reserve I²C0 for this task from boot. On an existing master, Wire 3.3.11
-can return success from `begin` without changing the pins or rate. The
-example refuses an already started controller, a failed open or a mismatch
-between `Wire.getClock()` and the selected rate. This checks HAL configuration.
+Reserve I²C0 for this task from boot. The observation firmware draws a
+64-bit session ID once. If it draws zero, the value reserved for bootstrap
+requests, it leaves Wire closed and starts no CLI session on that boot.
+On an existing master, Wire 3.3.11 can return success from `begin` without
+changing the pins or rate. The example refuses an already started
+controller, a failed open or a mismatch between `Wire.getClock()` and
+the selected rate. This checks HAL configuration.
 Measure SCL separately. On refusal the observation console stays unbound,
 `bus` reports `bus_hz=null authorized_mask=0` and `xfer` returns `UNSUPPORTED`.
 A missing history cannot establish zero writes.
@@ -291,11 +296,20 @@ Expect three pointer writes, three reads and zero data writes across the
 sequence. Check the BOM independently of the reported revision. A READY
 bit in CONFIG describes that read. The following TEMP reports stored
 counts and `fresh=null`. The [standalone helper](../examples/arduino/Observation.h)
-performs the three diagnostics without the console. With two approved
-addresses, `discover` uses a separate candidate instance for the other
-address and reads only IDs, one transaction at a time. Both use the same
-adapter. Keep any external mux selection and transfer under one owner,
-count the selection separately and release the bus between conversion polls.
+performs the three diagnostics without the console. A failed step preserves
+the completed words. Check `possibleReadClearMask` for flags the failed read
+could have acknowledged. It covers HIGH, LOW and READY for an incomplete
+CONFIG and READY alone for an incomplete TEMP.
+
+With two approved addresses, `discover` uses a separate candidate instance
+for the other address and reads only IDs, one transaction at a time.
+Use `bind TMP117 0x49` to select the second TMP117 and repeat the observation
+sequence. Binding issues no transfer. For a standalone application, give
+each instance its own `Config` with the same `i2cUser` and 1,000 ms timeout.
+Set the model and address before calling `Transport::configure` on each
+binding. This selects the matching write callbacks. Keep any external mux
+selection and transfer under one owner, count the selection separately
+and release the bus between conversion polls.
 
 USB output advances only by the acknowledged byte count. Check record
 sequence and checksum across disconnects. [Protocol](cli-protocol.md) and

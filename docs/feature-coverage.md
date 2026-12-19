@@ -119,8 +119,10 @@ latches, bus timing and accuracy remain untested. [Physical record](reports/prom
 For F02–F04 and F16, the Arduino example binds the strapped TMP117 address,
 issues one repeated-START transaction per diagnostic word and checks
 admission against its configured clock and callback budget. Its board profile
-rejects invalid SDA/SCL values and reserves both native USB pins before
-Wire narrows the pin numbers.
+rejects invalid SDA/SCL values and reserves the native USB and quad SPI
+flash pins before Wire narrows the pin numbers. The fixed observation
+helper retains completed words and reports possible flag loss separately
+after a failed CONFIG or TEMP read.
 An existing controller or clock mismatch prevents binding and withholds
 the boot counters. Native tests check the session ID, both addresses, zero
 sensor data writes at boot and refusal at either address after a dispatched

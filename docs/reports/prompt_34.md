@@ -1,5 +1,8 @@
 # Prompt 34 — Arduino adapters and observation example
 
+**Current status — PARTIAL.** See the [latest review and verification](#flash-pin-and-observation-review)
+for the CLI builds, host tests and outstanding timing evidence.
+
 ## Phase a — Brief and baseline
 
 **PARTIAL, 2026-12-01.** The inputs for implementation are present. Both board profiles have local toolchains. The two full firmware links and the proof that a Wire callback finishes within its caller's budget remain open. [Stage requirements](../prompts/34_arduino-examples.md), [handoffs](../prompts/HANDOFFS.md).
@@ -495,3 +498,108 @@ The local verifier checks the project object list, chip, map, embedded
 ELF digest, BIN trailer, dirty source stamp, protocol 2 profile and CLI
 fields. The two PROGRAM modes have different command tables. No accepted
 image changed. No remote CI, upload or physical access was attempted.
+
+## Flash pin and observation review
+
+**PARTIAL, 2026-12-19.** Reviewed the two commits since `68badee` and
+the existing stage 34 code. Input HEAD was
+`bf521dda6ff51fee852d50a34d6910cd4d979b25` on clean `main`, two commits
+ahead of cached `origin/main`. The sandbox denied the fetch write and
+blocked GitHub for all three repositories. Approval requests failed.
+Live upstream equality is unknown. AgentCore owns the commit and push.
+
+Rechecked the [inputs](#inputs-checked-at-this-revision), archived
+acceptance records, [sibling revisions and TI sources](#protocol-2-recheck).
+Both siblings were clean and matched their cached upstreams. The packaged
+Wire and HAL sources match the managed installation byte for byte. Used
+the committed IDF `b774170ff46` sources to exclude edits in the external
+SDK tree. The [admission analysis](#admission-and-remaining-qualification)
+still applies. Both profiles select the 1 kHz default kernel and hardware
+clear. This direct example has no mux traffic.
+
+### Changes to the Arduino example
+
+- Both PlatformIO board manifests select quad SPI flash. IDF
+  `components/spi_flash/flash_ops.c:222–228` and each target's
+  `soc/spi_pins.h` assign the six default signals to GPIO27–32. Those
+  pads pass the output-capable GPIO test. An S3 build with SCL on the
+  flash clock, GPIO30, linked before the fix. Removed the test image
+  without uploading it. [Startup](../../examples/arduino/main.cpp) now
+  rejects those pins for either line. A zero boot nonce leaves Wire and
+  the CLI closed instead of looping on the random source.
+- The [fixed observation](../../examples/arduino/Observation.h) retains
+  completed words and exposes `possibleReadClearMask` for the failed
+  step, consistent with `readRegisterSnapshot` and the CLI. The
+  [fixedObservation test](../../test/test_arduino_adapter.cpp) injects a
+  one-byte CONFIG read that clears all three simulated flags. It checks
+  `0xE000`, no TEMP dispatch, and a separate failed TEMP with `0x2000`
+  and intact CONFIG. Success and incompatible ID leave the mask zero.
+  See SBOS740A p. 26, SNOSD82D p. 27 and SNIS236 p. 34. The exact
+  hardware clear edge on a partial read remains unknown.
+
+### Link and host results
+
+The refreshed [firmware handoff](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-19)
+records `arduino-build-record` for this `arduino-adapter-source`.
+All six builds used managed PlatformIO 6.2.0, pioarduino 55.03.311,
+Arduino and Wire 3.3.11, IDF 5.5.5, Xtensa GCC 14.2.0 and esptool 5.3.0.
+Used the [offline settings and boundary flags](#local-link-commands-and-results)
+and the [same compiler override](#firmware-verification). Ran each
+target separately with fresh output directories. Both standard and
+boundary builds passed on S2 and S3. Both S3 PROGRAM variants passed
+with their environment defaults. Negative builds with S2 SDA 27 or 19
+and S3 SCL 30 or 20 stopped at the expected flash or USB assertion.
+The local verifier checked project objects, protocol 2 settings, chip,
+ELF and BIN integrity, the dirty source stamp and all 12 handoff digests.
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = "$PWD/build/v34/$kind-$target"
+.\scripts\pio.cmd run -c build/r34/check.ini --disable-auto-clean -e $target -j 6 2>&1 | Tee-Object -FilePath build/v34/$kind-$target.log
+python -B build/v34/verify.py --handoff
+```
+
+Reused the [MinGW Release configuration](#full-host-run) in `build/h34`
+with CMake/CTest 4.0.1, GCC 15.1.0, Python 3.11.5 and Doxygen 1.13.2.
+Configure, build and the [nine focused cases](#native-checks) passed.
+The adapter also passed with warnings as errors and UBSan traps.
+
+```powershell
+cmake --build build/h34 --config Release --parallel 6
+ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -R '^(arduino_adapter|diagnostics|measurement_jobs|register_transport|sync_api|cli_direct_program|cli_program_reset|cli_operations|cli_parser)_cpp$'
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error -Iinclude test/test_arduino_adapter.cpp test/test_arduino_wire.cpp test/support/FakeTmp11xDevice.cpp build/h34/libTMP11x.a -o build/v34/adapter.exe
+.\build\v34\adapter.exe
+```
+
+The local Arduino entry point simulation passed `normal`, `short`,
+`busy`, `wrong` and `zero` separately. The zero case made one random
+draw, no Wire open and no CLI output. A second simulation used two
+compatible IDs with revisions 13 and 3. Explicit `bind TMP117 0x49`
+issued no traffic. Two ID/CONFIG/TEMP sequences gave six pointer and
+read attempts, zero data writes and `fresh=null` for each temperature.
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -Werror -Ibuild/v34 -Ibuild/p34r/boot -Ibuild/p34-cache/packages/framework-arduinoespressif32-libs/esp32s3/include/soc/esp32s3/include -I. -Iinclude -Itest -Iexamples/common build/v34/boot.cpp build/h34/libtmp11x_cli.a build/h34/libTMP11x.a -o build/v34/boot.exe
+.\build\v34\boot.exe $mode
+g++ -std=c++17 -Wall -Wextra -Werror -Ibuild/v34/pair -Ibuild/v34 -Ibuild/p34r/boot -Ibuild/p34-cache/packages/framework-arduinoespressif32-libs/esp32s3/include/soc/esp32s3/include -I. -Iinclude -Itest -Iexamples/common build/v34/two.cpp build/h34/libtmp11x_cli.a build/h34/libTMP11x.a -o build/v34/two.exe
+.\build\v34\two.exe two
+```
+
+**Full CTest — FAIL, 68/83.** Repeated the [full host command](#full-host-run).
+The same 15 named suites encountered `WinError 5` in
+`asyncio/windows_utils.py` during subprocess pipe setup. The isolated
+`hil_runner_fixture` and `--rerun-failed` escalation requests failed.
+See `build/h34/Testing/Temporary/LastTest.log`. All C++ suites, Doxygen,
+package consumers and firmware image checks passed.
+
+All commands in the [local checkpoint table](#checkpoint) passed again
+with the same versions. This includes 42 promptset, 9 reference and
+35 register ledger regressions. Reviewed the working diff and empty
+staged diff. `git diff --check 68badee` also passed across both incoming
+commits and the working changes.
+
+**Adapter qualification — BLOCKED.** The SDK does not establish a finite
+maximum for allocation and scheduling. No scoped fixture grant or
+analyzer capture was available for S2/S3 timing and controller activity
+after a fault. The [remaining verification](#admission-and-remaining-qualification)
+belongs to stage 34. No upload, physical I/O, accepted inventory change
+or deliberate remote CI run.

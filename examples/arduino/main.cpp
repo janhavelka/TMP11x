@@ -6,6 +6,7 @@
 #include <esp_log.h>
 #include <esp_random.h>
 #include <esp_timer.h>
+#include <soc/spi_pins.h>
 #include <soc/usb_pins.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && ARDUINO_USB_MODE
 #include <esp_rom_sys.h>
@@ -91,6 +92,15 @@ static_assert(validWirePin(TMP11X_SDA) && validWirePin(TMP11X_SCL) && TMP11X_SDA
 static_assert(TMP11X_SDA != USBPHY_DM_NUM && TMP11X_SDA != USBPHY_DP_NUM &&
               TMP11X_SCL != USBPHY_DM_NUM && TMP11X_SCL != USBPHY_DP_NUM,
               "Reserve GPIO19 and GPIO20 for the native USB console");
+// Both board profiles boot from quad SPI flash. Its pads also pass the
+// output-capable GPIO test, but Wire would reconfigure the flash bus.
+constexpr bool flashPin(int pin) {
+  return pin == MSPI_IOMUX_PIN_NUM_CLK || pin == MSPI_IOMUX_PIN_NUM_CS0 ||
+         pin == MSPI_IOMUX_PIN_NUM_MISO || pin == MSPI_IOMUX_PIN_NUM_MOSI ||
+         pin == MSPI_IOMUX_PIN_NUM_HD || pin == MSPI_IOMUX_PIN_NUM_WP;
+}
+static_assert(!flashPin(TMP11X_SDA) && !flashPin(TMP11X_SCL),
+              "Reserve GPIO27 through GPIO32 for quad SPI flash");
 static_assert(TMP11X_SECOND_SENSOR == 0 || TMP11X_SECOND_SENSOR == 1, "Use 0 or 1 for the second sensor");
 static_assert(TMP11X_ADDRESS >= 0x48 && TMP11X_ADDRESS <= 0x4B, "Primary address must be 0x48-0x4B");
 static_assert(!TMP11X_SECOND_SENSOR || TMP11X_ADDRESS == 0x48, "The second sensor requires primary address 0x48");
@@ -185,7 +195,8 @@ void setup() {
   USB.begin();
 #endif
   std::uint64_t session{};
-  do { esp_fill_random(&session, sizeof(session)); } while (!session);
+  esp_fill_random(&session, sizeof(session));
+  if (!session) return;  // Zero belongs to the bootstrap request. Leave Wire closed.
   static Transport bus(Wire, transferClock, profile.hz, session, profile.frames, receiveOnly);
   tmp11x_cli::formatImageDigest(esp_app_get_description()->app_elf_sha256, imageId);
   auto platform = profile.platform();
@@ -220,6 +231,7 @@ void loop() {
   // runProgram returned. Never reopen the controller or fall back to Serial.
   delay(1000);
 #else
-  console.turn(*cli, port);
+  if (cli) console.turn(*cli, port);
+  else delay(1000);
 #endif
 }

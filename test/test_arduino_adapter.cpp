@@ -33,6 +33,7 @@ void fixedObservation() {
   CHECK(obs.config && obs.config->raw == 0xA020 && obs.config->readClearMask == 0xE000);
   CHECK(obs.temperature && obs.temperature->signedCounts() == -128 && obs.temperature->readClearMask == 0x2000);
   CHECK(!obs.temperature->startupReady && obs.temperature->trust == TMP11x::ConfigTrust::UNKNOWN);
+  CHECK(obs.possibleReadClearMask == 0);
   binding.i2cAddress = 0x49;
   obs = tmp11x_arduino::observe(secondary, binding);
   CHECK(obs.status.ok() && obs.identity.revision == 3 && obs.temperature);
@@ -48,12 +49,23 @@ void fixedObservation() {
   obs = tmp11x_arduino::observe(secondary, binding);
   CHECK(obs.status.is(TMP11x::Err::IDENTITY_MISMATCH) && obs.identity.raw == 0x0116);
   CHECK(!obs.config && !obs.temperature && bus.trace.size() == 7);
+  CHECK(obs.possibleReadClearMask == 0);
   first.words[0x0F] = 0x1117;
   binding.i2cAddress = 0x48;
+  const TransferOutcome shortRead{TMP11x::Status::Error(TMP11x::Err::I2C_SHORT_TRANSFER, "short", 1), 1, true};
+  first.words[0x01] = 0xE020;
+  bus.script.resize(1);
+  bus.script.push_back(shortRead);
+  obs = tmp11x_arduino::observe(primary, binding);
+  CHECK(obs.status.is(TMP11x::Err::I2C_SHORT_TRANSFER) && obs.identity.raw == 0x1117);
+  CHECK(!obs.config && !obs.temperature && obs.possibleReadClearMask == 0xE000);
+  CHECK(bus.trace.size() == 9 && bus.trace.back().tx.at(0) == 1 && first.words[0x01] == 0x0020);
   bus.script.resize(2);
-  bus.script.push_back({TMP11x::Status::Error(TMP11x::Err::I2C_SHORT_TRANSFER, "short", 1), 1, true});
+  bus.script.push_back(shortRead);
   obs = tmp11x_arduino::observe(primary, binding);
   CHECK(obs.status.is(TMP11x::Err::I2C_SHORT_TRANSFER) && obs.config && !obs.temperature);
+  CHECK(obs.config->raw == 0x0020 && obs.possibleReadClearMask == 0x2000);
+  CHECK(bus.trace.size() == 12 && bus.trace.back().tx.at(0) == 0);
 }
 
 struct Port {
