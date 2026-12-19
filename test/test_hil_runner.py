@@ -12,7 +12,7 @@ from pathlib import Path
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, U64_MAX, checksum, encode_request, iter_replies
-from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read
+from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read, _fixture_streams
 from hil_tmp11x_observations import check_config
 from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_reset import run_reset_unverified
@@ -37,6 +37,34 @@ V2_JOIN = (b"R2 session=37 seq=2 req=94 cmd=version type=end index=0 model=TMP11
            b"target=native last_req=1 *67dcee66\n")
 V2_XFER = (b"R2 session=37 seq=3 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null "
            b"status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *fa5177a0\n")
+
+
+class FixturePipeTests(unittest.IsolatedAsyncioTestCase):
+    async def test_binary_and_backpressure(self):
+        # Send more than the reader high-water mark, followed by a binary witness.
+        echo = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
+        line = b"x" * 1023 + b"\n"
+        async with _fixture_streams([sys.executable, "-B", "-c", echo]) as (reader, writer):
+            writer.write(line * 8)
+            writer.write(b"\x02")
+            await writer.drain()
+            writer.close()
+            for _ in range(8):
+                self.assertEqual(await asyncio.wait_for(reader.readline(), 5), line)
+            self.assertEqual(await asyncio.wait_for(reader.read(1), 5), b"\x02")
+            self.assertEqual(await asyncio.wait_for(reader.read(1), 5), b"")
+
+    async def test_overlong_reply_stops_waiting_child(self):
+        script = "import sys; print('x' * 1024, flush=True); sys.stdin.buffer.read()"
+        with self.assertRaises(ValueError):
+            async with _fixture_streams([sys.executable, "-B", "-c", script]) as (reader, _):
+                await asyncio.wait_for(reader.readline(), 5)
+
+    async def test_bad_exit_after_eof(self):
+        with self.assertRaisesRegex(ProtocolError, "exited unsuccessfully"):
+            async with _fixture_streams([sys.executable, "-B", "-c", "raise SystemExit(7)"]) as (reader, writer):
+                writer.close()
+                self.assertEqual(await asyncio.wait_for(reader.read(1), 5), b"")
 
 
 class WireTests(unittest.TestCase):

@@ -502,6 +502,10 @@ void receiveFailures() {
   const auto bound = timeout.config(TMP11x::Model::TMP117, 0x4B);
   CHECK(bound.i2cReceive(0x4B, timeout.rx.data(), 2, count, 1000, &timeout.adapter).is(Err::I2C_TIMEOUT));
   CHECK(count == 0 && timeout.wire.halCalls == 1 && timeout.adapter.snapshot().retainedReads == 1);
+  CHECK(timeout.wire.halBuffer != timeout.rx.data());
+  timeout.wire.halBuffer[0] = 0x55;
+  timeout.wire.halBuffer[1] = 0xAA;
+  CHECK(timeout.rx[0] == 0xA1 && timeout.rx[1] == 0xB2);
   timeout.checkRetired();
 
   Fixture staged({true, true, true});
@@ -539,6 +543,33 @@ void diagnosticAttemptsFromBoot() {
   CHECK((f.wire.frames == std::vector<std::vector<std::uint8_t>>{{15}, {1}, {0}, {15}}));
   CHECK(primary.healthSnapshot().totalSuccess == 0 && secondary.healthSnapshot().totalFailures == 0);
 }
+
+void faultRetiresSharedController() {
+  Fixture f({true, true, true});
+  const auto& c = f.words;
+  f.wire.rxCount = 0;
+  f.wire.dispatchUs = 137999;
+  f.wire.cleanupUs = 1;
+  CHECK(f.read(138).is(Err::I2C_TIMEOUT));
+  CHECK(!f.wire.locked && f.wire.tx.empty());
+
+  // Model bytes arriving in the backend's own storage after the failure.
+  // Neither a new address nor an optional frame may reuse that controller.
+  f.wire.received = {0x12, 0x34};
+  f.wire.rxCount = 2;
+  f.wire.dispatchUs = f.wire.cleanupUs = 0;
+  f.checkRetired();
+  std::size_t count = 2;
+  CHECK(c.i2cReceive(0x48, f.rx.data(), 2, count, 1000, c.i2cUser).is(Err::I2C_BUS) && count == 0);
+  CHECK(c.i2cReceive(0x0C, f.rx.data(), 1, count, 1000, c.i2cUser).is(Err::I2C_BUS) && count == 0);
+  const std::uint8_t reset = 6;
+  CHECK(c.i2cGeneralCall(0, &reset, 1, 1000, c.i2cUser).is(Err::I2C_NOT_STARTED));
+  CHECK(f.rx[0] == 0xA1 && f.rx[1] == 0xB2);
+  CHECK(f.wire.frames.size() == 1 && !f.wire.halCalls);
+  const auto counts = f.adapter.snapshot();
+  CHECK(counts.reads == 1 && counts.pointerWrites == 1 && !counts.dataWrites);
+  CHECK(!counts.generalCalls && !counts.alertResponses && !counts.retainedReads);
+}
 }  // namespace
 
 void testArduinoWire() {
@@ -554,4 +585,5 @@ void testArduinoWire() {
   shortAndErrorCases();
   elapsedBudgetAndCleanup();
   diagnosticAttemptsFromBoot();
+  faultRetiresSharedController();
 }

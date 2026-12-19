@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import math
+import subprocess
 import sys
 from contextlib import asynccontextmanager
 from dataclasses import asdict, dataclass, field, replace
@@ -961,6 +962,88 @@ class _ClockedFixtureInput:
         await self.pipe.drain()
 
 
+_FIXTURE_LINE_LIMIT = 1023
+
+
+class _WindowsFixturePipes:
+    """Use anonymous child pipes where Windows denies asyncio's named pipes."""
+
+    def __init__(self, child):
+        self.child = child
+        self.reader = asyncio.StreamReader(limit=_FIXTURE_LINE_LIMIT)
+        self.reader.set_transport(self)
+        self.ready = asyncio.Event()
+        self.ready.set()
+        self.pending = bytearray()
+
+    # Keep StreamReader's normal high-water mark and line-length checks.
+    def pause_reading(self):
+        self.ready.clear()
+
+    def resume_reading(self):
+        self.ready.set()
+
+    async def pump(self):
+        try:
+            while True:
+                await self.ready.wait()
+                data = await asyncio.to_thread(self.child.stdout.read1, _FIXTURE_LINE_LIMIT + 1)
+                if not data:
+                    self.reader.feed_eof()
+                    return
+                self.reader.feed_data(data)
+        except Exception as error:
+            self.reader.set_exception(error)
+
+    def write(self, data):
+        self.pending.extend(data)
+
+    def _send(self, data):
+        self.child.stdin.write(data)
+        self.child.stdin.flush()
+
+    async def drain(self):
+        data, self.pending = self.pending, bytearray()
+        await asyncio.to_thread(self._send, data)
+
+    def close(self):
+        self.child.stdin.close()
+
+
+@asynccontextmanager
+async def _fixture_streams(command):
+    if sys.platform == "win32":
+        with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
+            pipes = _WindowsFixturePipes(child)
+            pump = asyncio.create_task(pipes.pump())
+            try:
+                yield pipes.reader, pipes
+                try:
+                    code = await asyncio.to_thread(child.wait, 5)
+                except subprocess.TimeoutExpired as error:
+                    raise asyncio.TimeoutError("compiled fixture did not exit") from error
+                if code:
+                    raise ProtocolError("compiled fixture exited unsuccessfully")
+            finally:
+                if child.poll() is None:
+                    child.kill()
+                pump.cancel()
+                await asyncio.gather(pump, return_exceptions=True)
+        return
+
+    process = await asyncio.create_subprocess_exec(
+        *command, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE, limit=_FIXTURE_LINE_LIMIT,
+    )
+    try:
+        yield process.stdout, process.stdin
+        if await asyncio.wait_for(process.wait(), 5):
+            raise ProtocolError("compiled fixture exited unsuccessfully")
+    finally:
+        if process.returncode is None:
+            process.kill()
+        await asyncio.wait_for(process.wait(), 5)
+
+
 @asynccontextmanager
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
                            stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
@@ -1016,29 +1099,19 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
         options += ["--reset-image", reset_image]
     if absent:
         options += ["--absent", "1"]
-    process = await asyncio.create_subprocess_exec(
-        executable, *options, stdin=asyncio.subprocess.PIPE, stdout=asyncio.subprocess.PIPE,
-        limit=1023,
-    )
-    try:
+    async with _fixture_streams([executable, *options]) as (reader, writer):
         expected = ExpectedTarget(library, "host-fixture", "scripted", "native", model,
                                   75 if direct_program else 72, protocol=protocol)
         if stimulus == "continuous":
-            clock = _ClockedFixtureInput(process.stdin)
-            session = FixtureSession(process.stdout, clock, expected)
+            clock = _ClockedFixtureInput(writer)
+            session = FixtureSession(reader, clock, expected)
             session._poll_sleep = clock.sleep
         else:
-            session = FixtureSession(process.stdout, process.stdin, expected)
+            session = FixtureSession(reader, writer, expected)
         yield session
-        process.stdin.close()
-        if await asyncio.wait_for(process.stdout.read(1), 5):
+        writer.close()
+        if await asyncio.wait_for(reader.read(1), 5):
             raise ProtocolError("unexpected trailing fixture output")
-        if await asyncio.wait_for(process.wait(), 5):
-            raise ProtocolError("compiled fixture exited unsuccessfully")
-    finally:
-        if process.returncode is None:
-            process.kill()
-        await asyncio.wait_for(process.wait(), 5)
 
 
 async def _fixture_command(args):
