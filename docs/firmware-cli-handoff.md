@@ -52,6 +52,24 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Local Arduino links on 2026-12-19
 
+The [session and USB pin review](reports/prompt_34.md#session-and-usb-pin-review)
+rebuilt six protocol 2 images with library 1.0.0 on
+`86d07cfb81115d5894b4de351861beec3c355ed8-dirty`. Each uses the
+shared CLI. Both PROGRAM variants check that the Wire session matches
+the boot exchange before binding. These are local software checks only.
+No upload, inventory admission or fixture qualification took place.
+
+| PlatformIO target and profile | Rate and address | BIN bytes | ELF SHA-256 (build ID) | Application BIN SHA-256 |
+|---|---|---:|---|---|
+| esp32s2dev default | 100 kHz, 0x48 | 397184 | `09c746b406554e74797b379a2e92ab2d8c41672d112f5acc0ac9563f7a48f69a` | `131f528c7c59425df4105a1088424d7dc1a70d45c28501ae02c580bb093d4e75` |
+| esp32s3dev default | 100 kHz, 0x48 | 401984 | `388afe5633920e0ea1bebad20995600839c8f842a0ac26440ac2315a5dfec2fe` | `1b4edf5bf0f517587b695b52752589c113b295ff54fc794e4637da6b18300714` |
+| esp32s2dev boundary | 39,063 Hz, 0x4B | 397200 | `363f0f33efd865b7c12c12033d067429bf29b6bea724122351b97bf2ad6c82d5` | `4b2af540c48f12425fd9748ce85a64497aa58a9592bef247b2fab2c86d67b2c5` |
+| esp32s3dev boundary | 1 kHz, 0x48 and 0x49 | 401984 | `abcfaa2c505240c19cf7928f6b81231b9c382a302a9ccbbdb1a6cd69e959be0c` | `bb2952eef6a4868938e67796d130ad2cdf38304a6b3b73d1ba13cc4d6fa440c5` |
+| esp32s3program program | 100 kHz, 0x4B | 391456 | `8833eff63bc5470e6db1c39b9b929eb3e164af81de3ebb456df6b4d630238c1b` | `f49d3c97070a3e4f3b080361c8c4a8f828398de349eca3fd54ab764d7ba45ded` |
+| esp32s3programreset program-reset | 100 kHz, 0x4B | 393312 | `4f83a58b0ec1279d20d2e34bdce2b9852a0c6bcd2199087b41ac06edde2ff091` | `46af7f284c2eda4f88be231911f9ce019ab5822cce9a7a533c53a70f70e13feb` |
+
+### Earlier links before the session and pin checks
+
 These protocol 2 images carry
 `68badeec43752c68d6a53d0df4e0ddcdee9e8218-dirty` and library 1.0.0.
 The [adapter recheck](reports/prompt_34.md#protocol-2-recheck)

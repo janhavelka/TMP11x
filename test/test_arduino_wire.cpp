@@ -117,9 +117,10 @@ struct Fixture {
   Clock clock;
   WireDouble wire{clock};
   using Adapter = WireTransport<WireDouble, Clock>;
+  static constexpr std::uint64_t session = 0x1234567800000025ULL;
   Adapter adapter;
   explicit Fixture(tmp11x_example::BusFrames enabled = {}, std::uint32_t hz = 400000)
-      : adapter(wire, clock, hz, enabled, WireDouble::receive) {}
+      : adapter(wire, clock, hz, session, enabled, WireDouble::receive) {}
   TMP11x::Config config(TMP11x::Model model, std::uint8_t address = 0x48) {
     TMP11x::Config c{};
     c.model = model;
@@ -380,8 +381,14 @@ void scratchFrames() {
 void sessionFrames() {
   using TMP11x::Model;
   Fixture disabled;
+  const tmp11x_example::BusFrames program{false, false, false, false, true};
+  Fixture::Adapter unknown(disabled.wire, disabled.clock, 100000, 0, program);
+  CHECK(!unknown.freshSession(100000, 0));
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
-    Fixture f({false, false, false, false, true});
+    Fixture f(program, 100000);
+    CHECK(f.adapter.snapshot().session == Fixture::session);
+    CHECK(!f.adapter.freshSession(100000, 0x25));
+    CHECK(f.adapter.freshSession(100000, Fixture::session));
     const auto c = f.config(model, 0x49);
     const std::uint8_t invalid[]{4, 0x80, 0};
     CHECK((!Fixture::Adapter::write<Model::UNSELECTED, tmp11x_example::WriteClass::SESSION>(
@@ -390,6 +397,7 @@ void sessionFrames() {
     CHECK(!f.wire.begins && !disabled.wire.begins);
     CHECK(adapter_test::sessionFrames(c));
     CHECK(f.adapter.snapshot().dataWrites == 8);
+    CHECK(!f.adapter.freshSession(100000, Fixture::session));
   }
 }
 
@@ -520,10 +528,12 @@ void diagnosticAttemptsFromBoot() {
   config.i2cAddress = 0x48;
   f.wire.received = {0xD1, 0x17};
   CHECK(observe(primary, config).status.ok());
-  config.i2cAddress = 0x49;
+  config = f.config(TMP11x::Model::TMP117, 0x49);
+  config.i2cTimeoutMs = 1000;
   f.wire.rxCount = 1;
   CHECK(observe(secondary, config).status.is(Err::I2C_SHORT_TRANSFER));
   const auto counts = f.adapter.snapshot();
+  CHECK(counts.session == Fixture::session);
   CHECK(counts.dataWrites == 0 && counts.pointerWrites == 4 && counts.reads == 4);
   CHECK(counts.otherTransfers == 0 && !counts.saturated && f.wire.frames.size() == 4);
   CHECK((f.wire.frames == std::vector<std::vector<std::uint8_t>>{{15}, {1}, {0}, {15}}));

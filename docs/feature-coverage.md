@@ -119,12 +119,13 @@ latches, bus timing and accuracy remain untested. [Physical record](reports/prom
 For F02–F04 and F16, the Arduino example binds the strapped TMP117 address,
 issues one repeated-START transaction per diagnostic word and checks
 admission against its configured clock and callback budget. Its board profile
-rejects invalid SDA/SCL values before Wire narrows the pin numbers.
+rejects invalid SDA/SCL values and reserves both native USB pins before
+Wire narrows the pin numbers.
 An existing controller or clock mismatch prevents binding and withholds
-the boot counters. Native tests trace both addresses, zero sensor data
-writes at boot and refusal at either address after a dispatched register
-fault. The SDK's hard wall-time limit, terminal
-controller quiescence after faults, board waveforms and thermal accuracy remain
+the boot counters. Native tests check the session ID, both addresses, zero
+sensor data writes at boot and refusal at either address after a dispatched
+register fault. The SDK's hard wall-time limit, controller quiescence
+after faults, board waveforms and thermal accuracy remain
 open. [Adapter evidence](reports/prompt_34.md), [Arduino wiring](board-integration.md#arduino-observation-example).
 
 The native ESP-IDF adapter covers the same F02–F04 and F16 example paths

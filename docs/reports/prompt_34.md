@@ -432,3 +432,66 @@ qualification step is the bounded timing and post-fault verification
 
 The default Python was 3.12.10. Reviewed the working diff and the empty
 staged diff. No staged files, commit or push in this session.
+
+## Session and USB pin review
+
+**PARTIAL, 2026-12-19.** Reviewed the changes from `68badee` to
+`86d07cfb81115d5894b4de351861beec3c355ed8` and the existing stage 34
+integration. The checkout was clean on entry. Local `main` was one commit
+ahead of cached `origin/main`. The sandbox denied the fetch write to
+`.git/FETCH_HEAD` and blocked GitHub access for all three remote HEAD
+checks. The approval service could not start the retries. Live upstream
+state is unknown. AgentCore owns Git updates.
+
+The [input artifacts](#inputs-checked-at-this-revision) and
+[source review](#protocol-2-recheck) still apply. Rechecked the archived
+27, 30, 33, 51 and 52 reports, the clean TMP1x2 and TCA9548A checkouts
+at the same revisions, the three pinned TI datasheets and the packaged
+Wire/HAL paths. Used the committed v5.5.5 IDF sources at `b774170ff46`
+for target definitions because the external SDK checkout has local edits.
+Neither sibling was changed or built.
+
+### Findings and corrections
+
+* GPIO19 and GPIO20 are output-capable but the native USB console owns
+  them. Both targets define D− and D+ in `soc/usb_pins.h`. Arduino
+  3.3.11 registers the pads in `esp32-hal-tinyusb.c:105–108` and
+  `HWCDC.cpp:433–444`. I²C startup clears the selected pin owners in
+  `esp32-hal-i2c-ng.c`. S2 refuses the detach and S3 can disconnect USB.
+  The original S3 image linked with `-DTMP11X_SCL=20`. Both this setting
+  and S2 `-DTMP11X_SDA=19` now fail at the intended
+  [compile-time guard](../../examples/arduino/main.cpp).
+* [WireTransport](../../examples/arduino/WireTransport.h) ignored the
+  session passed by the PROGRAM owner. Empty counts could satisfy
+  `freshSession` for a different boot. Each passive snapshot now includes
+  the 64-bit session. Both PROGRAM modes check the nonzero session before
+  binding. The ordinary CLI takes its session from the same snapshot.
+  [sessionFrames](../../test/test_arduino_wire.cpp) checks zero, different
+  upper bits and previous writes. [`refuse<Wire>`](../../test/cli/s3_console.cpp)
+  now injects the wrong session into each PROGRAM mode and verifies zero
+  sensor traffic. The second observation test also rebuilds its binding
+  for address 0x49.
+
+### Firmware verification
+
+The [six full links](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-19)
+refresh `arduino-build-record` for the updated `arduino-adapter-source`.
+All six passed with the managed Core 6.2.0, pioarduino 55.03.311, Arduino
+and Wire 3.3.11, IDF 5.5.5, Xtensa GCC 14.2.0 and esptool 5.3.0.
+Used the [offline settings and source flags](#local-link-commands-and-results)
+above with the same compiler override in `build/r34/check.ini`. Each
+command ran separately with a new output directory. Added
+`program-reset` on `esp32s3programreset` with its environment defaults.
+The pin checks used kind `before` on S3 and `usb` on both targets with
+only the indicated pin flag.
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = "$PWD/build/r34/$kind-$target"
+.\scripts\pio.cmd run -c build/r34/check.ini --disable-auto-clean -e $target -j 6 2>&1 | Tee-Object -FilePath build/r34/$kind-$target.log
+python -B build/r34/verify.py --handoff
+```
+
+The local verifier checks the project object list, chip, map, embedded
+ELF digest, BIN trailer, dirty source stamp, protocol 2 profile and CLI
+fields. The two PROGRAM modes have different command tables. No accepted
+image changed. No remote CI, upload or physical access was attempted.

@@ -206,10 +206,10 @@ struct Board {
       if (fault == Fault::RESET) frames.generalCallReset = !resetProfile;
       if (fault == Fault::SCRATCH) frames.scratchWrite = true;
       if (fault == Fault::ALERT) frames.alertResponse = true;
-      if constexpr (std::is_same_v<Adapter, Wire>) return &adapter.emplace(b, b, hz, frames);
+      if (fault == Fault::SESSION) ++number;
+      if constexpr (std::is_same_v<Adapter, Wire>) return &adapter.emplace(b, b, hz, number, frames);
       else {
         using Chip = tmp11x_idf::timing::Chip;
-        if (fault == Fault::SESSION) ++number;
         return &adapter.emplace(b, fault == Fault::CHIP ? Chip::s2 : Chip::s3, hz, number, frames);
       }
     };
@@ -268,7 +268,7 @@ void usbStartup() {
     auto open = [&](auto addr, auto hz, auto session, auto frames) -> Wire* {
       CHECK(!bus && addr == 75 && hz == 100000 && session == 37 && frames.matchesProgram(resetProfile));
       if (fault == 4) link.connected = false;
-      return &bus.emplace(b, b, hz, frames);
+      return &bus.emplace(b, b, hz, session, frames);
     };
     if (!fault) {
       CHECK(owner.start(port, open) == State::FAILED && link.out.empty() && !bus);
@@ -476,7 +476,7 @@ void refuse() {
   using Fault = typename Board<Adapter>::Fault;
   for (auto fault : {Fault::NONE, Fault::OPEN, Fault::RATE, Fault::MIXED, Fault::DISABLED, Fault::RESET,
                      Fault::SCRATCH, Fault::ALERT, Fault::SESSION, Fault::CHIP}) {
-    if (std::is_same_v<Adapter, Wire> && (fault == Fault::SESSION || fault == Fault::CHIP)) continue;
+    if (std::is_same_v<Adapter, Wire> && fault == Fault::CHIP) continue;
     resetS3Flash("unit", Model::TMP117M);
     Backend b(Model::TMP117M);
     Board<Adapter> board(b);

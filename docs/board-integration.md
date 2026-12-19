@@ -252,8 +252,10 @@ accessing a fixture.
 The example selects 100 kHz. Set `TMP11X_SDA`, `TMP11X_SCL` and
 `TMP11X_SCL_HZ` in the board's build flags to match the wiring. Both pins
 must be distinct integer GPIO numbers or GPIO enumerators for output-capable
-pins on the selected chip. The build checks
-their full values before Wire stores them as signed 8-bit pin numbers.
+pins on the selected chip. GPIO19 and GPIO20 carry USB D− and D+ on
+both boards. Assigning either to Wire can prevent bus startup or disconnect
+the console. The build rejects both pins and checks the full GPIO values
+before Wire stores them as signed 8-bit pin numbers.
 The pinned Arduino HAL also enables internal pullups. Include them in the
 effective resistance when sizing the external pullups. The S3
 profile accepts 1,000–400,000 Hz. The S2 profile accepts 39,063–400,000 Hz
@@ -308,6 +310,7 @@ before dispatch, so another call can use the bus. A write refused during
 staging returns `I2C_NOT_STARTED`. A failure after dispatch stays ambiguous.
 The passive counters cover attempted pointer phases, reads and data writes,
 including failed diagnostic transfers. The direct bus has zero route traffic.
+The adapter snapshot carries the same nonzero session ID as the CLI.
 Compare counters only within one boot and while saturation is clear.
 
 The [Wire policy](../examples/arduino/WireTransport.h) budgets a callback
@@ -355,7 +358,8 @@ authorized operation before constructing the transport. Enabling a hook
 issues no traffic and grants no fixture access.
 
 The [direct PROGRAM startup test](testing.md#direct-program-test)
-checks the exact adapter permissions after owner admission.
+checks the exact adapter permissions after owner admission. Both backends
+require an unused transport matching the session established by the owner.
 Its single direct target uses address `0x4B` at 100 kHz. Keep the
 [local assignment and enrollment records](firmware-cli-handoff.md#program-flash-layout)
 outside application updates. Reserve USB Serial/JTAG for one owner.

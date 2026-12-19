@@ -6,6 +6,7 @@
 #include <esp_log.h>
 #include <esp_random.h>
 #include <esp_timer.h>
+#include <soc/usb_pins.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && ARDUINO_USB_MODE
 #include <esp_rom_sys.h>
 #include <esp_rom_uart.h>
@@ -87,6 +88,9 @@ constexpr bool validWirePin(Pin pin) {
 }
 static_assert(validWirePin(TMP11X_SDA) && validWirePin(TMP11X_SCL) && TMP11X_SDA != TMP11X_SCL,
               "Choose two distinct output-capable GPIOs on the selected ESP32");
+static_assert(TMP11X_SDA != USBPHY_DM_NUM && TMP11X_SDA != USBPHY_DP_NUM &&
+              TMP11X_SCL != USBPHY_DM_NUM && TMP11X_SCL != USBPHY_DP_NUM,
+              "Reserve GPIO19 and GPIO20 for the native USB console");
 static_assert(TMP11X_SECOND_SENSOR == 0 || TMP11X_SECOND_SENSOR == 1, "Use 0 or 1 for the second sensor");
 static_assert(TMP11X_ADDRESS >= 0x48 && TMP11X_ADDRESS <= 0x4B, "Primary address must be 0x48-0x4B");
 static_assert(!TMP11X_SECOND_SENSOR || TMP11X_ADDRESS == 0x48, "The second sensor requires primary address 0x48");
@@ -117,7 +121,6 @@ TMP11x::Status receiveOnly(TwoWire&, std::uint8_t address, std::uint8_t* rx,
                                "Wire HAL receive failed", error);
 }
 
-Transport bus(Wire, transferClock, profile.hz, profile.frames, receiveOnly);
 TMP11x::TMP11x sensor;
 TMP11x::Config binding;
 std::optional<tmp11x_cli::Cli> cli;
@@ -166,9 +169,9 @@ void setup() {
 #if TMP11X_CLI_DIRECT_PROGRAM
   if (!secondaryRedirected) return;
   tmp11x_cli::runProgram(profile, TMP11X_SOURCE_REVISION,
-      [](std::uint8_t, std::uint32_t hz, std::uint64_t, tmp11x_example::BusFrames frames) -> Transport* {
+      [](std::uint8_t, std::uint32_t hz, std::uint64_t session, tmp11x_example::BusFrames frames) -> Transport* {
         if (!demo::beginOwnedWire(Wire, i2cIsInit(0), TMP11X_SDA, TMP11X_SCL, hz)) return nullptr;
-        static Transport bus(Wire, transferClock, hz, frames);
+        static Transport bus(Wire, transferClock, hz, session, frames);
         return &bus;
       });
 #else
@@ -183,9 +186,10 @@ void setup() {
 #endif
   std::uint64_t session{};
   do { esp_fill_random(&session, sizeof(session)); } while (!session);
+  static Transport bus(Wire, transferClock, profile.hz, session, profile.frames, receiveOnly);
   tmp11x_cli::formatImageDigest(esp_app_get_description()->app_elf_sha256, imageId);
   auto platform = profile.platform();
-  platform.session = session;
+  platform.session = bus.snapshot().session;
   platform.firmware = TMP11X_SOURCE_REVISION;
   platform.build = imageId;
   platform.nowUs = [](void*) { return static_cast<std::uint32_t>(micros()); };

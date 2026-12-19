@@ -23,6 +23,7 @@ static_assert(SOC_I2C_SUPPORT_HW_CLR_BUS && SOC_I2C_FIFO_LEN == 32, "Reaudit Wir
 namespace tmp11x_arduino {
 
 struct TransferCounts {
+  std::uint64_t session{};  ///< Compare totals only within the same nonzero boot session.
   std::uint32_t pointerWrites = 0;
   std::uint32_t dataWrites = 0;
   std::uint32_t reads = 0;
@@ -117,18 +118,18 @@ class WireTransport {
  public:
   using Receive = TMP11x::Status (*)(Wire&, std::uint8_t, std::uint8_t*, std::size_t,
                                      std::size_t&, std::uint16_t);
-  WireTransport(Wire& wire, Clock& clock, std::uint32_t sclHz,
+  WireTransport(Wire& wire, Clock& clock, std::uint32_t sclHz, std::uint64_t session,
                 tmp11x_example::BusFrames enabled = {}, Receive read = nullptr)
-      : wire_(wire), clock_(clock), sclHz_(sclHz), enabled_(enabled), read_(read) {}
+      : wire_(wire), clock_(clock), sclHz_(sclHz), enabled_(enabled), read_(read), counts_{session} {}
   WireTransport(const WireTransport&) = delete;
   WireTransport& operator=(const WireTransport&) = delete;
 
   /// Passive attempt totals since boot. Saturation invalidates subsequent deltas.
   TransferCounts snapshot() const { return counts_; }
 
-  // A direct commissioning owner starts with an unused controller.
-  bool freshSession(std::uint32_t hz, std::uint64_t, bool reset = false) const {
-    return enabled_.matchesProgram(reset) && sclHz_ == hz && !retired_ &&
+  /// Require the commissioning owner's session and zero attempts since boot.
+  bool freshSession(std::uint32_t hz, std::uint64_t session, bool reset = false) const {
+    return session && counts_.session == session && enabled_.matchesProgram(reset) && sclHz_ == hz && !retired_ &&
            !counts_.dataWrites && !counts_.pointerWrites && !counts_.reads && !counts_.otherTransfers;
   }
 

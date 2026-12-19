@@ -366,8 +366,9 @@ zero sensor traffic and no resumed parser.
 
 Exercise one-byte fragments, backpressure, timeout across clock wrap,
 queued input, oversized frames and port loss. Require no controller
-open before admission. A failed open, mixed permissions or wrong
-rate cannot start the console. After a read or write error, repeated
+open before admission. A failed open, mixed permissions, wrong rate or
+transport from a different session must prevent both the Wire and
+native IDF consoles from starting. After a read or write error, repeated
 turns must leave the port and sensor untouched. Run `hil_runner_boot`
 to check that a command sent alongside A2 leaves enrollment unresolved.
 

@@ -4,8 +4,11 @@
 
 The Arduino example refuses an already initialized I²C controller or a
 mismatched Wire clock. Failed startup leaves the transfer history
-unavailable. The adapter now charges fractional milliseconds spent
-acquiring Wire and staging bytes before choosing an SDK timeout.
+unavailable. The example reserves GPIO19 and GPIO20 for USB. Wire
+snapshots include the boot session ID, and PROGRAM startup rejects
+a transport from another session. The adapter now charges fractional
+milliseconds spent acquiring Wire and staging bytes before choosing an
+SDK timeout.
 
 New Arduino and native ESP-IDF S2/S3 CLI builds use protocol 2. They
 embed the selected profile, address mask, rate and route classes.
