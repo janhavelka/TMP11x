@@ -5,6 +5,7 @@
 #include <esp_app_desc.h>
 #include <esp_log.h>
 #include <esp_random.h>
+#include <esp_timer.h>
 #if CONFIG_IDF_TARGET_ESP32S3 && ARDUINO_USB_MODE
 #include <esp_rom_sys.h>
 #include <esp_rom_uart.h>
@@ -100,10 +101,10 @@ static_assert(profile.validFrames(), "Check dedicated CLI flag and direct S3 0x4
 #endif
 
 struct Clock {
-  std::uint32_t operator()() const { return millis(); }
+  std::uint64_t nowUs() const { return esp_timer_get_time(); }
 };
 
-Clock clockMs;
+Clock transferClock;
 using Transport = demo::WireTransport<TwoWire, Clock>;
 #if !TMP11X_CLI_DIRECT_PROGRAM
 // Wire 3.3.11 requestFrom hides timeouts and can inherit nonStop after
@@ -116,7 +117,7 @@ TMP11x::Status receiveOnly(TwoWire&, std::uint8_t address, std::uint8_t* rx,
                                "Wire HAL receive failed", error);
 }
 
-Transport bus(Wire, clockMs, profile.hz, profile.frames, receiveOnly);
+Transport bus(Wire, transferClock, profile.hz, profile.frames, receiveOnly);
 TMP11x::TMP11x sensor;
 TMP11x::Config binding;
 std::optional<tmp11x_cli::Cli> cli;
@@ -166,8 +167,8 @@ void setup() {
   if (!secondaryRedirected) return;
   tmp11x_cli::runProgram(profile, TMP11X_SOURCE_REVISION,
       [](std::uint8_t, std::uint32_t hz, std::uint64_t, tmp11x_example::BusFrames frames) -> Transport* {
-        if (i2cIsInit(0) || !Wire.begin(TMP11X_SDA, TMP11X_SCL, hz)) return nullptr;
-        static Transport bus(Wire, clockMs, hz, frames);
+        if (!demo::beginOwnedWire(Wire, i2cIsInit(0), TMP11X_SDA, TMP11X_SCL, hz)) return nullptr;
+        static Transport bus(Wire, transferClock, hz, frames);
         return &bus;
       });
 #else
@@ -189,22 +190,22 @@ void setup() {
   platform.build = imageId;
   platform.nowUs = [](void*) { return static_cast<std::uint32_t>(micros()); };
   platform.resolutionUs = 1;
-  platform.counters = [](void*) {
-    const auto c = bus.snapshot();
-    return profile.counters(c, 0);
-  };
-  if (Wire.begin(TMP11X_SDA, TMP11X_SCL, profile.hz)) {
+  if (demo::beginOwnedWire(Wire, i2cIsInit(0), TMP11X_SDA, TMP11X_SCL, profile.hz)) {
+    platform.counters = [](void*) { return profile.counters(bus.snapshot(), 0); };
     binding.model = TMP11x::Model::TMP117;
     binding.i2cAddress = TMP11X_ADDRESS;
     binding.i2cUser = &bus;
     platform.configureTransport = Transport::configure;
     platform.configureTransport(binding);
-    binding.nowMs = [](void*) -> std::uint32_t { return clockMs(); };
+    binding.nowMs = [](void*) -> std::uint32_t { return millis(); };
     binding.i2cTimeoutMs = 1000;
     if (sensor.bind(binding).ok()) {
       platform.discoveryBinding = &binding;
       platform.bindMask = platform.discoverMask = profile.mask;
     }
+  } else {
+    // No reliable boot history or bus configuration. Leave xfer unavailable.
+    platform.busHz = 0;
   }
   cli.emplace(sensor, platform);
 #endif

@@ -3,6 +3,8 @@
 #include <TMP11x/CommandTable.h>
 #include <TMP11x/TMP11x.h>
 
+#include <optional>
+
 namespace tmp11x_arduino {
 
 /// One fixed diagnostic sequence. A failed step preserves earlier observations.
@@ -14,6 +16,10 @@ struct Observation {
   const char* step = "bind";
 };
 
+/// Bind a dedicated instance and read ID, CONFIG and TEMP in order without
+/// initialization writes. Use the example's 1000 ms callback budget for Wire.
+/// CONFIG may acknowledge alerts and READY. TEMP can clear READY and gives
+/// the stored value only, with no proof of a new conversion.
 inline Observation observe(TMP11x::TMP11x& sensor, const TMP11x::Config& binding) {
   Observation result{};
   result.status = sensor.bind(binding);

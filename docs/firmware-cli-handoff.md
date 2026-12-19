@@ -42,7 +42,31 @@ Neither an image declaration nor a previous volatile trial authorizes reset.
 
 Use the session header or passive session-zero `version` bootstrap. Match the inventory's `protocol`, source revision in `firmware`, target chip and embedded ELF SHA-256 in `build`. Check the downloaded application BIN against its own SHA-256. A fresh nonzero `session` identifies each boot. Commands that use a cached sensor identity or operation token must use the current session. A failed board setup leaves the device unbound and the address mask empty. An explicit `bind` can select only a configured route.
 
+On Arduino, the observation console requires exclusive ownership of I²C0
+from boot. If the controller is already running, fails to open or reports
+a different configured rate, `bus` reports a null rate and zero mask.
+`xfer` returns `UNSUPPORTED`. Never treat that response as a zero-write
+record. A later boot starts a separate history.
+
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
+
+## Local Arduino links on 2026-12-19
+
+These protocol 2 images carry
+`68badeec43752c68d6a53d0df4e0ddcdee9e8218-dirty` and library 1.0.0.
+The [adapter recheck](reports/prompt_34.md#protocol-2-recheck)
+covers five full links with the current shared CLI. The PROGRAM build
+checks the other startup path and its dedicated command set. No image
+was uploaded or admitted. Inventory admission requires a clean revision
+and the [receipt procedure](#protocol-2-receipts).
+
+| PlatformIO target and profile | Rate and address | BIN bytes | ELF SHA-256 (build ID) | Application BIN SHA-256 |
+|---|---|---:|---|---|
+| esp32s2dev default | 100 kHz, 0x48 | 397168 | `4d674245a59af1bb238ef3ab0fa91cd7ecc040c5f870cf5c643f4c38fbc4b959` | `d4a4caa142d239d7f0e9d45e629a799d7e83d53b9040b0aa71e88b10572042d7` |
+| esp32s3dev default | 100 kHz, 0x48 | 401040 | `168cfc225e3966e197a86af314aa3f6473bf59b21c31b201166fed91157f1d51` | `17c67266a191fc8bce17309e1d6c04ab736e79b6e9dd4fc36cf017ead2f1ec43` |
+| esp32s2dev boundary | 39,063 Hz, 0x4B | 397168 | `12f4371c083b6a02436125e4c602bd79bee65cad862145011f338adc0237cce7` | `4c6a8185b5d89b70faf7bedb1bdec355d0e14b4975875799231638f829f24ec3` |
+| esp32s3dev boundary | 1 kHz, 0x48 and 0x49 | 401040 | `d659e23d011088f3c5e33df27f0961093aa9a42b74fec41ec328c032890b2f77` | `64dac16ffdd63f5f2910f17ddfdb5c88007d5b0eb90f6f15534bdf2d13f245cc` |
+| esp32s3program program | 100 kHz, 0x4B | 391376 | `edc32cd396d1eda29e668b6f75289bd047137de485010a363b1d4911b4a012ad` | `b7ced77531fe5642c4a19c3adae6e937064e0736e281a64ed94797c30835c452` |
 
 ## Accepted firmware builds
 

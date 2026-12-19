@@ -265,8 +265,16 @@ The CLI owns the USB console, so the example compiles out Arduino HAL logs
 with `CORE_DEBUG_LEVEL=0` and silences ESP-IDF logging at runtime. On S3 it
 also routes ROM `ets_printf` output to UART0 only. Unsolicited text on the
 console would split checksummed records.
-The CLI can bind the primary or explicitly configured second address through
-one owner task. At boot it binds the primary TMP117 without issuing a sensor
+
+Reserve I²C0 for this task from boot. On an existing master, Wire 3.3.11
+can return success from `begin` without changing the pins or rate. The
+example refuses an already started controller, a failed open or a mismatch
+between `Wire.getClock()` and the selected rate. This checks HAL configuration.
+Measure SCL separately. On refusal the observation console stays unbound,
+`bus` reports `bus_hz=null authorized_mask=0` and `xfer` returns `UNSUPPORTED`.
+A missing history cannot establish zero writes.
+
+On success the task binds the primary TMP117 without issuing a sensor
 transfer, then emits its source revision, target, image digest and boot nonce.
 After reconnect use the [bootstrap for the exact image](cli-protocol.md#runner-protocol-selection).
 Current Arduino and native IDF builds use `Q2 0 1 version *fb403649`.
@@ -274,6 +282,19 @@ Previously admitted v1 images use `Q1 0 1 version *2eb86a90`. The
 first sensor transfer requires an explicit command. CONFIG can acknowledge
 READY and alert flags. TEMP can acknowledge READY and at startup may still
 hold the reset value. Use the reported freshness and read-clear evidence.
+
+For the fixed observation sequence, request `xfer`, `identity`, `config`,
+`read` and `xfer` in order. Stop on failure or incompatible identity.
+Expect three pointer writes, three reads and zero data writes across the
+sequence. Check the BOM independently of the reported revision. A READY
+bit in CONFIG describes that read. The following TEMP reports stored
+counts and `fresh=null`. The [standalone helper](../examples/arduino/Observation.h)
+performs the three diagnostics without the console. With two approved
+addresses, `discover` uses a separate candidate instance for the other
+address and reads only IDs, one transaction at a time. Both use the same
+adapter. Keep any external mux selection and transfer under one owner,
+count the selection separately and release the bus between conversion polls.
+
 USB output advances only by the acknowledged byte count. Check record
 sequence and checksum across disconnects. [Protocol](cli-protocol.md) and
 [Firmware image handoff](firmware-cli-handoff.md)
@@ -290,8 +311,15 @@ including failed diagnostic transfers. The direct bus has zero route traffic.
 Compare counters only within one boot and while saturation is clear.
 
 The [Wire policy](../examples/arduino/WireTransport.h) budgets a callback
-across SDK waits, possible bus clears and cleanup. Hard wall-time qualification
-is open for first-use allocation, internal locks, logging and scheduling.
+across SDK waits, possible bus clears and cleanup. Its callback cap is
+1,000 ms. It subtracts elapsed microseconds before rounding down to
+whole milliseconds at entry and again after locking and staging. At
+100 kHz each check needs at least 132 ms for a write or 138 ms for a
+combined read. At 1 kHz on S3 the minima rise to 414 and 678 ms.
+The SDK can clear the bus twice during one call. The adapter never retries.
+The [timing calculation](reports/prompt_34.md#protocol-2-recheck)
+depends on allowances for setup, recovery, scheduling and return.
+Hard wall-time and controller-idle evidence after a fault remain open.
 The sensor's 20–40 ms line-held timeout has a separate electrical meaning.
 The CLI leaves the installed conversion and averaging settings in effect
 until an explicit initialization or configuration command. Compare them with

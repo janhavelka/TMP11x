@@ -162,3 +162,273 @@ Python 3.12.10 passed `scripts/check_promptset.py` (55 stages), `scripts/check_r
 Both pinned profiles still allocate twice on first use of each address, use indefinite Wire/HAL ownership locks, log errors through the shared `vprintf` path and run the Arduino loop at priority 1. Exclusive bus ownership and elapsed-time detection leave setup, cumulative preemption, logger and cleanup/return bounds unestablished. Closing the gate requires a supported environment with finite bounds for those paths. The `arduino-adapter-source` and `arduino-build-record` artifacts support the available source and link layers.
 
 Prompt 35 can proceed independently. Stage 38 owns CLI integration and relinking, stage 52 owns the mandatory parallel firmware audit, and stage 43 owns the first deliberate remote CI checkpoint. Upload and physical observation were not run.
+
+## Protocol 2 recheck
+
+**PARTIAL, 2026-12-19.** The current CLI supersedes the phase-d boot
+transcript. Hard callback wall time and controller quiescence after
+faults remain **BLOCKED**. No fixture access or fault injection was
+authorized. The owner previously declined a logic analyzer. No upload,
+sensor reading or hardware timing result is claimed here.
+
+### Inputs and scope
+
+The checkout was clean on `main` at
+`68badeec43752c68d6a53d0df4e0ddcdee9e8218`, equal to the cached
+`origin/main`. The sandbox denied `git fetch origin` access to
+`.git/FETCH_HEAD` and blocked GitHub for `git ls-remote` on this project
+and both siblings. Escalation requests failed. Live upstream equality is
+unknown. AgentCore owns the commit and push. All results below refer to
+the working tree on that base. No remote CI dispatch or polling for 34.
+
+Rechecked `tooling-plan`, `board-guide`, `version-tools`, `sync-api`,
+`measurement-jobs`, `native-qualification` and `audit-28-33` at the
+[paths and report permalinks above](#inputs-checked-at-this-revision).
+The active library version is 1.0.0. The synchronous diagnostics in
+`src/Diagnostics.cpp` retain the bind-only path. The cooperative tests
+in `test/test_measurement_jobs.cpp` exercise another address during
+conversion. The [stage 52 correction](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_52.md#phase-c--independent-review)
+already retired Wire after a dispatched register fault. Kept the shared
+processor in `examples/common/`, its bounded console, the fixed
+[observation helper](../../examples/arduino/Observation.h) and the separate
+explicit opt-in profiles. No change to the portable API, register policies
+or accepted firmware inventory.
+
+Both read-only sibling trees were clean and matched their cached upstreams.
+TMP1x2 `0d5b1ab0858db48cb7ce5210097498e2b95461ca` still puts Wire in
+`examples/01_basic_bringup_cli/main.cpp`. Checked `examples/common/BoardConfig.h`,
+`platformio.ini` and `scripts/pio.cmd`. Kept single-task ownership and explicit
+board settings. Rejected its short-TX STOP, NACK phase inference and default
+50 ms timeout. There is no `examples/common/I2cTransport.h`. TCA9548A
+`373a75dde44a6db441fac439d12174623de5263f`, `src/TCA9548A.cpp`,
+`selectChannel` writes a control byte. The example uses direct straps,
+so route time and mux transfers are zero. No sibling code imported.
+
+Reviewed the original TI pin, accuracy, timing, pointer and flag material
+against the [board guide](../board-integration.md#arduino-observation-example)
+and [coverage](../feature-coverage.md) F02–F04, F16 and X05. Sources were
+SBOS740A pp. 3, 5–6, 19–21, 24, 34, 36, SNOSD82D pp. 4, 6–7, 20–22, 25,
+27, 34, 36 and SNIS236 pp. 5, 7–8, 22–24, 32, 34, 39. The TMP116 ALERT
+wiring conflict and TMP119 revision discrepancy remain open. No silicon
+fact changed.
+
+### Arduino adapter source
+
+* PlatformIO Core 6.2.0 starts `fs.match_src_files` with an empty set.
+  Removed the leading `-<*>` from [the profiles](../../platformio.ini).
+  It recursively enumerated even ignored build output to subtract from
+  that empty set. The explicit source patterns and PROGRAM extension remain.
+* `arduino-adapter-source` includes [setup](../../examples/arduino/main.cpp)
+  and [WireTransport](../../examples/arduino/WireTransport.h).
+  Arduino 3.3.11 `Wire.cpp` master `begin` returns success for an existing
+  controller before pin and rate setup. Both startup paths now refuse
+  that state and check the HAL setting via `getClock` (`esp32-hal-i2c-ng.c`
+  lines 445–455). A failed observation open leaves no binding, route mask,
+  reported bus rate or counter hook. This prevents a false zero-write history.
+* Subtracting two floored `millis()` readings could charge zero for a
+  fraction of a millisecond of staging. The adapter now subtracts elapsed
+  `esp_timer_get_time()` microseconds with 64-bit arithmetic before flooring
+  each remaining SDK grant. The completion check uses the unrounded
+  remainder. Equality is late. After dispatch a late write remains
+  ambiguous and a late word never reaches the caller.
+* Rechecked Wire lines 404–609 and the HAL's synchronous queue-depth-zero
+  setup, address registration and transfers at lines 111–160, 214–388.
+  Same-address `requestFrom` completes the staged pointer through
+  `i2c_master_transmit_receive`. A rejected prefix uses the mismatched
+  address exit, which releases the lock before HAL. Wire copies TX and
+  supplies its own RX storage. The two optional receive-only routes use
+  separate persistent adapter bytes. No SDK call borrows driver buffers.
+  Code 2 remains ambiguous and incomplete RX retains its count.
+* The installed core libs identify IDF v5.5.5 `b774170ff46`.
+  Checked `components/esp_driver_i2c/i2c_master.c` at
+  `b774170ff46c393eeb5e495ea37936038d3f4f4f` against the local SDK
+  copy ignoring line endings. Unrelated HAL edits in the reference checkout
+  were excluded. Both packaged configurations use 1,000 Hz, non-SMP,
+  HAL locks and a 32-byte FIFO with hardware clear. Both builds check the
+  actual default-kernel macro at 4,294,967 and 4,294,968 ms. The latter
+  wraps to zero ticks. Wire clips at 65,535 ms before invoking it.
+  The alternate SMP kernel has a wider product and is outside this profile.
+
+### Admission and remaining qualification
+
+IDF lines 533–613, 679–737 and 1007–1038 give the following path bounds
+in 1 ms ticks. The maximum row for each frame includes the optional
+pre-clear. The single-chunk command counts follow lines 180–529 and
+1274–1336. Each strict `>` loop adds a tick. The two clear opportunities
+at 554 and 602 are mutually exclusive. Either can follow 687. A clear
+uses the fixed 50 ms setting at lines 51 and 95–103. The final error
+reset uses `clear_bus=false`. The driver performs no retry.
+
+| Synchronous path | Upper bound on timed waits before reserves |
+|---|---|
+| Lock timeout or failed pre-clear | `t + 51` |
+| Command timeout including possible hardware reset | `(1 + commands)t + 2 × 51` |
+| Completion or event timeout | `(1 + commands + 1)t + 51` |
+| NACK and busy through reset | `(1 + commands + 1)t + (t + 1) + 2 × 51` |
+
+There are three commands for write and six for combined read. Adding
+4 ms setup, 3 ms reset work, 8 ms cumulative scheduling and 2 ms cleanup
+gives `120 + 6t` or `120 + 9t` ms. The adapter checks this total after
+conversion. One tick alone has no guaranteed duration. Require at least
+two ticks and `(t - 1) × 1000` µs to cover 36 or 45 clocks plus two or
+three START/STOP periods at `ceil(1250000 / SCL_Hz)` µs per period,
+100 µs controller and 200 µs interrupt service. These are policy inputs.
+The maximum total must fit at entry and again after Wire staging.
+
+The current image compiles out Arduino HAL logs and suppresses IDF output
+at setup. The earlier logging discussion describes the original builds.
+The SDK still makes two first-address allocations, can wait indefinitely
+on ownership locks and gives no maximum for cumulative preemption of the
+priority-1 loop or final return. IDF masks transaction interrupts and
+resets the peripheral on failure. Its ISR can write via saved operation
+pointers (lines 743–779). Retirement prevents reuse after a register fault
+but does not demonstrate when the last controller edge occurs.
+Closing this gate requires bounded execution costs on a supported system
+plus authorized S2/S3 timing and fault captures. Correlate callback entry
+and return with SDA/SCL for first and repeated transfers, NACK, timeout
+and busy-bus clears under load. Check the full grant including cleanup,
+final STOP or recovery, no post-return activity and no further dispatch
+after retirement. An elapsed-time check cannot preempt a stalled SDK.
+
+### Local link commands and results
+
+The [firmware handoff](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-19)
+is the refreshed `arduino-build-record`. All five links passed. Managed
+`scripts/pio.cmd --version` selected `C:/pio/penv/Scripts/pio.exe` 6.2.0.
+Logs confirm pioarduino 55.03.311, Arduino and Wire 3.3.11, core libs
+`5.5.5+sha.b774170ff46`, Xtensa GCC 14.2.0+20260121 and esptool 5.3.0.
+The first attempt could not write `C:/pio/.cache/uv`. Escalation failed.
+The supported offline mode used the existing packages. The first S2 link
+then succeeded and the final runs below include the source filter change.
+
+`build/p34r/final.ini` equals the tracked INI plus
+`platform_packages = toolchain-xtensa-esp-elf @ symlink://C:/pio/packages/toolchain-xtensa-esp-elf`
+under `[env]`. Each invocation started with a nonexistent build directory.
+`--disable-auto-clean` avoids a redundant whole-checkout checksum walk
+in Core's `compute_project_checksum`. Use a fresh shell per row
+and set `$kind` and `$target` from the table.
+
+```powershell
+$env:PLATFORMIO_OFFLINE = "1"
+$env:PYTHONUNBUFFERED = "1"
+$env:PLATFORMIO_PLATFORMS_DIR = "$PWD/build/p34-cache/platforms"
+$env:PLATFORMIO_PACKAGES_DIR = "$PWD/build/p34-cache/packages"
+$env:PLATFORMIO_CACHE_DIR = "$PWD/build/p34-cache/cache"
+$env:PYTHONPATH = "$PWD/build/p34-cache/packages/tool-esptoolpy"
+$env:PLATFORMIO_BUILD_CACHE_DIR = "$PWD/build/p34r/cache"
+$env:PLATFORMIO_BUILD_DIR = "$PWD/build/p34r/$kind-$target"
+# Set PLATFORMIO_BUILD_SRC_FLAGS only for the two boundary rows.
+.\scripts\pio.cmd run -c build/p34r/final.ini --disable-auto-clean -e $target -j 6 2>&1 | Tee-Object -FilePath build/p34r/$kind-$target.log
+```
+
+| kind | target | Extra source flags | Result |
+|---|---|---|---|
+| standard | esp32s2dev | none | PASS, 33.93 s |
+| standard | esp32s3dev | none | PASS, 44.47 s |
+| boundary | esp32s2dev | `-DTMP11X_CLI_PROFILE=boundary -DTMP11X_SCL_HZ=39063 -DTMP11X_ADDRESS=0x4B -DTMP11X_SECOND_SENSOR=0` | PASS, 34.04 s |
+| boundary | esp32s3dev | `-DTMP11X_CLI_PROFILE=boundary -DTMP11X_SCL_HZ=1000 -DTMP11X_ADDRESS=0x48 -DTMP11X_SECOND_SENSOR=1` | PASS, 42.42 s |
+| program | esp32s3program | environment defaults | PASS, 67.57 s |
+
+Logs are under `build/p34r/<kind>-<target>.log`, with
+`<target>/firmware.{elf,bin,map}` under the corresponding build directory.
+`python -B build/p34r/check.py` verified the local output against the
+source list (28 project objects or 30 with PROGRAM), chip ID, descriptor,
+ELF digest, BIN trailer and exact dirty revision. It used
+`verify_build_profile` and `_check_linked_profile` in
+`tools/hil_tmp11x_images.py` for the expected protocol 2 settings and
+checked trace and CLI fields. All ten digests match the handoff.
+Stage 38 integration is present. These inputs are uncommitted. Image
+admission requires an independently checked clean build.
+
+### Native checks
+
+```powershell
+cmake -S . -B build/host -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
+cmake --build build/host --config Release --parallel 4
+ctest --test-dir build/host -C Release -R '^(arduino_adapter|diagnostics|measurement_jobs|register_transport|sync_api|cli_direct_program|cli_program_reset|cli_operations|cli_parser)_cpp$' --no-tests=error --output-on-failure
+```
+
+**PASS, 9/9.** CMake/CTest 4.0.1 and MinGW GCC 15.1.0.
+[Wire cases](../../test/test_arduino_wire.cpp) include `exclusiveStartup`,
+`timingEdges`, `fractionalBudget`, `elapsedBudgetAndCleanup`,
+`shortAndErrorCases`, `frameAndCounterCases`, `diagnosticAttemptsFromBoot`
+and `receiveFailures`. They cover zero/one/two ticks, slow clocks, both
+caps, wrap, lock exhaustion, a 1 µs staging cost at the admission threshold,
+cleanup at equality, preserved failed-word output, late write detail,
+attempt saturation and refusal after retirement. The
+[fixed sequence and byte hooks](../../test/test_arduino_adapter.cpp)
+cover identity mismatch, partial observations and USB backpressure.
+
+An additional host check used the current Arduino entry point with two
+simulated addresses and a USB sink accepting three of seven advertised
+bytes. Built with `g++ -std=c++17 -Wall -Wextra -Werror -Ibuild/p34r/boot -I. -Iinclude -Itest -Iexamples/common build/p34r/boot/check.cpp build/host/libtmp11x_cli.a build/host/libTMP11x.a -o build/p34r/boot/check.exe`.
+Ran `build/p34r/boot/check.exe` separately with `normal`, `short`,
+`busy` and `wrong`. All passed. Boot and passive commands issued zero
+sensor transfers. ID, CONFIG, TEMP and two discovery IDs gave five pointer
+and read attempts, zero data writes, revision 13, READY at CONFIG and
+`fresh=null` at TEMP. A short TEMP stopped dispatch at three attempts
+and preserved possible READY loss. A pre-owned bus or wrong rate yielded
+`NOT_BOUND`, unavailable counters and no I²C.
+
+A separate build of the adapter tests with undefined-behavior traps and
+warnings as errors also passed. The linked portable library used its
+ordinary Release build.
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error -Iinclude test/test_arduino_adapter.cpp test/test_arduino_wire.cpp test/support/FakeTmp11xDevice.cpp build/host/libTMP11x.a -o build/p34r/adapter.exe
+build/p34r/adapter.exe
+```
+
+### Full host run
+
+`ctest --test-dir build/host -C Release --output-on-failure --no-tests=error`
+passed 55/83 with Python 3.12.10. Windows denied access to temporary
+directories and subprocess pipes. A second build used an installed
+Python 3.11.5 interpreter and a writable temporary directory.
+
+```powershell
+cmake -S . -B build/h34 -G "MinGW Makefiles" -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DPython3_EXECUTABLE=C:/Program Files/KiCad/10.0/bin/python.exe"
+cmake --build build/h34 --config Release --parallel 6
+$env:TEMP="$PWD/build/h34"
+$env:TMP=$env:TEMP
+ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error
+```
+
+**FAIL, 68/83.** All C++ tests passed, as did the register ledger,
+version, Doxygen, firmware image, package and consumer checks. The
+remaining 15 host fixture tests were **BLOCKED**. Windows denied
+`asyncio` access to named pipes in `windows_utils.pipe` before the
+compiled CLI fixture could start. The log in
+`build/h34/Testing/Temporary/LastTest.log` shows `WinError 5`, missing
+fixture replies and unexpected process exits. Both the full rerun outside
+the sandbox and the subsequent `--rerun-failed` approval requests failed.
+No change to the runner or test conditions.
+
+Affected CTest names, all with prefix `hil_runner_`, were
+`segment`, `scratch`, `fixture`, `owner`, `boot`, `program_serial`,
+`program_restore`, `program_reset`, `program_cli`, `program_reset_cli`,
+`program`, `program_pair`, `program_restart`, `trial` and `campaigns`.
+
+### Checkpoint
+
+The [Wire example](../../examples/arduino/main.cpp) and refreshed
+[linked images](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-19)
+are available for software integration. Keep stage 34 **PARTIAL**.
+No new physical grant or timing evidence was available. The next
+qualification step is the bounded timing and post-fault verification
+[described above](#admission-and-remaining-qualification).
+
+| Local command | Result |
+|---|---|
+| `python -B scripts/check_references.py` | PASS, 14 pinned PDFs |
+| `python -B tools/check_register_ledger.py` | PASS, six models |
+| `python -B scripts/generate_version.py check` | PASS |
+| `python -B tools/check_version_sync.py` | PASS |
+| `python -B scripts/check_promptset.py` | PASS |
+| `& 'C:/Program Files/KiCad/10.0/bin/python.exe' -B scripts/test_check_promptset.py` | PASS, 42 tests |
+| `& 'C:/Program Files/KiCad/10.0/bin/python.exe' -B scripts/test_check_references.py` | PASS, 9 tests |
+| `& 'C:/Program Files/KiCad/10.0/bin/python.exe' -B tools/test_check_register_ledger.py` | PASS, 35 tests |
+| `git diff --check`, `git diff --cached --check` | PASS, Git 2.52.0.windows.1 |
+
+The default Python was 3.12.10. Reviewed the working diff and the empty
+staged diff. No staged files, commit or push in this session.

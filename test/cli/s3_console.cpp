@@ -116,7 +116,6 @@ struct Backend {
     b.chip.advanceMs(1);
     return ++b.tick;
   }
-  std::uint32_t operator()() const { return tick; }
   std::uint64_t nowUs() const { return std::uint64_t{tick} * 1000; }
   Status select(std::uint8_t addr, std::uint32_t, tmp11x_idf::Attempts&, Handle& h) {
     CHECK(addr == 75 || (resetProfile && addr == 0));

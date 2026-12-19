@@ -64,6 +64,8 @@ v2. The firmware binds the configured sensor at boot. Send
 `identity` for the first ID observation or `read` for stored TEMP. Initialization,
 volatile settings, one-shot triggers and addressed reset require explicit commands.
 The same console supports retained jobs, finite watch and passive transfer counters.
+Reserve I²C0 from boot on Arduino. An existing master or a failed clock check
+leaves the console unbound and the transfer history unavailable.
 [Wire protocol and framing examples](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md),
 [Board wiring and transport limits](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md) and
 [Firmware image identities](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md).

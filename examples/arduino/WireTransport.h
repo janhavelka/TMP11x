@@ -10,9 +10,11 @@
 #include <esp_arduino_version.h>
 #include <esp_idf_version.h>
 #include <freertos/FreeRTOS.h>
+#include <soc/soc_caps.h>
 static_assert(ESP_ARDUINO_VERSION == ESP_ARDUINO_VERSION_VAL(3, 3, 11) &&
               ESP_IDF_VERSION == ESP_IDF_VERSION_VAL(5, 5, 5), "Reaudit the Wire and I2C backend");
 static_assert(configTICK_RATE_HZ == 1000 && sizeof(TickType_t) == 4, "Reaudit the tick bounds");
+static_assert(SOC_I2C_SUPPORT_HW_CLR_BUS && SOC_I2C_FIFO_LEN == 32, "Reaudit Wire clear and FIFO paths");
 #if CONFIG_FREERTOS_SMP || !(CONFIG_IDF_TARGET_ESP32S2 || CONFIG_IDF_TARGET_ESP32S3)
 #error "Wire timing policy requires the audited S2/S3 default kernel"
 #endif
@@ -52,6 +54,7 @@ inline constexpr std::uint32_t scheduleMs = 8;  // Cumulative scheduling, lock o
 inline constexpr std::uint32_t cleanupMs = 2;   // Buffer handling, clock quantization and return.
 inline constexpr std::uint32_t tickHz = 1000;
 inline constexpr std::uint32_t tickMs = 1000 / tickHz;
+inline constexpr std::uint32_t productLimitMs = UINT32_MAX / tickHz;
 
 constexpr std::uint32_t sdkTicks(std::uint32_t ms) {
 #if defined(ARDUINO_ARCH_ESP32)
@@ -61,6 +64,14 @@ constexpr std::uint32_t sdkTicks(std::uint32_t ms) {
 #endif
 }
 
+// Check the selected kernel's product width. Wire's narrower cap always binds first.
+static_assert(sdkTicks(productLimitMs) == productLimitMs && sdkTicks(productLimitMs + 1) == 0,
+              "Reaudit pdMS_TO_TICKS before changing the timeout cap");
+
+constexpr bool clockSupported(std::uint32_t hz) {
+  return hz >= minimumSclHz && hz <= 400000;
+}
+
 // IDF i2c_master.c:1012,543,589,599: at most one bus lock, one command
 // semaphore per operation, one event and one NACK wait (strict >). The longest
 // path includes the pre-clear at 687 and the NACK clear at 602. A hardware
@@ -68,28 +79,39 @@ constexpr std::uint32_t sdkTicks(std::uint32_t ms) {
 inline constexpr std::uint32_t fixedMs = setupMs + recoveryMs + scheduleMs + cleanupMs +
     2 * (sdkTicks(50) + 1) * tickMs + tickMs;
 
-inline std::uint16_t timeoutFor(std::uint32_t remainingMs, std::uint32_t sclHz, bool read) {
-  if (sclHz < minimumSclHz || sclHz > 400000 || remainingMs <= fixedMs) return 0;
+constexpr std::uint16_t timeoutFor(std::uint64_t remainingMs, std::uint32_t sclHz, bool read) {
+  if (!clockSupported(sclHz) || remainingMs <= fixedMs) return 0;
   // S/W/P for a write; S/W/S/R(ACK)/R(NACK)/P for a read. Both short
   // frames fit in the 32-byte FIFO and consume each SDK operation at most once.
   const std::uint32_t commands = read ? 6U : 3U;
   const std::uint32_t waits = 1U + commands + 1U + 1U;
-  const std::uint32_t sdkMs = std::min({(remainingMs - fixedMs) / waits,
-      static_cast<std::uint32_t>(UINT16_MAX), UINT32_MAX / tickHz});
+  const auto sdkMs = static_cast<std::uint32_t>(std::min<std::uint64_t>(
+      {(remainingMs - fixedMs) / waits, UINT16_MAX, productLimitMs}));
   const auto ticks = sdkTicks(sdkMs);
+  const auto waitMs = std::uint64_t{ticks} * tickMs;
+  if (ticks < 2 || fixedMs + waits * waitMs > remainingMs) return 0;
   // Allow 1.25x nominal period for divider tolerance and rise time, and
   // a full period of setup/hold for each START, repeated START and STOP.
   const auto maxClockPeriodUs = (1250000U + sclHz - 1U) / sclHz;
   const auto clockPeriods = read ? 45U + 3U : 36U + 2U;
   const auto transferUs = clockPeriods * maxClockPeriodUs + controllerUs + interruptServiceUs;
-  if (ticks < 2 || static_cast<std::uint64_t>(ticks - 1) * tickMs * 1000 < transferUs) return 0;
+  if ((waitMs - tickMs) * 1000 < transferUs) return 0;
   return static_cast<std::uint16_t>(sdkMs);
 }
 }  // namespace wireTiming
 
-// Called only by one owner task with exclusive access to the Wire master and
-// its HAL/IDF controller. Both sensors share this object. No route transfer,
-// blocking application lock, callback reentry or other Wire users are permitted.
+/// Open an unused controller once under exclusive ownership. Wire.begin() alone
+/// also succeeds on an existing master without applying the pins or clock.
+template<class Wire>
+bool beginOwnedWire(Wire& wire, bool alreadyStarted, int sda, int scl, std::uint32_t hz) {
+  return !alreadyStarted && wireTiming::clockSupported(hz) &&
+         wire.begin(sda, scl, hz) && wire.getClock() == hz;
+}
+
+/// One task exclusively owns the Wire master and its HAL/IDF controller.
+/// Both addresses share this object for the boot. Clock::nowUs() supplies
+/// monotonic 64-bit microseconds, including lock, staging and cleanup time.
+/// No route transfer, callback reentry or competing Wire users are permitted.
 template<class Wire, class Clock>
 class WireTransport {
  public:
@@ -101,6 +123,7 @@ class WireTransport {
   WireTransport(const WireTransport&) = delete;
   WireTransport& operator=(const WireTransport&) = delete;
 
+  /// Passive attempt totals since boot. Saturation invalidates subsequent deltas.
   TransferCounts snapshot() const { return counts_; }
 
   // A direct commissioning owner starts with an unused controller.
@@ -120,7 +143,7 @@ class WireTransport {
     auto* bus = static_cast<WireTransport*>(user);
     if (!bus || !bus->enabled_.generalCallReset || address != 0 || !tx || len != 1 || tx[0] != 6)
       return Status::Error(Err::I2C_NOT_STARTED, "Refused Wire general call");
-    return bus->transfer(address, tx, len, nullptr, bus->clock_(), ms);
+    return bus->transfer(address, tx, len, nullptr, bus->clock_.nowUs(), ms);
   }
 
   static TMP11x::Status receive(std::uint8_t address, std::uint8_t* rx, std::size_t len,
@@ -136,7 +159,7 @@ class WireTransport {
                               std::uint32_t timeoutMs, void* user) {
     if (!user) return invalidFrame();
     auto& bus = *static_cast<WireTransport*>(user);
-    const auto start = bus.clock_();
+    const auto start = bus.clock_.nowUs();
     if (!tx || txLen != 3 || !TMP11x::isValidAddress(address)) return invalidFrame();
     if (!bus.enabled_.allowsWrite(kind)) return Status::Error(Err::I2C_NOT_STARTED, "Write class disabled");
     if (!tmp11x_example::writable<model, kind>(tx)) return invalidFrame();
@@ -148,7 +171,7 @@ class WireTransport {
                                   std::uint8_t* rx, std::size_t rxLen, std::uint32_t timeoutMs, void* user) {
     if (!user) return invalidFrame();
     auto& bus = *static_cast<WireTransport*>(user);
-    const auto start = bus.clock_();
+    const auto start = bus.clock_.nowUs();
     if (!tx || txLen != 1 || !rx || rxLen != 2 || !TMP11x::isValidAddress(address) ||
         !tmp11x_example::readable<model>(tx[0])) {
       return invalidFrame();
@@ -188,17 +211,20 @@ class WireTransport {
     wire_.flush();
   }
 
-  std::uint32_t remaining(std::uint32_t start, std::uint32_t budgetMs) {
-    const std::uint32_t elapsed = clock_() - start;
-    return elapsed < budgetMs ? budgetMs - elapsed : 0U;
+  // Subtract before rounding. Even a fraction of a millisecond spent staging
+  // can take the last complete millisecond needed by the backend.
+  std::uint64_t remainingUs(std::uint64_t startUs, std::uint32_t budgetMs) {
+    const auto budgetUs = std::uint64_t{budgetMs} * 1000;
+    const auto elapsedUs = clock_.nowUs() - startUs;
+    return elapsedUs < budgetUs ? budgetUs - elapsedUs : 0;
   }
 
   Status receiveOnly(std::uint8_t address, std::uint8_t* rx, std::size_t len, std::size_t& received,
                      std::uint32_t ms) {
-    const auto start = clock_();
+    const auto start = clock_.nowUs();
     if (retired_) return Status::Error(Err::I2C_BUS, "Wire bus retired after transfer fault");
     // The full repeated-START read allowance covers either shorter receive.
-    const auto timeout = wireTiming::timeoutFor(remaining(start, ms), sclHz_, true);
+    const auto timeout = wireTiming::timeoutFor(remainingUs(start, ms) / 1000, sclHz_, true);
     if (!timeout) return insufficient();
     const bool alert = address == 0x0C;
     auto* storage = alert ? &alertByte_ : tempBytes_;
@@ -208,7 +234,7 @@ class WireTransport {
     std::copy_n(storage, std::min(received, len), rx);
     if (status.ok() && received != len)
       status = Status::Error(Err::I2C_SHORT_TRANSFER, "Incomplete Wire receive");
-    if (!remaining(start, ms))
+    if (!remainingUs(start, ms))
       status = Status::Error(Err::I2C_TIMEOUT, "Wire receive deadline reached", status.detail);
     retired_ = tmp11x_example::retireAfterTransfer(alert, status);
     return status;
@@ -234,7 +260,7 @@ class WireTransport {
   }
 
   Status prepare(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen, bool read,
-                 std::uint32_t start, std::uint32_t budgetMs) {
+                 std::uint64_t start, std::uint32_t budgetMs) {
     // beginTransmission acquires the exclusive Wire lock but sends no bytes.
     wire_.beginTransmission(address);
     const auto accepted = wire_.write(tx, txLen);
@@ -250,7 +276,7 @@ class WireTransport {
       }
     }
     // Nothing reached the sensor during lock acquisition or TX staging.
-    const auto timeout = wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, read);
+    const auto timeout = wireTiming::timeoutFor(remainingUs(start, budgetMs) / 1000, sclHz_, read);
     if (!timeout) {
       discard(address);
       return insufficient();
@@ -260,9 +286,9 @@ class WireTransport {
   }
 
   Status transfer(std::uint8_t address, const std::uint8_t* tx, std::size_t txLen,
-                  std::uint8_t* rx, std::uint32_t start, std::uint32_t budgetMs) {
+                  std::uint8_t* rx, std::uint64_t start, std::uint32_t budgetMs) {
     if (retired_) return Status::Error(rx ? Err::I2C_BUS : Err::I2C_NOT_STARTED, "Wire bus retired after transfer fault");
-    if (!wireTiming::timeoutFor(remaining(start, budgetMs), sclHz_, rx != nullptr)) {
+    if (!wireTiming::timeoutFor(remainingUs(start, budgetMs) / 1000, sclHz_, rx != nullptr)) {
       return rx ? insufficient() : Status::Error(Err::I2C_NOT_STARTED, "Insufficient Wire callback budget");
     }
     std::uint8_t word[2]{};
@@ -276,7 +302,7 @@ class WireTransport {
         result = wireResult(wire_.endTransmission(true));
       }
     }
-    if (!remaining(start, budgetMs)) {
+    if (!remainingUs(start, budgetMs)) {
       result = Status::Error(Err::I2C_TIMEOUT, "Wire callback deadline reached", result.detail);
     }
     if (!rx && !dispatched) result.code = Err::I2C_NOT_STARTED;

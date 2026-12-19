@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+The Arduino example refuses an already initialized I²C controller or a
+mismatched Wire clock. Failed startup leaves the transfer history
+unavailable. The adapter now charges fractional milliseconds spent
+acquiring Wire and staging bytes before choosing an SDK timeout.
+
 New Arduino and native ESP-IDF S2/S3 CLI builds use protocol 2. They
 embed the selected profile, address mask, rate and route classes.
 Ordinary profiles leave all optional bus frames disabled. A separate

@@ -21,14 +21,14 @@ using TMP11x::Status;
 } } while (false)
 
 struct Clock {
-  std::uint32_t now = 0;
-  std::uint32_t operator()() const { return now; }
+  std::uint64_t us = 0;
+  std::uint64_t nowUs() const { return us; }
 };
 
 struct WireDouble {
   explicit WireDouble(Clock& source) : clock(source) {}
   Clock& clock;
-  std::uint32_t lockDelay = 0, stageDelay = 0, dispatchDelay = 0, cleanupDelay = 0;
+  std::uint64_t lockUs = 0, stageUs = 0, dispatchUs = 0, cleanupUs = 0;
   std::size_t txCapacity = 3, rxCount = 2;
   std::uint8_t code = 0, address = 0;
   std::array<int, 2> received{0x80, 0xFE};
@@ -53,7 +53,7 @@ struct WireDouble {
     count = wire.rxCount;
     for (std::size_t i = 0; i < std::min(count, len); ++i)
       rx[i] = static_cast<std::uint8_t>(wire.received.at(i));
-    wire.clock.now += wire.dispatchDelay;
+    wire.clock.us += wire.dispatchUs;
     return wire.halResult;
   }
 
@@ -65,7 +65,7 @@ struct WireDouble {
     nonStop = false;
     address = target;
     tx.clear();
-    clock.now += lockDelay;
+    clock.us += lockUs;
   }
   std::size_t write(const std::uint8_t* data, std::size_t size) {
     CHECK(locked);
@@ -77,12 +77,12 @@ struct WireDouble {
     CHECK(locked);
     if (!stop) {
       nonStop = true;
-      clock.now += stageDelay;
+      clock.us += stageUs;
       return 0;
     }
     locked = false;
     frames.push_back(tx);
-    clock.now += dispatchDelay;
+    clock.us += dispatchUs;
     return code;
   }
   std::size_t requestFrom(std::uint8_t target, std::size_t count, bool stop) {
@@ -98,7 +98,7 @@ struct WireDouble {
     nonStop = false;
     frames.emplace_back(1, tx.front());
     rxIndex = 0;
-    clock.now += dispatchDelay;
+    clock.us += dispatchUs;
     return rxCount;
   }
   int read() {
@@ -109,7 +109,7 @@ struct WireDouble {
     CHECK(!locked);
     tx.clear();
     rxIndex = 0;
-    clock.now += cleanupDelay;
+    clock.us += cleanupUs;
   }
 };
 
@@ -148,6 +148,34 @@ struct Fixture {
           before.dataWrites == after.dataWrites);
   }
 };
+
+void exclusiveStartup() {
+  struct Controller {
+    bool opened = false;
+    bool available = true;
+    std::uint32_t configured = 100000;
+    bool begin(int sda, int scl, std::uint32_t hz) {
+      CHECK(sda == 8 && scl == 9 && hz == 100000);
+      opened = true;
+      return available;
+    }
+    std::uint32_t getClock() const {
+      CHECK(opened && available);
+      return configured;
+    }
+  } wire;
+  CHECK(!beginOwnedWire(wire, true, 8, 9, 100000));
+  CHECK(!beginOwnedWire(wire, false, 8, 9, 999));
+  CHECK(!beginOwnedWire(wire, false, 8, 9, 400001));
+  CHECK(!wire.opened);
+  wire.available = false;
+  CHECK(!beginOwnedWire(wire, false, 8, 9, 100000));
+  wire.available = true;
+  wire.configured = 400000;
+  CHECK(!beginOwnedWire(wire, false, 8, 9, 100000));
+  wire.configured = 100000;
+  CHECK(beginOwnedWire(wire, false, 8, 9, 100000));
+}
 
 void timingEdges() {
   using wireTiming::timeoutFor;
@@ -236,40 +264,83 @@ void shortAndErrorCases() {
 void elapsedBudgetAndCleanup() {
   Fixture f;
   CHECK(f.read(100).is(Err::I2C_TIMEOUT) && f.wire.begins == 0);
-  f.wire.lockDelay = 2;
+  f.wire.lockUs = 139000;
   CHECK(f.read(139).is(Err::I2C_TIMEOUT) && f.wire.frames.empty() && !f.wire.locked);
-  f.wire.lockDelay = 0;
-  f.wire.stageDelay = 20;
+  CHECK(f.write(139).is(Err::I2C_NOT_STARTED) && f.wire.frames.empty() && !f.wire.locked);
+  f.wire.lockUs = 2000;
+  CHECK(f.read(139).is(Err::I2C_TIMEOUT) && f.wire.frames.empty() && !f.wire.locked);
+  f.wire.lockUs = 0;
+  f.wire.stageUs = 20000;
   CHECK(f.read(150).is(Err::I2C_TIMEOUT) && f.wire.frames.empty() && !f.wire.locked);
-  f.wire.stageDelay = 0;
+  f.wire.stageUs = 0;
   CHECK(f.adapter.snapshot().pointerWrites == 0);
   f.wire.txCapacity = 0;
-  f.wire.cleanupDelay = 138;
+  f.wire.cleanupUs = 138000;
   CHECK(f.read(138).is(Err::I2C_TIMEOUT) && f.wire.frames.empty() && !f.wire.locked);
   f.wire.txCapacity = 3;
-  f.wire.cleanupDelay = 0;
-  f.clock.now = UINT32_MAX - 5U;
-  f.wire.lockDelay = 10;
+  f.wire.cleanupUs = 0;
+  f.clock.us = UINT64_MAX - 5000;
+  f.wire.lockUs = 10000;
   CHECK(f.read(148).ok() && f.wire.wireMs == 2);  // 138 ms remain after wrap
 
-  f.wire.lockDelay = 0;
-  f.wire.dispatchDelay = 138;
+  f.wire.lockUs = 0;
+  f.wire.dispatchUs = 138000;
   f.wire.received[1] = 0x55;
   CHECK(f.read(138).is(Err::I2C_TIMEOUT));
   CHECK(f.rx[1] == 0xFE && f.adapter.snapshot().reads == 2 && !f.wire.locked);
   f.checkRetired();
 
   Fixture late;
-  late.wire.dispatchDelay = 137;
-  late.wire.cleanupDelay = 1;
+  late.wire.dispatchUs = 137000;
+  late.wire.cleanupUs = 1000;
   late.wire.rxCount = 1;
   const auto lateShort = late.read(138);
   CHECK(lateShort.is(Err::I2C_TIMEOUT) && lateShort.detail == 1);
   late.checkRetired();
 
   Fixture timely;
-  timely.wire.dispatchDelay = 137;
+  timely.wire.dispatchUs = 137000;
   CHECK(timely.read(138).ok());
+}
+
+void fractionalBudget() {
+  // At the minimum grant even 1 us spent staging leaves too few whole SDK ticks.
+  Fixture f;
+  f.wire.lockUs = 1;
+  CHECK(f.write(132).is(Err::I2C_NOT_STARTED));
+  CHECK(f.read(138).is(Err::I2C_TIMEOUT));
+  CHECK(f.wire.frames.empty() && f.wire.releasesWithoutIO == 2 && !f.wire.locked);
+  CHECK(!f.adapter.snapshot().dataWrites && !f.adapter.snapshot().pointerWrites);
+  f.wire.lockUs = 0;
+  f.wire.stageUs = 999;
+  CHECK(f.read(147).ok() && f.wire.wireMs == 2);  // 146.001 ms remain, not 147.
+  f.wire.stageUs = 1000;
+  CHECK(f.read(139).ok() && f.wire.wireMs == 2);
+  f.wire.stageUs = 1001;
+  CHECK(f.read(139).is(Err::I2C_TIMEOUT) && f.wire.frames.size() == 2);
+  CHECK(!f.wire.locked && f.adapter.snapshot().reads == 2);
+
+  // Finish just inside the deadline, then cross it during cleanup.
+  Fixture edge;
+  edge.wire.dispatchUs = 138999;
+  CHECK(edge.read(139).ok());
+  edge.wire.cleanupUs = 1;
+  edge.wire.received[0] = 0x55;
+  CHECK(edge.read(139).is(Err::I2C_TIMEOUT) && edge.rx[0] == 0x80);
+  edge.checkRetired();
+
+  Fixture lateWrite;
+  lateWrite.wire.lockUs = 500;
+  lateWrite.wire.dispatchUs = 132500;
+  lateWrite.wire.code = 4;
+  const auto status = lateWrite.write(133);
+  CHECK(status.is(Err::I2C_TIMEOUT) && status.detail == 4);
+  CHECK(lateWrite.adapter.snapshot().dataWrites == 1);
+  lateWrite.checkRetired();
+
+  Fixture huge;
+  huge.wire.lockUs = std::uint64_t{UINT32_MAX} * 1000 - 138000;
+  CHECK(huge.read(UINT32_MAX).ok() && huge.wire.wireMs == 2);
 }
 
 void registerPolicy() {
@@ -396,7 +467,7 @@ void receiveFailures() {
     } else f.checkRetired();
   }
   Fixture late({false, true, false});
-  late.wire.dispatchDelay = 138;
+  late.wire.dispatchUs = 138000;
   late.wire.rxCount = 1;
   std::size_t count = 0;
   CHECK(late.words.i2cReceive(0x0C, late.rx.data(), 1, count, 138, &late.adapter).is(Err::I2C_TIMEOUT));
@@ -461,7 +532,9 @@ void diagnosticAttemptsFromBoot() {
 }  // namespace
 
 void testArduinoWire() {
+  exclusiveStartup();
   timingEdges();
+  fractionalBudget();
   frameAndCounterCases();
   registerPolicy();
   scratchFrames();
