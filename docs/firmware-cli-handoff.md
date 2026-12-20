@@ -53,28 +53,30 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 ## Local Arduino links on 2026-12-20
 
-The [controller check](reports/prompt_34.md#controller-state-after-dispatch)
-is linked in all 13 Arduino profiles. These protocol 2 images use library
-1.0.0 and source stamp `8a7a425d65b4bcc226b0e79313f11ecfa3dab993-dirty`.
-The local checks cover image integrity, the shared CLI and the compiled
-routes. The accepted inventory remains unchanged. Controller timing and
-bus activity after a fault still need physical verification.
+All 13 protocol 2 images include the [checks before and after dispatch](reports/prompt_34.md#checks-before-and-after-dispatch).
+They use library 1.0.0 and firmware source `aa1737fe5aa5ed75d1f53fd79a71bc8ab37a4174`.
+The image verifier checked the linked CLI, target, rate, address mask,
+route classes and digests. The eight 4 MiB S3 builds also passed
+[flash layout verification](../tools/check_fixture_flash.py).
+These local receipts do not change the accepted inventory. The
+[physical timing checks](testing.md#arduino-callback-qualification)
+remain open.
 
 | PlatformIO target and profile | Rate and address | BIN bytes | ELF SHA-256 (build ID) | Application BIN SHA-256 |
 |---|---|---:|---|---|
-| esp32s2dev default | 100 kHz, 0x48 | 397424 | `2b4507f095c9a919341ae5a988f98237471fdb46712e78762bfe2fd6c68856f2` | `811e38602a132d08b65df9ec05f862208d0eb162b62b80145495e8878fb4fddf` |
-| esp32s2dev boundary | 39,063 Hz, 0x4B | 397440 | `a35978de107ca50a2071a96e9793d80ddd435331c2c6903061a777a6cde5bdcb` | `f6bce716f0d8c5f5673accf4f0ecaa1e97bd30cdea29ce4fd887f92d6864972c` |
-| esp32s2dev bench | 400 kHz, 0x4B | 397440 | `a6194bc389dddad0f1f8cfa2865aca3c3ec53509686b7175ee049a2de6c9d4b1` | `b51990c480889f991d873bfae7f29edec354fdf8dcc9a0c825702801b1e1c367` |
-| esp32s3dev default | 100 kHz, 0x48 | 402192 | `07066e3b4030c89afbc8f6cd2b813a89e6f7ead62ff12a25dda682afe91b222b` | `08121608d84122fd01a2b21f4722b0f822f752a05ce7c4e6ebf97bf0a8043723` |
-| esp32s3dev boundary | 1 kHz, 0x48 and 0x49 | 402192 | `0932118d9e58c13980077ad5b05230a59653218f6d24fb83a9a864d3fcb93c14` | `f016759720756388f3db5aabda52717a426568b2dcbda6668114b89c84f732ee` |
-| esp32s3fixture bench | 400 kHz, 0x4B | 402192 | `87d7de10bcec09d3b60d29dd153ee09c4815eca7a2b4bf1633fb41aa36629a44` | `7c84a97d9da88fdcfea849044b42c5f00c02712d1dbafc331555f58653a90ab7` |
-| esp32s3fixture address | 100 kHz, 0x4B | 402192 | `e4ad42e75366185854eb60f9e8569430983148c586d5fa7da7cf3a17624b7c48` | `8ac7cd8c668928f61020e59e35bd0185dff12f69919fbe884265b5b3f9b6d652` |
-| esp32s3fixture retained | 100 kHz, 0x4B | 402192 | `d8557b5b8bf699239d2cc7c54a2b0502ebcf6c586f84ea5f8aaa90fc16a63e2a` | `cdd989664af7eb327dbcfef4dcaf29400981aaf4d5c815c5de0c49019a6b5181` |
-| esp32s3fixture dedicated | 100 kHz, 0x4B | 404016 | `9a50d2ff573d1e62893983806dd4f6e4bd7c29b69cf1828d034028920451afbb` | `7e39cc70756e854c2a27c5df623905dd5682b3b021b1e6002e01cc4f5a4e2efe` |
-| esp32s3fixture broadcast | 100 kHz, 0x4B | 403856 | `a08fc84520d7755398411b494f8a2fe6c6614a107acee9b7fc079f8ddaa2c0e0` | `3c6b00121ce24cbbb1ba0f2a26c8d3736b5a7462c02d2859efdaed242e11e056` |
-| esp32s3fixture ara | 100 kHz, 0x4B | 405184 | `c0827270b44aa198ad3b5333023a0891378dd1cd2288eafd3d1ea6a8f6f2093e` | `583f5882e4d262a83d7c7148cc060cf00a10ba1d16872f83d6e5e952a018cd81` |
-| esp32s3program program | 100 kHz, 0x4B | 391648 | `37b2910ddea4c2d9a406269d7fbcbc8eedba6c220cead6cc9b46ee2cb33c9104` | `cc263d2cd5b9f6097e505a819412cae7ced21d8a0aecfdc08a80e8070a8f6b7b` |
-| esp32s3programreset program-reset | 100 kHz, 0x4B | 393520 | `045fa66450350e97423e2e45afe71d62b98a11a17e6049bb1531fb0aac4b1759` | `bdfbda2024d13bd87c6cc1c8b5e6812abefac4bca175631e155f5e3d3e8611ce` |
+| esp32s2dev default | 100 kHz, 0x48 | 397728 | `9a632887d25eeef992378e19d30673644ceeb59ce4430a874e4887b4097aaec5` | `0f6cc5f872aff63e0ab14981b620ebdb85b826c869890332aeed71818b3075a4` |
+| esp32s2dev boundary | 39,063 Hz, 0x4B | 397744 | `4911abd1c306204ca6b8b28f9b33aa36421176eae7d5c974d78a4a8d2d39ec61` | `2b2d1cf6d78a51ba3eda9519011dfb73605025d1f7f5f3adf340c0c41c932e5a` |
+| esp32s2dev bench | 400 kHz, 0x4B | 397744 | `ff89ec154ac07bf293bc277bb679d5a204740e0becba63e7794c1b85970930b7` | `2e1564389945bb34373da9aa27219746a63fd67ef023765e787a1b92211e3623` |
+| esp32s3dev default | 100 kHz, 0x48 | 402464 | `0f6b552ea2bd9e9160e7f289208d60c3d21c6423d375df22e849769166886d73` | `e2baae023b1f0d9920627d9c841994b016c05a9f4a8eb834195fd701c2d0bd4d` |
+| esp32s3dev boundary | 1 kHz, 0x48 and 0x49 | 402464 | `cee0d6a6ea8a394cc53ecba7bb30262d8cce32edd094537dadafea9e0062add8` | `0ef5d7f379991fe66dce19f513c767710ed6d29621c668a5dd20b98260288432` |
+| esp32s3fixture bench | 400 kHz, 0x4B | 402464 | `6ab33c704b9acc6b93723a5f8e3661a593e110523287df58cd9c69b83b47c2cf` | `92b0234b66d8230953bbf00b3ce1a50df0184170595914e5f422edc128326bd7` |
+| esp32s3fixture address | 100 kHz, 0x4B | 402464 | `161bf4e2a725b1230f6218022ce17fb0ef9dfd7138040ecf27e2ebd89df634b4` | `59d1f61ddfa653837e0e57ed4e7b7251dc8a277a2c838a0212119865b480c57a` |
+| esp32s3fixture retained | 100 kHz, 0x4B | 402464 | `0c22c6869f9bc6e5a745025722777a465ad5386fdbfe8c5b884162dab0cb6d5f` | `93ba22f97db62f999edca18ff7fb739a2a5d18444c12aeb397194195fbf2523e` |
+| esp32s3fixture dedicated | 100 kHz, 0x4B | 404288 | `c592290f659286816a051b59db8b2d006ce7dce6e00453eda4c6a2e5994a1b06` | `981cbd4d332cb557583ab3cdd5aaebc4e8dbe305a6dbdf5b34a009ed8faed3b0` |
+| esp32s3fixture broadcast | 100 kHz, 0x4B | 404112 | `72b88747e8c68f24f7235dba868c50cb03a15de93de4889d5495b48a18724d7e` | `7c3fccfea3bdad54877eb00fd02dd255f35e78ae2139ca2864e7d45a0fba7a57` |
+| esp32s3fixture ara | 100 kHz, 0x4B | 405424 | `2838722e1aa78ab47cf84b4d1074821b97a8f23b9a3c195e14ce3804aea1cdb9` | `fd71b51d27e8ed1f4a5b23d0b7aa90ae36fb0b851d0556ef4133ebb1c47ce1ce` |
+| esp32s3program program | 100 kHz, 0x4B | 391936 | `2bfdbf81221b4596a06c10c6438f05db2a4f54b2ab0ab494e9a99289673e0db3` | `5894286cfdfd0891cfd34a68dec60f760a382d182d73cf37851b289eba1ec869` |
+| esp32s3programreset program-reset | 100 kHz, 0x4B | 393792 | `b2ec26a5b4422d000f89500efb7900f624e4359f4d557b9d9adb4177636393bb` | `6bedb62ffb1a5281636b0176e12a4913ef4b79d3391f0ad46fddef20dd707c9e` |
 
 ## Local Arduino links on 2026-12-19
 

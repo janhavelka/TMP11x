@@ -318,21 +318,29 @@ USB output advances only by the acknowledged byte count. Check record
 sequence and checksum across disconnects. [Protocol](cli-protocol.md) and
 [Firmware image handoff](firmware-cli-handoff.md)
 
-After each dispatch, the example samples the I²C0 busy bit and requires
-SCL and SDA high. If this check fails after an apparent success, the
-callback returns `I2C_BUS` or `I2C_TIMEOUT` at expiry. A combined
-read leaves the caller's word unchanged. A dispatched write may have
-taken effect. A busy bus also stops reuse
-after an unclassified alert-response failure. The check issues no I²C
-traffic and its time counts against the callback deadline.
+Immediately before dispatch and again when Wire returns, the owner checks
+that I²C0 is idle, its transaction interrupts are masked, the bus-clear
+request is inactive and SCL and SDA are high. These passive checks count
+against the callback deadline. An unsafe sample blocks new transfers at
+both addresses for the rest of the boot. It cannot stop pulses already
+requested by the SDK.
+
+An unsafe first sample discards any staged bytes without a START or an
+attempt count. A write returns `I2C_NOT_STARTED`. A read returns `I2C_BUS`
+or `I2C_TIMEOUT` if its budget is insufficient. An unsafe final sample
+overrides an apparent success with `I2C_BUS`, or `I2C_TIMEOUT` at expiry.
+A combined read leaves the caller's word unchanged. A dispatched write
+may have taken effect. An unsafe sample also prevents reuse after an
+unclassified alert-response failure.
 
 If an addressed Wire transfer fails after dispatch or reaches its deadline,
 both addresses refuse later calls for that boot. Reads return `I2C_BUS`
 and writes return `I2C_NOT_STARTED`. Wire gives the SDK the
 same buffers at both addresses, and post-fault controller quiescence is
-unverified. A short TX or expired budget during staging releases ownership
-before dispatch, so another call can use the bus. A write refused during
-staging returns `I2C_NOT_STARTED`. A failure after dispatch stays ambiguous.
+unverified. If a short TX or insufficient budget is the only problem,
+the adapter releases ownership and remains available. A write refused
+during staging returns `I2C_NOT_STARTED`. A failure after dispatch stays
+ambiguous.
 The passive counters cover attempted pointer phases, reads and data writes,
 including failed diagnostic transfers. The direct bus has zero route traffic.
 The adapter snapshot carries the same nonzero session ID as the CLI.
@@ -341,13 +349,20 @@ Compare counters only within one boot and while saturation is clear.
 The [Wire policy](../examples/arduino/WireTransport.h) budgets a callback
 across SDK waits, possible bus clears and cleanup. Its callback cap is
 1,000 ms. It subtracts elapsed microseconds before rounding down to
-whole milliseconds at entry and again after locking and staging. At
-100 kHz each check needs at least 132 ms for a write or 138 ms for a
-combined read. At 1 kHz on S3 the minima rise to 414 and 678 ms.
+whole milliseconds at entry and again after locking, staging and checking
+the bus. Each check needs the following time remaining. Allow extra time
+for work between checks.
+
+| Configured SCL | Register write | Combined read |
+|---|---:|---:|
+| 100 or 400 kHz on either target | 132 ms | 138 ms |
+| 39,063 Hz on S2 | 138 ms | 147 ms |
+| 1 kHz on S3 | 414 ms | 678 ms |
+
 The SDK can start two bus clears during one call. The adapter reserves
 51 ms for each and never retries. On both targets the pinned SDK lacks
-a working clear-completion test. A single idle sample cannot rule out
-later pulses. The [timing calculation](reports/prompt_34.md#controller-state-after-dispatch)
+a working clear-completion test. Idle samples cannot rule out later
+pulses. The [timing calculation](reports/prompt_34.md#admission-and-remaining-qualification)
 depends on allowances for setup, recovery, scheduling and return.
 Hard wall-time and controller-idle evidence after a fault remain open.
 The sensor's 20–40 ms line-held timeout has a separate electrical meaning.

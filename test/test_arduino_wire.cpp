@@ -209,6 +209,30 @@ void timingEdges() {
   CHECK(timeoutFor(UINT32_MAX, 400000, true) == UINT16_MAX);
 }
 
+void slowClockAdmission() {
+  // S2 at 39,063 Hz needs 1,516 us for a write and 1,836 us for a read.
+  // S3 at 1 kHz needs 47,800 and 60,300 us. Lose one tick to phase in each case.
+  struct Edge {
+    std::uint32_t hz, writeMs, readMs;
+    std::uint16_t writeTicks, readTicks;
+  };
+  constexpr Edge edges[] = {{39063, 138, 147, 3, 3}, {1000, 414, 678, 49, 62}};
+  for (const auto& edge : edges) {
+    Fixture f({}, edge.hz);
+    // Both grants include one extra millisecond for ownership and the line check.
+    f.wire.lockUs = 750;
+    f.clock.sampleUs = 251;
+    CHECK(f.write(edge.writeMs + 1).is(Err::I2C_NOT_STARTED));
+    CHECK(f.read(edge.readMs + 1).is(Err::I2C_TIMEOUT));
+    CHECK(f.wire.frames.empty() && f.wire.releasesWithoutIO == 2 && !f.wire.locked);
+    f.clock.sampleUs = 250;
+    CHECK(f.write(edge.writeMs + 1).ok() && f.wire.wireMs == edge.writeTicks);
+    CHECK(f.read(edge.readMs + 1).ok() && f.wire.wireMs == edge.readTicks);
+    const auto counts = f.adapter.snapshot();
+    CHECK(counts.dataWrites == 1 && counts.pointerWrites == 1 && counts.reads == 1);
+  }
+}
+
 void frameAndCounterCases() {
   Fixture f;
   CHECK(f.read().ok() && f.rx[0] == 0x80 && f.rx[1] == 0xFE);
@@ -596,6 +620,18 @@ void checkBusBeforeDispatch() {
   CHECK(!write.adapter.snapshot().dataWrites && write.adapter.snapshot().reads == 1);
   write.checkRetired();
 
+  // A refused reset leaves zero counts but the controller is no longer
+  // eligible for the PROGRAM owner, even if the next sample would be idle.
+  Fixture reset({true, false, false, false, true}, 100000);
+  const std::uint8_t command = 6;
+  CHECK(reset.adapter.freshSession(100000, Fixture::session, true));
+  reset.clock.busyAtSample = 1;
+  CHECK(reset.words.i2cGeneralCall(0, &command, 1, 1000, &reset.adapter).is(Err::I2C_NOT_STARTED));
+  CHECK(reset.wire.frames.empty() && reset.wire.releasesWithoutIO == 1 && !reset.wire.locked);
+  CHECK(!reset.adapter.snapshot().generalCalls && !reset.adapter.snapshot().dataWrites);
+  CHECK(!reset.adapter.freshSession(100000, Fixture::session, true));
+  reset.checkRetired();
+
   Fixture alert({false, true, false});
   alert.wire.halResult = Status::Error(Err::I2C_ERROR, "Unclassified receive", 259);
   alert.wire.rxCount = 0;
@@ -668,6 +704,7 @@ void checkBusAfterDispatch() {
 void testArduinoWire() {
   exclusiveStartup();
   timingEdges();
+  slowClockAdmission();
   fractionalBudget();
   frameAndCounterCases();
   registerPolicy();

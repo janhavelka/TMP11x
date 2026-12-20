@@ -66,8 +66,9 @@ volatile settings, one-shot triggers and addressed reset require explicit comman
 The same console supports retained jobs, finite watch and passive transfer counters.
 Reserve I²C0 from boot on Arduino. An existing master or a failed clock check
 leaves the console unbound and the transfer history unavailable.
-If the controller is busy or a line is low when a transfer ends, the
-example blocks further transfers for the rest of that boot.
+The example checks I²C0 before and after each transfer. A busy controller,
+enabled transaction interrupt, asserted bus-clear request or low bus line
+blocks further transfers for the rest of that boot.
 [Wire protocol and framing examples](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md),
 [Board wiring and transport limits](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md) and
 [Firmware image identities](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md).

@@ -51,7 +51,7 @@ below before running them.
 | `job_lifecycle_cpp` | Check configuration and measurement admission, immutable binding, both occupied states, retained tokens, exactly-once take and allocation counts. Check passive slot and settings evidence on all six models, including a wake at zero and a deadline before wake. Exercise abandoned READY, dispatch limits and public LATEST at wrap with a complete, one-byte or undispatched read. Simulate loss of power during an owned one-shot, invalidate locally and recover through each public replay path. |
 | `configuration_jobs_cpp` | Drive the public configuration jobs through startup and EEPROM waits, guarded writes, comparator transitions and full-profile readback. Compare six-model traces with synchronous replay. Check ignored writes during transitions between crossed alert limits and ordered therm limits. At each callback in both limit orders, inject transport faults, a malformed callback status or completion at expiry. Check cancellation, retained observations, possible writes and explicit recovery. Refuse first and later writes before START and compare health, callbacks, attempts, trust and reset waits. |
 | `measurement_jobs_cpp` | Drive all three public read kinds. Check dirty LATEST at expiry, continuous baseline loss and profile changes, two sensors sharing a bus, both owned-trigger MOD readbacks, refused and ambiguous OS, guard pacing and partial averaging blocks. Compare the first continuous check after mode entry with adoption, verification that consumed READY and subsequent polls. Check single-use READY across blocking timeout, job cancellation and recovery after outside access. At each callback in three literal read traces, check errors, cancellation and a successful return at the clipped deadline. |
-| `arduino_adapter_cpp` | Reject a pre-owned controller, failed startup or clock mismatch. Exercise deadline checks, fractional lock and cleanup delays, tick limits, slow-SCL START/STOP timing, short TX cancellation, partial RX, errors, late returns and counter saturation. Check the final bus sample after success and failure, including expiry during the sample. Verify reuse after a staging rejection and refusal at both addresses after a dispatched fault. Check USB byte limits and short writes after the port advertises space. Trace the fixed observation at two addresses and stop on identity mismatch. Inject short CONFIG and TEMP reads and check the preserved words and possible flag loss. |
+| `arduino_adapter_cpp` | Reject a pre-owned controller, failed startup or clock mismatch. Check tick limits, fractional lock and cleanup delays, short TX cancellation, partial RX, late returns and counter saturation. At 39,063 Hz and 1 kHz, charge the lock and bus check through the last microsecond of admission. Check both bus samples, including expiry during the final sample. Verify reuse after a short TX. An unsafe first sample must block even a staged general call with zero attempts and prevent reuse at either address. Check USB byte limits and short writes. Trace two addresses, incompatible ID and possible flag loss after short CONFIG and TEMP reads. |
 | `idf_adapter_cpp` | Check the pinned tick conversion cap, per-target clock limits and cumulative SDK wait budget. Inject a route error one microsecond before and exactly at expiry. Verify native error detail and mux counts with no sensor dispatch. Inject late returns and delayed access to private staging, then attempt the next transfer. Trace bounded USB byte operations and register-write-free observation at two addresses. |
 | `shared_bus_cpp` | Run the managed consumer against routed TMP117 fixtures. Check wake scheduling across wrap, route collisions, the selector grant after handle lookup, cancellation effects, invalidation after foreign selection or lost continuity and retirement after a selector or target fault. |
 | `cli_parser_cpp` | Exercise the shared processor with split, corrupt, lost and overlong input, short writes and quiet bursts. Inspect the fake bus across six model selections, read-to-clear effects, failed scans, cache provenance and passive job inspection after expiry. |
@@ -1235,6 +1235,32 @@ on the bus, shutdown pin persistence and offset/comparator ordering open.
 TMP116 block-end comparison is inferred. Grade rows describe the populated
 BOM under the specified conditions. [Behavior vectors](registers/behavior-vectors.json),
 [accuracy conditions](board-integration.md#guaranteed-accuracy).
+
+## Arduino callback qualification
+
+The [Wire tests](../test/test_arduino_wire.cpp) simulate elapsed time and
+controller state. Physical timing remains open on both S2 and S3. Use
+only a fixture and actions covered by the [owner grant](prompts/COMMON.md#blocked-tasks-and-the-final-verdict).
+Keep fault injection off a live shared bus.
+
+For each board, record the linked image digest, wiring, SCL setting,
+task priorities and load. Capture SDA, SCL and the callback entry and
+return boundaries on a common time base. Include instrument resolution
+and any overhead from marking those boundaries. Compare the full elapsed
+time with the actual grant passed to the callback, including on failure.
+
+| Case | Evidence to retain |
+|---|---|
+| First and repeated register reads | One pointer, repeated START, two bytes, final NACK and STOP. Compare first-use setup with later calls. |
+| Short budget or unsafe bus before dispatch | No sensor START and no new adapter attempts. A bus fault prevents later dispatch at either address. |
+| Authorized volatile write | One complete pointer and MSB-first word. Record the original setting and verify restoration within the grant. |
+| NACK, timeout or bus held after START | Record STOP or the last SDK recovery edge relative to return. Continue capturing after return to detect late pulses. Confirm that a retired adapter issues no further transfer. |
+
+Any overrun or post-return controller activity fails that case. Save raw
+traces and the corresponding session and `xfer` deltas. Separately justify
+finite worst-case costs for the [timing allowances](reports/prompt_34.md#admission-and-remaining-qualification)
+under the supported task and interrupt load. A measured maximum alone
+cannot bound all schedules.
 
 ## Source consumer
 

@@ -1,6 +1,6 @@
 # Prompt 34 — Arduino adapters and observation example
 
-**Current status — PARTIAL.** See the [latest review and verification](#controller-state-after-dispatch)
+**Current status — PARTIAL.** See the [latest review and verification](#checks-before-and-after-dispatch)
 for the CLI builds, host tests and outstanding timing evidence.
 
 ## Phase a — Brief and baseline
@@ -658,7 +658,7 @@ are unchanged. No physical I/O, upload or deliberate remote CI run.
 
 ### Firmware verification on December 20
 
-The [firmware handoff](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-20)
+The [earlier firmware handoff](https://github.com/janhavelka/TMP11x/blob/aa1737fe5aa5ed75d1f53fd79a71bc8ab37a4174/docs/firmware-cli-handoff.md#local-arduino-links-on-2026-12-20)
 records all 13 full links for the updated `arduino-adapter-source`.
 Managed PlatformIO Core 6.2.0 selected pioarduino 55.03.311, Arduino and
 Wire 3.3.11, core libs 5.5.5+`b774170ff46`, Xtensa GCC 14.2.0+20260121
@@ -729,3 +729,164 @@ maps, 70 stages, 42 promptset tests, nine reference tests and 35
 ledger tests. Reviewed the working diff and empty staged diff.
 `git diff --check 68badee` passed across the complete change.
 No commit or push in this session.
+
+## Checks before and after dispatch
+
+**PARTIAL, 2026-12-20.** Reviewed the six commits after `68badee` through
+`aa1737fe5aa5ed75d1f53fd79a71bc8ab37a4174`. The tree was clean at entry.
+The [source and prerequisite records](#inputs-and-scope) still apply.
+Rechecked the clean TMP1x2 and TCA9548A trees at `0d5b1ab` and `373a75d`,
+the archived acceptance reports and the TI pages listed there, including
+SBOS740A p. 26 and SNIS236 p. 9 for flag clearing and bus timeout.
+Kept the Windows host fixture changes from `8a7a425` separate from the
+Arduino work. No changes to the portable API, serial runner or accepted
+firmware inventory.
+
+The [last source change](../../examples/arduino/main.cpp) checks
+I²C0 before dispatch as well as on return. IDF `b774170ff46`
+`i2c_master.c:715–731` enables master events for the transfer and
+masks them after synchronous processing. The packaged S2 and S3
+`hal/i2c_ll.h` set `scl_rst_slv_en` to request recovery pulses.
+The S3 `soc/i2c_reg.h` describes a self-clearing bit. S2 documents
+read/write access only. Both targets reject an asserted request,
+enabled transaction interrupts, BUS_BUSY, low SDA or low SCL.
+The [adapter](../../examples/arduino/WireTransport.h) charges the first
+sample before selecting the SDK timeout. It discards staged bytes on
+refusal and counts an attempt only at dispatch.
+
+**Qualification BLOCKED.** The [SDK wait calculation](#admission-and-remaining-qualification)
+and [clear-loop finding](#controller-state-after-dispatch) still apply.
+The SDK supplies no hard upper bound for allocation, lock delay,
+scheduling and final return. The samples cannot establish the last bus
+edge. No original authorization or analyzer captures for fault injection
+on both targets were available. Upload, physical I/O, timing measurements
+and deliberate remote CI were not run.
+
+### Host and linked-code checks
+
+In [slowClockAdmission](../../test/test_arduino_wire.cpp), 750 µs
+of locking plus a 250 µs sample fits exactly in the extra millisecond.
+One more microsecond rejects both writes and reads without dispatch.
+S2 at 39,063 Hz admits three SDK ticks for either frame. S3 at 1 kHz
+requires 49 for a write and 62 for a read. In `checkBusBeforeDispatch`,
+an unsafe sample cancels a staged general call. With all attempt counters
+still zero, the retired controller fails the PROGRAM session check.
+The [coverage table](../feature-coverage.md#behavior-and-integration)
+now separates these local tests from earlier remote results.
+
+A separate host sweep compared `timeoutFor` with independently rounded
+period and tick minima at every integer SCL rate. It checked the
+millisecond below admission, the exact threshold, the next tick boundary,
+the Wire cap at `UINT64_MAX` and both out-of-range clock edges.
+Both rate selections passed under UBSan traps, 721,876 read/write cases
+for S2 and 798,002 for S3. These check arithmetic only. See the
+[physical verification procedure](../testing.md#arduino-callback-qualification).
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fsanitize-undefined-trap-on-error -I. -Iinclude build/y34/rates.cpp -DCONFIG_IDF_TARGET_ESP32S2=1 -o build/y34/rates-s2.exe
+.\build\y34\rates-s2.exe
+g++ -std=c++17 -Wall -Wextra -Werror -O2 -fsanitize=undefined -fsanitize-undefined-trap-on-error -I. -Iinclude build/y34/rates.cpp -o build/y34/rates-s3.exe
+.\build\y34\rates-s3.exe
+```
+
+Used the [MinGW build and temporary paths](#full-host-run) with CMake
+and CTest 4.0.1, GCC 15.1.0, Python 3.11.5 and Doxygen 1.13.2. The
+incoming tree passed all 83 tests in 386.46 s. Rebuilt after adding the
+tests. The 12 focused cases and the adapter UBSan trap run passed.
+
+```powershell
+cmake --build build/h34 --config Release --parallel 6
+ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -R '^(arduino_adapter|diagnostics|measurement_jobs|register_transport|sync_api|cli_direct_program|cli_program_reset|cli_operations|cli_parser|cli_ara|cli_broadcast|cli_scratch)_cpp$'
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error -Iinclude test/test_arduino_adapter.cpp test/test_arduino_wire.cpp test/support/FakeTmp11xDevice.cpp build/h34/libTMP11x.a -o build/y34/adapter.exe
+.\build\y34\adapter.exe
+```
+
+Two supplemental host checks used local doubles under `build/`.
+
+* Compiled the unmodified managed Arduino 3.3.11 `Wire.cpp` and
+  `Wire.h` with the adapter, a simulated HAL, clock and mutex. The
+  Wire and HAL source hashes matched the installed packages. Ran each
+  of `unsafe`, `late`, `nack` and `timeout` separately. All passed with
+  ten lock takes and ten releases per run including setup. Forced TX
+  capacities of zero, one and two bytes sent no prefix or probe.
+  A subsequent complete word write and combined read each called the
+  expected HAL entry once. After a fault, changing the saved HAL RX
+  buffer left the caller's word intact and both addresses refused reuse.
+* Compiled the Arduino entry point against the local USB, Wire
+  and register doubles. All 16 cases passed. Ran `normal`, `short`,
+  `busy`, `wrong`, `zero`, `two` and both `pre` and `post` prefixes for
+  `irq`, `clear`, `controller`, `scl` and `sda`. Before CONFIG dispatch
+  only the ID counted. After CONFIG dispatch two reads counted. Clearing
+  the simulated fault allowed no further transfer. The two-sensor case
+  recorded six pointer writes, six reads and zero data writes.
+
+```powershell
+g++ -std=c++17 -Wall -Wextra -Werror -Wno-unused-parameter -fsanitize=undefined -fsanitize-undefined-trap-on-error -Ibuild/y34/wire -Ibuild/p34-cache/packages/framework-arduinoespressif32/libraries/Wire/src -I. -Iinclude build/y34/wire/test.cpp build/p34-cache/packages/framework-arduinoespressif32/libraries/Wire/src/Wire.cpp build/h34/libTMP11x.a -o build/y34/wire/test.exe
+.\build\y34\wire\test.exe $mode
+g++ -std=c++17 -Wall -Wextra -Werror -Ibuild/x34 -Ibuild/w34 -Ibuild/v34 -Ibuild/p34r/boot -Ibuild/p34-cache/packages/framework-arduinoespressif32-libs/esp32s3/include/soc/esp32s3/include -I. -Iinclude -Itest -Iexamples/common build/x34/boot.cpp build/h34/libtmp11x_cli.a build/h34/libTMP11x.a -o build/y34/boot.exe
+.\build\y34\boot.exe $mode
+```
+
+The default ELFs disassembled with `xtensa-<chip>-elf-objdump -dC`
+show calls to `WireBoard::busIdle` from both `admitDispatch` and
+`finish`. At `0x400837f0` on S2 and `0x420038ac` on S3, the code checks
+the master interrupt mask `0x5a8`, clear-request bit 0, busy bit 4
+and GPIO9 and GPIO8. After asking for nine recovery pulses, the tick
+call at `0x400baeba` on S2 returns immediately. The S3 call at
+`0x42032c66` leads to a controller update and return. Neither waits
+for the last pulse.
+
+`ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -j 2`
+passed all 83 suites in 456.62 s with the new regression cases. This
+includes the compiled Windows fixtures, package consumers and image tests.
+
+Local `main` was six commits ahead of cached `origin/main` at
+`68badeec43752c68d6a53d0df4e0ddcdee9e8218`. The sandbox denied the
+`git fetch origin` write to `.git/FETCH_HEAD` and blocked `git ls-remote`
+for this project and both siblings. Approval requests failed.
+Live upstream status is unknown. AgentCore owns Git updates.
+
+### Firmware and checkpoint at aa1737f
+
+The [link record](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-20)
+covers `arduino-adapter-source` at `aa1737f`. All 13 firmware images
+had the clean source stamp. This review changed tests and documentation
+only. Managed Core 6.2.0 used pioarduino 55.03.311, Arduino and Wire
+3.3.11, core libs 5.5.5+`b774170ff46`, Xtensa GCC 14.2.0+20260121
+and esptool 5.3.0. Used the [offline package settings](#local-link-commands-and-results),
+with the same compiler override in `build/y34/check.ini`. Used the
+[workflow's Arduino matrix](../../.github/workflows/ci.yml) for
+`PLATFORMIO_BUILD_SRC_FLAGS`, the target, mask, rate and route arguments.
+Each invocation ran separately. The first PROGRAM build failed at
+bootloader creation when Windows could not find
+`C:/pio/penv/Scripts/esptool.exe`. The executable was present on
+inspection. Repeated the same build with a fresh `retry-esp32s3-program`
+directory. No tool or configuration change was required.
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = "$PWD/build/y34/$chip-$variant"
+.\scripts\pio.cmd run -c build/y34/check.ini --disable-auto-clean -e $target -j 6
+$out = "$env:PLATFORMIO_BUILD_DIR/$target"
+# Only for the eight S3 fixture and PROGRAM profiles
+Copy-Item -LiteralPath build/p34-cache/packages/framework-arduinoespressif32/tools/partitions/boot_app0.bin -Destination "$out/boot_app0.bin"
+# Each of the 13 profiles, with the corresponding route classes
+python -B tools/check_firmware_image.py "$out/firmware.bin" --cli --protocol 2 --target $chip --revision $sha --backend Arduino --profile $variant --bus-hz $hz --address-mask $mask @routes --record "$out/image-receipt.json"
+# Only for the eight S3 fixture and PROGRAM profiles
+python -B tools/check_fixture_flash.py $out Arduino $variant $sha --record
+```
+
+**PASS.** Verified all 13 protocol 2 receipts and all eight 4 MiB S3
+flash sets. Matched each image to its source stamp, chip, bus settings,
+route classes, embedded ELF digest, BIN trailer and project objects
+(28 per build, 30 for PROGRAM). The 26 ELF and BIN hashes match the
+refreshed `arduino-build-record`. The builds and local receipts are
+under `build/y34/`. No image was admitted for fixture use.
+
+The [local checkpoint commands](#checkpoint) passed with Python
+3.12.10, Python 3.11.5 for the regression scripts and Git 2.52.0.windows.1.
+Verified 14 PDFs, six register maps, version sync, all 70 stages and
+42 promptset, nine reference and 35 ledger regressions. Repeated
+`ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -R '^doxygen_public$'`
+after the guide and handoff updates. It passed. Reviewed the working
+diff and empty staged diff. Whitespace checks also passed across
+`git diff --check 68badee`. No staging, commit or push.
