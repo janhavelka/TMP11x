@@ -1,15 +1,16 @@
 # Stage 63 — Audit of bus commands, EEPROM programming and the runner
 
-**PARTIAL · 2026-12-20.** The review, both native suites and all 30
-firmware links passed locally. Exact-commit CI and the network-dependent
+**PARTIAL · 2026-12-21.** The audit found and fixed additional serial
+validation gaps. Exact-commit CI and the network-dependent
 package checks are blocked. Stage 64 still requires CI and fixture grants.
 [Stage 68](../prompts/HANDOFFS.md) owns release preparation.
 
 ## Inputs and scope
 
 The audit started on clean `main` at `ec59ccc35d2863eff03224c533dc17bbb15ba37f`.
-Resumed at `4e1a4874af87e2b1c306e19a5bec010eb85a2b8c`, one commit ahead
-of that cached `origin/main`. Read the original
+Reviewed `4e1a4874af87e2b1c306e19a5bec010eb85a2b8c` and resumed on clean
+`d1f51815398f9b36dfa16fb747708deadbea0eea`, two commits ahead of that
+cached `origin/main`. Read the original
 [59](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/59_bus-level-commands.md),
 [60](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/60_eeprom-programming.md)
 and [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md)
@@ -39,10 +40,10 @@ this driver's segment admission or completion evidence.
 
 ## Independent review and fixes
 
-Three parallel read-only reviewers repeated the traces against the fixes
-in `4e1a487`. Checked the diff, code and tests directly. The remaining
-correction was to align the [CLI contract](../prompts/CLI_CONTRACT.md)
-with the runner's evidence collection after a complete mismatch.
+Three parallel read-only reviewers repeated the programming, bus and core
+traces at `d1f5181`. Rechecked the cumulative diff and reproduced both
+runner findings with serial doubles. The [CLI contract](../prompts/CLI_CONTRACT.md)
+already reflects the earlier mismatch fix in `4e1a487`.
 
 1. **Programming trace.** The CLI requires explicit nonvolatile consent
    and traceability acknowledgement for data. The runner matches the
@@ -60,6 +61,10 @@ with the runner's evidence collection after a complete mismatch.
    [fixture mismatch](../../test/test_hil_program.py) cases.
    Whether readback matches or differs, a lost ACK keeps both charges
    and blocks restoration. Partial readback stops without another scan.
+   The serial runner accepted an impossible unlock after three shutdown
+   reads or too few reads after a reported BUSY wait. It now stops before
+   the next poll and retains DISPATCH, the intent and both charges. Three
+   invalid traces failed before the fix. A complete renewal still passes.
 2. **Bus and image trace.** ARA ends normally only on an identified
    address NACK at 0x0C with zero bytes. Data with a NACK, a mux failure
    or an opaque error leaves the scan indeterminate. Repeat, capacity and
@@ -75,6 +80,10 @@ with the runner's evidence collection after a complete mismatch.
    missed scratch markers in v1 and ordinary v2 ELFs. It now checks both
    BIN and ELF outside the dedicated v2 profile. The 52 accepted v1 rows
    remain unchanged, including four with historical trace support.
+   The [direct runner](../../tools/hil_tmp11x_segment.py) also dispatched
+   both commands despite an unexpected PROGRAM reset capability, nonzero
+   generation or startup proof after a fresh bind. All six
+   [replays](../../test/test_hil_serial_segment.py) now stop before dispatch.
 3. **Core and fake.** Partial requests could combine valid input settings
    with omitted defaults to invert THERM limits. Admission now checks the
    signed merged target against a qualified image before I²C. A BUSY final
@@ -82,19 +91,23 @@ with the runner's evidence collection after a complete mismatch.
    guard. Invalid restart records retain the veto for impossible unlock
    results and fully selected inverted THERM targets. The six-model tests
    cover equality, crossed ALERT limits, changed mode and lost completion.
+   The [fake](../../test/test_eeprom_fixture.cpp) independently rejects
+   unlock after a BUSY final guard until shutdown is verified again.
+   The policy now warns about partially stored limits after power loss.
 
 ## Verification
 
-**Native PASS.** Reused the completed MinGW Release builds from the
-first session after checking the source and build logs. CMake 4.0.1,
+**Native checks.** Rebuilt both MinGW Release trees with CMake 4.0.1,
 GCC 15.1.0, Python 3.11.5 and Doxygen 1.13.2. The second build used
-`-fsanitize=undefined -fsanitize-undefined-trap-on-error`. The interrupted
-run timed out in `firmware_image_regressions` and `hil_runner_program_reload`.
-Repeated both full suites without competing builds or timeout changes.
+`-fsanitize=undefined -fsanitize-undefined-trap-on-error`. Earlier timeouts
+in `firmware_image_regressions` and `hil_runner_program_reload` passed on
+repeat without timeout changes.
 
 ```powershell
-ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -j 3 -O build/63/release2.log
-ctest --test-dir build/63/trap -C Release --output-on-failure --no-tests=error -j 3 -O build/63/ubsan.log
+cmake --build build/h34 --config Release --parallel 6
+cmake --build build/63/trap --config Release --parallel 6
+ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -j 3 -O build/63/review/release.log
+ctest --test-dir build/63/trap -C Release --output-on-failure --no-tests=error -j 3 -O build/63/review/trap.log
 ```
 
 Both passed 83/83, including golden CLI transcripts, the runner and
@@ -132,19 +145,22 @@ into `build/63/receipts-v2.json` using the job's declared classes.
 `python -B tools/check_fixture_flash.py` passed with and without
 `--record` on all 16 S3 flash sets. Recomputed the 30 ELF/BIN digest
 pairs against `build/63/firmware.json` and verified all 120 files listed
-in the manifests. No changes to the accepted inventory.
+in the manifests. The firmware inputs and image checkers are unchanged
+since `4e1a487`. Rechecked all 30 images and 16 flash sets on resumption.
+The 25 imports in `build/63/review/images.json` byte-match the original
+temporary inventory. No changes to the accepted inventory.
 
 **Package.** Managed PlatformIO 6.2.0 could not fetch the SPDX list for
-`scripts/pio.cmd pkg pack . --output build/63/TMP11x.tar.gz`. Temporary
+`scripts/pio.cmd pkg pack . --output build/63/review/TMP11x.tar.gz`. Temporary
 directory cleanup also hit WinError 5. The standalone sketch's GitHub
 dependency download was blocked. Two independent local checks passed.
 
-- `tar -czf build/63/independent.tar.gz -T build/63/exports.txt` used
+- `tar -czf build/63/review/source.tar.gz -T build/63/exports.txt` used
   the tracked files in the manifest export. Python 3.11.5 ran
-  `tools/check_package.py --generator "MinGW Makefiles" --archive build/63/independent.tar.gz`.
+  `tools/check_package.py --generator "MinGW Makefiles" --archive build/63/review/source.tar.gz`.
   All 51 files matched and all three consumers passed.
-- Linked the copied S3 sketch with `scripts/pio.cmd run -d build/63/pkg -c $PWD/build/63/pkg/pinned.ini -e esp32s3dev --disable-auto-clean -j 8`.
-  Used the pinned compiler and a local Git archive of the sketch's exact
+- Linked the copied S3 sketch with `scripts/pio.cmd run -d build/63/review/app -c $PWD/build/63/pkg/pinned.ini -e esp32s3dev --disable-auto-clean -j 4`.
+  All 45 local files matched the sketch's pinned Git
   dependency `96634524c8e8fdbf5d974b3d6e52410600a3f426`. CI must still
   exercise PlatformIO packing and remote acquisition.
 
@@ -160,8 +176,9 @@ the cumulative changes from `ec59ccc` with `git diff --check`.
 
 `audit-59-61` is this report. Git fetch could not write `.git/FETCH_HEAD`.
 The sandbox proxy refused GitHub connections for `git ls-remote` on all
-three repositories and `gh run list` for `4e1a487`. Requests for access
-outside the sandbox failed. Live upstream status is unknown.
+three repositories and `gh run list` for `4e1a487` and `d1f5181`.
+Escalation requests for Git, CI and package downloads returned
+`approval request failed`. Live upstream status is unknown.
 AgentCore owns commit and push. No final SHA exists yet. Check all eight jobs of the
 [workflow](../../.github/workflows/ci.yml) on its exact final SHA, including
 clean image receipts, flash sets and the pinned package sketch. Earlier

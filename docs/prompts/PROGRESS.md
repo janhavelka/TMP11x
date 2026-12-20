@@ -19,7 +19,7 @@ The cooperative slot retains its terminal result until a matching take. Configur
 **Next AgentCore run:** [Stage 63 only](README.md#running-with-agentcore). Verify the final pushed SHA in CI before closing the audit. Stage 34 adapter qualification remains blocked.
 
 **Last completed stage:** 61 (CLI, HIL runner and examples).
-**Last update:** 2026-12-20. [Stage 63](../reports/prompt_63.md) verified the fixes in `4e1a487` locally. Dedicated S3 profiles isolate scratch, programming and bus-wide actions. The 25 protocol 2 receipts were checked in a temporary inventory. The accepted inventory remains v1. [Development history](../development-history.md)
+**Last update:** 2026-12-21. [Stage 63](../reports/prompt_63.md) resumed at `d1f5181`. The serial runner now stops on premature unlock evidence and rejects stale binding or conflicting capability records before bus-wide commands. All 25 protocol 2 receipts matched the temporary inventory. The accepted inventory remains v1. [Development history](../development-history.md)
 
 The [development history](../development-history.md) links the 49 stages
 retired on December 11 at `ba20399` and the 12 retired on December 18 at

@@ -327,6 +327,7 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
 
     events, steps = "", []
     due = intent = None
+    unlock_after = 2
     while True:
         # ProgramSteps::dispatch permits one transfer. After shutdown it
         # requires CONFIG and a guard, then at least one read after unlock
@@ -340,6 +341,10 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
         # A stale wait hint must never suppress a durable intent.
         possible = bool(pending) and index < 2 + len(pending) and since >= minimum
         eligible = possible and due is None
+        if index == 1:
+            # A straight shutdown takes two reads. Even an unreported BUSY
+            # wait requires at least one read plus guard, CONFIG and guard.
+            eligible = eligible and since != 3 and since >= unlock_after
         if possible and intent is None:
             intent = _write_intent(session, index, pending, targets, before, len(steps) + 1, reads, writes)
             entry = dict(entry, writes=[*entry["writes"], intent])
@@ -370,6 +375,9 @@ async def _dispatch(session, owner, visit, capture, timeout_ms, *, original, fin
         elif delta == (1, 0):
             if not index and (since >= minimum or next_due is not None):
                 raise ProtocolError("unexpected PROGRAM original scan")
+            if index == 1 and next_due is not None:
+                # This BUSY read invalidates any earlier shutdown proof.
+                unlock_after = since + 1 + 3
             events += "R"
         elif delta != (0, 0) or (active and (due is None or next_due != due)) or status == "OK":
             raise ProtocolError("unexpected PROGRAM poll counters")

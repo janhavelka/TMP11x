@@ -277,8 +277,10 @@ repeat, restoration or PROGRAM reload. Use full option names.
 The runner checks for outstanding restorations and rechecks the grant,
 interpretation, accepted inventory and BIN before port open, bootstrap,
 bind, identity and dispatch. It verifies the bus and idle job slot,
-binds the selected model and checks the live capabilities. One new
-compatible ID read must account for the only register traffic. A changed
+binds the selected model and rejects any scratch or PROGRAM capability,
+including PROGRAM reset. One new compatible ID read must account for the
+only register traffic. It must report unknown trust, generation zero
+and no startup proof on this fresh binding. A changed
 cached ID, lost continuity or insufficient request or counter space
 stops the run. There is no automatic retry.
 
@@ -515,6 +517,12 @@ uncertain. Extra reads can separate the two requests. No passive
 counter names a physical register. Check the issued mask, targets
 and original words against the reservation and driver order. Keep
 the final operation row for read-clear effects and callback evidence.
+
+Between shutdown and unlock, expect CONFIG and a final guard. Three reads
+cannot establish this sequence. A BUSY wait requires at least three more
+reads after the BUSY observation, covering a fresh guard, CONFIG and the
+final guard. An early unlock report stops the stream before another poll.
+The intent and both charges remain outstanding.
 
 Preserve the complete EEPROM_UL words. Check EUN and BUSY in bits 15 and
 14 for each observation. The unused low bits can differ between reads.

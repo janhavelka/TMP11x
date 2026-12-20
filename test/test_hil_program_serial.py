@@ -957,6 +957,20 @@ class SerialDispatch(SerialFixture):
             path.write_bytes(saved[0])
             self.held()
 
+    def test_shutdown_guard_renewal(self):
+        # A BUSY final guard needs a fresh guard, CONFIG and final guard.
+        self.job_script("RRRRRWRRRRRWRWRWR", due={8: 159})
+        self.assertEqual(self.dispatch()["plan"]["completed"], 260)
+        for checks, due in ((3, {}), (4, {8: 159}), (5, {8: 159, 9: 161})):
+            with self.subTest(checks=checks, due=due):
+                self.job_script("RRRRRW" + "R" * checks + "WRWRWR", due=due)
+                with self.assertRaisesRegex(ValueError, "unexpected PROGRAM write"):
+                    self.dispatch()
+                # Stop at the unexpected unlock and keep its unresolved intent.
+                self.assertEqual(self.port.sent.count(b"job program-step"), 7 + checks)
+                self.assertEqual(self.record()["controller"]["state"], "DISPATCH")
+                self.assertIsNone(self.held()["journal"]["program"]["writes"][-1]["observed"])
+
     def test_extra_guard_and_wait_refusals(self):
         for events, due in (("RRRRRWRW", {}), ("RRRRRWRRWW", {}), ("RRRRRWRRWRW", {10: 159}),
                             ("RRRRRWRRWRW.", {11: 174, 12: 175}), ("RRRRRWRRWRW.", {})):

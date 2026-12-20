@@ -251,6 +251,12 @@ class Direct(SerialSetup):
             self.replay(RESET, expected=1, sent=False)
 
     def test_bad_evidence(self):
+        for change in ((4, "retained_temp=0", "retained_temp=0 program_reset=1"),
+                       (6, "generation=0", "generation=1"), (6, "startup_proven=0", "startup_proven=1")):
+            for action in (SCAN, RESET):
+                with self.subTest(change=change, action=action):
+                    reply = dict(stop="ADDRESS_NACK", transfer="I2C_NACK_ADDR") if action == SCAN else {}
+                    self.replay(action, change=change, expected=1, sent=False, **reply)
         for change in ((0, "esp32s3", "esp32s2"), (1, "authorized_mask=8", "authorized_mask=9"),
                        (2, "FREE", "ACTIVE"), (3, "id=null", "id=279"), (4, "alert_response=1", "alert_response=0"),
                        (4, "general_call_reset=0", "general_call_reset=1"), (5, "saturated=0", "saturated=1"),

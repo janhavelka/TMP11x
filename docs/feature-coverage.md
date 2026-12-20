@@ -51,8 +51,11 @@ do not cover these changes. Physical programming remains untested.
 The [stage 63 audit](reports/prompt_63.md) covers R13–R16, F03, F05,
 F09, F12 and X01–X04. The [programming tests](../test/test_programming.cpp)
 check partial THERM targets, shutdown verification after BUSY and invalid
-restart records on all six models. The [reload tests](../test/test_hil_program_serial.py)
-retain each issued word's ID and shadow evidence on a locked mismatch.
+restart records on all six models. The [serial tests](../test/test_hil_program_serial.py)
+stop at premature unlock and retain each issued word's ID and shadow
+evidence on a locked mismatch. [Segment replays](../test/test_hil_serial_segment.py)
+reject stale binding evidence and conflicting PROGRAM capabilities before
+either bus-wide action.
 
 For X01 the [host ledger tests](../test/test_hil_budget.py) check
 program and restoration reservations across process loss, target moves

@@ -266,6 +266,10 @@ SNIS236 pp.8,20–21,32–39.
    only stored CONFIG bits 10:2, complete THIGH/TLOW, an explicitly engaged
    managed OFFSET on a capable model, or explicitly selected data words.
    Never infer an OFFSET or data-word request from a missing image.
+   The THERM ordering check covers the final target. The device programs
+   one word at a time, so a power loss between THIGH and TLOW can leave
+   the new high limit below the old low limit. After an interruption,
+   verify every issued word and check the full reloaded profile before use.
 3. Keep the general-purpose words untouched by default. At commissioning
    record their raw values using `readEepromWord` or `readEepromSnapshot`
    and store application data elsewhere. Both persistent and locked scratch

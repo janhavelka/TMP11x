@@ -149,7 +149,7 @@ async def run_direct(session, args, result, verify):
     caps = result["caps"] = (await session.observe("caps")).terminal
     expect(caps, status="OK", id="null", general_call_reset=int(reset), alert_response=int(not reset),
            retained_temp=0, offset=support, addressed_reset=support, eeprom_words=4 - support)
-    if {"scratch_write", "program"} & caps.keys():
+    if {"scratch_write", "program", "program_reset"} & caps.keys():
         raise ProtocolError("unexpected segment image capabilities")
     initial = result["initial"] = (await session.observe("xfer")).terminal
     reads, calls, receives = _snapshot(session, initial, "null", reads_left=1,
@@ -160,7 +160,8 @@ async def run_direct(session, args, result, verify):
     identity = result["identity"] = (await session.observe("identity")).terminal
     before = result["before"] = (await session.observe("xfer")).terminal
     check_identity(identity, "null", args.model)
-    expect(identity, status="OK", compatible=1, trust="UNKNOWN")
+    # A fresh bind followed only by ID cannot have verified a profile or startup.
+    expect(identity, status="OK", compatible=1, trust="UNKNOWN", generation=0, startup_proven=0)
     integer(identity, "at", 0, U32_MAX)
     target = identity["id"]
     if prior != "null" and prior != target:

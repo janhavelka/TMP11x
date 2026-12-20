@@ -8,6 +8,9 @@ records with impossible unlock results or inverted THERM targets keep the
 device blocked. After a complete locked mismatch, the runner collects
 the ID and data words while keeping both cycle reservations. Firmware
 receipt checks reject scratch commands in legacy and ordinary images.
+The serial runner stops polling on a premature unlock report. It also
+refuses bus-wide commands when a fresh binding reports stale startup
+or profile evidence or advertises PROGRAM reset.
 
 The Arduino example refuses an already initialized I²C controller or a
 mismatched Wire clock. Failed startup leaves the transfer history

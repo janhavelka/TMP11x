@@ -163,16 +163,24 @@ void scratch(Model model) {
 }
 
 void interruptedVerification(Model model) {
-  Fixture f(model);
-  f.shutdown(4);
-  CHECK(f.read(1) == 0x0620);
-  f.chip.words[1] |= 0x1000;
-  CHECK(f.read(1) == 0x1620);
-  f.chip.words[1] &= ~0x1000;
-  CHECK(f.read(4) == 0);
-  f.deny(4, 0x8000);
-  CHECK(f.read(1) == 0x0620 && f.read(4) == 0);
-  CHECK(f.write(4, 0x8000).ok());
+  for (const bool busyFinalGuard : {false, true}) {
+    Fixture f(model);
+    f.shutdown(4);
+    CHECK(f.read(1) == 0x0620);
+    if (busyFinalGuard) {
+      f.chip.words[4] = 0x4000;
+      CHECK(f.read(4) == 0x4000);
+      f.chip.words[4] = 0;
+    } else {
+      f.chip.words[1] |= 0x1000;
+      CHECK(f.read(1) == 0x1620);
+      f.chip.words[1] &= ~0x1000;
+    }
+    CHECK(f.read(4) == 0);
+    f.deny(4, 0x8000);  // Idle alone cannot restore the shutdown proof.
+    CHECK(f.read(1) == 0x0620 && f.read(4) == 0);
+    CHECK(f.write(4, 0x8000).ok());
+  }
 
   FakeTmp11xDevice blank(model);
   rejected([&] { blank.armSession(4); });

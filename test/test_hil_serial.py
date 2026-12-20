@@ -330,6 +330,9 @@ class SerialTests(SerialSetup):
         app = self.args.image.read_bytes()
         # Record sequence after the bootstrap replaces the announcement.
         changes = {"no-cap": (5, "scratch_write=1", "scratch_write=0"),
+                   "program": (5, "scratch_write=1", "scratch_write=1 program=1"),
+                   "segment": (5, "scratch_write=1", "scratch_write=1 alert_response=1"),
+                   "retained": (5, "retained_temp=0", "retained_temp=1"),
                    "saturation": (7, "data_writes=0", "data_writes=4294967294"),
                    "busy": (9, "raw=0 at=102 unlocked=0 busy=0", "raw=16384 at=102 unlocked=0 busy=1"),
                    "writes": (14, "data_writes=0", "data_writes=1"),
@@ -339,6 +342,7 @@ class SerialTests(SerialSetup):
                    "lost-ack": (20, "status=OK", "status=I2C_TIMEOUT"),
                    "unchanged": (26, "raw=42330", "raw=17476"), "neighbor": (24, "raw=4369", "raw=1")}
         for fault, expected, sent in (("", 0, 1), ("original", 2, 0), ("review", 2, 0), ("image", 2, 0),
+                                      ("program", 1, 0), ("segment", 1, 0), ("retained", 1, 0),
                                       ("no-cap", 1, 0), ("saturation", 1, 0), ("busy", 1, 0), ("writes", 1, 0), ("guard", 1, 1),
                                       ("prefix", 1, 1), ("counts", 1, 1), ("callback", 1, 1),
                                       ("lost-ack", 1, 1), ("unchanged", 1, 1), ("neighbor", 1, 1)):

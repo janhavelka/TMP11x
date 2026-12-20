@@ -110,10 +110,12 @@ Unsupported operations must not become successful no-ops or raw/CLI escape
 paths. Record silicon capability and release disposition separately.
 
 The [stage 63 audit](../reports/prompt_63.md) checks X01–X04 together.
-For X01, renew shutdown verification after a busy final guard. Keep both
+For X01, renew shutdown verification after a busy final guard. Reject an
+early unlock in the serial transcript and stop polling. Keep both
 charges and capture the ID and shadows after a complete locked mismatch.
 For X02–X04, keep the segment and retained-read permissions separate from
-scratch and programming. Stage 64 owns physical confirmation.
+scratch and programming. Reject stale profile or startup evidence after
+the segment runner binds. Stage 64 owns physical confirmation.
 
 | ID | Function | Planned owners | Disposition and evidence |
 |---|---|---|---|
