@@ -16,6 +16,8 @@ The cooperative slot retains its terminal result until a matching take. Configur
 
 **Unattended runs, December 9–10.** Each READY soak, the COM18 watch and the COM3 one-shot soak collected 28,800 samples. The one-shot samples spanned 9 h 11 min. Both 20-iteration endurance runs restored the baseline. AVG 1 timing was inconclusive in every COM3 iteration. COM18 had one inconclusive averaging result with no recorded cause. Two firmware mismatches stopped before sensor traffic. COM18 reboot run `093250` failed and `093338` stopped before writing. A separate session verified the restored profile, but the runner still requires authorized live readback. Three MCU reboot trials passed with the sensor powered. [COM3 unattended](../hil/2026-12-10-likal-coils-u2-com3/README.md) · [COM18 unattended](../hil/2026-12-10-likal-coils-com18/README.md)
 
+**Next AgentCore run:** [Stage 63 only](README.md#running-with-agentcore). Review 3 of stage 34 ended at `05fb953` with adapter qualification still blocked.
+
 **Last completed stage:** 61 (CLI, HIL runner and examples).
 **Last update:** 2026-12-20. Stage 34 refreshed the [Arduino CLI links](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-20). Protocol 2 covers the stage 57–60 operations. Dedicated S3 profiles isolate scratch, programming and bus-wide actions. The accepted inventory remains v1. [Development history](../development-history.md)
 

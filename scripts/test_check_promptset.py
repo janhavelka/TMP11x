@@ -277,10 +277,17 @@ class PromptsetCheckerTests(unittest.TestCase):
         path.write_text(text.replace(row, relative), encoding="utf-8")
         self.assertTrue(any("prompt 1: README index differs" in s for s in validate(self.root)))
 
-    def test_agentcore_skips_exactly_the_retired_stages(self):
+    def test_agentcore_queue(self):
+        path = self.root / "docs/prompts/SEQUENCE.json"
+        prompts = json.loads(path.read_text(encoding="utf-8"))["prompts"]
+        self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True], [63])
+        self.assertEqual([p["id"] for p in prompts if "agentcore_deferred" in p],
+                         [34, 35, 40, 70, 64, 65, 44, 68])
+
+    def test_agentcore_archive_flags(self):
         path = self.root / "docs/prompts/SEQUENCE.json"
         original = path.read_text(encoding="utf-8")
-        for stage, flag in ((1, None), (61, False), (63, True), (63, "false")):
+        for stage, flag in ((1, None), (61, False), (34, None), (63, True), (63, "false")):
             with self.subTest(stage=stage, flag=flag):
                 info = json.loads(original)
                 item = next(p for p in info["prompts"] if p["id"] == stage)
@@ -289,7 +296,23 @@ class PromptsetCheckerTests(unittest.TestCase):
                 else:
                     item["archived"] = flag
                 path.write_text(json.dumps(info), encoding="utf-8")
-                self.assertIn(f"prompt {stage}: archived must match retired", validate(self.root))
+                self.assertIn(f"prompt {stage}: archived must match retirement or deferral",
+                              validate(self.root))
+
+    def test_agentcore_deferral_preserves_open_stage_checks(self):
+        path = self.root / "docs/prompts/SEQUENCE.json"
+        info = json.loads(path.read_text(encoding="utf-8"))
+        for item in info["prompts"]:
+            if item["id"] == 1:
+                item["agentcore_deferred"] = "Already retired"
+            if item["id"] == 34:
+                item["agentcore_deferred"] = " "
+        path.write_text(json.dumps(info), encoding="utf-8")
+        (self.root / "docs/prompts/35_idf-examples.md").unlink()
+        errors = validate(self.root)
+        for stage in (1, 34):
+            self.assertIn(f"prompt {stage}: deferral requires an open stage and a reason", errors)
+        self.assertTrue(any("missing stage file" in s for s in errors))
 
     def test_retired_commit_is_specific_to_the_stage(self):
         path = self.root / "docs/prompts/SEQUENCE.json"

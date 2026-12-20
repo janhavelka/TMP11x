@@ -11,12 +11,18 @@ Stage 44 closes after them. Stage 68 runs last, on the owner's request.
 
 ## Running with AgentCore
 
-For the next software audit, open **Run prompts**, select `docs/prompts`
-and click **Choose prompts…**. AgentCore 0.6.0 preselects all open prompts.
-Clear that selection and pick only [63_audit-59-61.md](63_audit-59-61.md).
-It appears fifth because the first four stages still need hardware evidence.
-AgentCore follows manifest order. Match filenames to the
-[progress table](PROGRESS.md) and check prerequisites before each run.
+Open **Run prompts** and select `docs/prompts` in a fresh run. The current
+queue contains only [stage 63](63_audit-59-61.md). Check its prerequisites
+against [progress](PROGRESS.md) before starting. The previous run stopped
+after three incomplete reviews of stage 34. Its hardware evidence remains open.
+
+AgentCore skips entries with `archived: true`. For an open stage,
+`agentcore_deferred` records the missing input. The prompt stays in the
+checkout and all stage checks still apply. Once the input is available,
+remove both fields from that entry, update the queue expectation in
+`scripts/test_check_promptset.py` and run the promptset checks. A queue
+change grants no permission to operate hardware or publish a release.
+Reassess stages 44 and 64 after the stage 63 audit.
 
 | Stage IDs | Scope and prerequisites |
 | --- | --- |

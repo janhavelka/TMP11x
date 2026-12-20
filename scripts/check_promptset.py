@@ -43,8 +43,13 @@ def retired_stages(seq: dict, errors: list[str]) -> dict[int, str]:
         if "retired" in item and not is_retired:
             errors.append(f"prompt {n}: retired must be true when present")
         # AgentCore filters on archived before checking file existence.
-        if item.get("archived", False) is not is_retired:
-            errors.append(f"prompt {n}: archived must match retired")
+        deferred = "agentcore_deferred" in item
+        if deferred:
+            reason = item["agentcore_deferred"]
+            if is_retired or not isinstance(reason, str) or not reason.strip():
+                errors.append(f"prompt {n}: deferral requires an open stage and a reason")
+        if item.get("archived", False) is not (is_retired or deferred):
+            errors.append(f"prompt {n}: archived must match retirement or deferral")
         if not is_retired:
             if "retired_commit" in item:
                 errors.append(f"prompt {n}: retired_commit on an open stage")

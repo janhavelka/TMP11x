@@ -1119,6 +1119,8 @@
     },
     {
       "id": 34,
+      "archived": true,
+      "agentcore_deferred": "Arduino SDK bounds and authorized S2/S3 fault captures",
       "file": "34_arduino-examples.md",
       "title": "Implement Arduino/PlatformIO adapters and reusable example",
       "phase": "Firmware, CLI and runner integrations",
@@ -1145,6 +1147,8 @@
     },
     {
       "id": 35,
+      "archived": true,
+      "agentcore_deferred": "ESP-IDF timing and post-fault measurements",
       "file": "35_idf-examples.md",
       "title": "Implement native ESP-IDF examples and framework adapter",
       "phase": "Firmware, CLI and runner integrations",
@@ -1327,6 +1331,8 @@
     },
     {
       "id": 40,
+      "archived": true,
+      "agentcore_deferred": "Authorized fixtures for remaining read-only coverage",
       "file": "40_hil-readonly.md",
       "title": "Qualify read-only TMP11x hardware identity and measurement",
       "phase": "Physical fixture qualification",
@@ -1551,6 +1557,8 @@
     },
     {
       "id": 70,
+      "archived": true,
+      "agentcore_deferred": "Authorized READY timing fixtures and restoration clearance",
       "file": "70_hil-ready-timing.md",
       "title": "Qualify conversion timing and DATA_READY loss with the firmware trace",
       "phase": "Physical fixture qualification",
@@ -1785,6 +1793,8 @@
     },
     {
       "id": 64,
+      "archived": true,
+      "agentcore_deferred": "Stage 63 and per-action fixture grants",
       "file": "64_hil-nonvolatile-bus.md",
       "title": "Qualify adoption, EEPROM programming and bus-wide commands on hardware",
       "phase": "Physical fixture qualification",
@@ -1808,6 +1818,8 @@
     },
     {
       "id": 65,
+      "archived": true,
+      "agentcore_deferred": "Stage 64 campaign evidence",
       "file": "65_audit-64.md",
       "title": "Audit nonvolatile and bus-wide physical evidence (prompt 64)",
       "phase": "Independent review",
@@ -1824,6 +1836,8 @@
     },
     {
       "id": 44,
+      "archived": true,
+      "agentcore_deferred": "Stage 63 audit findings",
       "file": "44_final-independent-audit.md",
       "title": "Perform independent silicon/API/safety/consumer closure",
       "phase": "Package, CI and final review",
@@ -1862,6 +1876,8 @@
     },
     {
       "id": 68,
+      "archived": true,
+      "agentcore_deferred": "Explicit owner request and all other stages COMPLETE or CLOSED",
       "file": "68_repository-cleanup-release.md",
       "title": "Clean up the repository and prepare the first release",
       "phase": "Package, CI and final review",
