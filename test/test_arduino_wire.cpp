@@ -23,12 +23,12 @@ using TMP11x::Status;
 struct Clock {
   std::uint64_t us = 0;
   std::uint32_t sampleUs = 0, samples = 0;
-  bool idle = true;
+  std::uint32_t busyAtSample = 0;
   std::uint64_t nowUs() const { return us; }
   bool busIdle() {
     ++samples;
     us += sampleUs;
-    return idle;
+    return samples != busyAtSample;
   }
 };
 
@@ -578,35 +578,77 @@ void faultRetiresSharedController() {
   CHECK(!counts.generalCalls && !counts.alertResponses && !counts.retainedReads);
 }
 
+void checkBusBeforeDispatch() {
+  Fixture read;
+  read.clock.busyAtSample = 1;
+  CHECK(read.read().is(Err::I2C_BUS));
+  CHECK(read.rx[0] == 0xA1 && read.rx[1] == 0xB2);
+  CHECK(read.wire.frames.empty() && read.wire.releasesWithoutIO == 1);
+  CHECK(!read.adapter.snapshot().reads && !read.adapter.snapshot().pointerWrites);
+  read.checkRetired();
+
+  // Activity appeared between a successful read and a write at the other address.
+  Fixture write;
+  CHECK(write.read().ok());
+  write.clock.busyAtSample = 3;
+  CHECK(write.write().is(Err::I2C_NOT_STARTED));
+  CHECK(write.wire.frames.size() == 1 && write.wire.releasesWithoutIO == 1);
+  CHECK(!write.adapter.snapshot().dataWrites && write.adapter.snapshot().reads == 1);
+  write.checkRetired();
+
+  Fixture alert({false, true, false});
+  alert.wire.halResult = Status::Error(Err::I2C_ERROR, "Unclassified receive", 259);
+  alert.wire.rxCount = 0;
+  std::size_t count = 1;
+  const auto receive = [&] {
+    return alert.words.i2cReceive(0x0C, alert.rx.data(), 1, count, 1000, &alert.adapter);
+  };
+  CHECK(receive().is(Err::I2C_ERROR));
+  alert.clock.busyAtSample = 3;
+  CHECK(receive().is(Err::I2C_BUS) && !count);
+  CHECK(alert.wire.halCalls == 1 && alert.adapter.snapshot().alertResponses == 1);
+  alert.checkRetired();
+
+  // Even a passive check can consume the last microsecond of admission slack.
+  Fixture edge({false, false, true});
+  edge.clock.sampleUs = 1;
+  CHECK(edge.read(138).is(Err::I2C_TIMEOUT));
+  CHECK(edge.write(132).is(Err::I2C_NOT_STARTED));
+  CHECK(edge.words.i2cReceive(0x48, edge.rx.data(), 2, count, 138, &edge.adapter).is(Err::I2C_TIMEOUT));
+  CHECK(edge.wire.frames.empty() && !edge.wire.halCalls && edge.wire.releasesWithoutIO == 2);
+  CHECK(!edge.adapter.snapshot().reads && !edge.adapter.snapshot().dataWrites);
+  CHECK(edge.read(139).ok());
+}
+
 void checkBusAfterDispatch() {
   Fixture read;
-  read.clock.idle = false;
+  read.clock.busyAtSample = 2;
   CHECK(read.read(137).is(Err::I2C_TIMEOUT) && read.clock.samples == 0);
   read.wire.txCapacity = 0;
   CHECK(read.write().is(Err::I2C_NOT_STARTED) && read.clock.samples == 0);
   read.wire.txCapacity = 3;
   CHECK(read.read().is(Err::I2C_BUS));
   CHECK(read.rx[0] == 0xA1 && read.rx[1] == 0xB2);
-  read.clock.idle = true;
   read.checkRetired();
-  CHECK(read.clock.samples == 1 && read.adapter.snapshot().reads == 1);
+  CHECK(read.clock.samples == 2 && read.adapter.snapshot().reads == 1);
 
   Fixture write;
-  write.clock.idle = false;
+  write.clock.busyAtSample = 2;
   CHECK(write.write().is(Err::I2C_BUS) && write.adapter.snapshot().dataWrites == 1);
   write.checkRetired();
 
   Fixture failed;
-  failed.clock.idle = false;
+  failed.clock.busyAtSample = 2;
   failed.wire.code = 2;
   const auto error = failed.write();
-  CHECK(error.is(Err::I2C_ERROR) && error.detail == 2 && failed.clock.samples == 1);
+  CHECK(error.is(Err::I2C_ERROR) && error.detail == 2 && failed.clock.samples == 2);
   failed.checkRetired();
 
   Fixture late;
-  late.wire.dispatchUs = 137999;
+  late.wire.dispatchUs = 138998;
   late.clock.sampleUs = 1;
-  CHECK(late.read(138).is(Err::I2C_TIMEOUT) && late.rx[0] == 0xA1);
+  CHECK(late.read(139).is(Err::I2C_TIMEOUT) && late.rx[0] == 0xA1);
+  CHECK(late.clock.samples == 2 && late.adapter.snapshot().reads == 1);
   late.checkRetired();
 
   // An ambiguous empty alert scan can normally leave the bus available.
@@ -614,11 +656,11 @@ void checkBusAfterDispatch() {
   Fixture alert({false, true, false});
   alert.wire.halResult = Status::Error(Err::I2C_ERROR, "Unclassified receive", 259);
   alert.wire.rxCount = 0;
-  alert.clock.idle = false;
+  alert.clock.busyAtSample = 2;
   std::size_t count = 1;
   const auto result = alert.words.i2cReceive(0x0C, alert.rx.data(), 1, count, 1000, &alert.adapter);
   CHECK(result.is(Err::I2C_BUS) && result.detail == 259 && !count);
-  CHECK(alert.clock.samples == 1 && alert.adapter.snapshot().alertResponses == 1);
+  CHECK(alert.clock.samples == 2 && alert.adapter.snapshot().alertResponses == 1);
   alert.checkRetired();
 }
 }  // namespace
@@ -637,5 +679,6 @@ void testArduinoWire() {
   elapsedBudgetAndCleanup();
   diagnosticAttemptsFromBoot();
   faultRetiresSharedController();
+  checkBusBeforeDispatch();
   checkBusAfterDispatch();
 }

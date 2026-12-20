@@ -116,7 +116,8 @@ bool beginOwnedWire(Wire& wire, bool alreadyStarted, int sda, int scl, std::uint
 /// One task exclusively owns the Wire master and its HAL/IDF controller.
 /// Both addresses share this object for the boot. Board::nowUs() supplies
 /// monotonic 64-bit microseconds, including lock, staging and cleanup time.
-/// Board::busIdle() samples the controller and both lines without waiting.
+/// Board::busIdle() samples the controller and both lines without waiting,
+/// before dispatch and again when the backend returns.
 /// No route transfer, callback reentry or competing Wire users are permitted.
 template<class Wire, class Board>
 class WireTransport {
@@ -225,12 +226,22 @@ class WireTransport {
     return elapsedUs < budgetUs ? budgetUs - elapsedUs : 0;
   }
 
-  // Sample only after dispatch and include its cost in the deadline check.
+  // A prior idle sample cannot authorize the next transfer. Check again
+  // before handing any bytes to the SDK and charge the sample to the grant.
+  Status admitDispatch(std::uint64_t start, std::uint32_t ms, bool read, std::uint16_t& timeout) {
+    if (!board_.busIdle()) retired_ = true;
+    timeout = wireTiming::timeoutFor(remainingUs(start, ms) / 1000, sclHz_, read);
+    if (!timeout) return insufficient();
+    if (retired_) return Status::Error(Err::I2C_BUS, "Wire bus unsafe before transfer");
+    return Status::Ok();
+  }
+
+  // Include the final sample in the deadline check.
   // Busy is positive evidence against completion, even after an apparent
   // success or an ambiguous alert NACK. An idle sample cannot rule out late edges.
   Status finish(Status status, std::uint64_t start, std::uint32_t ms, bool alert) {
     if (!board_.busIdle() && !tmp11x_example::retireAfterTransfer(alert, status))
-      status = Status::Error(Err::I2C_BUS, "Wire bus busy after transfer", status.detail);
+      status = Status::Error(Err::I2C_BUS, "Wire bus unsafe after transfer", status.detail);
     if (!remainingUs(start, ms))
       status = Status::Error(Err::I2C_TIMEOUT, "Wire callback deadline reached", status.detail);
     retired_ = tmp11x_example::retireAfterTransfer(alert, status);
@@ -242,8 +253,10 @@ class WireTransport {
     const auto start = board_.nowUs();
     if (retired_) return Status::Error(Err::I2C_BUS, "Wire bus retired after transfer fault");
     // The full repeated-START read allowance covers either shorter receive.
-    const auto timeout = wireTiming::timeoutFor(remainingUs(start, ms) / 1000, sclHz_, true);
-    if (!timeout) return insufficient();
+    if (!wireTiming::timeoutFor(remainingUs(start, ms) / 1000, sclHz_, true)) return insufficient();
+    std::uint16_t timeout{};
+    const auto admission = admitDispatch(start, ms, true, timeout);
+    if (!admission.ok()) return admission;
     const bool alert = address == 0x0C;
     auto* storage = alert ? &alertByte_ : tempBytes_;
     counts_.increment(counts_.reads);
@@ -291,10 +304,11 @@ class WireTransport {
       }
     }
     // Nothing reached the sensor during lock acquisition or TX staging.
-    const auto timeout = wireTiming::timeoutFor(remainingUs(start, budgetMs) / 1000, sclHz_, read);
-    if (!timeout) {
+    std::uint16_t timeout{};
+    const auto admission = admitDispatch(start, budgetMs, read, timeout);
+    if (!admission.ok()) {
       discard(address);
-      return insufficient();
+      return admission;
     }
     wire_.setTimeOut(timeout);
     return Status::Ok();

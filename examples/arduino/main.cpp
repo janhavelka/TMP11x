@@ -118,9 +118,12 @@ static_assert(profile.validFrames(), "Check dedicated CLI flag and direct S3 0x4
 struct WireBoard {
   std::uint64_t nowUs() const { return esp_timer_get_time(); }
   bool busIdle() const {
-    // IDF leaves both inputs enabled. Sample I2C0 and the pads without
-    // changing their routing, issuing clocks or retrying the transaction.
-    return !i2c_ll_is_bus_busy(I2C_LL_GET_HW(0)) &&
+    // Synchronous IDF masks transaction interrupts on return. The clear
+    // request can be set while BUS_BUSY is low. Treat an asserted request
+    // as unsafe even on S2, where it is not a documented completion flag.
+    auto* hw = I2C_LL_GET_HW(0);
+    return !(hw->int_ena.val & I2C_LL_MASTER_EVENT_INTR) &&
+           !hw->scl_sp_conf.scl_rst_slv_en && !i2c_ll_is_bus_busy(hw) &&
            gpio_get_level(static_cast<gpio_num_t>(TMP11X_SCL)) &&
            gpio_get_level(static_cast<gpio_num_t>(TMP11X_SDA));
   }
