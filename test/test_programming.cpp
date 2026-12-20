@@ -568,6 +568,33 @@ void busyVerification(Model model) {
   }
 }
 
+void partialThermDefaults(Model model) {
+  Fixture f(model);
+  f.chip.words[1] = 0x0630;  // Stored THERM, TLOW = -512.
+  f.image();
+  auto request = highOnly();  // Unselected ALERT cannot override the stored mode.
+  request.settings.limits.highCounts = -513;
+  CHECK(f.device.startProgram(request, 0, 100, f.token).is(Err::INVALID_CONFIG));
+  CHECK(!f.token.issuer && f.bus.trace.empty());
+  request.settings.limits.highCounts = -512;
+  f.start(request, 4);
+  CHECK(f.finish(Err::OK).program->completed == 4);
+
+  Fixture crossed(model);
+  crossed.chip.words[2] = 0xFDFF;  // Legal in ALERT, inverted in THERM.
+  crossed.image();
+  request = {};
+  request.fields = 1;
+  request.settings.mode = Mode::SHUTDOWN;
+  request.settings.alertMode = AlertMode::THERM;
+  OperationResult result;
+  CHECK(crossed.device.programPowerOnDefaults(request, result).is(Err::INVALID_CONFIG));
+  CHECK(!result.program && crossed.bus.trace.empty());
+  request.settings.alertMode = AlertMode::ALERT;
+  crossed.start(request, 0);
+  CHECK(crossed.finish(Err::OK).program->skipped == 2);
+}
+
 void interruptedGuards(Model model) {
   // After BUSY in CONFIG, each new observation must complete before unlock.
   const Frames renewed{{15}, {4}, {1, 6, 0x20}, {1}, {4}, {1}, {4}};
@@ -614,7 +641,7 @@ void interruptedGuards(Model model) {
         if (outcome != Err::OPERATION_TIMEOUT) {
           f.chip.words[4] = outcome == Err::OK ? 0 : 0x8000;
           expected.push_back({4});
-          if (outcome == Err::OK && renew) expected.insert(expected.end(), {{1}, {4}});
+          if (outcome == Err::OK) expected.insert(expected.end(), {{1}, {4}});
         }
       }
       const auto result = f.finish(outcome);
@@ -624,6 +651,16 @@ void interruptedGuards(Model model) {
       f.trace(expected);
     }
   }
+  // A busy final guard can separate the shutdown proof from a changed mode.
+  Fixture changed(model);
+  changed.start(highOnly(), 4);
+  CHECK(changed.step().inProgress() && changed.step(3).inProgress());
+  changed.chip.words[4] = 0x4000;
+  CHECK(changed.step().inProgress());
+  changed.chip.words[4] = 0;
+  changed.chip.words[1] = 0x0220;
+  CHECK(!changed.finish(Err::CONFIG_MISMATCH).program->unlockStatus);
+  changed.trace({{15}, {4}, {1, 6, 0x20}, {1}, {4}, {4}, {1}});
 }
 
 void startupAndFaults(Model model) {
@@ -1429,7 +1466,20 @@ void missingHistory(Model model) {
     replaced.original.identity.raw = 0x3117;  // Saved revision still says 2.
     CHECK(restore(replaced).is(Err::EEPROM_UNSAFE));
   }
-  for (unsigned fault = 0; fault < 14; ++fault) {
+  auto interrupted = history;
+  interrupted.issued = interrupted.completed = 0;
+  interrupted.awaitingReload = false;
+  for (const auto code : {Err::INVALID_CONFIG, Err::IN_PROGRESS, Err::I2C_NOT_STARTED, static_cast<Err>(255)}) {
+    interrupted.unlockStatus = Status::Error(code, "impossible attempted unlock");
+    CHECK(restore(interrupted).is(Err::EEPROM_UNSAFE));
+  }
+  for (const auto code : {Err::I2C_TIMEOUT, Err::I2C_ERROR}) {
+    Device restarted;
+    CHECK(restarted.bind(f.config).ok() && restarted.invalidateDeviceState().ok());
+    interrupted.unlockStatus = Status::Error(code, "possible unlock");
+    CHECK(restarted.restoreProgrammingSession(ProgramHistory::SAME_UNIT_COMPLETE, interrupted).ok());
+  }
+  for (unsigned fault = 0; fault < 15; ++fault) {
     auto bad = history;
     switch (fault) {
       case 0: bad.original.identity.i2cAddress = 0x48; break;
@@ -1446,6 +1496,7 @@ void missingHistory(Model model) {
       case 11: bad.original.identity.group = IdentityGroup::UNKNOWN; break;
       case 12: bad.original.identity.revisionValid = !history.original.identity.revisionValid; break;
       case 13: bad.original.identity.revision ^= 1; break;
+      case 14: bad.words[1] |= 0x10; bad.words[2] = 0xFDFF; break;
     }
     CHECK(restore(bad).is(Err::EEPROM_UNSAFE));
   }
@@ -1504,6 +1555,7 @@ int main() {
     continuity(model);
     shutdownBoundary(model);
     busyVerification(model);
+    partialThermDefaults(model);
     interruptedGuards(model);
     startupAndFaults(model);
     interruptedUnlock(model);

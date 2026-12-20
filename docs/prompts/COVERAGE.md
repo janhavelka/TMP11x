@@ -8,6 +8,10 @@ The mandatory [R/F/X inventory](FULL_COVERAGE.md) expands this summary to every
 register field, protocol/physical requirement and intentional exclusion. No
 row disappears merely because it is application-owned or lacks hardware.
 
+[Audit 63](../reports/prompt_63.md) traces EEPROM commissioning, bus
+operations, command confirmations, image admission and runner accounting
+from the stage 56 contract through stages 59–61.
+
 | Requirement | Owner stages | Evidence to close |
 |---|---|---|
 | Current GitHub code and licensing audit | 1–2; every relevant stage | Exact commit/path and adoption decision |

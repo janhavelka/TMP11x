@@ -108,7 +108,7 @@ locked. [Record](../hil/2026-12-08-likal-coils-u2-com3/README.md)
 ## EEPROM and identity constraints
 
 - Ordinary routes read the data shadows and guard. Only the stage 60 session
-  may unlock and program, subject to the model's planned operation records.
+  may unlock and program, subject to the model's enforced operation records.
 - Configuration/threshold/offset writes may hit nonvolatile memory if a prior
   writer left EEPROM unlocked; verify lock/busy before mutation, fail closed.
 - TI states manufacturer EEPROM locations contain unique/NIST traceability

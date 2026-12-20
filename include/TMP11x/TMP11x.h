@@ -818,6 +818,8 @@ class TMP11x {
   /// Replaces @p out even on rejection. Hold stable power and exclusive ownership.
   /// A qualified image skips matching selections. Otherwise each selected word costs
   /// a possible cycle. Preserve original shadows and charge every issued bit even on error.
+  /// When changing CONFIG or limits, the merged THERM limits must be ordered.
+  /// Without a qualified image the owner must check any omitted stored values.
   /// OK means all skipped or idle awaiting reload. After any possible unlock, retain
   /// ownership and use verifyProgrammingIdle() if needed before an eligible segment reset.
   /// Honor powerCycleRequired and call verifyProgrammingReload() after a witnessed reload.
@@ -827,6 +829,7 @@ class TMP11x {
   /// Report possible programming on a fresh binding after controller restart, before bus use.
   /// Reconstruct @p history from durable values with static-lifetime status text. Never persist
   /// object bytes. The saved ID group and revision fields must match the raw word.
+  /// The recorded unlock must have a possible target attempt and a terminal I2C result.
   /// UNKNOWN with an empty plan or invalid history returns EEPROM_UNSAFE and
   /// blocks the target until a complete record is supplied. Clears live proof and any prior
   /// idle permission. Cannot replace a known session or resume writes. No callbacks.

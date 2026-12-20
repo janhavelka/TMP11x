@@ -460,6 +460,24 @@ class SerialReload(SerialFixture):
         self.assertEqual(entry["terminal"]["ambiguous"], 256)
         self.assertEqual(entry["writes"][-1]["after"]["8"], 42330)
 
+    def test_ambiguous_write_reloaded_old_word(self):
+        self.finish_script(lost_ack=True)
+        self.alter(39, "readback_8=42330", "readback_8=17476")
+        self.alter(39, "mismatched=0", "mismatched=256")
+        self.alter(39, "status=OK detail=0", "status=CONFIG_MISMATCH detail=256 reason=Reloaded_words_differ")
+        self.alter(41, "raw=42330", "raw=17476")
+        job = self.dispatch(finish=True, cycle=self.cycle)
+        self.assertFalse(job["finish"]["verified"])
+        self.assertFalse(self.responses)
+        visit = self.held()
+        self.assertIsNone(visit["program"])
+        self.assertIsNone(visit["before_restore"])
+        entry = visit["journal"]["program"]
+        self.assertEqual(entry["terminal"]["ambiguous"], 256)
+        self.assertEqual(entry["reload"]["mismatched"], "256")
+        for write in entry["writes"][2:]:
+            self.assertEqual(write["after"], {"15": 279, "5": 4369, "6": 8738, "8": 17476})
+
     def test_reload_waits_and_wrap(self):
         self.finish_script()
         self.alter(41, "guard_at=209", "guard_at=201")
@@ -707,6 +725,7 @@ class SerialReload(SerialFixture):
                 self.alter(41, "readback_2=1200", "readback_2=0")
                 self.alter(41, "mismatched=0", "mismatched=4")
                 self.alter(41, "status=OK detail=0", "status=CONFIG_MISMATCH detail=4 reason=Reloaded_words_differ")
+                self.alter(43, "raw=1200 counts=1200", "raw=0 counts=0")
             else:
                 self.alter(43, "raw=4369", "raw=4370")  # Unselected data word.
             job = self.dispatch(finish=True, cycle=self.cycle)
@@ -716,7 +735,8 @@ class SerialReload(SerialFixture):
             if mismatch:
                 self.assertIsNone(visit["program"])
                 self.assertEqual(visit["journal"]["program"]["reload"]["mismatched"], "4")
-                self.assertEqual(self.port.sent.count(b"power-on-image"), 1)
+                self.assertEqual(self.port.sent.count(b"power-on-image"), 2)
+                self.assertEqual(visit["journal"]["program"]["writes"][-1]["after"]["8"], 42330)
             else:
                 self.assertFalse(visit["program"]["verified"])
                 self.assertEqual(visit["program"]["after"]["5"], 4370)

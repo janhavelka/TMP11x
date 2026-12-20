@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+EEPROM programming now checks partial THERM updates against the captured
+defaults and verifies shutdown again after a busy final guard. Restart
+records with impossible unlock results or inverted THERM targets keep the
+device blocked. After a complete locked mismatch, the runner collects
+the ID and data words while keeping both cycle reservations. Firmware
+receipt checks reject scratch commands in legacy and ordinary images.
+
 The Arduino example refuses an already initialized I²C controller or a
 mismatched Wire clock. Failed startup leaves the transfer history
 unavailable. The example reserves GPIO19 and GPIO20 for USB and GPIO27–32

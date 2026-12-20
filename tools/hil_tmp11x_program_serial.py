@@ -687,6 +687,7 @@ async def _finish(session, owner, *, power_cycle, reset_witness=None, record=Non
         if session.last_request != history["result_request"] + 1:
             raise ProtocolError("expected the original PROGRAM retrieval counters")
         counts = session._last_counts["reads"], session._last_counts["data_writes"]
+    matched = True
     if owner.state == "PENDING":
         observe = reset_witness if owner.reset else power_cycle
         if not callable(observe):
@@ -698,8 +699,9 @@ async def _finish(session, owner, *, power_cycle, reset_witness=None, record=Non
             if record and ("reset" in proof or "reload" in proof):
                 key = "finish" if phase == "program" or owner.finish_only else "restore_finish"
                 record(log_generation=owner.generation, log_state=owner.state, **{key: proof})
-        if proof["reload"]["terminal"]["status"] != "OK":
-            return proof
+        # A complete locked mismatch still permits a read-only postimage.
+        # Preserve both charges and the failed verdict even if that scan matches.
+        matched = proof["reload"]["terminal"]["status"] == "OK"
     elif history["status"] == "OK" and history["skipped"] == history["selected"]:
         # No unlock or writes. The original boot witness is still valid.
         tick = history["last_read_ms"]
@@ -720,7 +722,7 @@ async def _finish(session, owner, *, power_cycle, reset_witness=None, record=Non
         budget.check_reservation(*args, visit["before"], journal=journal, update=update, owner=owner,
                                  program=visit["program"], before_restore=visit["before_restore"])
         journal.update(update)
-    if history["status"] == "OK":
+    if matched and history["status"] == "OK":
         masks = {k: history[k] for k in ("issued", "skipped", "ambiguous", "failed")}
         result = budget.reconcile(*args, phase, after=after, journal=journal, owner=owner, **masks)
         proof.update(result=result, verified=result["verified"])

@@ -436,6 +436,28 @@ class ProgramPair(ProgramFixture):
                 with self.assertRaisesRegex(ValueError, "outstanding"):
                     budget.preview(self.ledger, visit["grant"]["scope"])
 
+    def test_complete_mismatch_records_words_without_restoring(self):
+        self.prepare()
+        request = runner.FixtureSession._request
+
+        async def old_word(session, command, *args, **kw):
+            reply = await request(session, command, *args, **kw)
+            if command == "program-reload":
+                reply.terminal.update(readback_8="17476", mismatched="256", status="CONFIG_MISMATCH", detail="256")
+            elif command == "power-on-image":
+                reply.rows[-1]["raw"] = "17476"
+            return reply
+
+        with patch.object(runner.FixtureSession, "_request", old_word):
+            result, visit = self.pair()
+        self.assertFalse(result["ok"])
+        self.assertNotIn("restoration", result)
+        self.assertIsNone(visit["program"])
+        self.assertEqual(visit["charged"], {"2": 2, "8": 2})
+        entry = visit["journal"]["program"]
+        self.assertEqual(entry["reload"]["mismatched"], "256")
+        self.assertEqual(entry["writes"][-1]["after"]["8"], 17476)
+
     def test_corrupted_reload_evidence(self):
         self.prepare()
         result, _ = self.pair()

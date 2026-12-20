@@ -569,16 +569,15 @@ async def _finish(session, job, check, evidence, entry, owner=None, visit=None, 
         if after[1] != writes:
             raise ProtocolError("unexpected write during reload verification")
         evidence.update(reload=asdict(reply), reads=after[0], writes=writes)
-        matched = _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1,
-                                restart=restart, direct=owner is not None)
-        if owner:
-            if reply.terminal["reloaded_locked"] != "1":
-                return None
-            owner.acknowledge(reply.terminal, journal)
-        else:
+        _check_reload(reply, job, session.expected.model, cycle, after[0] - reads - 1,
+                      restart=restart, direct=owner is not None)
+        if not owner:
             check(dict(entry, reload=reply.terminal))
-        if not matched:
+        # A complete locked mismatch still permits a read-only capture.
+        if reply.terminal["reloaded_locked"] != "1":
             return None
+        if owner:
+            owner.acknowledge(reply.terminal, journal)
         reads = after[0]
     # A fully skipped job never unlocked. Its original boot witness still applies.
     evidence["after"] = {}
@@ -704,8 +703,8 @@ async def run_fixture(args, verify, *, short_at=None):
             entry = journal[phase]
             writes = [dict(w, after=post) if w["kind"] == "location" and job["plan"]["issued"] & (1 << w["pointer"])
                       else w for w in entry["writes"]]
-            if not job["ok"]:
-                # Preserve a witnessed image after interruption without
+            if not job["ok"] or ("reload" in entry and entry["reload"]["status"] != "OK"):
+                # Preserve a witnessed image after interruption or mismatch without
                 # reconciling, refunding a skip or starting another job.
                 check(dict(entry, writes=writes, interrupted_after=after))
                 break

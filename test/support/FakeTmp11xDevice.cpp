@@ -141,6 +141,7 @@ void FakeTmp11xDevice::observeRead(std::uint8_t pointer, Status status) {
     const bool unlocked = (words[4] & 0x8000) != 0;
     if (unlocked != (_gate == Gate::PROGRAM)) _gate = Gate::STOPPED;
     _guard = !(words[4] & 0x4000) && !_loading;
+    if (!_guard && _gate == Gate::UNLOCK) _gate = Gate::VERIFY;
     return;
   }
   if (pointer == 1 && (_gate == Gate::VERIFY || _gate == Gate::UNLOCK)) {

@@ -13,6 +13,8 @@ constexpr bool isValidInterval(std::uint32_t ms) noexcept {
 }
 
 Status validateTransportBinding(const Config& binding) noexcept;
+// Terminal callback codes possible after a target START, including lost completion.
+bool isAttemptResult(Err code) noexcept;
 // Validate a nonempty list before borrowing any participants for a segment operation.
 Status checkParticipants(TMP11x* const* list, std::size_t count) noexcept;
 // Separate segment callbacks, never register transfers or tracked device attempts.

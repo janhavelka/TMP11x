@@ -4,6 +4,7 @@
 #include "Identity.h"
 #include "ModelDescriptor.h"
 #include "Operations.h"
+#include "TMP11x/Temperature.h"
 
 namespace TMP11x::detail {
 namespace {
@@ -12,6 +13,12 @@ constexpr auto pending = OperationBudget::pending;
 
 constexpr std::uint16_t bit(std::uint8_t pointer) noexcept {
   return static_cast<std::uint16_t>(1u << pointer);
+}
+
+constexpr auto limitProfile = bit(command::config) | bit(command::highLimit) | bit(command::lowLimit);
+
+bool invertedTherm(std::uint16_t config, std::uint16_t high, std::uint16_t low) noexcept {
+  return (config & command::therm) && temperature::decodeCounts(low) > temperature::decodeCounts(high);
 }
 
 constexpr struct {
@@ -61,8 +68,7 @@ bool validHistory(const Config& binding, const ProgramPlan& history) noexcept {
   if (id.group != decoded.group || id.revisionValid != decoded.revisionValid ||
       id.revision != decoded.revision) return false;
   if (!original.lock || original.lock->busy() || original.lock->unlocked() || original.failedPointer ||
-      !history.unlockStatus || history.unlockStatus->is(Err::I2C_NOT_STARTED) ||
-      history.unlockStatus->inProgress()) return false;
+      !history.unlockStatus || !isAttemptResult(history.unlockStatus->code)) return false;
 
   const auto& model = *findModelDescriptor(binding.model);
   const auto& caps = model.capabilities;
@@ -72,6 +78,9 @@ bool validHistory(const Config& binding, const ProgramPlan& history) noexcept {
       return false;
     }
   }
+  if ((history.selected & limitProfile) == limitProfile &&
+      invertedTherm(history.words[command::config], history.words[command::highLimit],
+                    history.words[command::lowLimit])) return false;
   const auto count = (history.selected & caps.traceabilityMask) ? caps.eepromWordCount : 0;
   if (original.wordCount != count) return false;
   for (std::uint8_t i = 0; i < original.wordCount; ++i) {
@@ -168,6 +177,16 @@ Status ProgramSteps::admit(TMP11x& device, const ProgramRequest& request,
   ProgramPlan plan;
   const auto selected = makePlan(binding.model, request, plan);
   if (!selected.ok()) return selected;
+  // Unselected words retain their stored values, even if the request supplies others.
+  const auto& image = device._live.powerOnImage;
+  if (image && (plan.selected & limitProfile)) {
+    const auto stored = [&](std::uint8_t p) {
+      return (plan.selected & bit(p)) ? plan.words[p] : (*image)[p];
+    };
+    if (invertedTherm(stored(command::config), stored(command::highLimit), stored(command::lowLimit))) {
+      return Status::Error(Err::INVALID_CONFIG, "Stored THERM low limit exceeds high limit");
+    }
+  }
   const auto status = Operations{device}.admit(OperationKind::PROGRAM, ReadKind::LATEST, binding,
                                               timeoutMs, dispatch, token);
   if (!status.inProgress()) return status;
@@ -423,6 +442,8 @@ Status ProgramSteps::dispatch(TMP11x& device, std::uint32_t remainingMs) {
     case Phase::RENEW_GUARD:
     case Phase::FINAL_GUARD: {
       const auto guard = evidence.readTimedGuard(budget);
+      // BUSY after verification invalidates the earlier shutdown observation.
+      if (guard.inProgress()) phase = Phase::RENEW_GUARD;
       if (!guard.ok()) return guard;
       phase = phase == Phase::FINAL_GUARD ? Phase::UNLOCK : Phase::VERIFY;
       return pending;

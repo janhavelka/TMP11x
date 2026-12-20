@@ -551,7 +551,7 @@ cannot authenticate a fixture or prove a physical power transition.
 | Complete skip | No idle or power request. Repeat the nine-word capture under the original witness. |
 | Possible unlock, even with no issued locations | Check fresh idle, witness and unchanged counters before release. Inspect `controller.intent` if a reply is lost. |
 | Incomplete readback | Keep the raw prefix in the transcript, the release intent and both charges. No retry. |
-| Complete locked mismatch | Record the CLEAN generation and mismatches. Stop before reconciliation. |
+| Complete locked mismatch | Record CLEAN and the mismatch mask. Repeat the nine-word capture and save ID and shadow words for every issued location. Keep both charges and stop before reconciliation or restoration. |
 | Matching readback | Check a new nine-word image, including unselected words. Compare only stored CONFIG bits for persistence. Retain the read effects separately. |
 | Failed dispatch followed by matching readback | Keep the failure, ambiguity and available trace words. No restoration or credit. |
 

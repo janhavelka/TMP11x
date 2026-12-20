@@ -259,8 +259,9 @@ v2 checker also accepts `volatile-cycle`, `trace`, `trigger-only`,
 `scratch-write`, `nonvolatile` and `traceability-loss`.
 Only the `retained` profile declares `retained-temp`. The `dedicated`
 profile requires both `scratch-write` and `traceability-loss`. The checker
-also verifies that the scratch command, consent grammar and capability
-strings are present only in dedicated v2 applications.
+requires the scratch command, consent grammar and capability strings in
+the dedicated v2 BIN. It rejects those markers in either the BIN or ELF
+of every other profile, including protocol 1.
 
 The [PROGRAM simulator](testing.md#programming-fixture) is host-only.
 Every firmware job excludes its power, restart and pairing controls.

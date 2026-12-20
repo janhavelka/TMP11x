@@ -19,6 +19,20 @@ Status validateTransportBinding(const Config& binding) noexcept {
   return Status::Ok();
 }
 
+bool isAttemptResult(Err code) noexcept {
+  switch (code) {
+    case Err::OK:
+    case Err::I2C_ERROR:
+    case Err::I2C_NACK:
+    case Err::I2C_NACK_ADDR:
+    case Err::I2C_NACK_DATA:
+    case Err::I2C_SHORT_TRANSFER:
+    case Err::I2C_TIMEOUT:
+    case Err::I2C_BUS: return true;
+    default: return false;
+  }
+}
+
 namespace {
 
 Status admitTransfer(const Config& binding, std::uint32_t remainingMs) {
@@ -29,17 +43,8 @@ Status admitTransfer(const Config& binding, std::uint32_t remainingMs) {
 }
 
 Status normalizeCallbackStatus(Status status) {
-  switch (status.code) {
-    case Err::OK:
-    case Err::I2C_ERROR:
-    case Err::I2C_NACK:
-    case Err::I2C_NACK_ADDR:
-    case Err::I2C_NACK_DATA:
-    case Err::I2C_SHORT_TRANSFER:
-    case Err::I2C_TIMEOUT:
-    case Err::I2C_BUS: return status;
-    default: return Status::Error(Err::I2C_ERROR, "Invalid I2C callback status", status.detail);
-  }
+  if (isAttemptResult(status.code)) return status;
+  return Status::Error(Err::I2C_ERROR, "Invalid I2C callback status", status.detail);
 }
 
 template<typename Counter>

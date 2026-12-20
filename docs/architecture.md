@@ -325,8 +325,9 @@ witness with the release intent before sending the reload request.
 Recheck it when acknowledging the reply and rebuilding protected history.
 
 Only a complete locked scan of every issued word can advance the
-controller to CLEAN. A mismatch stops there. On a match, capture the
-full image and attach the ID and all data words to each issued location.
+controller to CLEAN. Capture the full image and attach the ID and all data
+words to each issued location even after a mismatch. A mismatch blocks
+reconciliation and restoration regardless of the later image.
 A failed job keeps its original outcome even if every word now matches.
 Only a successful job and a verified image can satisfy that phase of the
 reservation. A full skip uses the original power witness and a new scan.
@@ -503,8 +504,8 @@ contradicts a qualified image, even if the ID still matches. The PROGRAM
 job copies selected targets into the operation slot and shares encoding
 and masked comparison with the image API. If any selected word needs
 programming, the job writes volatile shutdown while locked and verifies
-it under the job budget. A fresh guard admits only the next unlock step
-in that slot. `SESSION_UNLOCK` and `SESSION_PROGRAM` require the active
+it under the job budget. A busy final guard requires another shutdown
+verification before unlock. `SESSION_UNLOCK` and `SESSION_PROGRAM` require the active
 token, expected phase, exact word and remaining transfer allowance.
 The transport routes both to `i2cSessionWrite`. Each location needs a
 complete unlocked idle read and consumes its selection once.

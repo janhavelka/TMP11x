@@ -292,7 +292,9 @@ SNIS236 pp.8,20–21,32–39.
    If BUSY=1, retain the read effects, renew the locked/idle `04` guard and repeat the CONFIG
    read within the deadline. After shutdown is verified, read `04` again
    immediately before unlock and require locked/idle under the same
-   ownership. Write only `04=8000` (hex), then read
+   ownership. If this final guard reports BUSY, wait for a fresh locked/idle
+   guard, verify shutdown again and repeat the final guard under the same
+   deadline. Write only `04=8000` (hex), then read
    back `04` to confirm unlock and idle before issuing a location write.
    A foreign unlock cannot be adopted. SBOS740A p.17 says applications
    must avoid conversions while unlocked. SNOSD82D p.18 and SNIS236 p.20

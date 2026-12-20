@@ -614,6 +614,11 @@ the one-based shadow index `i + 1`. Every such request requires
 Select at least one field or word. The settings-only overload
 `programPowerOnDefaults(settings, fields, out)` leaves all data unselected.
 
+For CONFIG or limit selections, admission combines the requested words
+with omitted words from a qualified image. A THERM result with signed
+TLOW above THIGH returns `INVALID_CONFIG` before I²C. Without an image,
+the owner must verify the omitted stored values. ALERT permits crossed limits.
+
 Start copies the encoded targets and returns a token without I2C. Poll
 and take the result even on failure. Blocking service drives the same
 job under `operationTimeoutMs`, takes its own result and returns the
@@ -652,6 +657,9 @@ evidence and reports possible programming before any other bus activity.
 requires the complete `ProgramPlan` for that unit and issues no callbacks.
 The saved identity group, revision validity and revision must agree with
 the raw ID. TMP116/N have no revision field and record zero with validity false.
+The unlock must report OK or a terminal transport failure from a possible
+attempt. A pre-START refusal creates no session. A record selecting CONFIG
+and both limits must satisfy the same THERM ordering as admission.
 If any word was skipped, the selected data words must agree with the
 skip decisions implied by their original shadows. Without a qualified
 image even a matching word can have been programmed.

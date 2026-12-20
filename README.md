@@ -259,7 +259,9 @@ power, and bind a clock and the optional `i2cSessionWrite` callback.
 Use `programPowerOnDefaults(settings, fields, result)` with a
 `TMP11x::SettingsField` mask and a `TMP11x::OperationResult`. Select CONFIG
 only for shutdown startup. A qualified image lets the driver skip matches.
-Without that image every selected word can consume endurance.
+When changing CONFIG or limits, the driver checks the resulting THERM
+limits against that image. Without it, verify omitted stored values yourself
+and budget a write for every selected word.
 The [offline budget check](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#programming-budget)
 compares a proposed visit with the owner's per-unit history. It can
 preview power cycles or separately authorized general-call resets.

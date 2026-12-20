@@ -498,11 +498,12 @@ class Owner:
             raise ValueError("invalid protected journal admission")
         old = previous.get(phase)
         if old and old["terminal"] is not None:
-            # Only a verified release may add post-reload trace words. This
-            # is also the only journal edit allowed after a PENDING boot.
+            # A complete locked release permits trace evidence even on mismatch.
+            # Reconciliation separately requires matching readback.
             if (self.state != "CLEAN" or intent or "release" not in old
                     or old["release"]["session"] != str(self.session)
-                    or old["reload"]["status"] != "OK" or len(old["writes"]) != len(entry["writes"])):
+                    or old["reload"]["status"] not in ("OK", "CONFIG_MISMATCH")
+                    or len(old["writes"]) != len(entry["writes"])):
                 raise ValueError("unverified protected reload")
             writes = []
             for saved, new in zip(old["writes"], entry["writes"]):

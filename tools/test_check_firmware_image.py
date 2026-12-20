@@ -310,6 +310,30 @@ class FirmwareImageTests(unittest.TestCase):
                     self.assertIn(b"build definitions", result.stderr)
                     self.assertFalse(inventory.exists())
 
+    def test_scratch_excluded_from_legacy_and_ordinary_links(self):
+        build = ROOT / "build"
+        build.mkdir(exist_ok=True)
+        with tempfile.TemporaryDirectory(dir=build) as directory:
+            image = Path(directory) / "firmware.bin"
+            receipt = image.with_name("receipt.json")
+            create = ["--record", receipt, "--address-mask", "8", "--bus-hz", "100000"]
+            for protocol, in_elf in ((1, False), (1, True), (2, True)):
+                with self.subTest(protocol=protocol, in_elf=in_elf):
+                    if protocol == 1:
+                        check = [*fixture_check(image), "--backend", "Arduino", "--profile", "address", *TRACE_ROUTES]
+                        elf = b"\x7fELFcli" + (b"scratch_write\0" if in_elf else b"")
+                        payload = fixture_application(elf, "a" * 40)[1]
+                        if not in_elf:
+                            payload.extend(b"SHADOW RAW acknowledge-traceability-loss\0")
+                        image.with_suffix(".elf").write_bytes(elf)
+                        image.write_bytes(payload + hashlib.sha256(payload).digest())
+                    else:
+                        check = [*fixture_v2(image, elf_tag=V2_TAG + b"scratch-write\0"),
+                                 "--protocol", "2", *route_options(V2_ROUTES)]
+                    result = subprocess.run([*check, *create], capture_output=True)
+                    self.assertIn(b"scratch", result.stderr)
+                    self.assertFalse(receipt.exists())
+
     def test_v2_creation_checks_linked_capabilities(self):
         build = ROOT / "build"
         build.mkdir(exist_ok=True)

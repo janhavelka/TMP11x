@@ -102,6 +102,10 @@ def _check_linked_profile(image, row, elf):
     # Power and restart controls are exclusive to the synthetic fixture.
     program = row["protocol"] == 2 and row["profile"] in PROGRAM_PROFILES
     reset = program and row["profile"] == "program-reset"
+    scratch = (b"scratch-write", b"SHADOW RAW acknowledge-traceability-loss", b"scratch_write")
+    dedicated = row["protocol"] == 2 and row["profile"] == "dedicated"
+    if not dedicated and any(marker in image or (elf is not None and marker in elf) for marker in scratch):
+        raise ValueError("firmware profile contains unselected scratch grammar")
     forbidden = (b"fixture-power-cycle", b"fixture-restart", b"--reset-pair", b"72,72,73")
     if reset:
         forbidden += (b"witnessed-power-cycle", b"general_call_reset\0", b"alert_response\0",
@@ -136,8 +140,6 @@ def _check_linked_profile(image, row, elf):
                 raise ValueError("missing direct PROGRAM boot, storage or command grammar")
             if reset and b"general-call-reset\0" in data.replace(reset_grammar + b"\0", b""):
                 raise ValueError("PROGRAM cannot include the standalone general-call command")
-            if b"scratch-write" in data or b"SHADOW RAW acknowledge-traceability-loss" in data:
-                raise ValueError("PROGRAM cannot include scratch commands")
     selected = SEGMENT_PROFILES.get(row["profile"]) if row["protocol"] == 2 else None
     for action in SEGMENT_PROFILES.values():
         if reset and action == "general-call-reset":
@@ -169,11 +171,9 @@ def _check_linked_profile(image, row, elf):
     if elf is not None and (tag not in elf or elf.count(PROFILE_TAG) != elf.count(tag)):
         raise ValueError("linked CLI profile differs between ELF and BIN")
     # A dedicated build must contain the command and its literal acknowledgement.
-    # Neither may be compiled into ordinary or retained applications.
     image = image.replace(tag, b"\0")
-    for marker in (b"scratch-write\0", b"SHADOW RAW acknowledge-traceability-loss\0", b"scratch_write\0"):
-        if (marker in image) != (row["profile"] == "dedicated"):
-            raise ValueError("scratch grammar differs from linked CLI profile")
+    if dedicated and any(marker + b"\0" not in image for marker in scratch):
+        raise ValueError("scratch grammar differs from linked CLI profile")
     commands = {"observe": ("unique-id", "adopt", "power-on-image", "compare-defaults"),
                 "volatile-cycle": ("cycle", "oneshot"), "trigger-only": ("trigger-only",),
                 "addressed-reset": ("reset", "reset-unverified"), "retained-temp": ("read-retained",)}
