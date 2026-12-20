@@ -16,10 +16,10 @@ The cooperative slot retains its terminal result until a matching take. Configur
 
 **Unattended runs, December 9–10.** Each READY soak, the COM18 watch and the COM3 one-shot soak collected 28,800 samples. The one-shot samples spanned 9 h 11 min. Both 20-iteration endurance runs restored the baseline. AVG 1 timing was inconclusive in every COM3 iteration. COM18 had one inconclusive averaging result with no recorded cause. Two firmware mismatches stopped before sensor traffic. COM18 reboot run `093250` failed and `093338` stopped before writing. A separate session verified the restored profile, but the runner still requires authorized live readback. Three MCU reboot trials passed with the sensor powered. [COM3 unattended](../hil/2026-12-10-likal-coils-u2-com3/README.md) · [COM18 unattended](../hil/2026-12-10-likal-coils-com18/README.md)
 
-**Next AgentCore run:** [Stage 63 only](README.md#running-with-agentcore). Review 3 of stage 34 ended at `05fb953` with adapter qualification still blocked.
+**Next AgentCore run:** [Stage 63 only](README.md#running-with-agentcore). Verify the final pushed SHA in CI before closing the audit. Stage 34 adapter qualification remains blocked.
 
 **Last completed stage:** 61 (CLI, HIL runner and examples).
-**Last update:** 2026-12-20. Stage 34 refreshed the [Arduino CLI links](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-20). Protocol 2 covers the stage 57–60 operations. Dedicated S3 profiles isolate scratch, programming and bus-wide actions. The accepted inventory remains v1. [Development history](../development-history.md)
+**Last update:** 2026-12-20. [Stage 63](../reports/prompt_63.md) verified the fixes in `4e1a487` locally. Dedicated S3 profiles isolate scratch, programming and bus-wide actions. The 25 protocol 2 receipts were checked in a temporary inventory. The accepted inventory remains v1. [Development history](../development-history.md)
 
 The [development history](../development-history.md) links the 49 stages
 retired on December 11 at `ba20399` and the 12 retired on December 18 at
@@ -35,7 +35,7 @@ the [stage 56 contract record](https://github.com/janhavelka/TMP11x/blob/2b07501
 | [35](35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback wall time and terminal controller quiescence after a fault remain NOT RUN residual obligations; the owner declined a logic analyzer on 2026-12-07. Stage 36 can consume the verified source. |
 | [40](40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
 | [70](70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | NOT_STARTED — requires authorized access to the stage 41 fixtures. The COM18 restoration hold remains open. |
-| [63](63_audit-59-61.md) | Audit prompts 59–61 | PARTIAL — [Three independent reviews](../reports/prompt_63.md) covered the bus, programming and runner. Exact-commit CI and clean firmware receipts remain blocked until AgentCore commits and pushes. |
+| [63](63_audit-59-61.md) | Audit prompts 59–61 | PARTIAL — [Three independent reviews and local checks](../reports/prompt_63.md) covered the bus, programming and runner. Release and UBSan each passed 83/83. All 30 links and 16 flash sets passed. Exact-commit CI, PlatformIO packing and the pinned dependency download remain blocked. |
 | [64](64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | NOT_STARTED; each campaign needs an owner grant naming the action, unit and reload path; routed and multi-responder campaigns need runner support. |
 | [65](65_audit-64.md) | Audit prompt 64 | NOT_STARTED; fixture-dependent |
 | [44](44_final-independent-audit.md) | Final independent audit | NOT_STARTED — reviews stages 56–67 and 69 and available 40/41/54/64/65/70 physical evidence; absent physical results keep the overall result PARTIAL. |

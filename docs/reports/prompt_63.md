@@ -1,12 +1,15 @@
 # Stage 63 — Audit of bus commands, EEPROM programming and the runner
 
-**PARTIAL · 2026-12-20.** Exact-commit CI is blocked. Keep stage 64 closed
-to physical trials. [Stage 68](../prompts/HANDOFFS.md) owns release preparation.
+**PARTIAL · 2026-12-20.** The review, both native suites and all 30
+firmware links passed locally. Exact-commit CI and the network-dependent
+package checks are blocked. Stage 64 still requires CI and fixture grants.
+[Stage 68](../prompts/HANDOFFS.md) owns release preparation.
 
 ## Inputs and scope
 
-Reviewed clean `main` at `ec59ccc35d2863eff03224c533dc17bbb15ba37f`,
-equal to cached `origin/main`. Read the original
+The audit started on clean `main` at `ec59ccc35d2863eff03224c533dc17bbb15ba37f`.
+Resumed at `4e1a4874af87e2b1c306e19a5bec010eb85a2b8c`, one commit ahead
+of that cached `origin/main`. Read the original
 [59](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/59_bus-level-commands.md),
 [60](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/60_eeprom-programming.md)
 and [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md)
@@ -36,8 +39,10 @@ this driver's segment admission or completion evidence.
 
 ## Independent review and fixes
 
-Three parallel read-only reviews covered separate paths. Rechecked the
-findings against source and tests on the working tree.
+Three parallel read-only reviewers repeated the traces against the fixes
+in `4e1a487`. Checked the diff, code and tests directly. The remaining
+correction was to align the [CLI contract](../prompts/CLI_CONTRACT.md)
+with the runner's evidence collection after a complete mismatch.
 
 1. **Programming trace.** The CLI requires explicit nonvolatile consent
    and traceability acknowledgement for data. The runner matches the
@@ -46,22 +51,26 @@ findings against source and tests on the working tree.
    dispatch. Flushed atomic replacement and the independent checkpoint
    preserve both charges. A crash with an outstanding intent or DISPATCH
    blocks replay. Only a committed PENDING power-cycle result can finish
-   on a fresh boot. A lost ACK at 08 keeps bit 256 issued, failed and
+   on a fresh boot. A lost ACK at `0x08` keeps mask `0x0100` issued, failed and
    ambiguous. Timed idle cannot lift the reset veto. After a witnessed
    cycle, ID, startup and locked idle precede each issued word's readback.
    Both runners stopped too early on a complete mismatch. They now capture
    the nine-word image and attach ID and all shadows to each issued write.
-   Matching or differing ambiguous readback leaves both holds and no
-   restoration. Partial readback still stops without another scan.
+   See the [serial lost ACK](../../test/test_hil_program_serial.py) and
+   [fixture mismatch](../../test/test_hil_program.py) cases.
+   Whether readback matches or differs, a lost ACK keeps both charges
+   and blocks restoration. Partial readback stops without another scan.
 2. **Bus and image trace.** ARA ends normally only on an identified
    address NACK at 0x0C with zero bytes. Data with a NACK, a mux failure
    or an opaque error leaves the scan indeterminate. Repeat, capacity and
    deadline preserve the prefix. Unclassified empty receives leave the
    adapter available. Identified timeouts and bus faults retire it.
-   General call checks every listed slot, alias and session before 00:06.
+   General call checks every listed slot, alias and session before `00:06`.
+   A foreign unlock needs a timed idle check even after an early BUSY clear.
    Any possible dispatch invalidates all listed instances, including TEMP
    selection. Aggregate ACK proves no individual reload. Retained reads
    require owned TEMP publication and use the normal read-clear path.
+   Diagnostic reads, route changes and failed transfers revoke the pointer.
    Ordinary profiles exclude destructive commands. Receipt validation
    missed scratch markers in v1 and ordinary v2 ELFs. It now checks both
    BIN and ELF outside the dedicated v2 profile. The 52 accepted v1 rows
@@ -76,14 +85,84 @@ findings against source and tests on the working tree.
 
 ## Verification
 
-Local verification is in progress under `build/63`.
+**Native PASS.** Reused the completed MinGW Release builds from the
+first session after checking the source and build logs. CMake 4.0.1,
+GCC 15.1.0, Python 3.11.5 and Doxygen 1.13.2. The second build used
+`-fsanitize=undefined -fsanitize-undefined-trap-on-error`. The interrupted
+run timed out in `firmware_image_regressions` and `hil_runner_program_reload`.
+Repeated both full suites without competing builds or timeout changes.
+
+```powershell
+ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -j 3 -O build/63/release2.log
+ctest --test-dir build/63/trap -C Release --output-on-failure --no-tests=error -j 3 -O build/63/ubsan.log
+```
+
+Both passed 83/83, including golden CLI transcripts, the runner and
+its restart, grant and budget tests, ledger checks, version, Doxygen
+and package regressions. The portable archive matched 51 files.
+Source, extracted and relocated consumers ran version 1.0.0.
+
+**Additional consumer checks.** The 111 peer files matched the local
+`0791429f8fce1170e2082f1b011456fc461318b8` archive. Configured
+`examples/shared_bus` in `build/63/peer` with `TMP11X_WITH_TMP1X2=ON`,
+`BUILD_TESTING=ON` and `FETCHCONTENT_SOURCE_DIR_TMP1X2` pointing to
+`build/p58/TMP1x2`. The Release build and CTest passed 1/1. The
+consumer reported fresh 25 °C and −1 °C results on separate routes.
+
+**Firmware PASS at `4e1a487`.** Used the [workflow](../../.github/workflows/ci.yml)
+and [IDF matrix](../../scripts/ci_idf.py) for profile names, flags, targets,
+routes, masks and rates. Ran each configure, build and check separately
+under `build/63`. The previous uncommitted source stamps were superseded.
+
+| Backend | Local commands and evidence |
+|---|---|
+| Arduino | 13/13 links. Used the [offline package settings](prompt_34.md#firmware-and-checkpoint-at-aa1737f) and `scripts/pio.cmd run -c build/y34/check.ini --disable-auto-clean -e <environment> -j 8`. Core 6.2.0, pioarduino 55.03.311, Arduino 3.3.11 and esptool 5.3.0. |
+| ESP-IDF | 17/17 links. IDF 5.5.5 at `b774170ff46c393eeb5e495ea37936038d3f4f4f`, CMake 3.30.2 and Espressif GCC 14.2.0 (20260121). Used `cmake -G "MinGW Makefiles" -S examples/esp_idf/<app> -B <out>` with the IDF target, Python and profile definitions, then `cmake --build <out> --parallel 14`. |
+
+Windows denied the initial IDF subprocess pipe. MinGW Makefiles allowed
+the native SDK links. The P4 objdump wrapper could not launch readelf.
+Verified `xespv2p2` with `riscv32-esp-elf-readelf -A` on `libriscv.a` and
+set `CMAKE_OBJDUMP` to that toolchain's `riscv32-esp-elf-objdump-xespv2p2.exe`.
+Default, direct and paired links passed with the same project sources.
+
+Used fresh directories for PROGRAM and PROGRAM reset on both backends.
+`python -B tools/check_firmware_image.py` checked all 30 applications
+and created 25 protocol 2 receipts. Imported all 25 with `--from-receipt`
+into `build/63/receipts-v2.json` using the job's declared classes.
+`python -B tools/check_fixture_flash.py` passed with and without
+`--record` on all 16 S3 flash sets. Recomputed the 30 ELF/BIN digest
+pairs against `build/63/firmware.json` and verified all 120 files listed
+in the manifests. No changes to the accepted inventory.
+
+**Package.** Managed PlatformIO 6.2.0 could not fetch the SPDX list for
+`scripts/pio.cmd pkg pack . --output build/63/TMP11x.tar.gz`. Temporary
+directory cleanup also hit WinError 5. The standalone sketch's GitHub
+dependency download was blocked. Two independent local checks passed.
+
+- `tar -czf build/63/independent.tar.gz -T build/63/exports.txt` used
+  the tracked files in the manifest export. Python 3.11.5 ran
+  `tools/check_package.py --generator "MinGW Makefiles" --archive build/63/independent.tar.gz`.
+  All 51 files matched and all three consumers passed.
+- Linked the copied S3 sketch with `scripts/pio.cmd run -d build/63/pkg -c $PWD/build/63/pkg/pinned.ini -e esp32s3dev --disable-auto-clean -j 8`.
+  Used the pinned compiler and a local Git archive of the sketch's exact
+  dependency `96634524c8e8fdbf5d974b3d6e52410600a3f426`. CI must still
+  exercise PlatformIO packing and remote acquisition.
+
+**Repository checks PASS.** Python 3.12.10 ran `scripts/check_references.py`
+(14 PDFs), `tools/check_register_ledger.py` (six maps),
+`tools/check_version_sync.py` and `scripts/check_promptset.py` (70 stages).
+Python 3.11.5 ran `scripts/test_check_references.py` (9),
+`tools/test_check_register_ledger.py` (35) and
+`scripts/test_check_promptset.py` (44). Checked the working diff and
+the cumulative changes from `ec59ccc` with `git diff --check`.
 
 ## Handoff
 
 `audit-59-61` is this report. Git fetch could not write `.git/FETCH_HEAD`.
-GitHub refused the sandbox connection for this repository and both
-siblings. Escalation requests failed. Live upstream status is unknown.
-AgentCore owns commit and push. Check all eight jobs of the
+The sandbox proxy refused GitHub connections for `git ls-remote` on all
+three repositories and `gh run list` for `4e1a487`. Requests for access
+outside the sandbox failed. Live upstream status is unknown.
+AgentCore owns commit and push. No final SHA exists yet. Check all eight jobs of the
 [workflow](../../.github/workflows/ci.yml) on its exact final SHA, including
 clean image receipts, flash sets and the pinned package sketch. Earlier
 green runs do not cover the edits. No physical fixture access, uploads,
