@@ -10,6 +10,11 @@ include the boot session ID, and PROGRAM startup rejects a transport from
 another session. The adapter now charges fractional milliseconds spent
 acquiring Wire and staging bytes before choosing an SDK timeout. The
 standalone observation helper reports possible flag loss on failed reads.
+After a transfer, a busy I²C controller or a low bus line prevents the
+Arduino example from reporting success or reusing the bus on that boot.
+
+The Windows host runner uses anonymous pipes for the compiled CLI
+fixture so it can run where named pipes are unavailable.
 
 New Arduino and native ESP-IDF S2/S3 CLI builds use protocol 2. They
 embed the selected profile, address mask, rate and route classes.

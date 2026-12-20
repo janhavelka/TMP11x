@@ -2,6 +2,7 @@
 #include <Wire.h>
 #include <esp32-hal-i2c.h>
 #include <driver/gpio.h>
+#include <hal/i2c_ll.h>
 #include <esp_app_desc.h>
 #include <esp_log.h>
 #include <esp_random.h>
@@ -114,12 +115,19 @@ static_assert(profile.validProgram(), "Select the single S3 PROGRAM target at 0x
 static_assert(profile.validFrames(), "Check dedicated CLI flag and direct S3 0x4B 100 kHz profile");
 #endif
 
-struct Clock {
+struct WireBoard {
   std::uint64_t nowUs() const { return esp_timer_get_time(); }
+  bool busIdle() const {
+    // IDF leaves both inputs enabled. Sample I2C0 and the pads without
+    // changing their routing, issuing clocks or retrying the transaction.
+    return !i2c_ll_is_bus_busy(I2C_LL_GET_HW(0)) &&
+           gpio_get_level(static_cast<gpio_num_t>(TMP11X_SCL)) &&
+           gpio_get_level(static_cast<gpio_num_t>(TMP11X_SDA));
+  }
 };
 
-Clock transferClock;
-using Transport = demo::WireTransport<TwoWire, Clock>;
+WireBoard board;
+using Transport = demo::WireTransport<TwoWire, WireBoard>;
 #if !TMP11X_CLI_DIRECT_PROGRAM
 // Wire 3.3.11 requestFrom hides timeouts and can inherit nonStop after
 // cancelled staging. Use its own I2C0 HAL directly for receive-only frames.
@@ -181,7 +189,7 @@ void setup() {
   tmp11x_cli::runProgram(profile, TMP11X_SOURCE_REVISION,
       [](std::uint8_t, std::uint32_t hz, std::uint64_t session, tmp11x_example::BusFrames frames) -> Transport* {
         if (!demo::beginOwnedWire(Wire, i2cIsInit(0), TMP11X_SDA, TMP11X_SCL, hz)) return nullptr;
-        static Transport bus(Wire, transferClock, hz, session, frames);
+        static Transport bus(Wire, board, hz, session, frames);
         return &bus;
       });
 #else
@@ -197,7 +205,7 @@ void setup() {
   std::uint64_t session{};
   esp_fill_random(&session, sizeof(session));
   if (!session) return;  // Zero belongs to the bootstrap request. Leave Wire closed.
-  static Transport bus(Wire, transferClock, profile.hz, session, profile.frames, receiveOnly);
+  static Transport bus(Wire, board, profile.hz, session, profile.frames, receiveOnly);
   tmp11x_cli::formatImageDigest(esp_app_get_description()->app_elf_sha256, imageId);
   auto platform = profile.platform();
   platform.session = bus.snapshot().session;

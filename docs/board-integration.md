@@ -306,6 +306,9 @@ for the other address and reads only IDs, one transaction at a time.
 Use `bind TMP117 0x49` to select the second TMP117 and repeat the observation
 sequence. Binding issues no transfer. For a standalone application, give
 each instance its own `Config` with the same `i2cUser` and 1,000 ms timeout.
+Share one `WireTransport` for the whole boot. Its board argument supplies
+monotonic `nowUs()` and a passive `busIdle()` check for the same controller
+and pins as Wire. See [WireBoard](../examples/arduino/main.cpp).
 Set the model and address before calling `Transport::configure` on each
 binding. This selects the matching write callbacks. Keep any external mux
 selection and transfer under one owner, count the selection separately
@@ -315,9 +318,17 @@ USB output advances only by the acknowledged byte count. Check record
 sequence and checksum across disconnects. [Protocol](cli-protocol.md) and
 [Firmware image handoff](firmware-cli-handoff.md)
 
-If an addressed Wire transfer fails after dispatch or reaches its deadline, both addresses
-refuse later calls for that boot. Reads return `I2C_BUS` and writes return
-`I2C_NOT_STARTED`. Wire gives the SDK the
+After each dispatch, the example samples the I²C0 busy bit and requires
+SCL and SDA high. If this check fails after an apparent success, the
+callback returns `I2C_BUS` or `I2C_TIMEOUT` at expiry. A combined
+read leaves the caller's word unchanged. A dispatched write may have
+taken effect. A busy bus also stops reuse
+after an unclassified alert-response failure. The check issues no I²C
+traffic and its time counts against the callback deadline.
+
+If an addressed Wire transfer fails after dispatch or reaches its deadline,
+both addresses refuse later calls for that boot. Reads return `I2C_BUS`
+and writes return `I2C_NOT_STARTED`. Wire gives the SDK the
 same buffers at both addresses, and post-fault controller quiescence is
 unverified. A short TX or expired budget during staging releases ownership
 before dispatch, so another call can use the bus. A write refused during
@@ -333,8 +344,10 @@ across SDK waits, possible bus clears and cleanup. Its callback cap is
 whole milliseconds at entry and again after locking and staging. At
 100 kHz each check needs at least 132 ms for a write or 138 ms for a
 combined read. At 1 kHz on S3 the minima rise to 414 and 678 ms.
-The SDK can clear the bus twice during one call. The adapter never retries.
-The [timing calculation](reports/prompt_34.md#protocol-2-recheck)
+The SDK can start two bus clears during one call. The adapter reserves
+51 ms for each and never retries. On both targets the pinned SDK lacks
+a working clear-completion test. A single idle sample cannot rule out
+later pulses. The [timing calculation](reports/prompt_34.md#controller-state-after-dispatch)
 depends on allowances for setup, recovery, scheduling and return.
 Hard wall-time and controller-idle evidence after a fault remain open.
 The sensor's 20–40 ms line-held timeout has a separate electrical meaning.

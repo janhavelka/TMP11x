@@ -126,7 +126,9 @@ after a failed CONFIG or TEMP read.
 An existing controller or clock mismatch prevents binding and withholds
 the boot counters. Native tests check the session ID, both addresses, zero
 sensor data writes at boot and refusal at either address after a dispatched
-register fault. The SDK's hard wall-time limit, controller quiescence
+register fault. The [final bus check](reports/prompt_34.md#controller-state-after-dispatch)
+rejects an apparent success if I²C0 is busy or SDA or SCL is low.
+The SDK's hard wall-time limit, controller quiescence
 after faults, board waveforms and thermal accuracy remain
 open. [Adapter evidence](reports/prompt_34.md), [Arduino wiring](board-integration.md#arduino-observation-example).
 

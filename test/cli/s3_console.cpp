@@ -117,6 +117,7 @@ struct Backend {
     return ++b.tick;
   }
   std::uint64_t nowUs() const { return std::uint64_t{tick} * 1000; }
+  bool busIdle() const { return true; }
   Status select(std::uint8_t addr, std::uint32_t, tmp11x_idf::Attempts&, Handle& h) {
     CHECK(addr == 75 || (resetProfile && addr == 0));
     h = addr;

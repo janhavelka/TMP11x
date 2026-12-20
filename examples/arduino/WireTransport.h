@@ -77,8 +77,12 @@ constexpr bool clockSupported(std::uint32_t hz) {
 // semaphore per operation, one event and one NACK wait (strict >). The longest
 // path includes the pre-clear at 687 and the NACK clear at 602. A hardware
 // timeout at 554 returns early. The error reset at 1036 performs no clear.
+// Reserve the full 50 ms plus one tick for each clear. The S2/S3 LL completion
+// predicates actually return false unconditionally, so the SDK does not
+// wait for the recovery pulses to finish. This reserve cannot prove idle.
+inline constexpr std::uint32_t clearReserveMs = (sdkTicks(50) + 1) * tickMs;
 inline constexpr std::uint32_t fixedMs = setupMs + recoveryMs + scheduleMs + cleanupMs +
-    2 * (sdkTicks(50) + 1) * tickMs + tickMs;
+    2 * clearReserveMs + tickMs;
 
 constexpr std::uint16_t timeoutFor(std::uint64_t remainingMs, std::uint32_t sclHz, bool read) {
   if (!clockSupported(sclHz) || remainingMs <= fixedMs) return 0;
@@ -110,17 +114,18 @@ bool beginOwnedWire(Wire& wire, bool alreadyStarted, int sda, int scl, std::uint
 }
 
 /// One task exclusively owns the Wire master and its HAL/IDF controller.
-/// Both addresses share this object for the boot. Clock::nowUs() supplies
+/// Both addresses share this object for the boot. Board::nowUs() supplies
 /// monotonic 64-bit microseconds, including lock, staging and cleanup time.
+/// Board::busIdle() samples the controller and both lines without waiting.
 /// No route transfer, callback reentry or competing Wire users are permitted.
-template<class Wire, class Clock>
+template<class Wire, class Board>
 class WireTransport {
  public:
   using Receive = TMP11x::Status (*)(Wire&, std::uint8_t, std::uint8_t*, std::size_t,
                                      std::size_t&, std::uint16_t);
-  WireTransport(Wire& wire, Clock& clock, std::uint32_t sclHz, std::uint64_t session,
+  WireTransport(Wire& wire, Board& board, std::uint32_t sclHz, std::uint64_t session,
                 tmp11x_example::BusFrames enabled = {}, Receive read = nullptr)
-      : wire_(wire), clock_(clock), sclHz_(sclHz), enabled_(enabled), read_(read), counts_{session} {}
+      : wire_(wire), board_(board), sclHz_(sclHz), enabled_(enabled), read_(read), counts_{session} {}
   WireTransport(const WireTransport&) = delete;
   WireTransport& operator=(const WireTransport&) = delete;
 
@@ -144,7 +149,7 @@ class WireTransport {
     auto* bus = static_cast<WireTransport*>(user);
     if (!bus || !bus->enabled_.generalCallReset || address != 0 || !tx || len != 1 || tx[0] != 6)
       return Status::Error(Err::I2C_NOT_STARTED, "Refused Wire general call");
-    return bus->transfer(address, tx, len, nullptr, bus->clock_.nowUs(), ms);
+    return bus->transfer(address, tx, len, nullptr, bus->board_.nowUs(), ms);
   }
 
   static TMP11x::Status receive(std::uint8_t address, std::uint8_t* rx, std::size_t len,
@@ -160,7 +165,7 @@ class WireTransport {
                               std::uint32_t timeoutMs, void* user) {
     if (!user) return invalidFrame();
     auto& bus = *static_cast<WireTransport*>(user);
-    const auto start = bus.clock_.nowUs();
+    const auto start = bus.board_.nowUs();
     if (!tx || txLen != 3 || !TMP11x::isValidAddress(address)) return invalidFrame();
     if (!bus.enabled_.allowsWrite(kind)) return Status::Error(Err::I2C_NOT_STARTED, "Write class disabled");
     if (!tmp11x_example::writable<model, kind>(tx)) return invalidFrame();
@@ -172,7 +177,7 @@ class WireTransport {
                                   std::uint8_t* rx, std::size_t rxLen, std::uint32_t timeoutMs, void* user) {
     if (!user) return invalidFrame();
     auto& bus = *static_cast<WireTransport*>(user);
-    const auto start = bus.clock_.nowUs();
+    const auto start = bus.board_.nowUs();
     if (!tx || txLen != 1 || !rx || rxLen != 2 || !TMP11x::isValidAddress(address) ||
         !tmp11x_example::readable<model>(tx[0])) {
       return invalidFrame();
@@ -184,7 +189,7 @@ class WireTransport {
   using Status = TMP11x::Status;
   using Err = TMP11x::Err;
   Wire& wire_;
-  Clock& clock_;
+  Board& board_;
   const std::uint32_t sclHz_;
   const tmp11x_example::BusFrames enabled_;
   const Receive read_;
@@ -216,13 +221,25 @@ class WireTransport {
   // can take the last complete millisecond needed by the backend.
   std::uint64_t remainingUs(std::uint64_t startUs, std::uint32_t budgetMs) {
     const auto budgetUs = std::uint64_t{budgetMs} * 1000;
-    const auto elapsedUs = clock_.nowUs() - startUs;
+    const auto elapsedUs = board_.nowUs() - startUs;
     return elapsedUs < budgetUs ? budgetUs - elapsedUs : 0;
+  }
+
+  // Sample only after dispatch and include its cost in the deadline check.
+  // Busy is positive evidence against completion, even after an apparent
+  // success or an ambiguous alert NACK. An idle sample cannot rule out late edges.
+  Status finish(Status status, std::uint64_t start, std::uint32_t ms, bool alert) {
+    if (!board_.busIdle() && !tmp11x_example::retireAfterTransfer(alert, status))
+      status = Status::Error(Err::I2C_BUS, "Wire bus busy after transfer", status.detail);
+    if (!remainingUs(start, ms))
+      status = Status::Error(Err::I2C_TIMEOUT, "Wire callback deadline reached", status.detail);
+    retired_ = tmp11x_example::retireAfterTransfer(alert, status);
+    return status;
   }
 
   Status receiveOnly(std::uint8_t address, std::uint8_t* rx, std::size_t len, std::size_t& received,
                      std::uint32_t ms) {
-    const auto start = clock_.nowUs();
+    const auto start = board_.nowUs();
     if (retired_) return Status::Error(Err::I2C_BUS, "Wire bus retired after transfer fault");
     // The full repeated-START read allowance covers either shorter receive.
     const auto timeout = wireTiming::timeoutFor(remainingUs(start, ms) / 1000, sclHz_, true);
@@ -235,10 +252,7 @@ class WireTransport {
     std::copy_n(storage, std::min(received, len), rx);
     if (status.ok() && received != len)
       status = Status::Error(Err::I2C_SHORT_TRANSFER, "Incomplete Wire receive");
-    if (!remainingUs(start, ms))
-      status = Status::Error(Err::I2C_TIMEOUT, "Wire receive deadline reached", status.detail);
-    retired_ = tmp11x_example::retireAfterTransfer(alert, status);
-    return status;
+    return finish(status, start, ms, alert);
   }
 
   Status readWord(std::uint8_t address, std::uint8_t* word) {
@@ -294,22 +308,21 @@ class WireTransport {
     }
     std::uint8_t word[2]{};
     auto result = prepare(address, tx, txLen, rx != nullptr, start, budgetMs);
-    const bool dispatched = result.ok();
-    if (dispatched) {
-      if (rx) result = readWord(address, word);
-      else {
-        counts_.increment(counts_.dataWrites);
-        if (address == 0) counts_.increment(counts_.generalCalls);
-        result = wireResult(wire_.endTransmission(true));
-      }
+    if (!result.ok()) {
+      if (!remainingUs(start, budgetMs))
+        result = Status::Error(Err::I2C_TIMEOUT, "Wire staging deadline reached", result.detail);
+      if (!rx) result.code = Err::I2C_NOT_STARTED;
+      return result;
     }
-    if (!remainingUs(start, budgetMs)) {
-      result = Status::Error(Err::I2C_TIMEOUT, "Wire callback deadline reached", result.detail);
+    if (rx) result = readWord(address, word);
+    else {
+      counts_.increment(counts_.dataWrites);
+      if (address == 0) counts_.increment(counts_.generalCalls);
+      result = wireResult(wire_.endTransmission(true));
     }
-    if (!rx && !dispatched) result.code = Err::I2C_NOT_STARTED;
     // Both addresses share Wire's SDK buffers. A fault after dispatch leaves
     // controller quiescence uncertain, so neither address can reuse them.
-    retired_ = dispatched && !result.ok();
+    result = finish(result, start, budgetMs, false);
     if (result.ok() && rx) {
       rx[0] = word[0];
       rx[1] = word[1];

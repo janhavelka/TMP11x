@@ -1,6 +1,6 @@
 # Prompt 34 — Arduino adapters and observation example
 
-**Current status — PARTIAL.** See the [latest review and verification](#flash-pin-and-observation-review)
+**Current status — PARTIAL.** See the [latest review and verification](#controller-state-after-dispatch)
 for the CLI builds, host tests and outstanding timing evidence.
 
 ## Phase a — Brief and baseline
@@ -258,13 +258,15 @@ IDF lines 533–613, 679–737 and 1007–1038 give the following path bounds
 in 1 ms ticks. The maximum row for each frame includes the optional
 pre-clear. The single-chunk command counts follow lines 180–529 and
 1274–1336. Each strict `>` loop adds a tick. The two clear opportunities
-at 554 and 602 are mutually exclusive. Either can follow 687. A clear
-uses the fixed 50 ms setting at lines 51 and 95–103. The final error
-reset uses `clear_bus=false`. The driver performs no retry.
+at 554 and 602 are mutually exclusive. Either can follow 687. Reserve
+the fixed 50 ms setting at lines 51 and 95–103 plus one tick per clear.
+The [target-specific check](#controller-state-after-dispatch) below
+corrects the earlier assumption that both boards poll for completion.
+The final error reset uses `clear_bus=false`. The driver performs no retry.
 
-| Synchronous path | Upper bound on timed waits before reserves |
+| Synchronous path | Timed waits including clear reserves, before other costs |
 |---|---|
-| Lock timeout or failed pre-clear | `t + 51` |
+| Lock timeout | `t` |
 | Command timeout including possible hardware reset | `(1 + commands)t + 2 × 51` |
 | Completion or event timeout | `(1 + commands + 1)t + 51` |
 | NACK and busy through reset | `(1 + commands + 1)t + (t + 1) + 2 × 51` |
@@ -603,3 +605,127 @@ analyzer capture was available for S2/S3 timing and controller activity
 after a fault. The [remaining verification](#admission-and-remaining-qualification)
 belongs to stage 34. No upload, physical I/O, accepted inventory change
 or deliberate remote CI run.
+
+## Controller state after dispatch
+
+**PARTIAL, 2026-12-20.** Reviewed the four commits from `68badee` to
+`8a7a425d65b4bcc226b0e79313f11ecfa3dab993` and the existing CLI.
+The checkout was clean on entry. Local `main` was four commits ahead
+of cached `origin/main`. The sandbox denied the fetch write and blocked
+GitHub access for this project and both siblings. The escalation service
+rejected the requests. Live upstream status is unknown. AgentCore owns
+the commit and push.
+
+Rechecked the [inputs](#inputs-checked-at-this-revision) and archived
+27, 30, 33, 51 and 52 reports. The [December 19 source list](#inputs-and-scope)
+still applies. TMP1x2 and TCA9548A were clean at the same two revisions.
+Used the pinned TI PDFs for the cited pin, bus timing and read-clear
+sections, including SNIS236 p. 9. The local IDF checkout contains
+unrelated edits. Used its Git objects at `b774170ff46` and the actual
+Arduino 3.3.11 packaged target headers, libraries and linked ELFs.
+
+### Clear and completion evidence
+
+IDF `i2c_master.c:91–105` requests nine SCL pulses, reads the tick
+counter and tests `i2c_ll_master_is_bus_clear_done`. In the packaged
+`hal/i2c_ll.h` this predicate returns constant false on S2 (line 700)
+and S3 (824). The generic strict-`>` loop therefore executes zero times.
+The two default ELFs confirm this with the target `objdump -dC`. In
+`s_i2c_hw_fsm_reset` the tick call at `0x400badea` on S2 leads directly
+to return. On S3 the call at `0x42032bba` leads to a controller update
+and return. Neither polls clear completion. The
+[admission policy](#admission-and-remaining-qualification) still charges
+both possible clears at 51 ms each. A reserved interval gives no
+evidence that the final recovery pulse or STOP has occurred.
+
+The [Arduino board owner](../../examples/arduino/main.cpp) now checks
+I²C0 BUS_BUSY and the SCL and SDA inputs after each dispatch. See
+`i2c_ll.h:494` on S2 and `:575` on S3 and `i2c_common.c:336,350` for
+input enable. Both linked `WireTransport::finish` functions include
+the two GPIO reads before the final clock check. No extra bus traffic,
+retry or polling delay. [WireTransport](../../examples/arduino/WireTransport.h)
+rejects an apparent success on a busy bus, preserves failed-register
+detail and retires the controller for both addresses. An ambiguous
+alert-response failure also retires it if the bus is visibly busy.
+Receive-only calls still report their actual byte count.
+
+**Qualification remains BLOCKED.** The checks detect observed activity.
+An idle sample cannot exclude later activity. The pinned runtime still
+lacks hard bounds for first-use allocation, lock delay, scheduling and
+return. No original fixture grant or S2/S3 timing captures were available.
+The [remaining measurements](#admission-and-remaining-qualification)
+are unchanged. No physical I/O, upload or deliberate remote CI run.
+
+### Firmware verification on December 20
+
+The [firmware handoff](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-20)
+records all 13 full links for the updated `arduino-adapter-source`.
+Managed PlatformIO Core 6.2.0 selected pioarduino 55.03.311, Arduino and
+Wire 3.3.11, core libs 5.5.5+`b774170ff46`, Xtensa GCC 14.2.0+20260121
+and esptool 5.3.0. Used [the offline environment and compiler override](#local-link-commands-and-results)
+with a fresh directory per build and the same default, boundary and
+PROGRAM options. The remaining profiles used the Arduino
+[workflow](../../.github/workflows/ci.yml) source flags. Each invocation
+ran separately. The default profile uses `standard` as its directory prefix.
+
+```powershell
+$env:PLATFORMIO_BUILD_DIR = "$PWD/build/w34/$kind-$target"
+.\scripts\pio.cmd run -c build/w34/check.ini --disable-auto-clean -e $target -j 6 2>&1 | Tee-Object -FilePath build/w34/$kind-$target.log
+python -B build/w34/verify.py --handoff
+```
+
+**PASS.** The local verifier checked 28 project objects per build
+(30 for PROGRAM), target, profile, route classes, CLI markers, dirty
+revision, linked descriptor, ELF and BIN hashes, trailer and all
+26 handoff digests. These local links refresh `arduino-build-record`.
+No image was admitted for fixture use.
+
+### Host verification on December 20
+
+The incoming `8a7a425` changes the [compiled fixture runner](../../tools/hil_tmp11x_runner.py)
+on Windows to use anonymous subprocess pipes. Retained it and its
+[binary, backpressure, overlong line and exit tests](../../test/test_hil_runner.py).
+This removes the named-pipe dependency that blocked 15 suites on
+December 19. The serial path and fixture deadlines are unchanged.
+The [MinGW Release configuration and temporary paths](#full-host-run)
+in `build/h34` used CMake/CTest 4.0.1, GCC 15.1.0, Python 3.11.5 and
+Doxygen 1.13.2. The first full run passed 83/83. Rebuilt the affected
+targets and ran these checks after adding the bus sample.
+
+```powershell
+cmake --build build/h34 --config Release --parallel 6
+ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -R '^(arduino_adapter|diagnostics|measurement_jobs|register_transport|sync_api|cli_direct_program|cli_program_reset|cli_operations|cli_parser|cli_ara|cli_broadcast|cli_scratch)_cpp$'
+g++ -std=c++17 -Wall -Wextra -Wpedantic -Werror -fsanitize=undefined -fsanitize-undefined-trap-on-error -Iinclude test/test_arduino_adapter.cpp test/test_arduino_wire.cpp test/support/FakeTmp11xDevice.cpp build/h34/libTMP11x.a -o build/w34/adapter.exe
+.\build\w34\adapter.exe
+g++ -std=c++17 -Wall -Wextra -Werror -Ibuild/w34 -Ibuild/v34/pair -Ibuild/v34 -Ibuild/p34r/boot -Ibuild/p34-cache/packages/framework-arduinoespressif32-libs/esp32s3/include/soc/esp32s3/include -I. -Iinclude -Itest -Iexamples/common build/w34/boot.cpp build/h34/libtmp11x_cli.a build/h34/libTMP11x.a -o build/w34/boot.exe
+.\build\w34\boot.exe $mode
+ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -j 2
+```
+
+**PASS, 12/12 focused cases and adapter UBSan traps.** The
+[Wire tests](../../test/test_arduino_wire.cpp) cover late writes to
+private receive storage, shared retirement across optional frames and
+the new `checkBusAfterDispatch` cases. They check apparent success,
+preserved error detail, no sample on rejected staging, a late sample
+and a busy bus on the alert path.
+
+The local entry point simulation passed `normal`, `short`, `busy`,
+`wrong`, `zero`, `two`, `controller`, `scl` and `sda` separately.
+Simulating BUS_BUSY or either low input at CONFIG gave `I2C_BUS`,
+possible flag loss `0xE000`, two pointer/read attempts, zero data
+writes and no further dispatch after the fault cleared. The two
+compatible sensors produced six reads with zero data writes.
+
+**Final Release run — PASS, 83/83 in 347.43 s.** This includes all
+15 formerly blocked host fixtures, package consumers, Doxygen, firmware
+image checks, version checks and the register ledger. The separate
+`ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -R '^doxygen_public$'`
+also passed after the board guide update.
+
+All commands in the [local checkpoint table](#checkpoint) passed
+again with Python 3.12.10, Python 3.11.5 for the regression scripts
+and Git 2.52.0.windows.1. Results include 14 PDF hashes, six register
+maps, 70 stages, 42 promptset tests, nine reference tests and 35
+ledger tests. Reviewed the working diff and empty staged diff.
+`git diff --check 68badee` passed across the complete change.
+No commit or push in this session.

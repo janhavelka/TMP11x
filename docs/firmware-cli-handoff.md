@@ -51,6 +51,31 @@ record. A later boot starts a separate history.
 
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
 
+## Local Arduino links on 2026-12-20
+
+The [controller check](reports/prompt_34.md#controller-state-after-dispatch)
+is linked in all 13 Arduino profiles. These protocol 2 images use library
+1.0.0 and source stamp `8a7a425d65b4bcc226b0e79313f11ecfa3dab993-dirty`.
+The local checks cover image integrity, the shared CLI and the compiled
+routes. The accepted inventory remains unchanged. Controller timing and
+bus activity after a fault still need physical verification.
+
+| PlatformIO target and profile | Rate and address | BIN bytes | ELF SHA-256 (build ID) | Application BIN SHA-256 |
+|---|---|---:|---|---|
+| esp32s2dev default | 100 kHz, 0x48 | 397424 | `2b4507f095c9a919341ae5a988f98237471fdb46712e78762bfe2fd6c68856f2` | `811e38602a132d08b65df9ec05f862208d0eb162b62b80145495e8878fb4fddf` |
+| esp32s2dev boundary | 39,063 Hz, 0x4B | 397440 | `a35978de107ca50a2071a96e9793d80ddd435331c2c6903061a777a6cde5bdcb` | `f6bce716f0d8c5f5673accf4f0ecaa1e97bd30cdea29ce4fd887f92d6864972c` |
+| esp32s2dev bench | 400 kHz, 0x4B | 397440 | `a6194bc389dddad0f1f8cfa2865aca3c3ec53509686b7175ee049a2de6c9d4b1` | `b51990c480889f991d873bfae7f29edec354fdf8dcc9a0c825702801b1e1c367` |
+| esp32s3dev default | 100 kHz, 0x48 | 402192 | `07066e3b4030c89afbc8f6cd2b813a89e6f7ead62ff12a25dda682afe91b222b` | `08121608d84122fd01a2b21f4722b0f822f752a05ce7c4e6ebf97bf0a8043723` |
+| esp32s3dev boundary | 1 kHz, 0x48 and 0x49 | 402192 | `0932118d9e58c13980077ad5b05230a59653218f6d24fb83a9a864d3fcb93c14` | `f016759720756388f3db5aabda52717a426568b2dcbda6668114b89c84f732ee` |
+| esp32s3fixture bench | 400 kHz, 0x4B | 402192 | `87d7de10bcec09d3b60d29dd153ee09c4815eca7a2b4bf1633fb41aa36629a44` | `7c84a97d9da88fdcfea849044b42c5f00c02712d1dbafc331555f58653a90ab7` |
+| esp32s3fixture address | 100 kHz, 0x4B | 402192 | `e4ad42e75366185854eb60f9e8569430983148c586d5fa7da7cf3a17624b7c48` | `8ac7cd8c668928f61020e59e35bd0185dff12f69919fbe884265b5b3f9b6d652` |
+| esp32s3fixture retained | 100 kHz, 0x4B | 402192 | `d8557b5b8bf699239d2cc7c54a2b0502ebcf6c586f84ea5f8aaa90fc16a63e2a` | `cdd989664af7eb327dbcfef4dcaf29400981aaf4d5c815c5de0c49019a6b5181` |
+| esp32s3fixture dedicated | 100 kHz, 0x4B | 404016 | `9a50d2ff573d1e62893983806dd4f6e4bd7c29b69cf1828d034028920451afbb` | `7e39cc70756e854c2a27c5df623905dd5682b3b021b1e6002e01cc4f5a4e2efe` |
+| esp32s3fixture broadcast | 100 kHz, 0x4B | 403856 | `a08fc84520d7755398411b494f8a2fe6c6614a107acee9b7fc079f8ddaa2c0e0` | `3c6b00121ce24cbbb1ba0f2a26c8d3736b5a7462c02d2859efdaed242e11e056` |
+| esp32s3fixture ara | 100 kHz, 0x4B | 405184 | `c0827270b44aa198ad3b5333023a0891378dd1cd2288eafd3d1ea6a8f6f2093e` | `583f5882e4d262a83d7c7148cc060cf00a10ba1d16872f83d6e5e952a018cd81` |
+| esp32s3program program | 100 kHz, 0x4B | 391648 | `37b2910ddea4c2d9a406269d7fbcbc8eedba6c220cead6cc9b46ee2cb33c9104` | `cc263d2cd5b9f6097e505a819412cae7ced21d8a0aecfdc08a80e8070a8f6b7b` |
+| esp32s3programreset program-reset | 100 kHz, 0x4B | 393520 | `045fa66450350e97423e2e45afe71d62b98a11a17e6049bb1531fb0aac4b1759` | `bdfbda2024d13bd87c6cc1c8b5e6812abefac4bca175631e155f5e3d3e8611ce` |
+
 ## Local Arduino links on 2026-12-19
 
 The [flash pin and observation review](reports/prompt_34.md#flash-pin-and-observation-review)

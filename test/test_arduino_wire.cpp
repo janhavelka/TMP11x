@@ -22,7 +22,14 @@ using TMP11x::Status;
 
 struct Clock {
   std::uint64_t us = 0;
+  std::uint32_t sampleUs = 0, samples = 0;
+  bool idle = true;
   std::uint64_t nowUs() const { return us; }
+  bool busIdle() {
+    ++samples;
+    us += sampleUs;
+    return idle;
+  }
 };
 
 struct WireDouble {
@@ -570,6 +577,50 @@ void faultRetiresSharedController() {
   CHECK(counts.reads == 1 && counts.pointerWrites == 1 && !counts.dataWrites);
   CHECK(!counts.generalCalls && !counts.alertResponses && !counts.retainedReads);
 }
+
+void checkBusAfterDispatch() {
+  Fixture read;
+  read.clock.idle = false;
+  CHECK(read.read(137).is(Err::I2C_TIMEOUT) && read.clock.samples == 0);
+  read.wire.txCapacity = 0;
+  CHECK(read.write().is(Err::I2C_NOT_STARTED) && read.clock.samples == 0);
+  read.wire.txCapacity = 3;
+  CHECK(read.read().is(Err::I2C_BUS));
+  CHECK(read.rx[0] == 0xA1 && read.rx[1] == 0xB2);
+  read.clock.idle = true;
+  read.checkRetired();
+  CHECK(read.clock.samples == 1 && read.adapter.snapshot().reads == 1);
+
+  Fixture write;
+  write.clock.idle = false;
+  CHECK(write.write().is(Err::I2C_BUS) && write.adapter.snapshot().dataWrites == 1);
+  write.checkRetired();
+
+  Fixture failed;
+  failed.clock.idle = false;
+  failed.wire.code = 2;
+  const auto error = failed.write();
+  CHECK(error.is(Err::I2C_ERROR) && error.detail == 2 && failed.clock.samples == 1);
+  failed.checkRetired();
+
+  Fixture late;
+  late.wire.dispatchUs = 137999;
+  late.clock.sampleUs = 1;
+  CHECK(late.read(138).is(Err::I2C_TIMEOUT) && late.rx[0] == 0xA1);
+  late.checkRetired();
+
+  // An ambiguous empty alert scan can normally leave the bus available.
+  // A busy controller or a line still held low disallows that exception.
+  Fixture alert({false, true, false});
+  alert.wire.halResult = Status::Error(Err::I2C_ERROR, "Unclassified receive", 259);
+  alert.wire.rxCount = 0;
+  alert.clock.idle = false;
+  std::size_t count = 1;
+  const auto result = alert.words.i2cReceive(0x0C, alert.rx.data(), 1, count, 1000, &alert.adapter);
+  CHECK(result.is(Err::I2C_BUS) && result.detail == 259 && !count);
+  CHECK(alert.clock.samples == 1 && alert.adapter.snapshot().alertResponses == 1);
+  alert.checkRetired();
+}
 }  // namespace
 
 void testArduinoWire() {
@@ -586,4 +637,5 @@ void testArduinoWire() {
   elapsedBudgetAndCleanup();
   diagnosticAttemptsFromBoot();
   faultRetiresSharedController();
+  checkBusAfterDispatch();
 }
