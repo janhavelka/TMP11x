@@ -1,0 +1,20 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261221\\2026-12-21-likal-coils-u2-com3\\214841-9c949828ee2e",
+  "artifact_location": ".",
+  "external": {
+    "transcript.jsonl": {
+      "bytes": 1113796,
+      "sha256": "f9f9c9fde7639302ceaa29ec11d3dc4149ba6460ba41e22ff99dfdb7bf584d39"
+    }
+  },
+  "sha256": {
+    "baseline-jobs.json": "bcf19d71c4f0151eb67fbb21b2189f7ccb439e4dc3ce606391f5aaae3cb974a4",
+    "baseline-limits.json": "96fea9921a27eefeb7b5372aaffb53748339fbfcdd264bf0aecc4b23eca1a32b",
+    "baseline-mode.json": "ef308375156a703d4ef91562b2c7450620fe423f12dc6840ccc7eeecc9a6039a",
+    "baseline-offset.json": "f46c232af19a1fe4f52209086f10e8bbf419d945cd57cf220fe85d51888b3603",
+    "baseline-recover.json": "61de7bb8335f05848a82cbc520812cd03a8ad66dc826c956f25a3759874ae581",
+    "baseline.json": "b851bcd1a468cde26fc827ae7c059095269af44e6c76ac652feca5f57feecede",
+    "restoration.json": "2a04a93def014b06db6d3c8d73b05253328b865bf3bc8bfaab51edadf4a1dfc0",
+    "summary.json": "202a3d005fe6415de2975ecbd50379e414e732d697786cfaf13005943f5c70d0"
+  }
+}

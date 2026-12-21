@@ -1,0 +1,28 @@
+{
+  "grant_sha256": "e7ba76883c4dee7758fa573205853c66cee0a082b2ca989adf00572d94d89128",
+  "scope": {
+    "fixture": "likal-coils-u2-com3",
+    "port": "COM3",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "exclusive": "yes",
+    "campaigns": [
+      "observe",
+      "volatile",
+      "volatile-cycle"
+    ]
+  },
+  "bus_hz": 400000,
+  "poll_ready": false,
+  "trial_cycle": 5,
+  "note": "Owner confirmed exclusive COM3 Likal_coils U2 TMP117 at 0x4B on 2026-12-21, with firmware backup, qualified uploads and restoration. CONFIG and TEMP may consume flags. Reversible settings with baseline restoration only. No EEPROM writes, other addresses or bus-wide operations. Direct SDA8 SCL9 up to 400 kHz. Selection: --trial-cycle 5 --campaign mode,limits,offset,recover,jobs",
+  "campaign": [
+    "mode",
+    "limits",
+    "offset",
+    "recover",
+    "jobs"
+  ]
+}

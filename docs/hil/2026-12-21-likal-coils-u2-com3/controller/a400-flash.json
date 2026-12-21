@@ -1,0 +1,47 @@
+{
+  "command": [
+    "C:/esp/v5.5.5/tools/python_env/idf5.5_py3.12_env/Scripts/python.exe",
+    "-m",
+    "esptool",
+    "--chip",
+    "esp32s3",
+    "-p",
+    "COM3",
+    "-b",
+    "460800",
+    "--after",
+    "watchdog_reset",
+    "write_flash",
+    "--flash_mode",
+    "keep",
+    "--flash_freq",
+    "keep",
+    "--flash_size",
+    "keep",
+    "0x0",
+    "C:\\Users\\Honza\\agent-loop-logs\\TMP11x\\firmware\\stage69\\47de01bbf27e56115a9bc16c66d6ec6cc711f695\\Arduino\\bench\\bootloader.bin",
+    "0x8000",
+    "C:\\Users\\Honza\\agent-loop-logs\\TMP11x\\firmware\\stage69\\47de01bbf27e56115a9bc16c66d6ec6cc711f695\\Arduino\\bench\\partitions.bin",
+    "0xe000",
+    "C:\\Users\\Honza\\agent-loop-logs\\TMP11x\\firmware\\stage69\\47de01bbf27e56115a9bc16c66d6ec6cc711f695\\Arduino\\bench\\boot_app0.bin",
+    "0x10000",
+    "C:\\Users\\Honza\\agent-loop-logs\\TMP11x\\firmware\\stage69\\47de01bbf27e56115a9bc16c66d6ec6cc711f695\\Arduino\\bench\\firmware.bin"
+  ],
+  "manifest": "b557f5e2c2a32691f7608b099ca6c18d623781fe2db7b81be80de35b3b9eea0d",
+  "application": {
+    "source": "47de01bbf27e56115a9bc16c66d6ec6cc711f695",
+    "target": "esp32s3",
+    "protocol": 1,
+    "elf_sha256": "b6586f443c81c7f3d8ae23aa3d8ce6e660bb2396bdbac181a3892b0fe7d2ed32",
+    "bin_sha256": "9cdad4de0805b718a552efac28d61474b9a82c41779870b769b6c7dbe0709cc6",
+    "backend": "Arduino",
+    "profile": "bench",
+    "bus_hz": 400000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle",
+      "trace"
+    ]
+  }
+}

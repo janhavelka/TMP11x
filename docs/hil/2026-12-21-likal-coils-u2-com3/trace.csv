@@ -1,0 +1,126 @@
+run,selection,file,rep,avg,interval_us,polls,ready,min_spacing_us,max_spacing_us,max_read_us,skips,qualified,reason,usable,missing,bounds_us
+214717-72dfcd83e568,i400-primary,trace-0-0.json,0,1,1000,789,49,787,1006,799,0,False,schedule_quality,,,
+214804-003f0013e53f,i400-avg2,trace-avg-1.json,,1,1000,789,48,783,1004,806,0,False,schedule_quality,,,
+214804-003f0013e53f,i400-avg2,trace-avg-1.json,,8,4000,561,19,3724,4001,813,0,False,schedule_quality,,,
+214804-003f0013e53f,i400-avg2,trace-avg-1.json,,32,8000,701,11,7721,8000,816,0,False,schedule_quality,,,
+214804-003f0013e53f,i400-avg2,trace-avg-1.json,,64,16000,631,10,15727,16000,813,0,False,schedule_quality,,,
+214905-ed88c598efa3,i400-fast,trace-0-0.json,0,1,1000,1201,75,781,1005,807,0,False,schedule_quality,,,
+214905-ed88c598efa3,i400-fast,trace-1-0.json,0,1,2000,601,75,1750,2001,810,0,False,schedule_quality,,,
+214905-ed88c598efa3,i400-fast,trace-2-0.json,0,1,5000,241,76,4723,5001,810,0,False,schedule_quality,,,
+214905-ed88c598efa3,i400-fast,trace-3-0.json,0,1,10000,121,76,9712,10003,810,0,False,schedule_quality,,,
+214905-ed88c598efa3,i400-fast,trace-4-0.json,0,1,500,2401,70,452,971,813,2,False,schedule_quality,,,
+214932-8d727693e9ac,i400-slow,trace-0-0.json,0,8,1000,10001,10,816,1001,764,0,False,schedule_quality,,,
+214932-8d727693e9ac,i400-slow,trace-1-0.json,0,8,2000,5001,10,1739,2001,771,0,False,schedule_quality,,,
+214932-8d727693e9ac,i400-slow,trace-2-0.json,0,8,5000,2001,9,4707,5000,775,0,False,schedule_quality,,,
+214932-8d727693e9ac,i400-slow,trace-3-0.json,0,8,10000,1001,10,9704,10000,772,0,False,schedule_quality,,,
+214932-8d727693e9ac,i400-slow,trace-4-0.json,0,8,500,20001,8,383,922,774,1,False,schedule_quality,,,
+215050-5e733ae89826,i100-slow,trace-0-0.json,0,8,1000,10001,9,827,1280,1132,0,False,schedule_quality,,,
+215050-5e733ae89826,i100-slow,trace-1-0.json,0,8,2000,5001,9,1731,2037,1133,0,False,schedule_quality,,,
+215050-5e733ae89826,i100-slow,trace-2-0.json,0,8,5000,2001,10,4713,5037,1130,0,False,schedule_quality,,,
+215050-5e733ae89826,i100-slow,trace-3-0.json,0,8,10000,1001,9,9704,10000,1130,0,False,schedule_quality,,,
+215134-2cfa79f90b0d,i100-avg,trace-avg-1.json,,1,1000,789,49,818,1350,1173,0,False,schedule_quality,,,
+215134-2cfa79f90b0d,i100-avg,trace-avg-1.json,,8,4000,561,18,3709,4040,1179,0,False,schedule_quality,,,
+215134-2cfa79f90b0d,i100-avg,trace-avg-1.json,,32,8000,701,11,7693,8009,1174,0,False,schedule_quality,,,
+215134-2cfa79f90b0d,i100-avg,trace-avg-1.json,,64,16000,631,10,15706,16000,1174,0,False,schedule_quality,,,
+215232-08445b22e2b8,i100-fast,trace-0-0.json,0,1,1000,1201,69,835,1343,1177,0,False,schedule_quality,,,
+215232-08445b22e2b8,i100-fast,trace-1-0.json,0,1,2000,601,72,1737,2016,1169,0,False,schedule_quality,,,
+215232-08445b22e2b8,i100-fast,trace-2-0.json,0,1,5000,241,74,4711,5019,1174,0,False,schedule_quality,,,
+215232-08445b22e2b8,i100-fast,trace-3-0.json,0,1,10000,121,76,9705,10001,1173,0,False,schedule_quality,,,
+215307-1c5ee62c3a91,a100-slow,trace-0-0.json,0,8,1000,10001,9,909,1002,824,0,True,cycle_cadence_only,8,"[0, 0]","[['4104411/4', '7185589/7']]"
+215307-1c5ee62c3a91,a100-slow,trace-0-1.json,1,8,1000,10001,10,908,1001,829,0,True,cycle_cadence_only,9,"[1, 1]","[['1026176', '2052897/2']]"
+215307-1c5ee62c3a91,a100-slow,trace-0-2.json,2,8,1000,10001,8,892,1002,837,0,True,cycle_cadence_only,7,"[1, 1]","[['5130417/5', '1026512']]"
+215307-1c5ee62c3a91,a100-slow,trace-0-3.json,3,8,1000,10001,10,903,1002,830,0,True,cycle_cadence_only,9,"[0, 0]","[['7183413/7', '7185589/7']]"
+215307-1c5ee62c3a91,a100-slow,trace-1-0.json,0,8,2000,5001,9,1825,2002,830,0,True,cycle_cadence_only,8,"[1, 1]","[['1025081', '8204595/8']]"
+215307-1c5ee62c3a91,a100-slow,trace-1-1.json,1,8,2000,5001,10,1823,2002,822,0,True,cycle_cadence_only,9,"[1, 1]","[['9227407/9', '5128589/5']]"
+215307-1c5ee62c3a91,a100-slow,trace-1-2.json,2,8,2000,5001,7,1829,2001,830,0,True,cycle_cadence_only,6,"[1, 1]","[['6149411/6', '5128589/5']]"
+215307-1c5ee62c3a91,a100-slow,trace-1-3.json,3,8,2000,5001,10,1837,2001,836,0,True,cycle_cadence_only,9,"[0, 0]","[['4100705/4', '2051295/2']]"
+215307-1c5ee62c3a91,a100-slow,trace-2-0.json,0,8,5000,2001,10,4832,5002,828,0,True,cycle_cadence_only,9,"[0, 0]","[['2048603/2', '2051397/2']]"
+215307-1c5ee62c3a91,a100-slow,trace-2-1.json,1,8,5000,2001,11,4837,5002,828,0,True,cycle_cadence_only,10,"[0, 0]","[['9219407/9', '1025621']]"
+215307-1c5ee62c3a91,a100-slow,trace-2-2.json,2,8,5000,2001,10,4826,5002,826,0,True,cycle_cadence_only,9,"[0, 0]","[['4097203/4', '4102797/4']]"
+215307-1c5ee62c3a91,a100-slow,trace-2-3.json,3,8,5000,2001,11,4830,5002,838,0,True,cycle_cadence_only,10,"[0, 0]","[['1024379', '9230593/9']]"
+215307-1c5ee62c3a91,a100-slow,trace-3-0.json,0,8,10000,1001,9,9822,10002,833,0,True,cycle_cadence_only,8,"[0, 0]","[['7169412/7', '5130593/5']]"
+215307-1c5ee62c3a91,a100-slow,trace-3-1.json,1,8,10000,1001,11,9823,10002,826,0,True,cycle_cadence_only,10,"[0, 0]","[['1024200', '1025075']]"
+215307-1c5ee62c3a91,a100-slow,trace-3-2.json,2,8,10000,1001,11,9826,10002,821,0,True,cycle_cadence_only,10,"[0, 0]","[['8189411/8', '8200589/8']]"
+215307-1c5ee62c3a91,a100-slow,trace-3-3.json,3,8,10000,1001,11,9834,10001,833,0,True,cycle_cadence_only,10,"[0, 0]","[['7169411/7', '1025621']]"
+215558-e1ba0a35c788,a100-avg,trace-avg-1.json,,1,1000,789,45,883,1002,843,0,True,empty_feasible_set,44,,[]
+215558-e1ba0a35c788,a100-avg,trace-avg-1.json,,8,4000,561,18,3833,4001,844,0,True,inside_derived_criterion,17,"[0, 0]","[['1759411/14', '1008295/8']]"
+215558-e1ba0a35c788,a100-avg,trace-avg-1.json,,32,8000,701,11,7835,8002,834,0,True,inside_derived_criterion,10,"[0, 0]","[['501629', '2512592/5']]"
+215558-e1ba0a35c788,a100-avg,trace-avg-1.json,,64,16000,631,10,15839,16002,837,0,True,inside_derived_criterion,9,"[0, 0]","[['8031407/8', '8064591/8']]"
+215655-f3b3cafabda1,a100-fast,trace-0-0.json,0,1,1000,1201,73,895,1006,835,0,True,inside_derived_criterion,72,"[3, 3]","[['591705/37', '432800/27']]"
+215655-f3b3cafabda1,a100-fast,trace-0-1.json,1,1,1000,1201,70,893,1002,839,0,True,empty_feasible_set,69,,[]
+215655-f3b3cafabda1,a100-fast,trace-0-2.json,2,1,1000,1201,75,889,1002,847,0,True,inside_derived_criterion,74,"[1, 1]","[['1183407/74', '593293/37']]"
+215655-f3b3cafabda1,a100-fast,trace-0-3.json,3,1,1000,1201,61,885,1002,853,0,True,empty_feasible_set,60,,[]
+215655-f3b3cafabda1,a100-fast,trace-0-4.json,4,1,1000,1201,68,890,1002,840,0,True,empty_feasible_set,67,,[]
+215655-f3b3cafabda1,a100-fast,trace-0-5.json,5,1,1000,1201,70,899,1002,838,0,True,empty_feasible_set,69,,[]
+215655-f3b3cafabda1,a100-fast,trace-0-6.json,6,1,1000,1201,62,902,1002,835,0,True,empty_feasible_set,61,,[]
+215655-f3b3cafabda1,a100-fast,trace-1-0.json,0,1,2000,601,71,1840,2002,849,0,True,inside_derived_criterion,70,"[4, 4]","[['1167409/73', '1172589/73']]"
+215655-f3b3cafabda1,a100-fast,trace-1-1.json,1,1,2000,601,75,1830,2001,838,0,True,inside_derived_criterion,74,"[1, 1]","[['1183405/74', '690595/43']]"
+215655-f3b3cafabda1,a100-fast,trace-1-2.json,2,1,2000,601,73,1835,2001,851,0,True,inside_derived_criterion,72,"[3, 3]","[['1183409/74', '722593/45']]"
+215655-f3b3cafabda1,a100-fast,trace-1-3.json,3,1,2000,601,73,1826,2002,830,0,True,inside_derived_criterion,72,"[3, 3]","[['1183401/74', '64173/4']]"
+215655-f3b3cafabda1,a100-fast,trace-1-4.json,4,1,2000,601,71,1832,2002,838,0,True,empty_feasible_set,70,,[]
+215655-f3b3cafabda1,a100-fast,trace-1-5.json,5,1,2000,601,71,1832,2002,838,0,True,empty_feasible_set,70,,[]
+215655-f3b3cafabda1,a100-fast,trace-1-6.json,6,1,2000,601,72,1826,2002,845,0,True,inside_derived_criterion,71,"[3, 3]","[['1167406/73', '722593/45']]"
+215655-f3b3cafabda1,a100-fast,trace-2-0.json,0,1,5000,241,73,4830,5001,852,0,True,inside_derived_criterion,72,"[3, 3]","[['849406/53', '835595/52']]"
+215655-f3b3cafabda1,a100-fast,trace-2-1.json,1,1,5000,241,73,4827,5001,831,0,True,inside_derived_criterion,72,"[3, 3]","[['1009406/63', '995419/62']]"
+215655-f3b3cafabda1,a100-fast,trace-2-2.json,2,1,5000,241,76,4820,5002,829,0,True,inside_derived_criterion,75,"[0, 0]","[['994403/62', '835595/52']]"
+215655-f3b3cafabda1,a100-fast,trace-2-3.json,3,1,5000,241,75,4830,5001,843,0,True,inside_derived_criterion,74,"[1, 1]","[['689404/43', '610595/38']]"
+215655-f3b3cafabda1,a100-fast,trace-2-4.json,4,1,5000,241,74,4831,5001,854,0,True,inside_derived_criterion,73,"[2, 2]","[['48088/3', '1140591/71']]"
+215655-f3b3cafabda1,a100-fast,trace-2-5.json,5,1,5000,241,73,4838,5002,840,0,True,inside_derived_criterion,72,"[2, 2]","[['497202/31', '980595/61']]"
+215655-f3b3cafabda1,a100-fast,trace-2-6.json,6,1,5000,241,73,4830,5002,848,0,True,inside_derived_criterion,72,"[2, 2]","[['689405/43', '208899/13']]"
+215655-f3b3cafabda1,a100-fast,trace-3-0.json,0,1,10000,121,75,9836,10001,842,0,True,minimum_period_gap_unresolved,74,"[0, 0]","[['64117/4', '610595/38']]"
+215655-f3b3cafabda1,a100-fast,trace-3-1.json,1,1,10000,121,74,9827,10002,844,0,True,minimum_period_gap_unresolved,73,"[2, 2]","[['769405/48', '820595/51']]"
+215655-f3b3cafabda1,a100-fast,trace-3-2.json,2,1,10000,121,75,9833,10001,830,0,True,minimum_period_gap_unresolved,74,"[0, 0]","[['1119407/70', '530297/33']]"
+215655-f3b3cafabda1,a100-fast,trace-3-3.json,3,1,10000,121,75,9831,10002,833,0,True,minimum_period_gap_unresolved,74,"[1, 1]","[['384703/24', '530297/33']]"
+215655-f3b3cafabda1,a100-fast,trace-3-4.json,4,1,10000,121,76,9826,10002,833,0,True,minimum_period_gap_unresolved,75,"[0, 0]","[['304705/19', '900423/56']]"
+215655-f3b3cafabda1,a100-fast,trace-3-5.json,5,1,10000,121,73,9832,10001,838,0,True,minimum_period_gap_unresolved,72,"[2, 2]","[['769409/48', '820591/51']]"
+215655-f3b3cafabda1,a100-fast,trace-3-6.json,6,1,10000,121,75,9834,10002,842,0,True,minimum_period_gap_unresolved,74,"[1, 1]","[['111941/7', '1060589/66']]"
+215805-3fc2d372107e,a400-slow,trace-0-0.json,0,8,1000,10001,9,834,1001,461,0,True,cycle_cadence_only,8,"[0, 0]","[['7177778/7', '1025556']]"
+215805-3fc2d372107e,a400-slow,trace-0-1.json,1,8,1000,10001,10,824,1002,452,0,True,cycle_cadence_only,9,"[0, 0]","[['5126777/5', '6153223/6']]"
+215805-3fc2d372107e,a400-slow,trace-0-2.json,2,8,1000,10001,9,829,1001,458,0,True,cycle_cadence_only,8,"[1, 1]","[['6151771/6', '4102115/4']]"
+215805-3fc2d372107e,a400-slow,trace-0-3.json,3,8,1000,10001,10,837,1002,454,0,True,cycle_cadence_only,9,"[0, 0]","[['1025355', '2051057/2']]"
+215805-3fc2d372107e,a400-slow,trace-1-0.json,0,8,2000,5001,9,1834,2001,470,0,True,cycle_cadence_only,8,"[0, 0]","[['7173771/7', '1025246']]"
+215805-3fc2d372107e,a400-slow,trace-1-1.json,1,8,2000,5001,11,1835,2001,447,0,True,cycle_cadence_only,10,"[0, 0]","[['9223772/9', '7176228/7']]"
+215805-3fc2d372107e,a400-slow,trace-1-2.json,2,8,2000,5001,10,1831,2002,455,0,True,cycle_cadence_only,9,"[0, 0]","[['7173769/7', '7176231/7']]"
+215805-3fc2d372107e,a400-slow,trace-1-3.json,3,8,2000,5001,10,1834,2002,450,0,True,cycle_cadence_only,9,"[0, 0]","[['2049885/2', '2050115/2']]"
+215805-3fc2d372107e,a400-slow,trace-2-0.json,0,8,5000,2001,10,4835,5002,456,0,True,cycle_cadence_only,9,"[0, 0]","[['4097387/4', '8205227/8']]"
+215805-3fc2d372107e,a400-slow,trace-2-1.json,1,8,5000,2001,11,4826,5001,466,0,True,cycle_cadence_only,10,"[0, 0]","[['7169769/7', '9225229/9']]"
+215805-3fc2d372107e,a400-slow,trace-2-2.json,2,8,5000,2001,10,4836,5002,466,0,True,cycle_cadence_only,9,"[0, 0]","[['5119781/5', '1025028']]"
+215805-3fc2d372107e,a400-slow,trace-2-3.json,3,8,5000,2001,11,4824,5002,450,0,True,cycle_cadence_only,10,"[0, 0]","[['9219767/9', '9230228/9']]"
+215805-3fc2d372107e,a400-slow,trace-3-0.json,0,8,10000,1001,10,9838,10002,461,0,True,cycle_cadence_only,9,"[0, 0]","[['5119771/5', '4100115/4']]"
+215805-3fc2d372107e,a400-slow,trace-3-1.json,1,8,10000,1001,10,9824,10002,466,0,True,cycle_cadence_only,9,"[0, 0]","[['1023954', '4100115/4']]"
+215805-3fc2d372107e,a400-slow,trace-3-2.json,2,8,10000,1001,11,9836,10001,459,0,True,cycle_cadence_only,10,"[0, 0]","[['1023954', '4100115/4']]"
+215805-3fc2d372107e,a400-slow,trace-3-3.json,3,8,10000,1001,11,9828,10002,448,0,True,cycle_cadence_only,10,"[0, 0]","[['1024253', '8200229/8']]"
+215805-3fc2d372107e,a400-slow,trace-4-0.json,0,8,500,20001,9,288,547,460,0,False,schedule_quality,,,
+220105-663abc126e44,a400-avg,trace-avg-1.json,,1,1000,789,50,820,1002,477,0,True,inside_derived_criterion,49,"[0, 0]","[['48128/3', '48202/3']]"
+220105-663abc126e44,a400-avg,trace-avg-1.json,,8,4000,561,18,3822,4002,482,0,True,inside_derived_criterion,17,"[0, 0]","[['1007885/8', '1768233/14']]"
+220105-663abc126e44,a400-avg,trace-avg-1.json,,32,8000,701,11,7822,8002,478,0,True,inside_derived_criterion,10,"[0, 0]","[['3015769/6', '4536233/9']]"
+220105-663abc126e44,a400-avg,trace-avg-1.json,,64,16000,631,10,15825,16002,482,0,True,inside_derived_criterion,9,"[0, 0]","[['1003942', '3016117/3']]"
+220202-ae4e838ec899,a400-fast,trace-0-0.json,0,1,1000,1201,74,819,1002,477,0,True,inside_derived_criterion,73,"[1, 1]","[['144442/9', '433615/27']]"
+220202-ae4e838ec899,a400-fast,trace-0-1.json,1,1,1000,1201,74,832,1002,479,0,True,inside_derived_criterion,73,"[2, 2]","[['752768/47', '16028']]"
+220202-ae4e838ec899,a400-fast,trace-0-2.json,2,1,1000,1201,75,816,1002,478,0,True,inside_derived_criterion,74,"[0, 0]","[['1167767/73', '48088/3']]"
+220202-ae4e838ec899,a400-fast,trace-0-3.json,3,1,1000,1201,74,829,1002,474,0,True,inside_derived_criterion,73,"[2, 2]","[['528766/33', '304745/19']]"
+220202-ae4e838ec899,a400-fast,trace-0-4.json,4,1,1000,1201,74,817,1002,484,0,True,inside_derived_criterion,73,"[2, 2]","[['913765/57', '288745/18']]"
+220202-ae4e838ec899,a400-fast,trace-0-5.json,5,1,1000,1201,74,819,1001,485,0,True,inside_derived_criterion,73,"[2, 2]","[['400387/25', '769231/48']]"
+220202-ae4e838ec899,a400-fast,trace-0-6.json,6,1,1000,1201,76,817,1002,481,0,True,inside_derived_criterion,75,"[0, 0]","[['591389/37', '592611/37']]"
+220202-ae4e838ec899,a400-fast,trace-1-0.json,0,1,2000,601,76,1821,2002,479,0,True,inside_derived_criterion,75,"[0, 0]","[['1181769/74', '593116/37']]"
+220202-ae4e838ec899,a400-fast,trace-1-1.json,1,1,2000,601,76,1819,2002,485,0,True,inside_derived_criterion,75,"[0, 0]","[['1181773/74', '1186229/74']]"
+220202-ae4e838ec899,a400-fast,trace-1-2.json,2,1,2000,601,75,1822,2002,474,0,True,inside_derived_criterion,74,"[1, 1]","[['1183765/74', '1122237/70']]"
+220202-ae4e838ec899,a400-fast,trace-1-3.json,3,1,2000,601,76,1819,2002,484,0,True,inside_derived_criterion,75,"[0, 0]","[['590884/37', '1186231/74']]"
+220202-ae4e838ec899,a400-fast,trace-1-4.json,4,1,2000,601,75,1816,2002,490,0,True,inside_derived_criterion,74,"[0, 0]","[['1167769/73', '80159/5']]"
+220202-ae4e838ec899,a400-fast,trace-1-5.json,5,1,2000,601,75,1829,2002,475,0,True,inside_derived_criterion,74,"[1, 1]","[['591884/37', '1106233/69']]"
+220202-ae4e838ec899,a400-fast,trace-1-6.json,6,1,2000,601,76,1820,2002,478,0,True,inside_derived_criterion,75,"[0, 0]","[['1103767/69', '1186231/74']]"
+220202-ae4e838ec899,a400-fast,trace-2-0.json,0,1,5000,241,74,4822,5002,489,0,True,inside_derived_criterion,73,"[1, 1]","[['1134767/71', '64077/4']]"
+220202-ae4e838ec899,a400-fast,trace-2-1.json,1,1,5000,241,76,4830,5001,494,0,True,inside_derived_criterion,75,"[0, 0]","[['111977/7', '865229/54']]"
+220202-ae4e838ec899,a400-fast,trace-2-2.json,2,1,5000,241,75,4820,5001,481,0,True,inside_derived_criterion,74,"[1, 1]","[['159967/10', '64131/4']]"
+220202-ae4e838ec899,a400-fast,trace-2-3.json,3,1,5000,241,75,4828,5002,482,0,True,inside_derived_criterion,74,"[0, 0]","[['1039768/65', '1170234/73']]"
+220202-ae4e838ec899,a400-fast,trace-2-4.json,4,1,5000,241,76,4820,5001,482,0,True,inside_derived_criterion,75,"[0, 0]","[['1134764/71', '368411/23']]"
+220202-ae4e838ec899,a400-fast,trace-2-5.json,5,1,5000,241,75,4825,5002,482,0,True,inside_derived_criterion,74,"[1, 1]","[['1119763/70', '865237/54']]"
+220202-ae4e838ec899,a400-fast,trace-2-6.json,6,1,5000,241,75,4824,5002,486,0,True,inside_derived_criterion,74,"[1, 1]","[['944771/59', '705229/44']]"
+220202-ae4e838ec899,a400-fast,trace-3-0.json,0,1,10000,121,75,9817,10001,475,0,True,minimum_period_gap_unresolved,74,"[0, 0]","[['1069767/67', '1090231/68']]"
+220202-ae4e838ec899,a400-fast,trace-3-1.json,1,1,10000,121,76,9817,10002,479,0,True,minimum_period_gap_unresolved,75,"[0, 0]","[['1119767/70', '770231/48']]"
+220202-ae4e838ec899,a400-fast,trace-3-2.json,2,1,10000,121,75,9817,10002,475,0,True,minimum_period_gap_unresolved,74,"[1, 1]","[['1119773/70', '16042']]"
+220202-ae4e838ec899,a400-fast,trace-3-3.json,3,1,10000,121,76,9819,10002,485,0,True,minimum_period_gap_unresolved,75,"[0, 0]","[['559882/35', '465116/29']]"
+220202-ae4e838ec899,a400-fast,trace-3-4.json,4,1,10000,121,73,9822,10002,490,0,True,minimum_period_gap_unresolved,72,"[2, 2]","[['1039772/65', '850229/53']]"
+220202-ae4e838ec899,a400-fast,trace-3-5.json,5,1,10000,121,76,9824,10002,501,0,False,schedule_quality,,,
+220202-ae4e838ec899,a400-fast,trace-3-6.json,6,1,10000,121,76,9823,10001,484,0,True,minimum_period_gap_unresolved,75,"[0, 0]","[['1119773/70', '690230/43']]"
+220202-ae4e838ec899,a400-fast,trace-4-0.json,0,1,500,2401,72,279,577,476,0,False,schedule_quality,,,

@@ -1,0 +1,235 @@
+{
+  "grant_sha256": "e7ba76883c4dee7758fa573205853c66cee0a082b2ca989adf00572d94d89128",
+  "scope": {
+    "fixture": "likal-coils-u2-com3",
+    "port": "COM3",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "exclusive": "yes",
+    "campaigns": [
+      "observe",
+      "trace",
+      "volatile"
+    ]
+  },
+  "bus_hz": 400000,
+  "poll_ready": false,
+  "trial_cycle": null,
+  "note": "Owner confirmed exclusive COM3 Likal_coils U2 TMP117 at 0x4B on 2026-12-21, with firmware backup, qualified uploads and restoration. CONFIG and TEMP may consume flags. Reversible settings with baseline restoration only. No EEPROM writes, other addresses or bus-wide operations. Direct SDA8 SCL9 up to 400 kHz. Selection: --trace-sweep guarded --trace-intervals-us 1000,2000,5000,10000,500 --repeat 6 --trace-seed 73 --trace-exposure-us 1200000",
+  "trace_plan": {
+    "selection": "guarded",
+    "model": "TMP117",
+    "address": 75,
+    "route": "direct",
+    "target": "esp32s3",
+    "firmware": "47de01bbf27e56115a9bc16c66d6ec6cc711f695",
+    "elf_sha256": "ecefd17de92c04589ec80825d20bb4b8bd5bfbc4546e559d253f570ceecf626d",
+    "bus_hz": 400000,
+    "request_timeout_s": 60.0,
+    "repetitions": 6,
+    "phase_seed": 73,
+    "qualification_captures_per_cell": 1,
+    "qualification_start_offset_us": 0,
+    "cells": [
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 1201,
+        "bus_hz": 400000,
+        "interval_us": 1000,
+        "deadline_us": 1210000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 301,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 1000,
+          "max_spacing_us": 1250,
+          "max_read_us": 500,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 1201,
+          "deadline_us": 1210000,
+          "min_spacing_us": 750
+        },
+        "start_offsets_us": [
+          4584,
+          2002,
+          8227,
+          7867,
+          9242,
+          3000
+        ]
+      },
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 601,
+        "bus_hz": 400000,
+        "interval_us": 2000,
+        "deadline_us": 1210000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 151,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 2000,
+          "max_spacing_us": 2500,
+          "max_read_us": 500,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 601,
+          "deadline_us": 1210000,
+          "min_spacing_us": 1500
+        },
+        "start_offsets_us": [
+          7552,
+          4876,
+          9613,
+          1206,
+          7982,
+          6623
+        ]
+      },
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 241,
+        "bus_hz": 400000,
+        "interval_us": 5000,
+        "deadline_us": 1210000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 61,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 5000,
+          "max_spacing_us": 6250,
+          "max_read_us": 500,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 241,
+          "deadline_us": 1210000,
+          "min_spacing_us": 3750
+        },
+        "start_offsets_us": [
+          8485,
+          8200,
+          3313,
+          7387,
+          1808,
+          362
+        ]
+      },
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 121,
+        "bus_hz": 400000,
+        "interval_us": 10000,
+        "deadline_us": 1220000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 31,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 10000,
+          "max_spacing_us": 12500,
+          "max_read_us": 500,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 121,
+          "deadline_us": 1220000,
+          "min_spacing_us": 7500
+        },
+        "start_offsets_us": [
+          4179,
+          6743,
+          12776,
+          13995,
+          416,
+          6809
+        ]
+      },
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 2401,
+        "bus_hz": 400000,
+        "interval_us": 500,
+        "deadline_us": 1210000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 601,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 500,
+          "max_spacing_us": 625,
+          "max_read_us": 500,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 2401,
+          "deadline_us": 1210000,
+          "min_spacing_us": 375
+        },
+        "start_offsets_us": [
+          5770,
+          9137,
+          6919,
+          8162,
+          9061,
+          7102
+        ]
+      }
+    ],
+    "trace_poll_budget": 31955,
+    "profile_reads_per_capture": 2,
+    "capture_count": 35,
+    "abort_config_polls_per_campaign": {},
+    "trace_byte_budget": 22937600,
+    "session_byte_limit": 23986176
+  },
+  "repeat": 6
+}

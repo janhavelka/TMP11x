@@ -1,0 +1,32 @@
+{
+  "mac": "1C:DB:D4:80:DC:2C",
+  "bytes": 4194304,
+  "sha256": "1552772b976a3ef4a02f744d4c18228bd4b0d401ad5d2b31072d56bc1da854a6",
+  "partitions": [
+    [
+      "nvs",
+      "0x9000",
+      "0x6000",
+      1,
+      2
+    ],
+    [
+      "phy_init",
+      "0xf000",
+      "0x1000",
+      1,
+      1
+    ],
+    [
+      "factory",
+      "0x10000",
+      "0x100000",
+      0,
+      0
+    ]
+  ],
+  "project": "ldc161x_basic",
+  "elf": "95aff3c809ea1040b800c086410ad6a6c2cd13bd08b265ce1d6d8957dbae379b",
+  "version": "v4.0.0-6-g02dfa88",
+  "overwrites": "Test bootloaders, partition tables, Arduino OTA boot selection and factory app at 0x10000. Restore this full original image after the soak."
+}
