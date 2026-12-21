@@ -1,7 +1,11 @@
 # Start here
 
-Use [docs/prompts/START_HERE.md](docs/prompts/START_HERE.md), the canonical
-execution guide for repository preparation, one stage, or the complete sequence.
-
-Read [AGENTS.md](AGENTS.md) first. Current evidence and the next unfinished
-stage are recorded in [PROGRESS.md](docs/prompts/PROGRESS.md).
+- **Use the driver.** [Install TMP11x and read a temperature](README.md)
+  or go straight to the [C++ examples](docs/usage.md).
+- **Connect a board.** Check [wiring and firmware](docs/board-integration.md)
+  and the [diagnostic protocol](docs/cli-protocol.md).
+- **Check a claim.** See the [documentation index](docs/README.md),
+  [feature evidence](docs/feature-coverage.md) and [changelog](CHANGELOG.md).
+- **Contribute.** Read [AGENTS.md](AGENTS.md) and the [testing guide](docs/testing.md).
+  For numbered tasks, follow the [execution guide](docs/prompts/START_HERE.md)
+  and check [current progress](docs/prompts/PROGRESS.md).

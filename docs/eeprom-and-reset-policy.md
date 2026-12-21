@@ -376,7 +376,7 @@ all applicable named grants and a funded reload/restore path.
 | X07 | Reject out-of-family model selections (TMP114/N, TMP118 variants, TMP102/112/1075/110 and unmapped TMP119M). Use the authorized target and compatible identity rule before dependent I/O. No foreign protocol probes. |
 | X08 | Exclude undocumented CRC/PEC, fault queue, extended mode and sample counter. Process DATA_READY as one eligible indication per observation. |
 
-[Coverage inventory](prompts/FULL_COVERAGE.md#excluded-or-application-owned-hardware-functions),
+[Coverage inventory](prompts/FULL_COVERAGE.md#opt-in-excluded-or-application-owned-hardware-functions),
 [TMP116 general call and sync example pp.21,35](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=35),
 [TMP117 pp.22,34](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=34),
 [TMP119 pp.24,29](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=29).

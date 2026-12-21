@@ -590,14 +590,26 @@ need a board trace. [Portable consumer](../examples/shared_bus/Consumer.h),
 
 Identify the board revision, installed part, controller pins, route, wiring
 and supply in the fixture record. The application initializes the bus.
-One owner-confirmed TMP117AIDRVR at `0x4B` passed the read-only and
-volatile campaigns and soaks on ESP32-S3 with the Arduino and native
-ESP-IDF images at 400 and 100 kHz. A second TMP117-compatible unit at
-`0x4B` with an unverified marking also passed. TMP116/N, TMP117M/N and
-TMP119, the ALERT pin level, ESP32-P4 hardware and the adapter timing
-gates were not physically tested. The firmware DATA_READY trace passes
-host-fixture tests and has not run on hardware.
-[Read-only qualification](reports/prompt_40.md#physical-session-2026-12-05).
+
+The [read-only session](reports/prompt_40.md#physical-session-2026-12-05)
+identified the COM3 fixture as an owner-confirmed TMP117AIDRVR at `0x4B`
+on ESP32-S3. [Arduino](hil/2026-12-08-likal-coils-u2-com3/README.md)
+and [native ESP-IDF](hil/2026-12-09-likal-coils-u2-com3/README.md)
+campaigns exercised read-only and volatile operations at 100 and 400 kHz.
+
+| ESP32-S3 fixture | Long runs | Limits |
+| --- | --- | --- |
+| [COM3](hil/2026-12-10-likal-coils-u2-com3/README.md) | 28,800 READY samples and 28,800 managed one-shots | AVG 1 timing was inconclusive in all 20 endurance iterations. |
+| [COM18](hil/2026-12-10-likal-coils-com18/README.md) | 28,800 READY samples and a 28,800-sample watch | Compatible ID, exact part unconfirmed. Averaging timing was inconclusive in iteration 7. |
+
+Both units restored the baseline in each endurance iteration. A separate
+[interrupted COM18 run](hil/2026-12-10-likal-coils-com18/README.md#reset-command-defect)
+still requires live restoration verification.
+
+The other five BOM selections, physical ALERT level, P4 hardware, hard
+adapter time bounds and controller quiescence after faults remain unqualified.
+The firmware-timed DATA_READY trace has only host evidence. These runs
+do not qualify EEPROM programming, scratch writes or bus-wide operations.
 
 For a board accuracy claim, identify the exact ordering code and package,
 pad attachment, supply, averaging and cadence from the tables above. Record

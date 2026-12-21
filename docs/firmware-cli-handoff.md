@@ -533,7 +533,10 @@ Arduino application artifacts are `build/p55-64115f5/{default,edges}/build/{esp3
 
 A separate console test drove three framed requests through the actual shared firmware pump using the host device fixture. With TX stalled, the boot header remained queued and the sensor saw zero transfers. After job admission the owner serviced the deadline under a second output stall. Three-byte writes then delivered the requests and terminals in order, preserving an input suffix across frames.
 
-Stage 40 requires a matching runner and a directly verified fixture grant. Stage 43 owns the first remote integration checkpoint. Physical USB delivery, sensor operation, hard transfer time and post-fault quiescence await bench evidence.
+The [hosted software checkpoint](testing.md#hosted-software-checkpoint)
+covers builds and tests. The [bench records](board-integration.md#fixture-evidence)
+cover serial delivery and sensor operations on specific S3 fixtures.
+Hard transfer time and post-fault quiescence remain unqualified.
 
 ## Stage 40 bench image
 

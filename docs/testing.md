@@ -1304,6 +1304,12 @@ of that six-model fixture to the exported library.
 
 ## Hosted software checkpoint
 
+[CI for `bd5d16c`](https://github.com/janhavelka/TMP11x/actions/runs/50745157038)
+passed all eight jobs. GCC 13 with fatal UBSan and Clang 18 each passed
+83 tests. The firmware jobs linked 13 Arduino and 17 native ESP-IDF images.
+These results cover that source revision. Hardware admission is tracked
+separately in the [image inventory](accepted-images.json).
+
 The [stage 61 checkpoint](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#phase-d-acceptance) exercised
 83 tests in both Release and UBSan trap builds. To reproduce the trap
 run with GCC, use a separate Release build directory and add

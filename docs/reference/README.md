@@ -50,8 +50,9 @@ The completeness audit includes full per-chip register/function inventories:
 [excluded TMP114/TMP118](extracted/excluded-families-audit.md).
 They preserve electrical/grade conditions, deliberate exclusions, source
 contradictions and undocumented behavior. The
-[gap report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/feature-gap-audit.md) maps the findings into future
-implementation stages; these notes do not replace the original PDFs.
+[gap report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/feature-gap-audit.md) records the original findings.
+See [feature coverage](../feature-coverage.md) for current implementation
+and test evidence. Consult the pinned PDFs for silicon specifications.
 
 From the repository root, using Python 3.10 or newer:
 
@@ -65,10 +66,10 @@ python scripts/fetch_references.py tmp117
 The checker is offline and uses only the standard library. The fetcher restores
 missing files from the pinned manifest, verifies bytes before saving and refuses
 to overwrite existing or accept changed files. A TI URL can change its PDF even
-without changing the cover revision; review a new download separately and update
+without changing the cover revision. Review a new download separately and update
 the manifest deliberately. These commands do not silently refresh source facts.
 
 TI retains copyright and all notices in the original documents. The repository
 MIT license does **not** relicense vendor PDFs. Preserve them unchanged, and
-exclude `docs/reference/**` from future PlatformIO/runtime package exports and
+exclude `docs/reference/**` from PlatformIO/runtime package exports and
 SDK installs. No vendor driver code has been copied into production source.

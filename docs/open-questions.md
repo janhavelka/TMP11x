@@ -1,32 +1,22 @@
 # Open questions and decisions
 
-## Which fixture should qualify TMP117 first?
+## What still needs a physical fixture?
 
-Choose the first physical board and say which claims it needs to support.
-Stage 40 used one owner-confirmed TMP117 on a bench head at `0x4B` for
-read-only observations; a fixture for volatile and nonvolatile trials and
-its measurement setup are still to be chosen.
-Identify the exact part and grade using the fitted parts list (BOM) or
-assembly record. A compatible ID at `0x48`
-does not distinguish a TMP117 from a TMP119 or establish the accuracy grade.
+The [S3 fixture records](board-integration.md#fixture-evidence) cover an
+owner-confirmed TMP117AIDRVR and a second unit with a compatible ID.
+The second unit still needs a BOM or assembly record for exact-part
+claims and [live verification of an interrupted restoration](hil/2026-12-10-likal-coils-com18/README.md#reset-command-defect).
 
-**Example.** A bench board and the intended P4 product both return a matching
-ID and show about 25 °C. The bench run can confirm the sensor transaction and
-temperature plausibility. Only a run on the product can qualify that product's
-bus, thermal layout and application behavior.
-
-| Option | Pros | Cons |
-| --- | --- | --- |
-| Start with an identified, isolated TMP117 evaluation board or breakout. | Few variables make sensor and software faults easier to isolate. | An evaluation board needs verified exclusive sensor-bus access. Product wiring, shared-bus behavior and thermal accuracy need a later product run. |
-| Start with the product board if available. | Hardware effort goes directly into evidence for the intended bus, enclosure and workload. | Sensor faults are harder to separate from board bring-up issues, and the first physical run depends on board availability. |
-
-Identify the physical board, model or grade, route, ADD0 strap, supply, pullups,
-ALERT wiring and available instruments. Use a current linked observation image.
-Qualify read-only behavior first. Move to volatile configuration and recovery
-trials when the fixture and scope support them. Extend physical coverage to other
-exact parts when a consumer needs those claims. The planned software coverage
-for all six BOM models still applies.
-[Board record](board-integration.md#fixture-evidence) · [Read-only qualification](prompts/40_hil-readonly.md) · [Volatile qualification](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md)
+- For ALERT, record the wiring, pull-up and pin level alongside CONFIG.
+  For bus timing and fault recovery, capture SDA, SCL and controller
+  state across the callback deadline on each adapter.
+- For a product accuracy claim, identify the fitted grade, thermal layout,
+  supply, averaging, reference instrument and uncertainty. Temperature
+  plausibility on the bench cannot establish product accuracy.
+- For another board or part, record the route, ADD0 strap and bus ownership
+  before [read-only qualification](prompts/40_hil-readonly.md). Plan
+  volatile trials and restoration separately. EEPROM programming and
+  bus-wide operations require [their own grants and evidence](eeprom-and-reset-policy.md).
 
 ## How should the first shared-bus board address its sensors?
 
@@ -118,7 +108,7 @@ at the required cadence.
 
 Decide this only if measurements show the assembled product needs a
 temperature correction. The driver applies a hardware offset only if the
-product explicitly enables it. Ordinary settings writes are volatile. Stage 60 permits stored OFFSET only
+product explicitly enables it. Ordinary settings writes are volatile. [Commissioning](eeprom-and-reset-policy.md#commissioning-and-power-on-defaults) permits stored OFFSET only
 for an explicitly managed target in the programming session. TMP116 and TMP116N
 have no supported hardware offset.
 

@@ -4,7 +4,8 @@ This is the contract for the C++17 class `TMP11x::TMP11x`, included through
 `<TMP11x/TMP11x.h>`. A bus owner can bind a sensor and inspect its registers
 without changing its configuration. An application taking measurements
 explicitly initializes a profile and chooses how to acquire each sample.
-Sections marked as not implemented specify operations that v1.0.0 refuses.
+This guide covers `main`. See the [changelog](../CHANGELOG.md) for the
+operations available in each release.
 [Implementation owners and coverage](architecture.md).
 
 ## Available lifecycle and identity operations
@@ -602,8 +603,9 @@ Use `startProgram(request, nowMs, timeoutMs, token)` for a cooperative
 PROGRAM job or `programPowerOnDefaults(request, out)` for blocking service.
 Both require exclusive ownership of the same physical unit, stable power,
 a clock, a free binding and `i2cSessionWrite`. Reserve endurance for every
-selection before dispatch. The driver has no durable store. Stage 61 owns
-the CLI and runner.
+selection before dispatch. The driver has no durable store. The
+[operator procedure](testing.md#program-operator-commands) describes the
+runner's ledger and verification steps.
 
 `ProgramRequest::fields` is a mask of `SettingsField` values. Supply valid
 settings when selecting any field. CONFIG requires shutdown and OFFSET
@@ -785,7 +787,7 @@ complete row even though the check stops the scan there. A transfer error
 leaves the failed word unavailable. Its `possibleReadClearMask` is
 `0xE000` for CONFIG, `0x2000` for TEMP and zero otherwise. Earlier
 observations and their effects survive. Local refusal preserves the caller's
-snapshot. [Example dump](../README.md#inspect-registers-after-binding).
+snapshot. [Example dump](usage.md#inspect-registers-after-binding).
 
 ### Retained configuration and alert observations
 

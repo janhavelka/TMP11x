@@ -301,7 +301,8 @@ A BUSY CONFIG consumes flags and requires another paced guard and CONFIG.
 The driver invalidates live state before dispatch. Even a late or ambiguous
 write leaves a pending reset interval. `I2C_NOT_STARTED` keeps the
 invalidation and skips that interval. After an ACK, choose adoption for
-read-only verification or recovery for replay. Stage 61 owns the CLI route.
+read-only verification or recovery for replay. See the
+[v2 reset command](cli-protocol.md#unverified-addressed-reset).
 
 **Adopt.** The slot owns the candidate and optional `ReloadEvidence` passed
 after it. Honor any pending reset wait, then verify ID, startup and lock.
@@ -458,10 +459,10 @@ typical in prose). This concerns the sensor
 interface. The application bounds its callbacks independently, and a job
 can span many short transactions. [Exact-part timing rows and prose](device-behavior.md#polling-and-deadlines).
 
-## Planned stage 58 owner interface
+## Owner scheduling and write evidence
 
-Since v1.0.0 the working tree has added the wait hint, passive state,
-pre-START refusal, first continuous check and route invalidation.
+The following scheduling and transport rules apply to the
+[unreleased API](../CHANGELOG.md#unreleased).
 The conversion estimates come from the electrical
 and mode tables (SBOS740A pp.5,13–14,27, SNOSD82D pp.6,14–15,28,
 SNIS236 pp.7,16–17,35).

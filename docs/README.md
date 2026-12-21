@@ -1,25 +1,41 @@
-# TMP11x engineering documentation
+# TMP11x documentation
 
-The C++17 driver supports the six BOM selections in the [model guide](variants.md).
-Use the [board and precision guide](board-integration.md) to check grade,
-supply, address, bus and mounting requirements for the populated part.
+[Install the library and read a temperature](../README.md) · [C++ examples](usage.md) · [Changes since v1.0.0](../CHANGELOG.md#unreleased)
 
-- [Device API and binding contracts](api-contracts.md), [architecture](architecture.md) and [owner-driven jobs](owner-operations.md)
-- [Freshness, timing and alerts](device-behavior.md) and [EEPROM and reset policy](eeprom-and-reset-policy.md)
-- [CLI commands](cli-protocol.md), [CLI observations](cli-observations.md), [image identification](firmware-cli-handoff.md) and [troubleshooting](troubleshooting.md)
-- [Public API reference build](testing.md#public-api-reference) and [feature qualification](feature-coverage.md)
-- [Native builds, version tools, tests and the HIL runner](testing.md)
-- [Hardware evidence](hil/2026-12-10-likal-coils-u2-com3/README.md) from the qualification fixtures under `docs/hil/`
+## Integrate the driver
+
+| Task | Guide |
+| --- | --- |
+| Select the fitted part, wire the board and check accuracy conditions | [Models and grades](variants.md) · [Board integration](board-integration.md) |
+| Supply the I²C callbacks and clock, initialize or adopt a profile | [API contracts](api-contracts.md) · [Architecture](architecture.md) |
+| Choose a conversion mode, interpret DATA_READY or configure ALERT | [Device behavior](device-behavior.md) · [Usage examples](usage.md#read-a-new-conversion) |
+| Schedule cooperative jobs and handle cancellation | [Owner operations](owner-operations.md) |
+| Check power-on defaults or plan a separately authorized operation | [EEPROM and reset policy](eeprom-and-reset-policy.md) |
+| Investigate a repeated sample, a busy job or a dirty profile | [Troubleshooting](troubleshooting.md) |
+
+## Run examples and check results
+
+- Build the [Arduino](board-integration.md#arduino-observation-example)
+  or [native ESP-IDF](board-integration.md#native-esp-idf-observation-example)
+  console, or the [ESP32-P4 shared-bus example](board-integration.md#esp32-p4-shared-bus-example).
+- Match the [firmware image](firmware-cli-handoff.md) to its
+  [CLI protocol](cli-protocol.md) and [observation fields](cli-observations.md).
+  Check [accepted images](accepted-images.json) before planning a hardware run.
+- Use the [testing guide](testing.md) for native builds, the package consumer,
+  version checks, [API reference generation](testing.md#public-api-reference)
+  and hardware test procedures.
+- Review [feature coverage](feature-coverage.md), [fixture limits](board-integration.md#fixture-evidence)
+  and the [COM3](hil/2026-12-10-likal-coils-u2-com3/README.md)
+  and [COM18](hil/2026-12-10-likal-coils-com18/README.md) records.
 
 ## Development and evidence
 
-- [Development history](development-history.md): how the library was
-  built, the retired stages with their reports, and residual obligations
+- [Development history and archived prompts and reports](development-history.md)
 - [Execution guide](prompts/START_HERE.md), [ordered stage index](prompts/README.md)
   and [current progress](prompts/PROGRESS.md) for the remaining stages
 - [Open questions and decisions](open-questions.md) and [report index](reports/index.md)
 - [Complete register and feature requirements](prompts/FULL_COVERAGE.md) and
   [producer/consumer inventory](prompts/HANDOFFS.md)
 - [Library comparison](library-comparison.md), [source adoption](source-adoption.md),
-  and [toolchain/package plan](toolchain-and-package-plan.md)
+  and [original toolchain and package plan](toolchain-and-package-plan.md)
 - [Reference archive](reference/README.md) and [provenance manifest](reference/manifest.json)

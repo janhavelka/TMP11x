@@ -142,7 +142,7 @@ word map as diagnostics. For [persistent programming](eeprom-and-reset-policy.md
 entry 3. Selecting any data word requires traceability-loss acknowledgement.
 
 The [EEPROM and reset policy](eeprom-and-reset-policy.md) and the
-[EEPROM traceability guide](../README.md#read-eeprom-traceability-metadata)
+[EEPROM traceability guide](usage.md#read-eeprom-traceability-metadata)
 describe the guard and observation behavior in detail.
 
 ## Excluded and shared-bus devices
