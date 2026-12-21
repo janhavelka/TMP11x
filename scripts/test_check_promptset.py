@@ -60,7 +60,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertEqual(validate(self.root), [])
 
     def test_missing_stage(self):
-        (self.root / "docs/prompts/63_audit-59-61.md").unlink()
+        (self.root / "docs/prompts/44_final-independent-audit.md").unlink()
         self.assertTrue(any("missing stage file" in s for s in validate(self.root)))
 
     def test_forward_dependency(self):
@@ -97,7 +97,7 @@ class PromptsetCheckerTests(unittest.TestCase):
                 path.write_text(original, encoding="utf-8")
 
     def test_missing_required_section(self):
-        path = self.root / "docs/prompts/63_audit-59-61.md"
+        path = self.root / "docs/prompts/44_final-independent-audit.md"
         path.write_text(path.read_text(encoding="utf-8").replace("## Source audit", "## Sources"), encoding="utf-8")
         self.assertTrue(any("missing heading Source audit" in s for s in validate(self.root)))
 
@@ -145,14 +145,14 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertTrue(any("bad dependencies" in s for s in validate(self.root)))
 
     def test_title_mismatch(self):
-        path = self.root / "docs/prompts/63_audit-59-61.md"
+        path = self.root / "docs/prompts/44_final-independent-audit.md"
         path.write_text(path.read_text(encoding="utf-8").replace(
-            "# 63 — Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)", "# 63 — Wrong task"),
+            "# 44 — Perform independent silicon/API/safety/consumer closure", "# 44 — Wrong task"),
             encoding="utf-8")
         self.assertTrue(any("title differs" in s for s in validate(self.root)))
 
     def test_empty_stage(self):
-        (self.root / "docs/prompts/63_audit-59-61.md").write_text("", encoding="utf-8")
+        (self.root / "docs/prompts/44_final-independent-audit.md").write_text("", encoding="utf-8")
         self.assertTrue(any("title differs" in s for s in validate(self.root)))
 
     def edit_handoff(self, stage, field, value, sync_prose=True):
@@ -280,14 +280,14 @@ class PromptsetCheckerTests(unittest.TestCase):
     def test_agentcore_queue(self):
         path = self.root / "docs/prompts/SEQUENCE.json"
         prompts = json.loads(path.read_text(encoding="utf-8"))["prompts"]
-        self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True], [63])
+        self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True], [44])
         self.assertEqual([p["id"] for p in prompts if "agentcore_deferred" in p],
-                         [34, 35, 40, 70, 64, 65, 44, 68])
+                         [34, 35, 40, 70, 64, 65, 68])
 
     def test_agentcore_archive_flags(self):
         path = self.root / "docs/prompts/SEQUENCE.json"
         original = path.read_text(encoding="utf-8")
-        for stage, flag in ((1, None), (61, False), (34, None), (63, True), (63, "false")):
+        for stage, flag in ((1, None), (61, False), (34, None), (44, True), (44, "false")):
             with self.subTest(stage=stage, flag=flag):
                 info = json.loads(original)
                 item = next(p for p in info["prompts"] if p["id"] == stage)

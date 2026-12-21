@@ -12,9 +12,10 @@ Stage 44 closes after them. Stage 68 runs last, on the owner's request.
 ## Running with AgentCore
 
 Open **Run prompts** and select `docs/prompts` in a fresh run. The current
-queue contains only [stage 63](63_audit-59-61.md). Check its prerequisites
-against [progress](PROGRESS.md) before starting. The previous run stopped
-after three incomplete reviews of stage 34. Its hardware evidence remains open.
+queue contains only [stage 44](44_final-independent-audit.md). Check its
+prerequisites against [progress](PROGRESS.md) before starting. The
+[stage 63 audit](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) closed the software review. Physical
+qualification remains open.
 
 AgentCore skips entries with `archived: true`. For an open stage,
 `agentcore_deferred` records the missing input. The prompt stays in the
@@ -22,13 +23,11 @@ checkout and all stage checks still apply. Once the input is available,
 remove both fields from that entry, update the queue expectation in
 `scripts/test_check_promptset.py` and run the promptset checks. A queue
 change grants no permission to operate hardware or publish a release.
-Reassess stages 44 and 64 after the stage 63 audit.
 
 | Stage IDs | Scope and prerequisites |
 | --- | --- |
 | 34, 35 | Finish adapter timing and post-fault measurements with a logic analyzer. |
 | 40, 70 | Use authorized fixtures for the remaining read-only and READY timing work. Preserve the COM18 restoration hold. |
-| 63 | Audit the completed bus, EEPROM and CLI work in stages 59–61. |
 | 64, 65 | Qualify explicitly authorized physical actions after 63, then audit the evidence. |
 | 44 | Perform the final independent review with the available physical evidence. |
 | 68 | Start only on the owner's explicit request once all other stages are COMPLETE or CLOSED. |
@@ -144,7 +143,7 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 | 59 | [Implement general-call reset, SMBus alert response and pointer-retained reads](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/59_bus-level-commands.md) | 56, 58, 62, 22 | software |
 | 60 | [Implement EEPROM programming, power-on defaults and general-purpose words](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/60_eeprom-programming.md) | 59, 24, 25 | software |
 | 61 | [Expose the full feature set in the CLI, HIL runner and examples](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md) | 60, 38, 39, 53, 66 | software |
-| 63 | [Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)](63_audit-59-61.md) | 59, 60, 61 | audit |
+| 63 | [Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md) | 59, 60, 61 | audit |
 | 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63 | physical |
 | 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](65_audit-64.md) | 64 | audit |
 | 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67, 69 | audit |

@@ -1789,12 +1789,15 @@
         "eeprom-programming",
         "cli-full-features",
         "hil-runner-v2"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8"
     },
     {
       "id": 64,
       "archived": true,
-      "agentcore_deferred": "Stage 63 and per-action fixture grants",
+      "agentcore_deferred": "Per-action fixture grants and authorized units",
       "file": "64_hil-nonvolatile-bus.md",
       "title": "Qualify adoption, EEPROM programming and bus-wide commands on hardware",
       "phase": "Physical fixture qualification",
@@ -1836,8 +1839,6 @@
     },
     {
       "id": 44,
-      "archived": true,
-      "agentcore_deferred": "Stage 63 audit findings",
       "file": "44_final-independent-audit.md",
       "title": "Perform independent silicon/API/safety/consumer closure",
       "phase": "Package, CI and final review",

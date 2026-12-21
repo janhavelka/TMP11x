@@ -48,7 +48,7 @@ All 18 local firmware profiles linked with optional frames disabled.
 The host tests exercised the opt-in write paths. Earlier remote results
 do not cover these changes. Physical programming remains untested.
 
-The [stage 63 audit](reports/prompt_63.md) covers R13–R16, F03, F05,
+The [stage 63 audit](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) covers R13–R16, F03, F05,
 F09, F12 and X01–X04. The [programming tests](../test/test_programming.cpp)
 check partial THERM targets, shutdown verification after BUSY and invalid
 restart records on all six models. The [serial tests](../test/test_hil_program_serial.py)

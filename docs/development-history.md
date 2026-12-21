@@ -101,6 +101,12 @@ passed all eight jobs. The open fixture obligations remain in
 | [60](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/60_eeprom-programming.md) | EEPROM programming, power-on defaults, general-purpose words | [report](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_60.md) | COMPLETE — [Clean-source acceptance](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_60.md#clean-source-acceptance) passed 57/57 tests in both Release and UBSan trap builds at `b703673`. Six-model tests cover commissioning, restart and adoption without writes. The paired consumer, 18 firmware links and four offline flash sets passed. Physical programming remains untested. |
 | [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md) | CLI, HIL runner and examples for the full feature set | [report](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md) | COMPLETE — [Software acceptance](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#phase-d-acceptance) passed 83/83 in Release and UBSan trap builds at `6f5cdda`. All eight CI jobs passed. Checked 30 firmware images, 25 v2 imports and 16 offline flash sets. Stage 64 owns physical checks. |
 
+### December 21, 2026
+
+| Stage | Objective | Report | Final state at retirement |
+|---|---|---|---|
+| [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md) | Audit bus commands, EEPROM programming, CLI and runner | [report](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) | COMPLETE — [CI at `e4b5a78`](https://github.com/janhavelka/TMP11x/actions/runs/50742544598) passed all eight jobs. Rechecked 30 images, 25 receipts and 16 flash sets. Stage 64 owns physical trials. |
+
 ## Preparation records
 
 The promptset preparation in November 2026 produced these reviews:

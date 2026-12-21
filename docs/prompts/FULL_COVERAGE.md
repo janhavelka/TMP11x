@@ -109,7 +109,7 @@ operations on 2026-12-05; X05–X08 stay excluded or application-owned.
 Unsupported operations must not become successful no-ops or raw/CLI escape
 paths. Record silicon capability and release disposition separately.
 
-The [stage 63 audit](../reports/prompt_63.md) checks X01–X04 together.
+The [stage 63 audit](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) checks X01–X04 together.
 For X01, renew shutdown verification after a busy final guard. Reject an
 early unlock in the serial transcript and stop polling. Keep both
 charges and capture the ID and shadows after a complete locked mismatch.
