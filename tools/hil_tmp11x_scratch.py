@@ -110,7 +110,10 @@ async def _issue(session, arguments, selected, raw, bus_hz, address_mask, verify
     await query("version")
     bus = await query("bus", bus_hz=bus_hz, authorized_mask=address_mask)
     size = len(shadow_pointers(model))
-    await query("caps", scratch_write=1, eeprom_words=size, offset=int(size == 3), addressed_reset=int(size == 3))
+    caps = await query("caps", scratch_write=1, retained_temp=0, eeprom_words=size,
+                       offset=int(size == 3), addressed_reset=int(size == 3))
+    if {"program", "program_reset", "general_call_reset", "alert_response"} & caps.keys():
+        raise ProtocolError("unexpected scratch image capabilities")
     await query("jobs", state="FREE", token="null")
     initial = await query("xfer", mux_writes=0)
     prior = int(initial["data_writes"])

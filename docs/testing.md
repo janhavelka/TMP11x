@@ -195,8 +195,10 @@ top level. Use canonical decimal strings. The [image](firmware-cli-handoff.md#pr
 must independently admit observation, scratch and traceability loss.
 No accepted v1 image qualifies.
 
-The runner checks live capabilities, the bus, ownership and a complete
-compatible ID, lock and data scan. It flushes `scratch-preimage.json`
+Before scanning, the runner requires scratch support, retained TEMP off
+and no PROGRAM or bus-wide capability fields. It checks the bus, ownership,
+the idle job slot and a complete compatible ID, lock and data scan.
+It flushes `scratch-preimage.json`
 before rechecking holds, the image, the original and any review.
 After a possible write it checks the counter changes and reads the
 shadows again while scope and session continuity hold. All other words
@@ -276,8 +278,9 @@ repeat, restoration or PROGRAM reload. Use full option names.
 
 The runner checks for outstanding restorations and rechecks the grant,
 interpretation, accepted inventory and BIN before port open, bootstrap,
-bind, identity and dispatch. It verifies the bus and idle job slot,
-binds the selected model and rejects any scratch or PROGRAM capability,
+bind, identity and dispatch. It verifies the bus and idle job slot.
+A protocol 2 `FREE` slot must report null token, kind, read kind and
+operation status. The runner binds the selected model and rejects any scratch or PROGRAM capability,
 including PROGRAM reset. One new compatible ID read must account for the
 only register traffic. It must report unknown trust, generation zero
 and no startup proof on this fresh binding. A changed

@@ -843,6 +843,8 @@ class ObservationSession:
             if rows and record["id"] != rows[0]["id"]:
                 raise ProtocolError("reported device ID changed within the reply")
             if record["type"] == "end":
+                if command == "jobs" and self.expected.protocol == 2 and record.get("state") == "FREE":
+                    expect(record, token="null", kind="null", read_kind="null", op_status="null")
                 if command == "xfer" and record["status"] == "OK":
                     self._record_counts(record, allow_retained)
                 if command == "version" and record["status"] == "OK":

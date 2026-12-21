@@ -251,7 +251,9 @@ class Direct(SerialSetup):
             self.replay(RESET, expected=1, sent=False)
 
     def test_bad_evidence(self):
-        for change in ((4, "retained_temp=0", "retained_temp=0 program_reset=1"),
+        for change in ((2, " kind=null", " kind=PROGRAM"), (2, "read_kind=null", "read_kind=LATEST"),
+                       (2, "op_status=null", "op_status=OK"),
+                       (4, "retained_temp=0", "retained_temp=0 program_reset=1"),
                        (6, "generation=0", "generation=1"), (6, "startup_proven=0", "startup_proven=1")):
             for action in (SCAN, RESET):
                 with self.subTest(change=change, action=action):

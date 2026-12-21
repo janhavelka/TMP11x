@@ -46,7 +46,9 @@ freezes arguments and output fields; do not create competing `average`,
 | `stop` | Bus-silent stop/cancel of watch or campaign scheduling; record partial hardware effects. Any restoration uses a separately declared guarded operation, never hidden inside stop. |
 | `xfer` | Bus-silent adapter attempt counters since boot: pointer-write, sensor data-write, read and authorized mux-route attempts, session ID and overflow/saturation. V2 separates `retained_reads` from combined `reads`. Include health-neutral traffic and never reset invisibly. |
 
-`jobs` renders the driver's passive operation snapshot. Repeated queries
+`jobs` renders the driver's passive operation snapshot. In protocol 2 a
+`FREE` slot reports `null` for `token`, `kind`, `read_kind` and `op_status`.
+The runner rejects a conflicting snapshot before proceeding. Repeated queries
 show the stored slot state and identity even when an active deadline has
 elapsed between owner turns. Only an explicit or automatic owner poll
 services the deadline. A pending terminal status remains available for

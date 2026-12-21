@@ -10,7 +10,9 @@ the ID and data words while keeping both cycle reservations. Firmware
 receipt checks reject scratch commands in legacy and ordinary images.
 The serial runner stops polling on a premature unlock report. It also
 refuses bus-wide commands when a fresh binding reports stale startup
-or profile evidence or advertises PROGRAM reset.
+or profile evidence or advertises PROGRAM reset. Protocol 2 rejects
+contradictory idle job records. Scratch writes require a dedicated
+profile without retained TEMP, PROGRAM or bus-wide capabilities.
 
 The Arduino example refuses an already initialized I²C controller or a
 mismatched Wire clock. Failed startup leaves the transfer history

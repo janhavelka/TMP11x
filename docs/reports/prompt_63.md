@@ -1,8 +1,8 @@
 # Stage 63 — Audit of bus commands, EEPROM programming and the runner
 
 **PARTIAL · 2026-12-21.** The audit found and fixed additional serial
-validation gaps. Exact-commit CI and the network-dependent
-package checks are blocked. Stage 64 still requires CI and fixture grants.
+validation gaps. The package job passed. Exact-commit CI remains open
+after the runner fixes. Stage 64 still requires CI and fixture grants.
 [Stage 68](../prompts/HANDOFFS.md) owns release preparation.
 
 ## Inputs and scope
@@ -110,7 +110,7 @@ ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -j 3 
 ctest --test-dir build/63/trap -C Release --output-on-failure --no-tests=error -j 3 -O build/63/review/trap.log
 ```
 
-Both passed 83/83, including golden CLI transcripts, the runner and
+The earlier builds passed 83/83, including golden CLI transcripts, the runner and
 its restart, grant and budget tests, ledger checks, version, Doxygen
 and package regressions. The portable archive matched 51 files.
 Source, extracted and relocated consumers ran version 1.0.0.
@@ -172,15 +172,27 @@ Python 3.11.5 ran `scripts/test_check_references.py` (9),
 `scripts/test_check_promptset.py` (44). Checked the working diff and
 the cumulative changes from `ec59ccc` with `git diff --check`.
 
+## Final runner review
+
+Two independent reviewers repeated the programming and bus traces at
+`c851728`. The programming trace preserved both charges on ambiguous
+readback. On the bus path, a contradictory `FREE` slot could pass before
+either command. All six replays with stale job kind, read kind or status
+reproduced the dispatch. The shared protocol 2 reader now requires the
+empty snapshot emitted by [the CLI](../../examples/common/CliObservations.cpp).
+
+Both host jobs in [run 50741905933](https://github.com/janhavelka/TMP11x/actions/runs/50741905933)
+failed `hil_runner_serial` at `c851728`. Three scratch tests had landed
+without matching capability checks. The [runner](../../tools/hil_tmp11x_scratch.py)
+now requires retained TEMP off and rejects all PROGRAM and segment fields
+before the preimage scan. The focused `Direct.test_bad_evidence` and
+`SerialTests.test_scratch_replay` tests passed with both fixes.
+
 ## Handoff
 
-`audit-59-61` is this report. Git fetch could not write `.git/FETCH_HEAD`.
-The sandbox proxy refused GitHub connections for `git ls-remote` on all
-three repositories and `gh run list` for `4e1a487` and `d1f5181`.
-Escalation requests for Git, CI and package downloads returned
-`approval request failed`. Live upstream status is unknown.
-AgentCore owns commit and push. No final SHA exists yet. Check all eight jobs of the
-[workflow](../../.github/workflows/ci.yml) on its exact final SHA, including
-clean image receipts, flash sets and the pinned package sketch. Earlier
-green runs do not cover the edits. No physical fixture access, uploads,
+`audit-59-61` is this report. GitHub access resumed on December 21.
+Fetched `origin/main` at `ec59ccc`, verified both clean sibling HEADs
+against their remotes and pushed the three outstanding commits through
+`c851728ac3f26f7609d29108fa6e4d3e40173e68`. Check the corrected runner
+in all eight jobs before closing the audit. No physical fixture access, uploads,
 programming, bus commands, inventory promotion or release work occurred.
