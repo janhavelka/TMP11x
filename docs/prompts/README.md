@@ -1,21 +1,15 @@
 # TMP11x implementation and audit promptset
 
-Use the `prompts` array in [SEQUENCE.json](SEQUENCE.json) to select the first
-eligible unfinished stage. The table below lists the same execution order.
-IDs 1–44 identify the original prompts and 45–55 the interleaved audit
-checkpoints. IDs 56–65 extend the library to every documented chip feature
-after the owner's 2026-12-05 direction; 66 and 67 generalize the HIL runner.
-69 and 70 (added 2026-12-10) add a firmware-timed DATA_READY trace and
-qualify conversion timing with it ([independent review](../reports/audit-prompts-69-70.md)).
-Stage 44 closes after them. Stage 68 runs last, on the owner's request.
+[Progress](PROGRESS.md) lists the eight unfinished stages and the evidence
+each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
+execution order. The [full index](#ordered-prompts) includes historical
+entries so dependencies and stage IDs remain valid.
 
 ## Running with AgentCore
 
-Open **Run prompts** and select `docs/prompts` in a fresh run. The current
-queue contains only [stage 44](44_final-independent-audit.md). Check its
-prerequisites against [progress](PROGRESS.md) before starting. The
-[stage 63 audit](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) closed the software review. Physical
-qualification remains open.
+Open **Run prompts** and select `docs/prompts`. Only [stage 44](44_final-independent-audit.md)
+is currently queued. It reviews the software and available fixture evidence.
+Missing measurements stay open even if the software review passes.
 
 AgentCore skips entries with `archived: true`. For an open stage,
 `agentcore_deferred` records the missing input. The prompt stays in the
@@ -23,14 +17,6 @@ checkout and all stage checks still apply. Once the input is available,
 remove both fields from that entry, update the queue expectation in
 `scripts/test_check_promptset.py` and run the promptset checks. A queue
 change grants no permission to operate hardware or publish a release.
-
-| Stage IDs | Scope and prerequisites |
-| --- | --- |
-| 34, 35 | Finish adapter timing and post-fault measurements with a logic analyzer. |
-| 40, 70 | Use authorized fixtures for the remaining read-only and READY timing work. Preserve the COM18 restoration hold. |
-| 64, 65 | Qualify explicitly authorized physical actions after 63, then audit the evidence. |
-| 44 | Perform the final independent review with the available physical evidence. |
-| 68 | Start only on the owner's explicit request once all other stages are COMPLETE or CLOSED. |
 
 The manifest keeps all stage IDs and dependencies. Completed entries have
 both `retired: true` and `archived: true` so AgentCore skips them. Each
@@ -41,20 +27,10 @@ or `git show <commit>:docs/reports/prompt_<id>.md` from a checkout with history.
 
 ## Stage index
 
-Start with [START_HERE.md](START_HERE.md), load [COMMON.md](COMMON.md) for each
-stage, and verify actual artifacts and tests when resuming from
-[PROGRESS.md](PROGRESS.md). The preparation audits and the
-[2026-11-17 finding responses](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/audit.md#response--2026-11-17)
-are history. Mandatory R/F/X requirements are in [FULL_COVERAGE](FULL_COVERAGE.md),
-and the [handoff inventory](HANDOFFS.md) maps every stage's outputs. For the
-prompts added in `a15b665`, use the
-[full-feature extension review](audit-full-feature-extension.md) and its
-[2026-12-07 response](audit-full-feature-extension.md#response--2026-12-07).
-
-Each prompt is a bounded work unit with evidence inputs, verification and a
-report/commit checkpoint. Audit prompts name the original range, require
-parallel reviewers and scope fixes to those prompts. A single-stage invocation
-ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
+Use the [execution guide](START_HERE.md) and [common rules](COMMON.md).
+[HANDOFFS](HANDOFFS.md) identifies each stage's inputs and outputs.
+The [development history](../development-history.md#prompt-reviews) links
+the completed reviews of the extension and the READY timing experiment.
 
 ## Shared working contracts
 
@@ -76,7 +52,7 @@ ends at its checkpoint. Use the whole-set invocation in START_HERE to continue.
 
 ## Ordered prompts
 
-| # | Complete task | Requires | Type |
+| # | Task | Requires | Type |
 |---:|---|---|---|
 | 1 | [Audit current sensor-driver ownership and APIs](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/1_ecosystem-core-audit.md) | — | software |
 | 2 | [Audit build, examples, prompt and test infrastructure](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/2_tooling-peer-audit.md) | 1 | software |

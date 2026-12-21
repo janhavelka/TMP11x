@@ -107,6 +107,15 @@ passed all eight jobs. The open fixture obligations remain in
 |---|---|---|---|
 | [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md) | Audit bus commands, EEPROM programming, CLI and runner | [report](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) | COMPLETE — [CI at `e4b5a78`](https://github.com/janhavelka/TMP11x/actions/runs/50742544598) passed all eight jobs. Rechecked 30 images, 25 receipts and 16 flash sets. Stage 64 owns physical trials. |
 
+## Prompt reviews
+
+Two completed design reviews remain available at the last revision that
+contained them. The open fixture questions carry forward in
+[progress](prompts/PROGRESS.md).
+
+- The [full-feature extension review and December 7 response](https://github.com/janhavelka/TMP11x/blob/bd5d16c6332775d7107d46c09bad83be310d7975/docs/prompts/audit-full-feature-extension.md#response--2026-12-07) cover commissioning, conversion evidence, image admission and cycle accounting.
+- The [December 10 review of stages 69 and 70](https://github.com/janhavelka/TMP11x/blob/bd5d16c6332775d7107d46c09bad83be310d7975/docs/reports/audit-prompts-69-70.md) explains the timing experiment and the limits of host polling.
+
 ## Preparation records
 
 The promptset preparation in November 2026 produced these reviews:
