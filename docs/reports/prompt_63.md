@@ -1,8 +1,8 @@
 # Stage 63 — Audit of bus commands, EEPROM programming and the runner
 
-**PARTIAL · 2026-12-21.** The audit found and fixed additional serial
-validation gaps. The package job passed. Exact-commit CI remains open
-after the runner fixes. Stage 64 still requires CI and fixture grants.
+**COMPLETE · 2026-12-21.** All eight CI jobs passed on the runner fix.
+The image regressions passed directly and in CI but exceeded the local
+Windows CTest timeout. Stage 64 still requires fixture grants.
 [Stage 68](../prompts/HANDOFFS.md) owns release preparation.
 
 ## Inputs and scope
@@ -99,21 +99,28 @@ already reflects the earlier mismatch fix in `4e1a487`.
 
 **Native checks.** Rebuilt both MinGW Release trees with CMake 4.0.1,
 GCC 15.1.0, Python 3.11.5 and Doxygen 1.13.2. The second build used
-`-fsanitize=undefined -fsanitize-undefined-trap-on-error`. Earlier timeouts
-in `firmware_image_regressions` and `hil_runner_program_reload` passed on
-repeat without timeout changes.
+`-fsanitize=undefined -fsanitize-undefined-trap-on-error`.
 
 ```powershell
 cmake --build build/h34 --config Release --parallel 6
 cmake --build build/63/trap --config Release --parallel 6
-ctest --test-dir build/h34 -C Release --output-on-failure --no-tests=error -j 3 -O build/63/review/release.log
-ctest --test-dir build/63/trap -C Release --output-on-failure --no-tests=error -j 3 -O build/63/review/trap.log
+ctest --test-dir build/h34 -C Release -R '^(hil_runner_(serial|serial_segment|scratch|segment)|eeprom_fixture_cpp|programming_cpp|cli_scratch_cpp|cli_segment_cpp|general_call_cpp|alert_response_cpp)$' --output-on-failure --no-tests=error -O build/63/review/h34-final.log
+ctest --test-dir build/63/trap -C Release --output-on-failure --no-tests=error -j 3 -O build/63/review/trap-final.log
+ctest --test-dir build/63/trap -C Release --rerun-failed --output-on-failure --no-tests=error
+ctest --test-dir build/63/trap -C Release -R '^firmware_image_regressions$' --output-on-failure --no-tests=error
 ```
 
-The earlier builds passed 83/83, including golden CLI transcripts, the runner and
-its restart, grant and budget tests, ledger checks, version, Doxygen
-and package regressions. The portable archive matched 51 files.
-Source, extracted and relocated consumers ran version 1.0.0.
+The saved review trap log ended at test 81. On resumption the full
+Windows trap suite started at `c851728` and picked up the runner fixes
+before both serial suites. It passed 81/83 on the first attempt.
+`hil_runner_program_dispatch` passed on retry. The ten focused Release
+tests passed at `e4b5a78`. Both full hosted suites below used that commit.
+
+`firmware_image_regressions` exceeded the unchanged 120 s local CTest
+limit on retry in both the trap tree and the Python 3.12.10 host tree.
+`python -B tools/test_check_firmware_image.py -v` passed 22/22 in
+122.044 s on Windows. The registered test passed in 14.62 s on hosted
+GCC and 16.74 s on hosted Clang.
 
 **Additional consumer checks.** The 111 peer files matched the local
 `0791429f8fce1170e2082f1b011456fc461318b8` archive. Configured
@@ -150,7 +157,7 @@ since `4e1a487`. Rechecked all 30 images and 16 flash sets on resumption.
 The 25 imports in `build/63/review/images.json` byte-match the original
 temporary inventory. No changes to the accepted inventory.
 
-**Package.** Managed PlatformIO 6.2.0 could not fetch the SPDX list for
+**Package.** Initially, managed PlatformIO 6.2.0 could not fetch the SPDX list for
 `scripts/pio.cmd pkg pack . --output build/63/review/TMP11x.tar.gz`. Temporary
 directory cleanup also hit WinError 5. The standalone sketch's GitHub
 dependency download was blocked. Two independent local checks passed.
@@ -161,8 +168,14 @@ dependency download was blocked. Two independent local checks passed.
   All 51 files matched and all three consumers passed.
 - Linked the copied S3 sketch with `scripts/pio.cmd run -d build/63/review/app -c $PWD/build/63/pkg/pinned.ini -e esp32s3dev --disable-auto-clean -j 4`.
   All 45 local files matched the sketch's pinned Git
-  dependency `96634524c8e8fdbf5d974b3d6e52410600a3f426`. CI must still
-  exercise PlatformIO packing and remote acquisition.
+  dependency `96634524c8e8fdbf5d974b3d6e52410600a3f426`.
+
+On resumption, stopped a slow in-place pack and used a clean
+`git archive` of `e4b5a78` in `build/63/review/export-e4b5a78`.
+`scripts/pio.cmd pkg pack` succeeded there. Checking that archive
+against the existing checkout first flagged its CRLF `LICENSE` (1,153
+bytes locally, 1,132 in Git). Running `tools/check_package.py` from
+the matching export passed all 51 byte comparisons and all three consumers.
 
 **Repository checks PASS.** Python 3.12.10 ran `scripts/check_references.py`
 (14 PDFs), `tools/check_register_ledger.py` (six maps),
@@ -188,11 +201,40 @@ now requires retained TEMP off and rejects all PROGRAM and segment fields
 before the preimage scan. The focused `Direct.test_bad_evidence` and
 `SerialTests.test_scratch_replay` tests passed with both fixes.
 
+## Hosted verification
+
+The [push workflow](https://github.com/janhavelka/TMP11x/actions/runs/50742544598)
+passed all eight jobs at `e4b5a78daf6610c611350f18a6b208b415c03249`,
+which fixes both failures from the previous run. Checked the SHA and
+individual steps with `gh run view 50742544598 --json headSha,jobs`
+and the logs with `gh run view 50742544598 --log`.
+
+- [GCC 13 with fatal UBSan](https://github.com/janhavelka/TMP11x/actions/runs/50742544598/job/156580893394)
+  and [Clang 18](https://github.com/janhavelka/TMP11x/actions/runs/50742544598/job/156580893080)
+  each passed 83/83 with CMake 4.0.2, Python 3.12.10 and Doxygen 1.13.2.
+- [PlatformIO 6.2.0 packaging](https://github.com/janhavelka/TMP11x/actions/runs/50742544598/job/156580893307)
+  matched all 51 files, ran the three consumers, fetched the pinned
+  GitHub dependency and linked the standalone S3 sketch.
+- Arduino [S2](https://github.com/janhavelka/TMP11x/actions/runs/50742544598/job/156580893508)
+  and [S3](https://github.com/janhavelka/TMP11x/actions/runs/50742544598/job/156580893350)
+  linked 13 images. ESP-IDF 5.5.5 [S2](https://github.com/janhavelka/TMP11x/actions/runs/50742544598/job/156580893436),
+  [S3](https://github.com/janhavelka/TMP11x/actions/runs/50742544598/job/156580893486)
+  and [P4](https://github.com/janhavelka/TMP11x/actions/runs/50742544598/job/156580893474)
+  linked 17.
+
+Downloaded all five archives with `gh run download 50742544598`.
+Repeated the image checks against the job profiles, imported 25 v2
+receipts with `--from-receipt` into separate inventories and checked
+16 S3 flash sets without `--record`. All 30 ELF/BIN digest pairs and
+16 manifest digests matched the hosted logs. The 52 accepted v1 rows
+are unchanged.
+
 ## Handoff
 
 `audit-59-61` is this report. GitHub access resumed on December 21.
 Fetched `origin/main` at `ec59ccc`, verified both clean sibling HEADs
 against their remotes and pushed the three outstanding commits through
-`c851728ac3f26f7609d29108fa6e4d3e40173e68`. Check the corrected runner
-in all eight jobs before closing the audit. No physical fixture access, uploads,
+`c851728ac3f26f7609d29108fa6e4d3e40173e68`. Local and upstream `main`
+matched at `e4b5a78`. The final handoff records the archive commit and
+its own CI result. No physical fixture access, uploads,
 programming, bus commands, inventory promotion or release work occurred.
