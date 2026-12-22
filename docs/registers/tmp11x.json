@@ -69,7 +69,7 @@
         "reset_typ_ms": 1.5,
         "reset_max_ms": null,
         "writes": "All register writes ignored during the initial load. Reads are possible.",
-        "policy": "When startup proof is absent, begin/recover and the planned adoption and commissioning operations timestamp completion of their own first compatible ID read after any pending reset wait. Wait at least 3 ms from FIRST_ACK, allowing for clock resolution (library policy), require continuous stable power and verify owned writes. Reuse proof under continuous power/ownership until invalidated. A ready guard word cannot substitute for this wait. Each managed mutation or fresh acquisition then checks 0x04 for locked and idle."
+        "policy": "When startup proof is absent, initialization, recovery, adoption and commissioning operations timestamp completion of their own first compatible ID read after any pending reset wait. Wait at least 3 ms from FIRST_ACK, allowing for clock resolution (library policy), require continuous stable power and verify owned writes. Reuse proof under continuous power/ownership until invalidated. A ready guard word cannot substitute for this wait. Each managed mutation or fresh acquisition then checks 0x04 for locked and idle."
       },
       "registers": [
         {
@@ -589,14 +589,14 @@
         },
         "timeout_condition": "SDA release without clocks. Between START and STOP the controller holds SCL low or the target holds SDA low. Timeout resets the serial interface.",
         "stop_behavior": "STOP resets the I2C state machine, which waits for a new START.",
-        "ownership": "Target never drives SCL. Application and adapter own clock, electrical timing, routing, serialization and bounded callback deadlines. The interface timeout is distinct from transfer and conversion budgets."
+        "ownership": "Target never drives SCL. Application and adapter own clock, electrical timing, routing, serialization and bounded callback deadlines. The interface timeout is distinct from transfer and conversion budgets. Quiesce the bus before connecting this device."
       },
       "startup": {
         "pages": [7, 18],
         "reset_typ_ms": 1.5,
         "reset_max_ms": null,
         "writes": "CONFIG and limit writes ignored during the initial load. Reads are possible. Response to an OFFSET write in this interval is unknown.",
-        "policy": "When startup proof is absent, begin/recover and the planned adoption and commissioning operations timestamp completion of their own first compatible ID read after any pending reset wait. Wait at least 3 ms from FIRST_ACK, allowing for clock resolution (library policy), require continuous stable power and verify owned writes. Reuse proof under continuous power/ownership until invalidated. A ready guard word cannot substitute for this wait. Each managed mutation or fresh acquisition then checks 0x04 for locked and idle."
+        "policy": "When startup proof is absent, initialization, recovery, adoption and commissioning operations timestamp completion of their own first compatible ID read after any pending reset wait. Wait at least 3 ms from FIRST_ACK, allowing for clock resolution (library policy), require continuous stable power and verify owned writes. Reuse proof under continuous power/ownership until invalidated. A ready guard word cannot substitute for this wait. Each managed mutation or fresh acquisition then checks 0x04 for locked and idle."
       },
       "registers": [
         {
@@ -1140,14 +1140,14 @@
         },
         "timeout_condition": "SDA release without clocks. Between START and STOP the controller holds SCL low or the target holds SDA low. Timeout resets the serial interface.",
         "stop_behavior": "STOP resets the I2C state machine, which waits for a new START.",
-        "ownership": "Target never drives SCL. Application and adapter own clock, electrical timing, routing, serialization and bounded callback deadlines. The interface timeout is distinct from transfer and conversion budgets."
+        "ownership": "Target never drives SCL. Application and adapter own clock, electrical timing, routing, serialization and bounded callback deadlines. The interface timeout is distinct from transfer and conversion budgets. TI recommends avoiding bus traffic during active conversion for best precision."
       },
       "startup": {
         "pages": [8, 20],
         "reset_typ_ms": 1.5,
         "reset_max_ms": null,
         "writes": "CONFIG and limit writes ignored during the initial load. Reads are possible. Response to an OFFSET write in this interval is unknown.",
-        "policy": "When startup proof is absent, begin/recover and the planned adoption and commissioning operations timestamp completion of their own first compatible ID read after any pending reset wait. Wait at least 3 ms from FIRST_ACK, allowing for clock resolution (library policy), require continuous stable power and verify owned writes. Reuse proof under continuous power/ownership until invalidated. A ready guard word cannot substitute for this wait. Each managed mutation or fresh acquisition then checks 0x04 for locked and idle."
+        "policy": "When startup proof is absent, initialization, recovery, adoption and commissioning operations timestamp completion of their own first compatible ID read after any pending reset wait. Wait at least 3 ms from FIRST_ACK, allowing for clock resolution (library policy), require continuous stable power and verify owned writes. Reuse proof under continuous power/ownership until invalidated. A ready guard word cannot substitute for this wait. Each managed mutation or fresh acquisition then checks 0x04 for locked and idle."
       },
       "registers": [
         {
@@ -1823,6 +1823,23 @@
       "policy": "Use a pullup and controller input for an active ALERT signal. Seek vendor clarification for unused-pin guidance."
     },
     {
+      "id": "tmp116-filter-resistance",
+      "status": "open",
+      "sources": [
+        {
+          "profile": "TMP116",
+          "pages": [36],
+          "claim": "Figure 44 labels the series resistor 0.5 kOhm."
+        },
+        {
+          "profile": "TMP116",
+          "pages": [36],
+          "claim": "Section 9 requires less than 0.5 kOhm."
+        }
+      ],
+      "policy": "For the optional filter use the stricter prose, at least 100 nF and at least 1.9 V at the sensor."
+    },
+    {
       "id": "tmp117-data-word-count",
       "status": "open",
       "sources": [
@@ -2256,6 +2273,23 @@
         }
       ],
       "policy": "Use SBOS740A operating and accuracy conditions for TMP116/N."
+    },
+    {
+      "id": "tmp117-characterization-speed",
+      "status": "open",
+      "sources": [
+        {
+          "profile": "TMP117",
+          "pages": [9],
+          "claim": "Figure 6-10 includes a shutdown current curve at 1 MHz."
+        },
+        {
+          "profile": "TMP117",
+          "pages": [7, 20],
+          "claim": "Specified two-wire clock range ends at 400 kHz."
+        }
+      ],
+      "policy": "Limit integration guidance to the specified 1 to 400 kHz."
     },
     {
       "id": "tmp119-characterization-speed",

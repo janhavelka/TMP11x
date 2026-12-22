@@ -112,7 +112,7 @@
       "one_shot_repeat_interval_ms": 5,
       "startup_wait_from_first_ack_ms": 3,
       "clock": "Use the authoritative monotonic clock at transfer completion. Examples use exact tick-aligned events unless specified. For a wait d after a known tick-aligned completion t, the due tick is t + ceil(d/q)*q for clock step q. If t is a floor-clock reading with unknown sub-tick phase, use t + q as the upper bound on physical completion before adding the rounded wait. The fixed deadline still covers preflight, waits, callbacks and result acquisition.",
-      "continuous": "The nominal conversion-window budget is max(1.25 * cycle, active upper estimate) + 10 ms. Default readiness checks are separated by one nominal cycle from the verified generation baseline or last completed poll. An overdue poll can run once if budget permits; never replay missed polls. An untimed attempt has caller-owned pacing.",
+      "continuous": "The nominal conversion-window budget is max(1.25 * cycle, active upper estimate) + 10 ms. After a known continuous-mode write use the upper active estimate plus 10 ms from write completion for the first check. After adoption or verification that consumed READY, use one nominal cycle from the observed CONFIG boundary. Pace subsequent checks from actual poll completion by one nominal cycle. Apply clock rounding. An overdue poll can run once within budget. Never replay missed polls. An untimed attempt has caller-owned pacing.",
       "one_shot": "Use active upper estimate + 10 ms for a default conversion-window budget, independent of CONV. First poll follows successful trigger completion by the rounded-up active upper estimate. If ready is clear, pace subsequent polls from the completed poll. No retrigger. The 10 ms slack is finite and cannot guarantee that a late owner or a slow bus can finish.",
       "deadline": "conversion_window_budget_ms is the unrounded default duration used to size the conversion portion of a whole-operation budget. Round that duration up to clock resolution when deriving a default cap. The schedule cases state any caller-selected whole-operation cap explicitly. An operation must separately admit all required preflight and terminal transfers under its absolute cap. A due time past the deadline expires without a transfer. Clip every callback to the remaining budget and resample after it. A late physical success supplies only observed evidence and its physical transport outcome.",
       "precision": "An explicit earlier latency poll can overlap active conversion. A CC cycle can have zero standby. No policy controls traffic from other bus users or proves precision or completion. See SNIS236 p.23."
@@ -470,7 +470,7 @@
         {"event": "after fresh startup proof, observe reloaded shadows", "observed": {"0x05": "0x4321", "0x06": "0x0000"}, "NIST_certification_proven": false},
         {"event": "repeat with identical pre/post words", "old_observations_current": false, "factory_identity_proven": false}
       ],
-      "policy": "Either zero or nonzero words can be observed. Read-only observations cannot identify an immutable serial, establish NVM contents or authenticate calibration. Driver writes to EEPROM data words or their shadows: zero."
+      "policy": "Either zero or nonzero words can be observed. Read-only observations cannot identify an immutable serial, establish NVM contents or authenticate calibration. This observation trace performs zero data writes. Locked scratch and PROGRAM require separate opt-in operations."
     }
   ],
   "unknowns": [

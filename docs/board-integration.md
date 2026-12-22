@@ -137,6 +137,11 @@ and ignoring traffic until START. TMP116 p. 21 documents timeout recovery.
 The adapter must enforce the software timeout grant across lock acquisition,
 route selection and controller work. Proving the wire sequence requires an
 adapter and a physical bus capture.
+
+Wait for the bus to become idle before connecting TMP117, TMP117M or
+TMP117N. For best precision on TMP119, TI recommends avoiding bus
+traffic during active conversion. The 400 kHz limit applies even though
+SNOSD82D p.9 and SNIS236 p.11 plot shutdown current at 1 MHz.
 [TMP116 timing](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=6),
 [TMP117 interface](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=20),
 [TMP119 interface](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=23).
@@ -153,6 +158,11 @@ and GND and choose a temperature rating that covers the operating range.
 [SBOS740A pp.32, 36](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=32),
 [SNOSD82D pp.33, 35](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=33),
 [SNIS236 pp.28, 30](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=28).
+
+For the optional TMP116/N supply filter, SBOS740A p.36 labels the
+resistor in Figure 44 as 0.5 kΩ. Follow the stricter text on that page.
+Use less than 0.5 kΩ, at least 100 nF and maintain at least 1.9 V
+at the sensor after the resistor drop.
 
 TMP117 grades and TMP119 specify a recommended 0–5.5 V range for SCL, SDA,
 ALERT and ADD0. The TMP116/N recommended conditions list supply and ambient
