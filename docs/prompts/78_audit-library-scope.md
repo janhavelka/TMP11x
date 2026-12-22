@@ -54,6 +54,8 @@ Record independent findings and fixes, retained interface and test
 inventory, justified size changes or no-change result, and exact evidence
 for stage 44. If any earlier physical result became stale, identify the
 affected image and unperformed retest without starting it.
+Point the operator to the [manual COM3 checks](START_HERE.md#manual-com3-hil-before-stage-44)
+before 44. Identify eligible images and any missing receipts.
 
 Follow [CHIP_SCOPE](CHIP_SCOPE.md), [VERIFICATION](VERIFICATION.md)
 and [DELEGATION](DELEGATION.md). Keep this stage offline with respect to

@@ -31,7 +31,9 @@ uploads, exclusive volatile actions, restoration and any external stimulus.
   restoration hold check before each writing run. Require a reviewed
   restoration plan and the authority to carry it out.
 - Exercise relevant conversion, averaging, shutdown, managed one-shot,
-  settings, job and finite soak cases. For R09/R10 and F09 capture ALERT
+  settings and job cases. For [COM3](../START_HERE.md#manual-com3-hil-before-stage-44)
+  skip soaks unless needed and cap total soaking at one hour.
+  For R09/R10 and F09 capture ALERT
   polarity, routing, latch, clear, re-arm and therm hysteresis with a wired
   pin and timestamped independent observations. A CONFIG flag alone cannot
   prove pin behavior. Record read order and acknowledged flags.

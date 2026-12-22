@@ -15,6 +15,11 @@ bounded invocation instead. Both sets share one manifest and the
 [library boundary](CHIP_SCOPE.md). Missing measurements stay open
 even if the software review passes.
 
+For [manual COM3 HIL](START_HERE.md#manual-com3-hil-before-stage-44),
+run through 78, test the board in a supervised session and then run 44.
+The queue does not open COM3. Skip soaks unless needed, with one hour
+maximum in total.
+
 The [deferred folder](deferred/README.md) holds open prompts awaiting
 fixtures, evidence or owner approval. AgentCore skips these entries
 because they have `archived: true`. Their `agentcore_deferred` field

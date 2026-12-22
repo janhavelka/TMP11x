@@ -15,6 +15,58 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
   additionally includes 44. Neither choice authorizes HIL or release work.
   [Reversible measurements](deferred/79_hil-reversible.md) are separately deferred.
 
+## Manual COM3 HIL before stage 44
+
+When running the prompts yourself, finish 78, run the short COM3 checks
+in a supervised session, then give 44 the results. AgentCore skips this
+manual step. To include it when using AgentCore, select 71–78 first
+and select 44 separately afterward.
+
+1. Give the [original grant](COMMON.md#blocked-tasks-and-the-final-verdict)
+   in the session that runs the hardware. Confirm exclusive COM3 access,
+   controller backup, qualified uploads, controller-only restarts and
+   restoration, flag-consuming reads and reversible settings with restore.
+   Check Likal_coils U2, ESP32-S3 MAC `1C:DB:D4:80:DC:2C`, TMP117AIDRVR
+   at `0x4B`, direct SDA 8 / SCL 9, ADD0 on SCL, up to 400 kHz.
+   Leave peers `0x2A,0x3C,0x50,0x51,0x54` untouched. No scans, sensor
+   reset, power cycles, EEPROM unlock or writes, or bus-wide commands.
+2. Check [image and runner eligibility](HANDOFFS.md#physical-retests)
+   and outstanding restoration holds. Use the reviewed stage 73 routes
+   for the code under test. Cover Arduino and native ESP-IDF at 100 and
+   400 kHz where admitted. The [previous COM3 run](../hil/2026-12-21-likal-coils-u2-com3/README.md)
+   used [protocol 1 images](../firmware-cli-handoff.md#stage-69-trace-images).
+   Report a missing current image explicitly. An older image proves only
+   its own revision. Verify a fresh controller backup before uploading.
+3. Use the [stock runner](../testing.md#serial-acquisition-and-dry-run)
+   with the matching receipt, original grant and `--archive-raw`.
+   Review each `dry-run` before `serial`. Run
+   each row separately on each eligible image. Recheck identity, boot
+   counters and the observed baseline after every reconnect. If a prior
+   write requires fresh counters, verify restoration first and restart
+   only the controller with the sensor powered.
+
+| Check | Runner options | Required evidence |
+|---|---|---|
+| [Read-only gate](deferred/40_hil-readonly.md) | `--poll-ready` | Identity, CONFIG/TEMP, READY clearing and zero data writes since boot. Require a pass before mutations. |
+| Reversible functions | `--trial-cycle 5 --campaign mode,limits,offset,recover,jobs` | Use cycle 5 only if different from baseline. Check cycle, shutdown, one-shot, limit flags, offset, recovery, jobs and restoration. |
+| Averaging on trace-capable images | `--campaign avg --avg-timing trace --trace-seed 71` | Keep all timing verdicts, including inconclusive results. Leave the separate [timing study](deferred/70_hil-ready-timing.md) deferred. |
+
+**Skip soaks by default.** Only if needed for a specific finding and
+authorized, run one read-only watch on the affected profile, for example
+`--soak-watch 601 --soak-interval-ms 1000 --soak-window 60` (about ten
+minutes). Enforce a **one-hour wall-clock maximum across all soaking**
+with an elapsed-time stop. A sample count alone cannot guarantee duration.
+Record any early stop. Do not repeat the historical eight-hour watch.
+
+Preserve the sensor preimage before writes. Verify stable settings and
+ownership after each trial. Stop on mismatch, lost continuity or uncertain
+restoration and preserve the hold for guarded recovery. Never retry a write
+to clear a hold. Restore and verify the original controller image on every
+safe exit, including failed tests. Record any unresolved restoration.
+Save [evidence](VERIFICATION.md) under `docs/hil/<date>-<fixture>/` and
+link the results, missing cases and both restoration outcomes in
+[progress](PROGRESS.md) for [44](44_final-independent-audit.md).
+
 ## Run one stage
 
 ```text

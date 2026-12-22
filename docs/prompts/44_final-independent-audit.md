@@ -23,6 +23,10 @@ stage 67's campaigns; stage 69's READY trace and timing verdicts; the
 findings of audits 62 and 63; and the stage 40, 41, 64, 70 and 79 physical
 evidence with audits 54 and 65 when available. Keep absent
 physical results explicit and conditional so software closure stays possible.
+Review the [manual COM3 checks](START_HERE.md#manual-com3-hil-before-stage-44)
+if performed after 78. Match each result to its tested revision and check
+sensor and controller restoration separately. Record missing runs as NOT RUN.
+Keep this review offline with respect to the board.
 List the stage 34–36 adapter gates (hard callback wall time, post-fault
 quiescence, first busy-bus clear waveform) as residual obligations if no
 fixture recorded them. Release preparation and repository cleanup follow in
