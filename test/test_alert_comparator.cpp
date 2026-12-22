@@ -173,8 +173,9 @@ void eightPinRoutes(Model model) {
   }
 }
 
-void gpioObservationOnly() {
-  Fixture f{Model::TMP117};
+void gpioObservationOnly(Model model) {
+  Fixture f{model};
+  f.chip.words[1] = 0xA000;  // A HIGH and READY awaiting a CONFIG reader.
   bool high = false;
   CHECK(f.device.readAlertPinLevel(high).is(Err::NOT_BOUND) && !high);
   auto withoutPin = f.config;
@@ -184,17 +185,22 @@ void gpioObservationOnly() {
   CHECK(f.gpioCalls == 0 && f.bus.trace.empty() && f.tick == 0);
 
   CHECK(f.device.bind(f.config).ok());
-  f.checkPin(true);
+  f.checkPin(false);
+  high = true;  // Even a hook that writes false before failing cannot publish it.
   f.gpioResult = Status::Error(Err::INVALID_PARAM, "GPIO read failed", -19);
   const auto status = f.device.readAlertPinLevel(high);
-  CHECK(status.is(Err::INVALID_PARAM) && status.detail == -19 && !high);
+  CHECK(status.is(Err::INVALID_PARAM) && status.detail == -19 && high);
   CHECK(f.gpioCalls == 2 && f.bus.trace.empty() && f.tick == 0);
   f.gpioResult = Status::Error(Err::IN_PROGRESS, "nonterminal GPIO callback");
-  CHECK(f.device.readAlertPinLevel(high).is(Err::INVALID_CONFIG) && !high);
+  CHECK(f.device.readAlertPinLevel(high).is(Err::INVALID_CONFIG) && high);
   CHECK(f.gpioCalls == 3 && f.bus.trace.empty() && f.tick == 0);
   const auto health = f.device.healthSnapshot();
   CHECK(health.totalSuccess == 0 && health.totalFailures == 0);
+  CHECK(f.chip.words[1] == 0xA000 && !f.device.getAlertStatus().pendingHigh);
+  const auto settings = f.device.getSettingsSnapshot();
+  CHECK(!settings.config && !settings.readyPending && settings.trust == ConfigTrust::UNKNOWN);
 
+  f.chip.words[1] = 0;
   f.gpioResult = {};
   CHECK(f.device.begin().ok());
   CHECK(f.chip.addContinuousConversion(-831));
@@ -320,10 +326,10 @@ int main() {
     alertWindowAckAndRearm(model);
     thermHysteresisAndShutdown(model);
     eightPinRoutes(model);
+    gpioObservationOnly(model);
     externalAlertResponse(model);
     reportedOutsideInterference(model);
   }
-  gpioObservationOnly();
   identityMismatchBreaksAlertHistory();
   return EXIT_SUCCESS;
 }

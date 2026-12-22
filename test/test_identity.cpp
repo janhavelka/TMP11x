@@ -33,6 +33,8 @@ Config configFor(FakeTmp11xBus& bus, Model selected, std::uint8_t address) {
 
 constexpr IdentityInfo previous{Model::TMP117M, 0x4B, 0xC117, true,
                                 IdentityGroup::TMP117_LIKE, 12, true, true};
+constexpr Model models[] = {Model::TMP116, Model::TMP116N, Model::TMP117,
+                            Model::TMP117M, Model::TMP117N, Model::TMP119};
 
 void checkPreserved(const IdentityInfo& out) {
   CHECK(out.model == previous.model && out.i2cAddress == previous.i2cAddress);
@@ -71,8 +73,7 @@ void checkObservation(const FakeTmp11xBus& bus, const Config& binding, std::uint
 }
 
 void selectedModelsAndIdBits() {
-  for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
-                           Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+  for (const auto model : models) {
     FakeTmp11xDevice device{model};
     FakeTmp11xBus bus;
     CHECK(bus.attach(0x49, device));
@@ -119,25 +120,29 @@ void checkFailedRead(FakeTmp11xBus& bus, const Config& binding, Status error,
   checkPreserved(out);
 }
 
-void sharedBusNeighbors() {
+void sharedBusNeighbors(Model model) {
   FakeTmp11xBus bus;
   // The stage 12 fixture supplies register storage and traces. Its model
   // configures write behavior only. These probes exercise just the ID frame.
   FakeTmp11xDevice tmp114{Model::TMP117}, tmp118{Model::TMP117};
-  FakeTmp11xDevice unrelated{Model::TMP117}, target{Model::TMP117};
+  const bool selects116 = model == Model::TMP116 || model == Model::TMP116N;
+  FakeTmp11xDevice unrelated{selects116 ? Model::TMP117 : Model::TMP116}, target{model};
   // Non-indexed-read rules and maps imply zero here, with TMP114 CRC disabled.
   tmp114.words[0x0F] = 0;
   tmp118.words[0x0F] = 0;
-  unrelated.words[0x0F] = 0x2117;
-  target.words[0x0F] = 0x0117;
+  unrelated.words[0x0F] = selects116 ? 0x1116 : 0x2117;
+  target.words[0x0F] = selects116 ? 0x1116 : 0x0117;
   CHECK(bus.attach(0x48, tmp114) && bus.attach(0x49, tmp118));
   CHECK(bus.attach(0x4A, unrelated) && bus.attach(0x4B, target));
 
-  const auto tmp114Binding = configFor(bus, Model::TMP117, 0x48);
+  const auto tmp114Binding = configFor(bus, model, 0x48);
   checkObservation(bus, tmp114Binding, 0, IdentityGroup::UNKNOWN, -1, false);
-  checkObservation(bus, configFor(bus, Model::TMP117, 0x49), 0, IdentityGroup::UNKNOWN, -1, false);
-  checkObservation(bus, configFor(bus, Model::TMP117, 0x4A), 0x2117, IdentityGroup::TMP117_LIKE, 2, true);
-  checkObservation(bus, configFor(bus, Model::TMP117, 0x4B), 0x0117, IdentityGroup::TMP117_LIKE, 0, true);
+  checkObservation(bus, configFor(bus, model, 0x49), 0, IdentityGroup::UNKNOWN, -1, false);
+  const auto group = selects116 ? IdentityGroup::TMP116 : IdentityGroup::TMP117_LIKE;
+  checkObservation(bus, configFor(bus, model, 0x4A), selects116 ? 0x1116 : 0x2117,
+                   group, selects116 ? -1 : 2, true);
+  checkObservation(bus, configFor(bus, model, 0x4B), selects116 ? 0x1116 : 0x0117,
+                   group, selects116 ? -1 : 0, true);
 
   // Alternative adverse TMP114 CRC responses, scripted independently of the
   // ordinary zero case. TI leaves the exact omitted-CRC outcome unspecified.
@@ -146,12 +151,12 @@ void sharedBusNeighbors() {
   checkObservation(bus, tmp114Binding, 0xFFFF, IdentityGroup::UNKNOWN, -1, false);
 }
 
-void failedReadsAndLocalRefusals() {
-  FakeTmp11xDevice device{Model::TMP116};
-  device.words[0x0F] = 0x1116;
+void failedReadsAndLocalRefusals(Model model) {
+  FakeTmp11xDevice device{model};
+  device.words[0x0F] = model == Model::TMP116 || model == Model::TMP116N ? 0x1116 : 0x2117;
   FakeTmp11xBus bus;
   CHECK(bus.attach(0x48, device));
-  const auto binding = configFor(bus, Model::TMP116, 0x48);
+  const auto binding = configFor(bus, model, 0x48);
   checkFailedRead(bus, binding, Status::Error(Err::I2C_NACK_ADDR, "address NACK", 11));
   checkFailedRead(bus, binding, Status::Error(Err::I2C_TIMEOUT, "timeout", -22));
   checkFailedRead(bus, binding, Status::Error(Err::I2C_SHORT_TRANSFER, "empty", 0));
@@ -169,7 +174,7 @@ void failedReadsAndLocalRefusals() {
     checkRefusal(configFor(bus, invalid, 0x48), 19, Err::INVALID_CONFIG);
   }
   for (const auto address : {0x47, 0x4C, 0x90}) {
-    checkRefusal(configFor(bus, Model::TMP116, static_cast<std::uint8_t>(address)), 19, Err::INVALID_CONFIG);
+    checkRefusal(configFor(bus, model, static_cast<std::uint8_t>(address)), 19, Err::INVALID_CONFIG);
   }
   checkRefusal(binding, 0, Err::OPERATION_TIMEOUT);
 }
@@ -178,7 +183,9 @@ void failedReadsAndLocalRefusals() {
 
 int main() {
   selectedModelsAndIdBits();
-  sharedBusNeighbors();
-  failedReadsAndLocalRefusals();
+  for (const auto model : models) {
+    sharedBusNeighbors(model);
+    failedReadsAndLocalRefusals(model);
+  }
   return EXIT_SUCCESS;
 }

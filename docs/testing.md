@@ -28,6 +28,28 @@ CTest gives the package consumer builds 600 seconds and other registered cases 1
 omit `--no-tests=error` and check that discovery (`ctest -N`) lists the suites
 below before running them.
 
+To repeat the native fault checks from the [chip test map](feature-coverage.md#ordered-gaps),
+run these registered suites after building. The command needs no serial port.
+
+```sh
+ctest --test-dir build/host -C Release --output-on-failure --no-tests=error -R "^(identity|binding|register_transport|diagnostics|configuration_jobs|measurement_jobs|acquisition|reset|alert_comparator|eeprom|job_lifecycle)_cpp$"
+```
+
+The tests cover all six BOM selections. `configuration_jobs_cpp` interrupts
+both transition directions in CONFIGURE and RECOVER. It distinguishes a
+refused START from a short write that could have changed the target.
+`measurement_jobs_cpp` interrupts LATEST, continuous and managed one-shot
+reads at 20 callback positions per model. The six outcomes at every
+position plus a one-byte return at each of 18 reads give 138 cases per
+model. A stale token must leave the correct result available.
+
+The [timing examples](feature-coverage.md#independent-vectors-and-unresolved-facts)
+use the public floor clock. `reset_cpp` moves the deadline by one tick
+to check when the first guard can run. `eeprom_cpp` witnesses three
+simulated boots, including an identical reload. Each invalidation must
+drop the prior comparison image before the next capture. The fixture
+checks read order, timestamps and the absence of data writes.
+
 | Test | Check |
 | --- | --- |
 | `version_cpp` | Rebuild the version string from its numeric constants and compare it with the header string and the linked library's version. The executable checks its results in Release builds. |

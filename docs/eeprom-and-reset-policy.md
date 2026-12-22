@@ -51,6 +51,12 @@ TI describes a unique ID programmed into general-purpose EEPROM at production
 to support NIST traceability. Its tier 1B evidence requires preserving the
 factory-encoded ID and the lot code from the original shipment-box label.
 Reads return volatile shadows, which a prior writer could have changed.
+After reported power loss, call `invalidateDeviceState()` even if the
+next scan returns identical bytes. It drops the prior comparison image
+and startup proof. Only a separate owner witness of an unchanged target
+after reload permits `readPowerOnImage`. A raw `readEepromSnapshot`
+cannot supply that witness. See the [three-boot test](../test/test_eeprom.cpp).
+
 An ordered multiword snapshot is non-atomic. Preserve every raw word,
 including zero, without inferring ID layout,
 authenticity, physical EEPROM contents or calibration of an installed

@@ -198,38 +198,61 @@ void snapshotPrefixes() {
   }
 }
 
-void sharedBusNeighbors() {
+void sharedBusNeighbors(Model model) {
   // Match the stage 13 ID fixtures. Each foreign device's 0x02 has different
   // semantics. A compatible neighbor at 0x4B must never receive a fallback probe.
-  Fixture f;
+  Fixture f{model};
   FakeTmp11xDevice tmp114{Model::TMP117}, tmp118{Model::TMP117};
+  tmp114.words[0x0F] = tmp118.words[0x0F] = 0;
   CHECK(f.bus.attach(0x48, tmp114) && f.bus.attach(0x49, tmp118));
   RegisterSnapshot snap;
   CHECK(f.device.bind(f.config).ok() && f.device.readRegisterSnapshot(snap).ok());
+  const auto expectMismatch = [&](std::uint16_t raw) {
+    const auto address = f.config.i2cAddress;
+    const auto health = f.device.healthSnapshot();
+    f.bus.trace.clear();
+    const auto status = f.device.readRegisterSnapshot(snap);
+    CHECK(status.is(Err::IDENTITY_MISMATCH) && status.detail == raw);
+    CHECK(f.bus.trace.size() == 1 && snap.wordCount == 1 && snap.failedPointer == 0x0F);
+    checkFrame(f.bus.trace.front(), address, 0x0F);
+    CHECK(f.bus.trace.front().rx[0] == (raw >> 8) && f.bus.trace.front().rx[1] == (raw & 0xFF));
+    CHECK(snap.words[0].pointer == 0x0F && snap.words[0].raw == raw);
+    CHECK(snap.words[0].readClearMask == 0 && snap.possibleReadClearMask == 0);
+    for (const auto& id : {snap.identity, snap.words[0].identity, f.device.identityInfo()}) {
+      CHECK(id.model == model && id.i2cAddress == address && id.rawValid && id.raw == raw);
+      CHECK(!id.compatible && !id.revisionValid && id.group == IdentityGroup::UNKNOWN);
+    }
+    // The cached mismatch must block both register and EEPROM scalar reads.
+    RegisterObservation word;
+    word.raw = 0xCAFE;
+    std::uint16_t shadow = 0xBEEF;
+    CHECK(f.device.readRegister(2, word).is(Err::IDENTITY_MISMATCH) && word.raw == 0xCAFE);
+    CHECK(f.device.readEepromWord(1, shadow).is(Err::IDENTITY_MISMATCH) && shadow == 0xBEEF);
+    CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::UNKNOWN);
+    checkTransportHealth(f.device, health);
+    CHECK(f.bus.trace.size() == 1);
+  };
   for (const std::uint8_t address : {0x48, 0x49}) {
     f.config.i2cAddress = address;
     CHECK(f.device.bind(f.config).ok());
-    f.bus.trace.clear();
-    CHECK(f.device.readRegisterSnapshot(snap).is(Err::IDENTITY_MISMATCH));
-    CHECK(f.bus.trace.size() == 1 && snap.wordCount == 1 && snap.failedPointer == 0x0F);
-    checkFrame(f.bus.trace.front(), address, 0x0F);
-    CHECK(snap.words[0].raw == 0 && snap.identity.rawValid && !snap.identity.compatible);
+    expectMismatch(0);
   }
 
   // Independent CRC-enabled TMP114 adverse outcomes. TI does not specify the
   // exact response to an omitted CRC byte. Neither case licenses another read.
   f.config.i2cAddress = 0x48;
   CHECK(f.device.bind(f.config).ok());
+  const auto health = f.device.healthSnapshot();
   f.bus.trace.clear();
   f.bus.script.push_back({Status::Error(Err::I2C_NACK_DATA, "CRC NACK", -14)});
-  CHECK(f.device.readRegisterSnapshot(snap).is(Err::I2C_NACK_DATA));
+  const auto status = f.device.readRegisterSnapshot(snap);
+  CHECK(status.is(Err::I2C_NACK_DATA) && status.detail == -14);
   CHECK(f.bus.trace.size() == 1 && snap.wordCount == 0 && snap.failedPointer == 0x0F);
+  CHECK(!snap.identity.rawValid && !f.device.identityInfo().rawValid && snap.possibleReadClearMask == 0);
+  checkTransportHealth(f.device, health);
   checkFrame(f.bus.trace.front(), 0x48, 0x0F, 0);
   tmp114.words[0x0F] = 0xFFFF;
-  f.bus.trace.clear();
-  CHECK(f.device.readRegisterSnapshot(snap).is(Err::IDENTITY_MISMATCH));
-  CHECK(f.bus.trace.size() == 1 && snap.wordCount == 1 && snap.words[0].raw == 0xFFFF);
-  checkFrame(f.bus.trace.front(), 0x48, 0x0F);
+  expectMismatch(0xFFFF);
 }
 
 void changedIdentityAndTrackedFault() {
@@ -556,7 +579,7 @@ int main() {
   scalarMap();
   bindOnlyTranscript();
   snapshotPrefixes();
-  sharedBusNeighbors();
+  for (const auto model : models) sharedBusNeighbors(model);
   changedIdentityAndTrackedFault();
   repeatedConfigAndFreshness();
   ambiguousDestructiveScalars();

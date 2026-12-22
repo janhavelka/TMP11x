@@ -121,6 +121,14 @@ period is 250 ms. The corresponding window is 323 ms on that clock
 (`max(312.5, 140) + 10`, rounded up). A zero-ready poll can therefore
 exhaust the window before a second poll is due.
 
+The installed clock callback reports floor ticks. For a TMP117 one-shot
+at AVG 00, a completion reading of 104 on a 1 ms clock allows the first
+CONFIG poll at 123. A poll completing at 123 with READY clear allows
+the next poll at 129. Each wait accounts for one tick of unknown phase.
+After a late poll, measure the next interval from actual completion.
+The [native cases](feature-coverage.md#independent-vectors-and-unresolved-facts)
+also exercise expiry before a second poll and a reply past the deadline.
+
 Earlier OS polling is an explicit latency tradeoff. It can communicate
 during an active conversion. TMP119 recommends avoiding I²C during active
 conversion for best precision. Even default pacing governs only this

@@ -528,8 +528,15 @@ void unlockedDuringOneShotGuardRenewal() {
 }
 
 void lateContinuousTransfers() {
-  for (const unsigned lateIndex : {1u, 2u}) {
+  // Check exact expiry for CONFIG and TEMP, plus CONFIG completing one
+  // tick past its clipped timeout (late-physical-success).
+  constexpr struct {
+    unsigned index;
+    std::uint32_t done;
+  } cases[] = {{1, 200}, {2, 200}, {1, 201}};
+  for (const auto& late : cases) {
     Fixture f;
+    f.config.i2cTimeoutMs = 8;
     f.chip.words[7] = 0xFF80;
     f.begin();
     Sample prior;
@@ -540,27 +547,95 @@ void lateContinuousTransfers() {
     CHECK(f.device.setTemperatureOffset(0.0).ok());
     f.clearTrace();
     f.readsPerTick = 0;
-    f.tick = 2000;  // The first continuous poll is already overdue.
+    f.tick = 196;  // The first continuous poll is already overdue.
     f.chip.words[1] = 0xA220;
     f.chip.words[0] = 0x0C80;
     f.beforeIo = [&](std::size_t index) {
-      if (index == 0) f.tick = 2002;
-      if (index == lateIndex) f.tick = 2004;
+      if (index == 0) f.tick = 198;
+      if (index == late.index) f.tick = late.done;
     };
     const auto before = f.device.healthSnapshot();
     auto out = sentinel;
     CHECK(f.device.readFreshBlocking(out, 4).is(Err::OPERATION_TIMEOUT));
-    if (lateIndex == 1) f.checkTrace({4, 1});
+    if (late.index == 1) f.checkTrace({4, 1});
     else f.checkTrace({4, 1, 0});
+    CHECK(f.dispatchTicks[1] == 198);
     CHECK(f.bus.trace.front().timeoutMs == 4 && f.bus.trace.back().timeoutMs == 2);
-    CHECK(f.device.healthSnapshot().totalSuccess == before.totalSuccess + lateIndex + 1);
-    CHECK(f.device.healthSnapshot().lastSuccessMs == 2004 && f.chip.words[1] == 0x0220);
+    CHECK(f.device.healthSnapshot().totalSuccess == before.totalSuccess + late.index + 1);
+    CHECK(f.device.healthSnapshot().totalFailures == before.totalFailures);
+    CHECK(f.device.healthSnapshot().lastSuccessMs == late.done && f.chip.words[1] == 0x0220);
+    const auto config = f.device.getSettingsSnapshot().config;
+    CHECK(config && config->raw == 0xA220 && config->readClearMask == 0xE000);
+    CHECK(config->observedAtMs == (late.index == 1 ? late.done : 198u));
     CHECK(Apply{f.device}.alerts().pendingHigh && !Apply{f.device}.readyPending());
     CHECK(out.raw == sentinel.raw && LatestRead{f.device}.cache->raw == prior.raw);
     const auto& cache = LatestRead{f.device}.cache;
     CHECK(out.offset.state == sentinel.offset.state && !out.offset.countsValid);
     CHECK(cache->observedAtMs == prior.observedAtMs && cache->profileGeneration == prior.profileGeneration);
     CHECK(cache->offset.state == prior.offset.state && cache->offset.countsValid && cache->offset.counts == -128);
+  }
+}
+
+void continuousPollDeadline() {
+  // The timing vectors give tick-aligned lower bounds. A floor-clock
+  // binding must allow one more tick after each physical completion.
+  for (const bool activeLimited : {false, true}) {
+    Fixture f{Mode::CONTINUOUS, activeLimited ? Model::TMP117 : Model::TMP116};
+    f.config.settings.cycle = Cycle::CODE_0;
+    f.config.settings.averaging = activeLimited ? Averaging::SAMPLES_64 : Averaging::SAMPLES_1;
+    f.config.clockResolutionMs = activeLimited ? 1 : 2;
+    const auto baseline = activeLimited ? 0u : 100u;
+    f.tick = baseline - 32u;
+    f.chip.words[1] = activeLimited ? 0x2060 : 0x2000;
+    f.chip.words[2] = 0x6000;
+    f.chip.words[3] = 0x8000;
+    f.beforeIo = [&](std::size_t index) {
+      if (index == 2) {
+        f.tick = baseline;
+        f.readsPerTick = 0;
+      }
+    };
+    CHECK(f.device.bind(f.config).ok());
+    CHECK(f.device.adopt(f.config.settings).ok());
+    CHECK(f.device.getSettingsSnapshot().verifiedAtMs == baseline);
+    CHECK(!f.device.getSettingsSnapshot().readyPending);
+    f.clearTrace();
+    f.beforeIo = [&](std::size_t index) {
+      if (index == 1) f.tick = activeLimited ? 1002u : 122u;
+      if (index == 2) f.tick = 142;
+    };
+    const auto before = f.device.healthSnapshot();
+    OperationToken token;
+    CHECK(f.device.startRead(ReadKind::CONTINUOUS_FRESH, baseline, activeLimited ? 1260 : 50, token).inProgress());
+    CHECK(f.device.poll(f.tick, 2).inProgress());
+    CHECK(f.device.getOperationSnapshot().nextPollAtMs == (activeLimited ? 1001u : 118u));
+    f.tick = activeLimited ? 1000 : 116;
+    CHECK(f.device.poll(f.tick, 2).inProgress());
+    f.checkTrace({4});
+    if (activeLimited) {
+      f.tick = 1001;
+      CHECK(f.device.poll(f.tick, 2).is(Err::OPERATION_TIMEOUT));  // Next due 2003.
+      f.checkTrace({4, 1});
+    } else {
+      f.tick = 120;  // Service late. Pace from completion at 122.
+      CHECK(f.device.poll(f.tick, 2).inProgress());
+      CHECK(f.device.getOperationSnapshot().nextPollAtMs == 140);
+      f.tick = 138;
+      CHECK(f.device.poll(f.tick, 2).inProgress());
+      f.checkTrace({4, 1});
+      f.tick = 140;
+      CHECK(f.device.poll(f.tick, 2).is(Err::OPERATION_TIMEOUT));  // Next due 160.
+      f.checkTrace({4, 1, 1});
+      CHECK(f.bus.trace.back().timeoutMs == 10);
+    }
+    OperationResult result;
+    CHECK(f.device.takeResult(token, result).ok() && result.status.is(Err::OPERATION_TIMEOUT));
+    CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->ok());
+    CHECK(result.callbackCount == (activeLimited ? 2 : 3) && result.targetAttemptCount() == result.callbackCount);
+    CHECK(!result.writePossible && !result.sample && !result.observedFlags && result.readClearMask == 0xE000);
+    CHECK(!LatestRead{f.device}.cache && f.device.configTrust() == ConfigTrust::VERIFIED);
+    CHECK(f.device.healthSnapshot().totalSuccess == before.totalSuccess + result.callbackCount);
+    CHECK(f.device.healthSnapshot().totalFailures == before.totalFailures);
   }
 }
 
@@ -939,6 +1014,7 @@ int main() {
   renewedGuards();
   unlockedDuringOneShotGuardRenewal();
   lateContinuousTransfers();
+  continuousPollDeadline();
   continuousPollingAcrossWrap();
   shortOneShotBudget();
   diagnosticInterruptsGuard();

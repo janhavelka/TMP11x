@@ -558,7 +558,9 @@ class TMP11x {
   /// DATA_READY signals a complete averaging block. In continuous mode, TEMP
   /// byte latching during a concurrent update is undocumented. A timely sample
   /// carries the TEMP observation time. At expiry the cache retains its prior
-  /// sample. A successful last read remains available in the result.
+  /// sample. A successful last read remains available in the result. Inspect
+  /// OperationResult::observedFlags and OperationResult::possibleReadClearMask
+  /// even on failure. A CONFIG or TEMP transfer can acknowledge flags before timeout.
   Status startRead(ReadKind kind, std::uint32_t nowMs, std::uint32_t timeoutMs, OperationToken& token);
   /// Service at most 32 phase dispatches and @p maxTransfers I2C callbacks.
   /// With a zero budget, an active job reads the bound clock to check expiry.
@@ -634,7 +636,9 @@ class TMP11x {
   /// TMP116/N returns UNSUPPORTED before I2C. Under stable power and exclusive ownership,
   /// check EEPROM lock/busy, issue the command, wait at least 2 ms, read compatible ID,
   /// wait the separate 3 ms startup interval, then check lock/busy and read the full profile.
-  /// Both waits round up for the bound clock. One operationTimeoutMs covers the entire call.
+  /// Each wait includes one extra clock tick for the unknown completion phase.
+  /// One operationTimeoutMs covers the entire call. If the startup wait reaches
+  /// the deadline, return OPERATION_TIMEOUT without a post-reset guard read.
   /// CONFIG reads acknowledge flags. Inspect getSettingsSnapshot() for complete observations
   /// even on failure. CONFIG_MISMATCH identifies the first differing owned register.
   /// After any command attempt the device remains uninitialized. Historical alerts, samples
@@ -720,7 +724,8 @@ class TMP11x {
   Status readTemperatureOffset(std::int16_t& out);
 
   /// Sample the physical line once through the bound GPIO hook in owner context outside an ISR.
-  /// UNSUPPORTED means the hook is absent. A failed call preserves @p high. Sampling performs
+  /// UNSUPPORTED means the hook is absent. A hook returning IN_PROGRESS yields
+  /// INVALID_CONFIG. A failed call preserves @p high. Sampling performs
   /// no pin setup or I2C and supplies no comparator, health or fresh-conversion evidence.
   Status readAlertPinLevel(bool& high) const;
 
@@ -778,8 +783,10 @@ class TMP11x {
   /// On a transfer failure or incompatible ID, return its status and publish the completed prefix
   /// and failedPointer. Local rejection preserves @p out. EUN and BUSY are reported without polling.
   /// Observed BUSY discards cached DATA_READY evidence for fresh acquisition.
-  /// Observed EUN blocks later guarded operations until external correction and invalidateDeviceState().
+  /// Observed EUN blocks later guarded operations even if a subsequent shadow read fails.
+  /// After external correction call invalidateDeviceState() before establishing startup again.
   /// All shadow values, including zero, are valid. Prior volatile writes can obscure factory data.
+  /// Matching scans across power loss cannot establish continuity or factory identity.
   Status readEepromSnapshot(EepromSnapshot& out);
 
   /// Obscure one volatile data shadow until reload. Use the one-based readEepromWord() map.

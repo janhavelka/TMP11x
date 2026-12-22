@@ -214,8 +214,8 @@ void identityChangesBetweenObservations() {
   }
 }
 
-void snapshotsPreserveAlertsAndRespectBusy() {
-  Fixture f{Model::TMP117};
+void snapshotsPreserveAlertsAndRespectBusy(Model model) {
+  Fixture f{model};
   std::uint32_t tick = 0;
   f.config.nowMs = [](void* user) { return (*static_cast<std::uint32_t*>(user))++; };
   f.config.timeUser = &tick;
@@ -248,8 +248,84 @@ void snapshotsPreserveAlertsAndRespectBusy() {
   }
 }
 
-void unlockEvidenceSurvivesPartialSnapshot() {
-  Fixture f{Model::TMP117};
+void shadowsAcrossPowerLoss(Model model) {
+  Fixture f{model};
+  std::uint32_t tick = 0;
+  f.config.nowMs = [](void* user) { return (*static_cast<std::uint32_t*>(user))++; };
+  f.config.timeUser = &tick;
+  CHECK(f.device.bind(f.config).ok());
+
+  // Independent settled reload images. Keep the candidate profile unchanged.
+  auto image = f.chip.words;
+  image[1] = 0x0220;
+  image[2] = 0x6000;
+  image[3] = 0x8000;
+  image[5] = 0x0000;
+  image[6] = 0xBEEF;
+  EepromSnapshot snap;
+  const bool fourWords = model == Model::TMP116 || model == Model::TMP116N;
+  for (unsigned boot = 1; boot <= 3; ++boot) {
+    if (boot == 3) {
+      image[5] = 0x4321;
+      image[6] = 0x0000;
+    }
+    f.chip.generalCallImage = image;
+    f.chip.powerOn();
+    f.bus.trace.clear();
+    if (boot > 1) {
+      CHECK(f.device.invalidateDeviceState().ok());
+      CHECK(f.device.getAlertStatus().possibleLoss);
+    }
+    const auto stale = f.device.getSettingsSnapshot();
+    CHECK(!f.device.isInitialized() && !stale.startupReady && !stale.config);
+    std::uint8_t matches = 0xFF;
+    CHECK(f.device.comparePowerOnDefaults(f.config.settings, 7, matches).is(Err::RESULT_NOT_AVAILABLE));
+    CHECK(matches == 0 && f.bus.trace.empty());
+
+    // The test owner witnesses the reload. Equality cannot supply that witness.
+    const auto health = f.device.healthSnapshot();
+    RegisterSnapshot scan;
+    CHECK(f.device.readPowerOnImage(ReloadEvidence::SAME_TARGET_UNCHANGED, scan).ok());
+    constexpr std::uint8_t profile[]{0x0F, 0x04, 0x01, 0x02, 0x03, 0x05, 0x06, 0x07, 0x08};
+    CHECK(scan.wordCount == 9 && f.bus.trace.size() == 9 && !scan.failedPointer);
+    for (std::size_t i = 0; i < scan.wordCount; ++i) f.checkFrame(i, profile[i]);
+    const auto& id = scan.words[0];
+    const auto& guard = scan.words[1];
+    CHECK(!id.startupReady && guard.startupReady && id.observedAtMs && guard.observedAtMs);
+    CHECK(*guard.observedAtMs - *id.observedAtMs >= 5);  // Four ticks to dispatch, then completion.
+    CHECK(scan.words[5].raw == image[5] && scan.words[6].raw == image[6]);
+    const auto current = f.device.getSettingsSnapshot();
+    CHECK(current.startupReady && current.trust == ConfigTrust::UNKNOWN && !f.device.isInitialized());
+    CHECK(f.device.comparePowerOnDefaults(f.config.settings, 7, matches).ok());
+    CHECK(matches == 7 && f.bus.trace.size() == 9);  // CONFIG and limits only.
+
+    const auto before = f.device.healthSnapshot();
+    CHECK(before.totalSuccess == health.totalSuccess + 9 && before.totalFailures == health.totalFailures);
+    const auto previous = snap;
+    f.bus.trace.clear();
+    CHECK(f.device.readEepromSnapshot(snap).ok() && !snap.failedPointer);
+    CHECK(f.bus.trace.size() == f.pointers.size());
+    CHECK(scan.words[8].observedAtMs && snap.identityAtMs > scan.words[8].observedAtMs);
+    CHECK(snap.lock && snap.lock->raw == 0 && snap.lock->observedAtMs > snap.identityAtMs);
+    CHECK(snap.wordCount == (fourWords ? 4 : 3));
+    for (std::size_t i = 0; i < f.pointers.size(); ++i) f.checkFrame(i, f.pointers[i]);
+    for (std::size_t i = 0; i < snap.wordCount; ++i) {
+      const auto& word = snap.words[i];
+      CHECK(word.pointer == f.pointers[i + 2] && word.raw == image[word.pointer]);
+      CHECK(word.observedAtMs > snap.lock->observedAtMs);
+      if (boot > 1) CHECK(word.observedAtMs > previous.words[i].observedAtMs);
+    }
+    if (boot > 1) {
+      CHECK(previous.words[0].raw == 0x0000 && previous.words[1].raw == 0xBEEF);
+      CHECK((snap.words[0].raw == previous.words[0].raw) == (boot == 2));
+      CHECK((snap.words[1].raw == previous.words[1].raw) == (boot == 2));
+    }
+    checkNeutral(f.device, before);
+  }
+}
+
+void unlockEvidenceSurvivesPartialSnapshot(Model model) {
+  Fixture f{model};
   std::uint32_t tick = 0;
   f.config.nowMs = [](void* user) { return (*static_cast<std::uint32_t*>(user))++; };
   f.config.timeUser = &tick;
@@ -261,14 +337,22 @@ void unlockEvidenceSurvivesPartialSnapshot() {
   CHECK(health.totalSuccess > 0 && health.totalFailures == 1 && health.consecutiveFailures == 1);
   CHECK(health.lastSuccessMsValid && health.lastErrorMsValid && health.lastError.detail == -10);
   EepromSnapshot snap;
+  f.bus.trace.clear();
   f.chip.words[0x04] = 0xC000;
   f.bus.script.resize(2);
   f.bus.script.push_back({Status::Error(Err::I2C_NACK_DATA, "EEPROM1 offline")});
   CHECK(f.device.readEepromSnapshot(snap).is(Err::I2C_NACK_DATA));
   CHECK(snap.lock && snap.lock->unlocked() && snap.lock->busy());
   CHECK(snap.wordCount == 0 && snap.failedPointer == 0x05);
+  CHECK(f.bus.trace.size() == 3 && f.device.getSettingsSnapshot().eepromUnsafe);
+  f.checkFrame(0, 0x0F);
+  f.checkFrame(1, 0x04);
+  f.checkFrame(2, 0x05, 0);
   f.chip.words[0x04] = 0;
+  f.bus.trace.clear();
   CHECK(f.device.readEepromSnapshot(snap).ok() && snap.lock && !snap.lock->unlocked());
+  CHECK(f.bus.trace.size() == f.pointers.size() && f.device.getSettingsSnapshot().eepromUnsafe);
+  for (std::size_t i = 0; i < f.pointers.size(); ++i) f.checkFrame(i, f.pointers[i]);
   f.bus.trace.clear();
   CHECK(f.device.tryReadFresh(sample).is(Err::EEPROM_UNSAFE));
   CHECK(f.device.recover().is(Err::EEPROM_UNSAFE) && f.bus.trace.empty());
@@ -278,10 +362,14 @@ void unlockEvidenceSurvivesPartialSnapshot() {
 
   // A short lock read may deliver the high byte with EUN set. The byte
   // alone cannot establish a complete unlocked observation.
+  f.bus.trace.clear();
   f.chip.words[0x04] = 0x8000;
   f.bus.script.resize(1);
   f.bus.script.push_back({Status::Error(Err::I2C_SHORT_TRANSFER, "short lock"), 1});
   CHECK(f.device.readEepromSnapshot(snap).is(Err::I2C_SHORT_TRANSFER) && !snap.lock);
+  CHECK(f.bus.trace.size() == 2 && snap.failedPointer == 0x04 && !f.device.getSettingsSnapshot().eepromUnsafe);
+  f.checkFrame(0, 0x0F);
+  f.checkFrame(1, 0x04, 1);
   f.chip.words[0x04] = 0;
   CHECK(f.device.recover().ok());
 }
@@ -292,7 +380,10 @@ int main() {
   scalarBoundsAndFrames();
   snapshotsAndPartialResults();
   identityChangesBetweenObservations();
-  snapshotsPreserveAlertsAndRespectBusy();
-  unlockEvidenceSurvivesPartialSnapshot();
+  for (const auto model : models) {
+    snapshotsPreserveAlertsAndRespectBusy(model);
+    shadowsAcrossPowerLoss(model);
+    unlockEvidenceSurvivesPartialSnapshot(model);
+  }
   return EXIT_SUCCESS;
 }

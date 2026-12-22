@@ -112,38 +112,55 @@ void emptyAndStatelessBinding() {
 void clocklessFamilyChecks() {
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
                      Model::TMP117M, Model::TMP117N, Model::TMP119}) {
-    for (std::uint8_t address = 0x48; address <= 0x4B; ++address) {
-      FakeTmp11xDevice target{model};
-      FakeTmp11xBus route;
-      CHECK(route.attach(address, target));
+    FakeTmp11xDevice target{model};
+    FakeTmp11xBus route;
+    Device sensor;
+    std::size_t count = 0;
+    for (unsigned byte = 0; byte <= 0xFF; ++byte) {
+      const auto address = static_cast<std::uint8_t>(byte);
       auto cfg = binding(route, model, address);
       cfg.i2cTimeoutMs = cfg.operationTimeoutMs = cfg.clockResolutionMs = maxInterval;
       cfg.offlineThreshold = 255;
-      Device sensor;
-      CHECK(sensor.bind(cfg).ok() && route.trace.empty());
+      if (address < 0x48 || address > 0x4B) {
+        // Below 0x48 there is no binding. Above 0x4B retain the last strap and mismatch.
+        const auto previous = sensor.identityInfo();
+        CHECK(sensor.bind(cfg).is(Err::INVALID_CONFIG));
+        CHECK(sensor.isBound() == (address > 0x4B));
+        if (!sensor.isBound()) CHECK(sensor.probe().is(Err::NOT_BOUND));
+        checkIdentity(sensor.identityInfo(), previous);
+        CHECK(route.trace.size() == count);
+        continue;
+      }
+      CHECK(route.attach(address, target));
+      CHECK(sensor.bind(cfg).ok() && route.trace.size() == count);
       checkNoObservation(sensor, cfg);
-      std::size_t count = 0;
-      constexpr std::uint16_t words[] = {0x0117, 0x2117, 0x1116, 0x0116};
+      constexpr std::uint16_t words[] = {0x0117, 0x2117, 0xA117, 0x1116, 0x0116, 0x2116, 0, 0xFFFF};
       for (auto word : words) {
         target.words[0x0F] = word;
         const bool selects116 = model == Model::TMP116 || model == Model::TMP116N;
-        const bool did117 = word == 0x0117 || word == 0x2117;
+        const bool did117 = word == 0x0117 || word == 0x2117 || word == 0xA117;
         const bool compatible = selects116 ? word == 0x1116 : did117;
         const Err expected = compatible ? Err::OK : Err::IDENTITY_MISMATCH;
         const std::vector<std::uint8_t> bytes{static_cast<std::uint8_t>(word >> 8),
                                                static_cast<std::uint8_t>(word)};
         auto out = sentinel;
-        CHECK(sensor.readIdentity(out).is(expected));
+        const auto read = sensor.readIdentity(out);
+        CHECK(read.is(expected) && (compatible || read.detail == word));
         checkRead(route, ++count, cfg, bytes);
         CHECK(out.model == model && out.i2cAddress == address);
         CHECK(out.rawValid && out.raw == word && out.compatible == compatible);
+        CHECK(out.group == (did117 ? IdentityGroup::TMP117_LIKE :
+                            word == 0x1116 ? IdentityGroup::TMP116 : IdentityGroup::UNKNOWN));
         CHECK(out.revisionValid == did117);
         if (did117) CHECK(out.revision == (word >> 12));
         checkIdentity(sensor.identityInfo(), out);
-        CHECK(sensor.probe().is(expected));
+        const auto probe = sensor.probe();
+        CHECK(probe.is(expected) && (compatible || probe.detail == word));
         checkRead(route, ++count, cfg, bytes);
         checkIdentity(sensor.identityInfo(), out);
         CHECK(!sensor.isInitialized() && sensor.configTrust() == ConfigTrust::UNKNOWN);
+        const auto health = sensor.healthSnapshot();
+        CHECK(health.totalSuccess == 0 && health.totalFailures == 0 && route.trace.size() == count);
       }
     }
   }
@@ -245,20 +262,18 @@ void failedReadsPreserveEvidence() {
 }
 
 void bomGradeAcrossRoutes() {
-  // Application metadata for a single qualified condition: +37 C, 3.3 V,
-  // AVG=8, 1 Hz. SBOS740A p.5 uses an oil bath. SNOSD82D p.6 specifies
-  // the unsoldered DRV pad and the SCL/SDA test levels. Values are mK.
+  // Application metadata at +37 C, 3.3 V, AVG=8, 1 Hz. Values are mK.
+  // SBOS740A p.5 uses an oil bath. SNOSD82D p.6 and SNIS236 p.7 specify
+  // the SCL/SDA test levels. SNOSD82D also specifies an unsoldered DRV pad.
   constexpr struct { Model model; int maxErrorMilliK; } gradeRows[] = {
-      {Model::TMP116N, 300}, {Model::TMP117M, 100}, {Model::TMP117N, 200},
-      {Model::TMP119, 80},  // SNIS236 p.7, including its assembly conditions.
+      {Model::TMP116, 200}, {Model::TMP116N, 300}, {Model::TMP117, 100},
+      {Model::TMP117M, 100}, {Model::TMP117N, 200}, {Model::TMP119, 80},
   };
   FakeTmp11xBus bomRoute, otherRoute;
-  FakeTmp11xDevice tmp116n{Model::TMP116N}, tmp117m{Model::TMP117M};
+  FakeTmp11xDevice tmp116{Model::TMP116}, tmp116n{Model::TMP116N};
+  FakeTmp11xDevice tmp117{Model::TMP117}, tmp117m{Model::TMP117M};
   FakeTmp11xDevice tmp117n{Model::TMP117N}, tmp119{Model::TMP119}, unrelated{Model::TMP116};
   CHECK(otherRoute.attach(0x48, unrelated));
-  // On the other mux route, an unrelated responder happens to return the same
-  // ID bytes. This fixture uses only its two-byte register storage.
-  unrelated.words[0x0F] = 0x2117;
   Device sensor;
   const auto observe = [&](FakeTmp11xBus& route, Model selected, std::uint16_t raw,
                            int revision, int expectedMaxError) {
@@ -279,22 +294,34 @@ void bomGradeAcrossRoutes() {
     }
     CHECK(declaredError == expectedMaxError);
   };
+  tmp116.words[0x0F] = 0x1116;
+  CHECK(bomRoute.attach(0x48, tmp116));
+  observe(bomRoute, Model::TMP116, 0x1116, -1, 200);
   tmp116n.words[0x0F] = 0x1116;
   CHECK(bomRoute.attach(0x48, tmp116n));
   observe(bomRoute, Model::TMP116N, 0x1116, -1, 300);
+  tmp117.words[0x0F] = 0x2117;
+  CHECK(bomRoute.attach(0x48, tmp117));
+  observe(bomRoute, Model::TMP117, 0x2117, 2, 100);
   tmp117m.words[0x0F] = 0x2117;
   CHECK(bomRoute.attach(0x48, tmp117m));
   observe(bomRoute, Model::TMP117M, 0x2117, 2, 100);
   tmp117n.words[0x0F] = 0x2117;
   CHECK(bomRoute.attach(0x48, tmp117n));
   observe(bomRoute, Model::TMP117N, 0x2117, 2, 200);
-  observe(otherRoute, Model::TMP117N, 0x2117, 2, 200);
   tmp119.words[0x0F] = 0x2117;
   CHECK(bomRoute.attach(0x48, tmp119));
   observe(bomRoute, Model::TMP119, 0x2117, 2, 80);
   tmp119.words[0x0F] = 0xA117;
   observe(bomRoute, Model::TMP119, 0xA117, 10, 80);
-  CHECK(bomRoute.trace.size() == 5 && otherRoute.trace.size() == 1);
+  // On another mux route the same ID bytes from an unrelated responder
+  // cannot establish or change an accuracy grade.
+  for (const auto& grade : gradeRows) {
+    const bool selects116 = grade.model == Model::TMP116 || grade.model == Model::TMP116N;
+    unrelated.words[0x0F] = selects116 ? 0x1116 : 0x2117;
+    observe(otherRoute, grade.model, unrelated.words[0x0F], selects116 ? -1 : 2, grade.maxErrorMilliK);
+  }
+  CHECK(bomRoute.trace.size() == 7 && otherRoute.trace.size() == 6);
 }
 
 void independentRoutesAndTeardown() {

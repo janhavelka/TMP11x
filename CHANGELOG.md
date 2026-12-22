@@ -11,6 +11,10 @@ no EEPROM programming or bus-wide commands.
 
 ### Driver and integration
 
+- Expanded native tests across all six models for address and identity
+  rejection, interrupted configuration and acquisition, reset deadlines,
+  GPIO failures and EEPROM snapshots across power loss. Clarified the
+  existing timing and evidence contracts. The driver API is unchanged.
 - `adopt()` and `startAdopt()` verify a live profile without data writes.
   Only a complete match installs the profile. A failed or cancelled check
   retains partial observations and any evidence of consumed flags.

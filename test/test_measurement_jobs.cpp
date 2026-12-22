@@ -20,6 +20,11 @@ using Device = ::TMP11x::TMP11x;
 constexpr Model models[]{Model::TMP116, Model::TMP116N, Model::TMP117,
                          Model::TMP117M, Model::TMP117N, Model::TMP119};
 
+// Eight active conversions at 17 or 17.5 ms, plus one floor-clock tick.
+unsigned shotWaitMs(Model model) {
+  return model == Model::TMP116 || model == Model::TMP116N ? 137u : 141u;
+}
+
 struct Fixture {
   FakeTmp11xDevice chip;
   FakeTmp11xBus bus;
@@ -31,7 +36,7 @@ struct Fixture {
   bool failWrite = false;
   std::function<void()> onClock;
 
-  explicit Fixture(Mode mode = Mode::SHUTDOWN, Model model = Model::TMP117) : chip(model) {
+  Fixture(Mode mode, Model model) : chip(model) {
     config.model = model;
     config.settings.mode = mode;
     config.settings.limits.highCounts = 2560;
@@ -173,8 +178,8 @@ void dirtyLatestDeadlines(Model model) {
   CHECK(timely.sample->profileGeneration == f.device.getSettingsSnapshot().verifiedGeneration);
 }
 
-void expiryBeforeTempCallback() {
-  Fixture f;
+void expiryBeforeTempCallback(Model model) {
+  Fixture f{Mode::SHUTDOWN, model};
   f.begin();
   f.chip.words[0] = 0x0D00;
   Sample prior;
@@ -239,9 +244,9 @@ void sharedBusShots(Model model, bool shutdownReadback) {
     f.frame(1, 0x0620);
     f.frame(-1, 0x0E20);
     const bool tmp116 = model == Model::TMP116 || model == Model::TMP116N;
-    CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + (tmp116 ? 137u : 141u));
-    f.tick += tmp116 ? 136 : 140;  // Upper estimate for eight sub-conversions.
-    f.waitTurn();                  // An extra floor tick is required.
+    CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + shotWaitMs(model));
+    f.tick += shotWaitMs(model) - 1;
+    f.waitTurn();
     CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 1);
     ++f.tick;
     for (unsigned i = 0; i < 7; ++i) CHECK(f.chip.addOneShotConversion(3200));
@@ -264,8 +269,8 @@ void sharedBusShots(Model model, bool shutdownReadback) {
   }
 }
 
-void interruptedTrigger(bool timeout, bool shutdownReadback) {
-  Fixture f;
+void interruptedTrigger(Model model, bool timeout, bool shutdownReadback) {
+  Fixture f{Mode::SHUTDOWN, model};
   f.begin();
   f.chip.reportShutdownForOneShot = shutdownReadback;
   const auto residual = static_cast<std::uint16_t>(shutdownReadback ? 0x0620 : 0x0E20);
@@ -283,7 +288,7 @@ void interruptedTrigger(bool timeout, bool shutdownReadback) {
   for (unsigned i = 0; i < 7; ++i) CHECK(f.chip.addOneShotConversion(3200));
   CHECK(f.chip.words[0] == 0x8000 && !(f.chip.words[1] & 0x2000));
   CHECK(f.chip.addOneShotConversion(3200));
-  f.tick += 141;
+  f.tick += shotWaitMs(model);
   f.frame(1, residual | 0xA000);
   f.frame(0, 0x0C80, Err::OK);
   CHECK(f.take(Err::OK, ReadKind::ONE_SHOT, 7).sample->freshConversion);
@@ -303,8 +308,8 @@ void interruptedTrigger(bool timeout, bool shutdownReadback) {
   CHECK(f.device.configTrust() == ConfigTrust::DIRTY);
 }
 
-void ambiguousTrigger() {
-  Fixture f;
+void ambiguousTrigger(Model model) {
+  Fixture f{Mode::SHUTDOWN, model};
   f.begin();
   f.prepareShot();
   // The target saw OS even though the adapter reported failure.
@@ -329,22 +334,26 @@ void guardAndPreflight(Model model) {
     CHECK(result.writeRefusal && result.writePossible && result.targetAttemptCount() == 4);
     CHECK(f.device.configTrust() == ConfigTrust::VERIFIED && !f.device.healthSnapshot().totalFailures);
   }
-  for (const auto drift : {0x0640, 0x0E20}) {
+  for (const auto drift : {0x0640, 0x0E20, 0xB640}) {
     Fixture f{Mode::SHUTDOWN, model};
     f.begin();
     f.chip.words[1] = static_cast<std::uint16_t>(drift);
     f.start(ReadKind::ONE_SHOT);
     f.frame(4, 0);
     f.frame(1, drift, Err::CONFIG_MISMATCH);
-    CHECK(!f.take(Err::CONFIG_MISMATCH, ReadKind::ONE_SHOT, 2).writePossible);
-    CHECK(f.device.configTrust() == ConfigTrust::DIRTY);
+    const auto mismatch = f.take(Err::CONFIG_MISMATCH, ReadKind::ONE_SHOT, 2);
+    CHECK(!mismatch.writePossible && mismatch.observedFlags == (drift & 0xE000));
+    const auto state = f.device.getSettingsSnapshot();
+    CHECK(state.trust == ConfigTrust::DIRTY && state.dirtyReason == DirtyReason::READBACK_MISMATCH);
+    CHECK(!state.readyPending && state.affectedFields == static_cast<unsigned>(SettingsField::CONFIG));
+    CHECK(f.bus.trace.size() == 2);
   }
-  for (const auto raw : {0xC000, 0x4000}) {
+  for (const auto raw : {0x8000, 0xC000, 0x4000}) {
     Fixture f{Mode::SHUTDOWN, model};
     f.begin();
     f.chip.words[4] = static_cast<std::uint16_t>(raw);
     f.start(ReadKind::ONE_SHOT, 6);
-    if (raw == 0xC000) {
+    if (raw & 0x8000) {
       f.frame(4, raw, Err::EEPROM_UNSAFE);
       CHECK(!f.take(Err::EEPROM_UNSAFE, ReadKind::ONE_SHOT, 1).writePossible);
       f.chip.words[4] = 0;
@@ -375,6 +384,8 @@ void guardAndPreflight(Model model) {
   f.frame(4, 0);
   f.chip.words[1] = 0xB620;  // CONFIG BUSY revokes the first safe guard.
   f.frame(1, 0xB620);
+  CHECK(f.device.configTrust() == ConfigTrust::VERIFIED && !f.device.getSettingsSnapshot().readyPending);
+  CHECK(f.chip.words[1] == 0x1620);  // HIGH and READY were acknowledged despite BUSY.
   CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 2);
   f.chip.words[1] = 0x0620;
   ++f.tick;
@@ -384,20 +395,22 @@ void guardAndPreflight(Model model) {
   f.frame(1, 0x0620);
   f.failWrite = true;
   f.frame(-1, 0x0620, Err::I2C_NACK_DATA);
-  CHECK(f.take(Err::I2C_NACK_DATA, ReadKind::ONE_SHOT, 6).writePossible);
+  const auto failed = f.take(Err::I2C_NACK_DATA, ReadKind::ONE_SHOT, 6);
+  CHECK(failed.writePossible && failed.readClearMask == 0xE000 && failed.observedFlags == 0xA000);
   CHECK(f.device.getSettingsSnapshot().dirtyReason == DirtyReason::AMBIGUOUS_WRITE);
   CHECK(f.device.startRead(ReadKind::ONE_SHOT, 0, 300, f.token).is(Err::CONFIG_DIRTY));
   AlertStatus alerts;
   CHECK(f.device.takeAlertEvents(alerts).ok() && alerts.pendingHigh);
+  CHECK(f.bus.trace.size() == 6);
 }
 
-void lateOrFailedObservation() {
+void lateOrFailedObservation(Model model) {
   for (const auto failure : {Err::OPERATION_TIMEOUT, Err::CONFIG_MISMATCH, Err::I2C_SHORT_TRANSFER}) {
-    Fixture f;
+    Fixture f{Mode::SHUTDOWN, model};
     f.begin();
     const auto expiry = f.tick + 3000;
     f.trigger();
-    f.tick += 141;
+    f.tick += shotWaitMs(model);
     const auto config = static_cast<std::uint16_t>(failure == Err::CONFIG_MISMATCH ? 0xAE40 : 0xAE20);
     f.chip.words[1] = config;
     if (failure == Err::OPERATION_TIMEOUT) f.expireAfterNextCallback(expiry);
@@ -406,7 +419,7 @@ void lateOrFailedObservation() {
     f.onClock = {};
     if (failedTemp) {
       f.bus.script.push_back({Status::Error(failure, "lost TEMP byte"), 1, true});
-      CHECK(f.device.poll(0, 1).is(failure));
+      f.frame(0, 0x8000, failure);
     }
     const auto result = f.take(failure, ReadKind::ONE_SHOT, failedTemp ? 7 : 6);
     CHECK(result.observedFlags == 0xA000 && result.readClearMask == 0xE000);
@@ -415,7 +428,8 @@ void lateOrFailedObservation() {
     } else {
       CHECK(result.lastRead && result.lastRead->raw == config && result.lastPhysicalStatus->ok());
     }
-    if (failure == Err::CONFIG_MISMATCH) CHECK(f.device.configTrust() == ConfigTrust::DIRTY);
+    CHECK(f.device.configTrust() == (failure == Err::CONFIG_MISMATCH ? ConfigTrust::DIRTY : ConfigTrust::VERIFIED));
+    CHECK(!f.device.getSettingsSnapshot().readyPending);
     AlertStatus alerts;
     CHECK(f.device.takeAlertEvents(alerts).ok() && alerts.pendingHigh);
     CHECK(f.device.takeAlertEvents(alerts).ok() && !alerts.pendingHigh);
@@ -428,24 +442,33 @@ struct ReadFrame {
   int pointer;  // Negative for a CONFIG write, as in Fixture::frame.
   std::uint16_t word;
   unsigned advanceMs = 0;
+
+  std::uint16_t clearMask() const {
+    return pointer == 1 ? 0xE000u : pointer == 0 ? 0x2000u : 0u;
+  }
 };
 
-void interruptRead(ReadKind kind, const std::vector<ReadFrame>& frames, std::size_t stop, Err outcome) {
-  Fixture f{kind == ReadKind::CONTINUOUS_FRESH ? Mode::CONTINUOUS : Mode::SHUTDOWN};
+void interruptRead(Model model, ReadKind kind, const std::vector<ReadFrame>& frames, std::size_t stop, Err outcome) {
+  Fixture f{kind == ReadKind::CONTINUOUS_FRESH ? Mode::CONTINUOUS : Mode::SHUTDOWN, model};
   f.config.settings.cycle = Cycle::CODE_0;
   f.config.settings.averaging = Averaging::SAMPLES_1;
+  f.tick = 0xFFFFFE00u;
   f.begin();
   f.chip.words[0] = 0x0D00;
-  Sample prior;
-  CHECK(f.device.readLatest(prior).ok());
+  f.start(ReadKind::LATEST);
+  f.frame(0, 0x0D00, Err::OK);
+  auto previous = f.take(Err::OK, ReadKind::LATEST, 1);
+  const auto prior = *previous.sample;
+  const auto stale = previous.token;
   f.bus.trace.clear();
   f.chip.words[0] = 0x0C80;
-  f.tick += 100;  // The continuous read is due from its established baseline.
+  f.tick = 0xFFFFFFFEu;  // CC is due. A two-tick guard renewal lands at zero.
   const auto expiry = f.tick + 1000;
   const auto before = f.device.healthSnapshot();
   const bool cancelled = outcome == Err::CANCELLED;
   const bool late = outcome == Err::OPERATION_TIMEOUT;
   const bool failure = !cancelled && !late;
+  const bool shortRead = outcome == Err::I2C_SHORT_TRANSFER;
   const auto terminal = outcome == Err::IN_PROGRESS ? Err::I2C_ERROR : outcome;
   f.start(kind, 1000);
   bool wrote = false;
@@ -463,25 +486,26 @@ void interruptRead(ReadKind kind, const std::vector<ReadFrame>& frames, std::siz
       // preceding driver writes still determine every stable CONFIG field.
       f.chip.words[1] = (f.chip.words[1] & 0x0FFFu) | (frame.word & 0xF000u);
     }
-    const auto mask = frame.pointer == 1 ? 0xE000u : frame.pointer == 0 ? 0x2000u : 0u;
     if (i == stop && failure) {
       TransferOutcome fault;
-      fault.status = Status::Error(outcome, "injected callback", 71);
+      if (shortRead) fault.receivedBytes = 1;
+      else fault.status = Status::Error(outcome, "injected callback", 71);
       fault.consumeOnFailure = true;
       if (frame.pointer < 0) fault.failedWriteWord = frame.word;
       f.bus.script.push_back(fault);
-      possibleLoss = mask;
+      possibleLoss = frame.clearMask();
     } else {
       if (i == stop && late) {
         f.tick = expiry - 3;
         f.expireAfterNextCallback(expiry);
       }
-      acknowledged |= mask;
+      acknowledged |= frame.clearMask();
       if (frame.pointer == 1) flags |= frame.word & 0xE000u;
     }
     f.frame(frame.pointer, frame.word, i == stop ? terminal : Err::IN_PROGRESS);
     const auto& physical = f.bus.trace.back();
     CHECK(physical.result.is(i == stop && failure ? outcome : Err::OK));
+    if (i == stop && shortRead) CHECK(physical.rx.size() == 1 && physical.rx[0] == (frame.word >> 8));
     CHECK(physical.timeoutMs == (i == stop && late ? 3u : f.config.i2cTimeoutMs));
     wrote |= frame.pointer < 0;
     lastTick = f.tick;
@@ -490,9 +514,14 @@ void interruptRead(ReadKind kind, const std::vector<ReadFrame>& frames, std::siz
 
   const auto count = cancelled ? stop : stop + 1;
   CHECK(f.device.poll(19, 255).is(terminal));
+  CHECK(f.device.takeResult(stale, previous).is(Err::TOKEN_MISMATCH));
+  CHECK(previous.token == stale && previous.status.ok() && previous.sample && previous.sample->raw == prior.raw);
+  CHECK(f.device.resultPending() && f.device.cancel().is(Err::BUSY));
   Sample cached;
   CHECK(f.device.readLatest(cached).is(Err::BUSY));
   const auto result = f.take(terminal, kind, static_cast<unsigned>(count));
+  CHECK(f.device.takeResult(f.token, previous).is(Err::RESULT_NOT_AVAILABLE));
+  CHECK(result.targetAttemptCount() == count && !result.writeRefusal);
   CHECK(f.bus.trace.size() == count && result.writePossible == wrote);
   CHECK(result.observedFlags == flags && result.readClearMask == acknowledged);
   CHECK(result.possibleReadClearMask == possibleLoss && result.lastPhysicalStatus.has_value() == (count > 0));
@@ -500,8 +529,9 @@ void interruptRead(ReadKind kind, const std::vector<ReadFrame>& frames, std::siz
   CHECK(health.totalSuccess == before.totalSuccess + count - (failure ? 1u : 0u));
   CHECK(health.totalFailures == before.totalFailures + (failure ? 1u : 0u));
   if (failure) {
-    CHECK(result.lastPhysicalStatus->is(terminal) && result.lastPhysicalStatus->detail == 71);
-    CHECK(result.status.detail == 71 && health.lastError.is(terminal) && health.lastError.detail == 71);
+    const auto detail = shortRead ? 1 : 71;
+    CHECK(result.lastPhysicalStatus->is(terminal) && result.lastPhysicalStatus->detail == detail);
+    CHECK(result.status.detail == detail && health.lastError.is(terminal) && health.lastError.detail == detail);
     CHECK(health.lastErrorMsValid && health.lastErrorMs == lastTick);
   } else if (count > 0) {
     CHECK(result.lastPhysicalStatus->ok() && health.lastSuccessMsValid && health.lastSuccessMs == lastTick);
@@ -512,7 +542,9 @@ void interruptRead(ReadKind kind, const std::vector<ReadFrame>& frames, std::siz
   if (completeRead) {
     const auto& observed = frames[count - 1];
     CHECK(result.lastRead->pointer == observed.pointer && result.lastRead->raw == observed.word);
-    CHECK(result.lastRead->observedAtMs == lastTick);
+    CHECK(result.lastRead->observedAtMs == lastTick && result.lastRead->readClearMask == observed.clearMask());
+    CHECK(result.lastRead->identity.model == model && result.lastRead->trust == ConfigTrust::VERIFIED);
+    CHECK(result.lastRead->startupReady && result.lastRead->profileGeneration == prior.profileGeneration);
     if (observed.pointer == 1) {
       const auto config = f.device.getSettingsSnapshot().config;
       CHECK(config && config->raw == observed.word && config->timestampValid && config->observedAtMs == lastTick);
@@ -523,39 +555,50 @@ void interruptRead(ReadKind kind, const std::vector<ReadFrame>& frames, std::siz
   CHECK(alerts.pendingLow == ((flags & 0x4000) != 0) && alerts.possibleLoss == (possibleLoss == 0xE000));
   CHECK(f.device.takeAlertEvents(alerts).ok() && !alerts.pendingLow && !alerts.pendingHigh);
   const bool ambiguous = failure && frames[stop].pointer < 0;
-  CHECK(f.device.configTrust() == (ambiguous ? ConfigTrust::DIRTY : ConfigTrust::VERIFIED));
-  CHECK(f.device.getSettingsSnapshot().dirtyReason == (ambiguous ? DirtyReason::AMBIGUOUS_WRITE : DirtyReason::NONE));
+  const auto state = f.device.getSettingsSnapshot();
+  CHECK(state.trust == (ambiguous ? ConfigTrust::DIRTY : ConfigTrust::VERIFIED));
+  CHECK(state.dirtyReason == (ambiguous ? DirtyReason::AMBIGUOUS_WRITE : DirtyReason::NONE));
+  CHECK(state.affectedFields == (ambiguous ? static_cast<unsigned>(SettingsField::CONFIG) : 0u));
+  CHECK(!state.readyPending && state.verifiedGeneration == prior.profileGeneration);
   CHECK(f.device.getLastSample(cached).ok() && cached.raw == prior.raw && cached.observedAtMs == prior.observedAtMs);
   CHECK(cached.profileGeneration == prior.profileGeneration && cached.configTrust == prior.configTrust);
+  CHECK(f.bus.trace.size() == count);
 }
 
-void interruptEveryReadPhase() {
-  const auto sweep = [](ReadKind kind, const std::vector<ReadFrame>& frames) {
+void interruptEveryReadPhase(Model model) {
+  const auto sweep = [model](ReadKind kind, const std::vector<ReadFrame>& frames) {
     for (std::size_t i = 0; i < frames.size(); ++i) {
       for (auto outcome : {Err::I2C_NACK, Err::I2C_TIMEOUT, Err::I2C_BUS, Err::IN_PROGRESS,
                            Err::OPERATION_TIMEOUT, Err::CANCELLED}) {
-        interruptRead(kind, frames, i, outcome);
+        interruptRead(model, kind, frames, i, outcome);
       }
+      if (frames[i].pointer >= 0) interruptRead(model, kind, frames, i, Err::I2C_SHORT_TRANSFER);
     }
   };
   sweep(ReadKind::LATEST, {{0, 0x0C80}});
   // BUSY on CONFIG revokes the first guard. A later LOW/READY and a
   // previous HIGH must survive the renewed guard and the terminal result.
-  sweep(ReadKind::CONTINUOUS_FRESH, {{4, 0}, {1, 0x9000}, {4, 0, 2}, {1, 0x6000, 50}, {0, 0x0C80}});
-  sweep(ReadKind::ONE_SHOT, {{4, 0}, {1, 0x9400}, {4, 0, 2}, {1, 0x0400}, {-1, 0x0400}, {1, 0x0400},
-                             {-1, 0x0C00}, {1, 0x0C00, 20}, {1, 0x6C00, 6}, {0, 0x0C80}});
+  sweep(ReadKind::CONTINUOUS_FRESH, {{4, 0}, {1, 0xB000}, {4, 0, 2}, {1, 0x6000, 50}, {0, 0x0C80}});
+  // Repeat BUSY with stale READY at the SD baseline and after the trigger.
+  // Renew only the guard. Neither response authorizes TEMP or another write.
+  sweep(ReadKind::ONE_SHOT, {{4, 0}, {1, 0x9400}, {4, 0, 2}, {1, 0x0400}, {-1, 0x0400},
+                             {1, 0x3400}, {4, 0, 2}, {1, 0x0400}, {-1, 0x0C00},
+                             {1, 0x3C00, 20}, {4, 0, 2}, {1, 0x0C00, 4}, {1, 0x6C00, 6}, {0, 0x0C80}});
 }
 
 void missedOneShot(Model model) {
   Fixture f{Mode::SHUTDOWN, model};
   f.begin();
+  Sample prior;
+  CHECK(f.device.readLatest(prior).ok());
   Device observer;
   CHECK(observer.bind(f.config).ok());
+  const auto health = f.device.healthSnapshot();
   f.trigger();
   for (unsigned i = 0; i < 8; ++i) CHECK(f.chip.addOneShotConversion(3200));
   RegisterObservation word;
   CHECK(observer.readRegister(1, word).ok() && word.raw == 0xAE20);
-  f.tick += 141;
+  f.tick += shotWaitMs(model);
   f.frame(1, 0x0E20);
   CHECK(f.device.getOperationSnapshot().nextPollAtMs == f.tick + 6);
   f.tick += 5;
@@ -566,11 +609,16 @@ void missedOneShot(Model model) {
   f.tick += 3000;
   CHECK(f.device.poll(0, 0).is(Err::OPERATION_TIMEOUT));
   CHECK(f.bus.trace.size() == count);
-  CHECK(f.take(Err::OPERATION_TIMEOUT, ReadKind::ONE_SHOT, 7).observedFlags == 0);
+  const auto missed = f.take(Err::OPERATION_TIMEOUT, ReadKind::ONE_SHOT, 7);
+  CHECK(missed.observedFlags == 0 && missed.writePossible && missed.readClearMask == 0xE000);
+  CHECK(f.device.healthSnapshot().totalSuccess == health.totalSuccess + 7);
+  CHECK(f.device.healthSnapshot().totalFailures == health.totalFailures);
+  Sample cached;
+  CHECK(f.device.getLastSample(cached).ok() && cached.raw == prior.raw && cached.observedAtMs == prior.observedAtMs);
 }
 
-void busyWorkLimit() {
-  Fixture f;
+void busyWorkLimit(Model model) {
+  Fixture f{Mode::SHUTDOWN, model};
   f.begin();
   f.chip.words[4] = 0x4000;
   f.start(ReadKind::ONE_SHOT);
@@ -584,9 +632,9 @@ void busyWorkLimit() {
   CHECK(!f.take(Err::WORK_LIMIT, ReadKind::ONE_SHOT, 256).writePossible);
 }
 
-void blockingTimeoutBeforeJob() {
+void blockingTimeoutBeforeJob(Model model) {
   for (const unsigned expireOn : {2u, 3u}) {
-    Fixture f{Mode::CONTINUOUS};
+    Fixture f{Mode::CONTINUOUS, model};
     f.begin();
     Sample prior;
     CHECK(f.device.readLatest(prior).ok());
@@ -616,11 +664,55 @@ void blockingTimeoutBeforeJob() {
   }
 }
 
-void recoverAfterOutsideAccess() {
-  Fixture f{Mode::CONTINUOUS};
+void continuousDrift(Model model) {
+  for (const auto raw : {0xA240, 0xB240}) {
+    for (const bool job : {false, true}) {
+      Fixture f{Mode::CONTINUOUS, model};
+      f.begin();
+      Sample prior;
+      CHECK(f.device.readLatest(prior).ok());
+      const auto before = f.device.healthSnapshot();
+      f.bus.trace.clear();
+      f.tick += 2000;
+      f.chip.words[0] = 0x0C80;
+      f.chip.words[1] = static_cast<std::uint16_t>(raw);  // HIGH + READY, AVG drift, optional BUSY.
+      if (job) {
+        f.start(ReadKind::CONTINUOUS_FRESH);
+        f.frame(4, 0);
+        f.frame(1, raw, Err::CONFIG_MISMATCH);
+        const auto result = f.take(Err::CONFIG_MISMATCH, ReadKind::CONTINUOUS_FRESH, 2);
+        CHECK(result.observedFlags == 0xA000 && result.readClearMask == 0xE000 && !result.writePossible);
+        CHECK(result.lastRead && result.lastRead->raw == raw && result.lastRead->trust == ConfigTrust::DIRTY);
+      } else {
+        auto out = prior;
+        CHECK(f.device.tryReadFresh(out).is(Err::CONFIG_MISMATCH));
+        CHECK(out.raw == prior.raw && out.observedAtMs == prior.observedAtMs);
+      }
+      const auto state = f.device.getSettingsSnapshot();
+      CHECK(state.trust == ConfigTrust::DIRTY && state.dirtyReason == DirtyReason::READBACK_MISMATCH);
+      CHECK(state.config && state.config->raw == raw && !state.readyPending);
+      CHECK(f.device.startRead(ReadKind::CONTINUOUS_FRESH, 0, 100, f.token).is(Err::CONFIG_DIRTY));
+      AlertStatus events;
+      CHECK(f.device.takeAlertEvents(events).ok() && events.pendingHigh && events.mixedOrUnknown);
+      CHECK(f.device.takeAlertEvents(events).ok() && !events.pendingHigh);
+      Sample cached;
+      CHECK(f.device.getLastSample(cached).ok());
+      CHECK(cached.raw == prior.raw && cached.observedAtMs == prior.observedAtMs);
+      const auto after = f.device.healthSnapshot();
+      CHECK(after.totalSuccess == before.totalSuccess + 2 && after.totalFailures == before.totalFailures);
+      CHECK(f.bus.trace.size() == 2 && f.bus.trace[0].combinedRead && f.bus.trace[1].combinedRead);
+      CHECK(f.bus.trace[0].tx[0] == 4 && f.bus.trace[1].tx[0] == 1);
+    }
+  }
+}
+
+void recoverAfterOutsideAccess(Model model) {
+  Fixture f{Mode::CONTINUOUS, model};
   f.config.settings.cycle = Cycle::CODE_0;
   f.config.settings.averaging = Averaging::SAMPLES_1;
   f.begin();
+  CHECK(f.device.startRead(ReadKind::ONE_SHOT, 0, 100, f.token).is(Err::INVALID_CONFIG));
+  CHECK(f.bus.trace.empty());
   const auto original = f.device.getSettingsSnapshot().verifiedGeneration;
   Device observer;
   CHECK(observer.bind(f.config).ok());
@@ -639,6 +731,7 @@ void recoverAfterOutsideAccess() {
   CHECK(abandoned.observedFlags == 0xA000);
   CHECK(f.device.invalidateDeviceState().ok());
   CHECK(f.device.startRead(ReadKind::CONTINUOUS_FRESH, 0, 100, f.token).is(Err::NOT_INITIALIZED));
+  CHECK(f.device.startRead(ReadKind::ONE_SHOT, 0, 100, f.token).is(Err::NOT_INITIALIZED));
   CHECK(f.bus.trace.size() == count);
 
   f.ticking = true;
@@ -844,23 +937,24 @@ void continuousEvidence(Model model) {
 }  // namespace
 
 int main() {
-  expiryBeforeTempCallback();
   for (const auto model : models) {
+    expiryBeforeTempCallback(model);
     dirtyLatestDeadlines(model);
+    continuousDrift(model);
     continuousEvidence(model);
     firstContinuousCheck(model);
     retainedContinuousReady(model);
     guardAndPreflight(model);
     missedOneShot(model);
-    for (const bool shutdownReadback : {false, true}) sharedBusShots(model, shutdownReadback);
+    for (const bool shutdownReadback : {false, true}) {
+      sharedBusShots(model, shutdownReadback);
+      for (const bool timeout : {false, true}) interruptedTrigger(model, timeout, shutdownReadback);
+    }
+    ambiguousTrigger(model);
+    interruptEveryReadPhase(model);
+    busyWorkLimit(model);
+    blockingTimeoutBeforeJob(model);
+    recoverAfterOutsideAccess(model);
+    lateOrFailedObservation(model);
   }
-  for (const bool timeout : {false, true}) {
-    for (const bool shutdownReadback : {false, true}) interruptedTrigger(timeout, shutdownReadback);
-  }
-  ambiguousTrigger();
-  interruptEveryReadPhase();
-  busyWorkLimit();
-  blockingTimeoutBeforeJob();
-  recoverAfterOutsideAccess();
-  lateOrFailedObservation();
 }

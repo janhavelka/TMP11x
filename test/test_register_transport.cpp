@@ -517,31 +517,42 @@ void addressedResetAdmission() {
   }
 }
 
-void bindingAndBudget() {
-  FakeTmp11xDevice device{Model::TMP117};
+void bindingAndBudget(Model model) {
+  FakeTmp11xDevice device{model};
+  const bool selects116 = model == Model::TMP116 || model == Model::TMP116N;
+  device.words[0x0F] = selects116 ? 0x1116 : 0x2117;
   FakeTmp11xBus bus;
   for (unsigned address = 0x48; address <= 0x4B; ++address) {
-    bus.attach(static_cast<std::uint8_t>(address), device);
+    CHECK(bus.attach(static_cast<std::uint8_t>(address), device));
   }
-  const Config config = configFor(bus);
+  const Config config = configFor(bus, model);
   std::uint16_t out = 0x1234;
   for (unsigned address = 0; address <= 0xFF; ++address) {
     Config trial = config;
     trial.i2cAddress = static_cast<std::uint8_t>(address);
     const auto before = bus.trace.size();
+    out = 0x1234;
     const auto read = readWord(trial, 0x0F, out, 3);
-    const auto write = writeWord(trial, 0x02, 0, limit, 51);
+    const auto write = writeWord(trial, 0x02, 0x12A5, limit, 51);
     if (address >= 0x48 && address <= 0x4B) {
       CHECK(read.attempted && read.status.ok() && write.attempted && write.status.ok());
       CHECK(bus.trace.size() == before + 2);
-      CHECK(bus.trace[before].address == address && bus.trace[before].timeoutMs == 3);
-      CHECK(bus.trace.back().address == address && bus.trace.back().timeoutMs == 50);
+      const auto& id = bus.trace[before];
+      CHECK(id.combinedRead && id.address == address && id.timeoutMs == 3);
+      CHECK(id.tx == std::vector<std::uint8_t>{0x0F} && id.rx.size() == 2);
+      CHECK(id.rx[0] == (selects116 ? 0x11 : 0x21) && id.rx[1] == (selects116 ? 0x16 : 0x17));
+      CHECK(out == (selects116 ? 0x1116 : 0x2117));
+      const auto& high = bus.trace.back();
+      CHECK(!high.combinedRead && high.address == address && high.timeoutMs == 50);
+      CHECK((high.tx == std::vector<std::uint8_t>{0x02, 0x12, 0xA5}) && high.rx.empty());
     } else {
       checkRefused(read, bus, before);
       checkRefused(write, bus, before);
       CHECK(read.status.is(Err::INVALID_CONFIG) && write.status.is(Err::INVALID_CONFIG));
+      CHECK(out == 0x1234);
     }
   }
+  CHECK(bus.trace.size() == 8);
   const auto budgetStart = bus.trace.size();
   CHECK(readWord(config, 0x0F, out, 100).status.ok());
   CHECK(writeWord(config, 2, 0, limit, 3).status.ok());
@@ -828,7 +839,10 @@ int main() {
   addressedResetAdmission();
   publicRoutesPreserveEeprom();
   writeRevokesSelection();
-  bindingAndBudget();
+  for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
+                           Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    bindingAndBudget(model);
+  }
   invalidFrames();
   framesAndSharedAdapter();
   terminalStatusesAndReadPublication();

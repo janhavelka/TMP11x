@@ -455,7 +455,13 @@ struct Injection {
 };
 
 Config startMatrixJob(Fixture& f, bool enteringTherm, OperationKind kind) {
+  f.tick = UINT32_MAX - 1000;
   const auto candidate = prepareChange(f, enteringTherm);
+  f.tick = UINT32_MAX - 7;  // A pre-wrap sample must retain its generation across recovery.
+  f.chip.words[0] = 0x0D00;
+  Sample sample;
+  CHECK(f.device.readLatest(sample).ok());
+  f.bus.trace.clear();
   if (kind == OperationKind::RECOVER) {
     // Own the destination profile, then lose power and reload the old image.
     const auto image = f.chip.words;
@@ -467,6 +473,7 @@ Config startMatrixJob(Fixture& f, bool enteringTherm, OperationKind kind) {
   } else {
     CHECK(f.device.startConfigure(candidate, 12345, 500, f.token).inProgress());
   }
+  CHECK(f.bus.trace.empty());
   // BUSY appears after the first safe guard. The first CONFIG consumes READY
   // and samples HIGH. The owner must acquire another guard before continuing.
   f.onClock = [&f] {
@@ -474,6 +481,15 @@ Config startMatrixJob(Fixture& f, bool enteringTherm, OperationKind kind) {
     if (f.bus.trace.size() == 3) f.chip.words[1] &= 0xEFFF;
   };
   return candidate;
+}
+
+void checkHistoricalSample(const Fixture& f, bool enteringTherm, std::size_t callbacks) {
+  Sample sample;
+  CHECK(f.device.getLastSample(sample).ok() && sample.raw == 0x0D00);
+  CHECK(sample.timestampValid && sample.observedAtMs == UINT32_MAX - 7);
+  CHECK(sample.profileGeneration == (enteringTherm ? 1u : 2u) && sample.configTrust == ConfigTrust::VERIFIED);
+  CHECK(!sample.freshConversion && sample.acquisitionKind == ReadKind::LATEST);
+  CHECK(f.bus.trace.size() == callbacks);
 }
 
 // Derive cumulative effects independently from frames which reached the sensor.
@@ -484,6 +500,7 @@ std::uint8_t checkFrameEffects(const Fixture& f, const OperationResult& result) 
   for (const auto& frame : f.bus.trace) {
     const auto pointer = frame.tx[0];
     if (!frame.combinedRead) {
+      if (frame.result.is(Err::I2C_NOT_STARTED)) continue;
       switch (pointer) {
         case 1: affected |= 1; break;
         case 3: affected |= 2; break;
@@ -516,7 +533,7 @@ void checkLateRead(const Fixture& f, const RegisterObservation& word, std::uint3
   CHECK(word.profileGeneration == settings.verifiedGeneration && word.trust == settings.trust);
   CHECK(word.identity.model == f.config.model && word.identity.compatible);
   switch (word.pointer) {
-    case 0x0F: CHECK(word.raw == 0x2117); break;
+    case 0x0F: CHECK(word.raw == (f.hasOffset ? 0x2117 : 0x1116)); break;
     case 4: CHECK(word.raw == 0); break;
     case 1:
       CHECK((word.raw & 0xA000) == 0xA000);
@@ -534,24 +551,46 @@ void checkLateRead(const Fixture& f, const RegisterObservation& word, std::uint3
   }
 }
 
-void interruptEveryApplyPhase(OperationKind kind) {
+void checkReplay(const Fixture& f, const SensorSettings& target) {
+  CHECK(transcript(f).find("R0F R04 R01 R03 R02 ") == 0);
+  unsigned written = 0;
+  for (std::size_t i = 0; i < f.bus.trace.size(); ++i) {
+    const auto& frame = f.bus.trace[i];
+    const auto pointer = frame.tx[0];
+    if (!f.hasOffset) CHECK(pointer != 7);
+    if (frame.combinedRead) continue;
+    CHECK(pointer == 1 || pointer == 2 || pointer == 3 || pointer == 7);
+    written |= 1u << pointer;
+    CHECK(i + 1 < f.bus.trace.size());
+    const auto& read = f.bus.trace[i + 1];
+    CHECK(read.combinedRead && read.tx[0] == pointer && read.rx.size() == 2);
+    const auto mask = pointer == 1 ? 0x0F : 0xFF;
+    CHECK((read.rx[0] & mask) == frame.tx[1] && read.rx[1] == frame.tx[2]);
+  }
+  // Pointer bits 1, 2, 3 and only a managed 7.
+  CHECK(written == (target.managedOffsetCounts ? 0x8Eu : 0x0Eu));
+}
+
+void interruptEveryApplyPhase(Model model, OperationKind kind) {
   const Injection cases[] = {
       {Interruption::CANCEL}, {Interruption::LATE_OK}, {Interruption::IGNORE_WRITE},
+      {Interruption::ERROR, Err::I2C_NOT_STARTED},
       {Interruption::ERROR, Err::I2C_SHORT_TRANSFER}, {Interruption::ERROR, Err::I2C_NACK_DATA},
       {Interruption::ERROR, Err::I2C_NACK}, {Interruption::ERROR, Err::I2C_TIMEOUT},
       {Interruption::ERROR, Err::I2C_BUS}, {Interruption::ERROR, Err::IN_PROGRESS}};
   for (const bool enteringTherm : {true, false}) {
-    Fixture good;
+    Fixture good(model);
     startMatrixJob(good, enteringTherm, kind);
-    const auto expectedTrace = configureTrace(enteringTherm, true, kind, true);
+    const auto expectedTrace = configureTrace(enteringTherm, good.hasOffset, kind, true);
     CHECK(good.finish(1).ok() && transcript(good) == expectedTrace);
     for (std::size_t i = 0; i < good.bus.trace.size(); ++i) {
       const auto& frame = good.bus.trace[i];
       for (const auto& injection : cases) {
         const auto stop = injection.stop;
+        const bool refused = injection.physical == Err::I2C_NOT_STARTED;
+        if (frame.combinedRead && refused) continue;
         if (frame.combinedRead && (stop == Interruption::IGNORE_WRITE || injection.physical == Err::I2C_NACK_DATA)) continue;
-        if (!frame.combinedRead && injection.physical == Err::I2C_SHORT_TRANSFER) continue;
-        Fixture f;
+        Fixture f(model);
         const auto candidate = startMatrixJob(f, enteringTherm, kind);
         const auto deadline = f.tick + 500;
         const auto old = f.device.getSettingsSnapshot();
@@ -573,12 +612,20 @@ void interruptEveryApplyPhase(OperationKind kind) {
           CHECK(f.bus.trace.back().timeoutMs == 3);
         } else if (stop == Interruption::ERROR) {
           expected = injection.physical == Err::IN_PROGRESS ? Err::I2C_ERROR : injection.physical;
-          TransferOutcome fault{Status::Error(injection.physical, "injected at frame", 73),
-                                injection.physical == Err::I2C_SHORT_TRANSFER ? 1u : 0u, true};
-          if (!frame.combinedRead) fault.failedWriteWord = 0x0400;
+          const bool shortTransfer = injection.physical == Err::I2C_SHORT_TRANSFER;
+          TransferOutcome fault{Status::Error(injection.physical, "injected at frame", 73)};
+          if (frame.combinedRead) {
+            fault.receivedBytes = shortTransfer ? 1u : 0u;
+            fault.consumeOnFailure = true;
+          } else if (!refused && !shortTransfer) {
+            fault.failedWriteWord = 0x0400;
+          }
+          const auto prior = f.chip.words;
           f.bus.script.push_back(fault);
           CHECK(f.finish().is(expected) && f.bus.trace.size() == i + 1);
           CHECK(f.bus.trace.back().result.is(injection.physical));
+          if (!frame.combinedRead && (refused || shortTransfer)) CHECK(f.chip.words == prior);
+          if (fault.failedWriteWord) CHECK(f.chip.words[frame.tx[0]] == *fault.failedWriteWord);
         } else {
           const auto requested = (frame.tx[1] << 8) | frame.tx[2];
           const auto stored = f.chip.words[frame.tx[0]];
@@ -601,12 +648,17 @@ void interruptEveryApplyPhase(OperationKind kind) {
         CHECK(expectedTrace.compare(0, actualTrace.size(), actualTrace) == 0);
         const auto result = f.take(expected, kind);
         const auto affected = checkFrameEffects(f, result);
-        const auto physicalFailures = stop == Interruption::ERROR ? 1u : 0u;
+        CHECK(result.writeRefusal.has_value() == refused);
+        CHECK(result.targetAttemptCount() == f.bus.trace.size() - unsigned(refused));
+        const auto physicalFailures = stop == Interruption::ERROR && !refused ? 1u : 0u;
         const auto after = f.device.healthSnapshot();
         CHECK(after.totalFailures == health.totalFailures + physicalFailures);
-        CHECK(after.totalSuccess == health.totalSuccess + result.callbackCount - physicalFailures);
+        CHECK(after.totalSuccess == health.totalSuccess + result.targetAttemptCount() - physicalFailures);
         CHECK(result.lastPhysicalStatus.has_value() == !f.bus.trace.empty());
-        if (stop == Interruption::ERROR) {
+        if (refused) {
+          CHECK(result.writeRefusal->is(Err::I2C_NOT_STARTED) && result.writeRefusal->detail == 73);
+          CHECK(result.lastPhysicalStatus->ok() && !result.lastRead && result.status.detail == 73);
+        } else if (stop == Interruption::ERROR) {
           CHECK(result.lastPhysicalStatus->is(expected) && result.lastPhysicalStatus->detail == 73);
           CHECK(!result.lastRead && result.status.detail == 73);
           CHECK(after.lastError.is(expected) && after.lastError.detail == 73);
@@ -628,23 +680,95 @@ void interruptEveryApplyPhase(OperationKind kind) {
         CHECK(f.device.isInitialized() == (kind == OperationKind::CONFIGURE));
         CHECK(partial.affectedFields == affected && partial.verifiedGeneration == old.verifiedGeneration);
         CHECK(partial.verifiedAtMs == old.verifiedAtMs);
-        if (affected) CHECK(partial.dirtyReason != DirtyReason::NONE);
-        if (!frame.combinedRead && stop == Interruption::ERROR) CHECK(partial.dirtyReason == DirtyReason::AMBIGUOUS_WRITE);
+        auto cause = affected ? DirtyReason::INCOMPLETE_APPLY : DirtyReason::NONE;
+        if (stop == Interruption::IGNORE_WRITE) cause = DirtyReason::READBACK_MISMATCH;
+        if (!frame.combinedRead && physicalFailures) cause = DirtyReason::AMBIGUOUS_WRITE;
+        CHECK(partial.dirtyReason == cause && !partial.readyPending);
+        checkHistoricalSample(f, enteringTherm, result.callbackCount);
         f.bus.trace.clear();
         f.chip.words[1] &= 0xEFFF;  // A deliberately interrupted BUSY interval has elapsed.
-        CHECK(f.device.startRecover(0, 500, f.token).inProgress());
+        CHECK(f.device.startRecover(0, 500, f.token).inProgress() && f.bus.trace.empty());
         CHECK(f.finish().ok());
-        f.take(Err::OK, OperationKind::RECOVER);
+        const auto replay = f.take(Err::OK, OperationKind::RECOVER);
+        CHECK(replay.writePossible && replay.targetAttemptCount() == f.bus.trace.size());
+        checkReplay(f, target);
+        CHECK(f.device.healthSnapshot().totalSuccess == after.totalSuccess + replay.targetAttemptCount());
+        CHECK(f.device.healthSnapshot().totalFailures == after.totalFailures);
         const auto restored = f.device.getSettingsSnapshot();
         sameSettings(restored.desired, target);
+        CHECK(f.device.isInitialized() && restored.dirtyReason == DirtyReason::NONE && !restored.affectedFields);
         CHECK(restored.trust == ConfigTrust::VERIFIED && restored.verifiedGeneration == old.verifiedGeneration + 1);
         CHECK((f.chip.words[1] & 0x0FFF) == (target.alertMode == AlertMode::THERM ? 0x05DC : 0x0220));
         CHECK(f.chip.words[3] == static_cast<std::uint16_t>(target.limits.lowCounts));
         CHECK(f.chip.words[2] == static_cast<std::uint16_t>(target.limits.highCounts));
-        CHECK(f.chip.words[7] == (target.managedOffsetCounts || !enteringTherm ? 0xFFE0 : 0x1234));
-        CHECK(restored.offset && restored.offset->raw == f.chip.words[7]);
+        CHECK(restored.config && (restored.config->raw & 0x0FFF) == (f.chip.words[1] & 0x0FFF));
+        CHECK(restored.low && restored.low->raw == f.chip.words[3]);
+        CHECK(restored.high && restored.high->raw == f.chip.words[2]);
+        if (f.hasOffset) {
+          CHECK(f.chip.words[7] == (target.managedOffsetCounts || !enteringTherm ? 0xFFE0 : 0x1234));
+          CHECK(restored.offset && restored.offset->raw == f.chip.words[7]);
+        } else {
+          CHECK(!restored.offset && f.chip.words[7] == 0x1234);
+        }
+        checkHistoricalSample(f, enteringTherm, replay.callbackCount);
       }
     }
+  }
+}
+
+// A continuous THERM profile moves from [0, 10] to [15, 20] C. Model both
+// a partial TLOW write and a completed OFFSET write with no acknowledgement.
+void lostWordAck(Model model, bool offset) {
+  for (const bool sync : {false, true}) {
+    Fixture f(model);
+    f.config.settings.alertMode = AlertMode::THERM;
+    f.config.settings.limits = {0, 1280};
+    f.begin();
+    const auto health = f.device.healthSnapshot();
+    auto candidate = f.config;
+    candidate.settings.limits = {1920, 2560};
+    if (offset) candidate.settings.managedOffsetCounts = 128;
+    const auto attempts = offset ? 12u : 10u;
+    f.bus.script.resize(attempts);
+    f.bus.script.back().status = Status::Error(Err::I2C_TIMEOUT, "lost write ACK");
+    f.bus.script.back().failedWriteWord = offset ? 0x0080 : 0x0700;
+    if (sync) {
+      CHECK(f.device.configure(candidate).is(Err::I2C_TIMEOUT));
+    } else {
+      CHECK(f.device.startConfigure(candidate, 0, 500, f.token).inProgress() && f.bus.trace.empty());
+      CHECK(f.finish(1).is(Err::I2C_TIMEOUT));
+      const auto result = f.take(Err::I2C_TIMEOUT, OperationKind::CONFIGURE);
+      CHECK(result.writePossible && result.targetAttemptCount() == attempts && !result.lastRead);
+      CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->is(Err::I2C_TIMEOUT));
+    }
+    CHECK(transcript(f) == std::string("R0F R04 R01 R03 R02 W01=0630 R01 W02=0A00 R02 W03=0780") +
+                               (offset ? " R03 W07=0080" : ""));
+    CHECK(f.device.healthSnapshot().totalFailures == health.totalFailures + 1);
+    CHECK(f.device.healthSnapshot().totalSuccess == health.totalSuccess + attempts - 1);
+    CHECK(f.chip.words[1] == 0x0630 && f.chip.words[2] == 0x0A00);
+    CHECK(f.chip.words[3] == (offset ? 0x0780 : 0x0700) && f.chip.words[7] == (offset ? 0x0080 : 0x1234));
+    const auto dirty = f.device.getSettingsSnapshot();
+    sameSettings(dirty.desired, candidate.settings);
+    CHECK(dirty.trust == ConfigTrust::DIRTY && dirty.dirtyReason == DirtyReason::AMBIGUOUS_WRITE);
+    CHECK(dirty.verifiedGeneration == 1 && dirty.affectedFields == (offset ? 0x0F : 0x07));
+    CHECK(dirty.high && dirty.high->raw == 0x0A00);
+    if (offset) CHECK(!dirty.offset && dirty.low && dirty.low->raw == 0x0780);
+    else CHECK(!dirty.low);
+
+    f.bus.trace.clear();
+    if (sync) {
+      CHECK(f.device.recover().ok());
+    } else {
+      CHECK(f.device.startRecover(0, 500, f.token).inProgress() && f.bus.trace.empty());
+      CHECK(f.finish(1).ok() && f.take(Err::OK, OperationKind::RECOVER).writePossible);
+    }
+    CHECK(transcript(f) == std::string("R0F R04 R01 R03 R02 W01=0630 R01 W03=0780 R03 W02=0A00 R02") +
+                               (offset ? " W07=0080 R07" : f.hasOffset ? " R07" : "") + " R01 W01=0230 R01");
+    const auto restored = f.device.getSettingsSnapshot();
+    CHECK(restored.trust == ConfigTrust::VERIFIED && restored.verifiedGeneration == 2 && !restored.affectedFields);
+    CHECK(restored.config && restored.config->raw == 0x0230 && restored.low && restored.low->raw == 0x0780);
+    CHECK(restored.high && restored.high->raw == 0x0A00 && restored.offset.has_value() == f.hasOffset);
+    if (f.hasOffset) CHECK(restored.offset->raw == (offset ? 0x0080 : 0x1234));
   }
 }
 
@@ -720,10 +844,10 @@ void refusedReset(Model model) {
   }
 }
 
-void deadlineAtFirstWrite() {
+void deadlineAtFirstWrite(Model model) {
   for (bool invoked : {false, true}) {
     for (bool nack : {false, true}) {
-      Fixture f;
+      Fixture f(model);
       f.begin();
       f.chip.words[0] = 0x0D00;
       Sample cached{};
@@ -848,14 +972,16 @@ int main() {
     startupAndGuardAcrossTurns(model);
     busyFinalVerification(model);
     refusedApplyWrite(model);
+    interruptEveryApplyPhase(model, OperationKind::CONFIGURE);
+    interruptEveryApplyPhase(model, OperationKind::RECOVER);
+    lostWordAck(model, false);
+    deadlineAtFirstWrite(model);
     if (model != Model::TMP116 && model != Model::TMP116N) {
+      lostWordAck(model, true);
       pendingAddressedReset(model);
       refusedReset(model);
     }
   }
-  interruptEveryApplyPhase(OperationKind::CONFIGURE);
-  interruptEveryApplyPhase(OperationKind::RECOVER);
-  deadlineAtFirstWrite();
   pollDeadlineAndPublication();
   waitAndDispatchBounds();
 }

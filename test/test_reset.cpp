@@ -365,6 +365,45 @@ void resetWaitAfterRebind() {
   }
 }
 
+void resetAndFirstAckBetweenTicks() {
+  // The driver only sees floor ticks 50 and 53. Move just the deadline
+  // by one tick to distinguish an expired guard from an observed unlock.
+  for (const bool extraTick : {false, true}) {
+    Fixture f;
+    f.config.operationTimeoutMs = extraTick ? 18 : 17;
+    f.begin();
+    const auto before = f.device.healthSnapshot();
+    f.clockReads = 40 * 8;
+    f.afterTransfer = [&](const TransferTrace& frame) {
+      if (!frame.combinedRead) {
+        f.clockReads = 50 * 8 + 7;
+        f.chip.words[4] = 0x8000;  // A possible post-command state, never assume relock.
+      } else if (frame.tx[0] == 0x0F) {
+        f.clockReads = 53 * 8 + 6;
+      }
+    };
+    const auto status = f.device.reset();
+    CHECK(f.idTick == 53 && !f.guardTicks.empty() && f.guardTicks.front() == 40);
+    CHECK(f.bus.trace.at(2).timeoutMs == (extraTick ? 5u : 4u));
+    if (extraTick) {
+      CHECK(status.is(Err::EEPROM_UNSAFE));
+      f.checkFrames(1, true, {0x0F, 4});
+      CHECK(f.guardTicks.size() == 2 && f.guardTicks[1] == 57 && f.bus.trace[3].timeoutMs == 1);
+      CHECK(f.device.recover().is(Err::EEPROM_UNSAFE));
+    } else {
+      CHECK(status.is(Err::OPERATION_TIMEOUT));
+      f.checkFrames(1, true, {0x0F});
+      CHECK(f.guardTicks.size() == 1);
+    }
+    const auto settings = f.device.getSettingsSnapshot();
+    CHECK(!f.device.isInitialized() && settings.trust == ConfigTrust::UNKNOWN);
+    CHECK(settings.startupReady == extraTick && settings.eepromUnsafe == extraTick);
+    const auto after = f.device.healthSnapshot();
+    CHECK(after.totalSuccess == before.totalSuccess + (extraTick ? 4u : 3u));
+    CHECK(after.totalFailures == before.totalFailures);
+  }
+}
+
 void waitAtDeadline() {
   for (const bool atId : {false, true}) {
     Fixture f;
@@ -525,6 +564,7 @@ int main() {
   invalidationAtCommand();
   postCommandTiming();
   resetWaitAfterRebind();
+  resetAndFirstAckBetweenTicks();
   waitAtDeadline();
   postCommandSafety();
   partialPostCommandReads();
