@@ -1,6 +1,6 @@
 # TMP11x implementation and audit promptset
 
-[Progress](PROGRESS.md) lists the twelve unfinished stages and the evidence
+[Progress](PROGRESS.md) lists the eleven unfinished stages and the evidence
 each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
 execution order. The [full index](#ordered-prompts) includes historical
 entries so dependencies and stage IDs remain valid.
@@ -9,7 +9,7 @@ entries so dependencies and stage IDs remain valid.
 
 Open **Run prompts** and select `docs/prompts` for the combined queue.
 [A · chip features](CHIP_FEATURES.md) is complete. The queue runs
-[B · scope reduction](SCOPE_REDUCTION.md) (76–78), then the
+[B · scope reduction](SCOPE_REDUCTION.md) (77–78), then the
 [final audit](44_final-independent-audit.md). For just scope reduction
 use its bounded invocation. Both sets share one manifest and the
 [library boundary](CHIP_SCOPE.md). Missing measurements stay open
@@ -132,7 +132,7 @@ the completed reviews of the extension and the READY timing experiment.
 | 73 | [Make chip features exercisable from the shared CLI and bench tools](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/prompts/73_chip-test-routes.md) | 72 | software |
 | 74 | [Prove the installed driver meets firmware needs without product dependencies](https://github.com/janhavelka/TMP11x/blob/d53594fab672f879976bb0db12a18c3f7fbe2a37/docs/prompts/74_firmware-consumer.md) | 73 | software |
 | 75 | [Audit chip feature completeness and test fidelity](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/prompts/75_audit-chip-features.md) | 74 | audit |
-| 76 | [Classify responsibilities and identify justified reductions](76_scope-inventory.md) | 75 | software |
+| 76 | [Classify responsibilities and identify justified reductions](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/prompts/76_scope-inventory.md) | 75 | software |
 | 77 | [Remove proven policy leakage and keep chip test tools usable](77_reduce-library-scope.md) | 76 | software |
 | 78 | [Independently verify the reduced library and feature parity](78_audit-library-scope.md) | 77 | audit |
 | 79 | [Qualify remaining reversible chip tests on authorized fixtures](deferred/79_hil-reversible.md) | 40, 41, 73 | physical |

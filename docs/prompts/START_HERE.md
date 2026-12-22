@@ -9,8 +9,8 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
 
 - [A · Chip features](CHIP_FEATURES.md) provides the reviewed
   per-model API, test, CLI and consumer baseline.
-- [B · Scope reduction](SCOPE_REDUCTION.md) runs 76–78 against that
-  baseline. Stage 76 alone is the read-only inventory of code.
+- [B · Scope reduction](SCOPE_REDUCTION.md) runs 77–78 against that
+  baseline and the [completed inventory](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md).
 - Stop after 78 for set B alone. AgentCore's complete queue additionally
   includes 44. Neither choice authorizes HIL or release work.
   [Reversible measurements](deferred/79_hil-reversible.md) are separately deferred.
@@ -19,7 +19,7 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
 
 When running the prompts yourself, finish 78, run the short COM3 checks
 in a supervised session, then give 44 the results. AgentCore skips this
-manual step. To include it when using AgentCore, select 76–78 first
+manual step. To include it when using AgentCore, select 77–78 first
 and select 44 separately afterward.
 
 1. Give the [original grant](COMMON.md#blocked-tasks-and-the-final-verdict)

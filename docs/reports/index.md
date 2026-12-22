@@ -1,6 +1,6 @@
 # Qualification reports
 
-[Stage 76](prompt_76.md) completed the responsibility inventory.
+[Stage 76](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md) completed the responsibility inventory.
 All 90 local tests and seven external consumer runs passed. The review
 found no justified cuts and recorded an [IDF boot availability issue](../feature-coverage.md#ordered-gaps)
 for stage 35. Stage 77 has an empty change list to verify.

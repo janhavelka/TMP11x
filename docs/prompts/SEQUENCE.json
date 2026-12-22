@@ -1934,7 +1934,10 @@
         "chip-feature-audit",
         "chip-test-map",
         "firmware-consumer-proof"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "1089a05e606e870254d2ecd0676f3dad80596b63"
     },
     {
       "id": 77,

@@ -281,7 +281,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         path = self.root / "docs/prompts/SEQUENCE.json"
         prompts = json.loads(path.read_text(encoding="utf-8"))["prompts"]
         self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True],
-                         [76, 77, 78, 44])
+                         [77, 78, 44])
         self.assertEqual([p["id"] for p in prompts if "agentcore_deferred" in p],
                          [34, 35, 40, 70, 79, 64, 65, 68])
 
@@ -289,7 +289,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         docs = self.root / "docs/prompts"
         prompts = json.loads((docs / "SEQUENCE.json").read_text(encoding="utf-8"))["prompts"]
         stages = {p["id"]: p for p in prompts}
-        for n in (71, 72, 73, 74, 75):
+        for n in (71, 72, 73, 74, 75, 76):
             self.assertIs(stages[n]["retired"], True)
         archive = "https://github.com/janhavelka/TMP11x/blob"
         for guide, ids in (("CHIP_FEATURES.md", range(71, 76)),

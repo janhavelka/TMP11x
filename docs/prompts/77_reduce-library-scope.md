@@ -1,7 +1,7 @@
 # 77 — Remove proven policy leakage and keep chip test tools usable
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Library scope reduction**. Type: **software**.
-Prerequisites: [76](76_scope-inventory.md).
+Prerequisites: [76](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/prompts/76_scope-inventory.md).
 Produces: `scope-reduction`.
 Consumes: `scope-inventory`, `chip-feature-audit`, `chip-test-routes`, `firmware-consumer-proof`.
 
