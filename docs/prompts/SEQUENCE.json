@@ -1817,7 +1817,10 @@
         "consumer-integration",
         "audit-59-61",
         "ready-trace"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00"
     },
     {
       "id": 72,

@@ -1,12 +1,12 @@
 # TMP11x implementation progress
 
 **Next eligible stage** — [72, chip operations](72_chip-operations.md).
-The [manifest](SEQUENCE.json) preserves the execution order.
+The [manifest](SEQUENCE.json) lists 63 retired stages and sixteen open ones.
 Run [chip features](CHIP_FEATURES.md) and then [scope reduction](SCOPE_REDUCTION.md)
 before 44. Missing authorized fixtures constrain physical work separately.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**Latest inventory** — [Stage 71](../reports/prompt_71.md) is COMPLETE.
+**Latest inventory** — [Stage 71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) is COMPLETE.
 The [chip test map](../feature-coverage.md#chip-test-map) covers 47 IDs
 on six selections. All 83 local Release tests passed. Start with the
 [four native test gaps](../feature-coverage.md#ordered-gaps). The

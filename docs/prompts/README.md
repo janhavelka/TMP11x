@@ -1,6 +1,6 @@
 # TMP11x implementation and audit promptset
 
-[Progress](PROGRESS.md) lists the seventeen unfinished stages and the evidence
+[Progress](PROGRESS.md) lists the sixteen unfinished stages and the evidence
 each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
 execution order. The [full index](#ordered-prompts) includes historical
 entries so dependencies and stage IDs remain valid.
@@ -8,7 +8,7 @@ entries so dependencies and stage IDs remain valid.
 ## Running with AgentCore
 
 Open **Run prompts** and select `docs/prompts` for the combined queue.
-It runs [A · chip features](CHIP_FEATURES.md) (71–75), then
+It runs [A · chip features](CHIP_FEATURES.md) (72–75), then
 [B · scope reduction](SCOPE_REDUCTION.md) (76–78), then the
 [final audit](44_final-independent-audit.md). For just one set use its
 bounded invocation instead. Both sets share one manifest and the
@@ -127,7 +127,7 @@ the completed reviews of the extension and the READY timing experiment.
 | 60 | [Implement EEPROM programming, power-on defaults and general-purpose words](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/60_eeprom-programming.md) | 59, 24, 25 | software |
 | 61 | [Expose the full feature set in the CLI, HIL runner and examples](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md) | 60, 38, 39, 53, 66 | software |
 | 63 | [Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md) | 59, 60, 61 | audit |
-| 71 | [Map every chip function to a public operation and a test](71_chip-test-map.md) | 33, 42, 63, 69 | software |
+| 71 | [Map every chip function to a public operation and a test](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/prompts/71_chip-test-map.md) | 33, 42, 63, 69 | software |
 | 72 | [Close device operation and fault coverage gaps](72_chip-operations.md) | 71 | software |
 | 73 | [Make chip features exercisable from the shared CLI and bench tools](73_chip-test-routes.md) | 72 | software |
 | 74 | [Prove the installed driver meets firmware needs without product dependencies](74_firmware-consumer.md) | 73 | software |

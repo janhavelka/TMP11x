@@ -1,7 +1,7 @@
 # 72 — Close device operation and fault coverage gaps
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Chip feature qualification**. Type: **software**.
-Prerequisites: [71](71_chip-test-map.md).
+Prerequisites: [71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/prompts/71_chip-test-map.md).
 Produces: `chip-operation-tests`.
 Consumes: `chip-test-map`, `api-contract`, `variant-fixtures`, `adopt-api`, `consumer-integration`, `bus-commands`, `eeprom-programming`.
 

@@ -16,6 +16,7 @@ reviewed groups of implementation stages before later work depended on them.
 | Packaging and CI | 42–43, audit 55 | CMake package, Doxygen, consumer checks and the hosted CI checkpoint |
 | Hardware | 40–41, 66–67, audit 54 | Image inventory, runner campaigns and the [fixture evidence](hil/2026-12-10-likal-coils-u2-com3/README.md) |
 | Extension | 56–65, 69–70 | Commissioning and bus-operation contract, EEPROM programming, bus commands and the firmware-timed DATA_READY trace. Still open; see [progress](prompts/PROGRESS.md). |
+| Chip feature qualification | 71–75, 79 | [Six-model inventory](feature-coverage.md#chip-test-map) complete. Tests, routes, consumers, review and measurements remain open. |
 
 ## Retired stages
 
@@ -106,6 +107,12 @@ passed all eight jobs. The open fixture obligations remain in
 | Stage | Objective | Report | Final state at retirement |
 |---|---|---|---|
 | [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md) | Audit bus commands, EEPROM programming, CLI and runner | [report](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) | COMPLETE — [CI at `e4b5a78`](https://github.com/janhavelka/TMP11x/actions/runs/50742544598) passed all eight jobs. Rechecked 30 images, 25 receipts and 16 flash sets. Stage 64 owns physical trials. |
+
+### December 22, 2026
+
+| Stage | Objective | Report | Final state at retirement |
+|---|---|---|---|
+| [71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/prompts/71_chip-test-map.md) | Map every chip function to a public operation and a test | [report](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) | COMPLETE — The [chip test map](feature-coverage.md#chip-test-map) covers 47 requirements on six models. All 83 local Release tests passed. The [16 remaining gaps](feature-coverage.md#ordered-gaps) include software and physical work. |
 
 ## Prompt reviews
 

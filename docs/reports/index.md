@@ -1,6 +1,6 @@
 # Qualification reports
 
-[Stage 71](prompt_71.md) completed the [six-model inventory](../feature-coverage.md#chip-test-map).
+[Stage 71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) completed the [six-model inventory](../feature-coverage.md#chip-test-map).
 All 83 local Release tests passed. The [ordered gaps](../feature-coverage.md#ordered-gaps)
 separate remaining software work from hardware qualification.
 

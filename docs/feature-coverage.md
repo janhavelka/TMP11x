@@ -241,7 +241,7 @@ selections through the public identity API of the extracted source package.
 
 ## Chip test map
 
-The [stage 71 checkpoint](reports/prompt_71.md) freezes the input at
+The [stage 71 checkpoint](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) freezes the input at
 `f92ebf0`. Use the three requirement tables below for source pages,
 field semantics, operations and evidence. The following keys narrow
 their scope. Each assertion establishes only its tested stimulus and

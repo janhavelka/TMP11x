@@ -281,7 +281,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         path = self.root / "docs/prompts/SEQUENCE.json"
         prompts = json.loads(path.read_text(encoding="utf-8"))["prompts"]
         self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True],
-                         [71, 72, 73, 74, 75, 76, 77, 78, 44])
+                         [72, 73, 74, 75, 76, 77, 78, 44])
         self.assertEqual([p["id"] for p in prompts if "agentcore_deferred" in p],
                          [34, 35, 40, 70, 79, 64, 65, 68])
 
@@ -289,10 +289,18 @@ class PromptsetCheckerTests(unittest.TestCase):
         docs = self.root / "docs/prompts"
         prompts = json.loads((docs / "SEQUENCE.json").read_text(encoding="utf-8"))["prompts"]
         stages = {p["id"]: p for p in prompts}
+        self.assertIs(stages[71]["retired"], True)
+        archive = "https://github.com/janhavelka/TMP11x/blob"
         for guide, ids in (("CHIP_FEATURES.md", range(71, 76)),
                            ("SCOPE_REDUCTION.md", range(76, 79))):
             rows = re.findall(r"^\| \[(\d+)\]\(([^)]+)\)", (docs / guide).read_text(encoding="utf-8"), re.M)
-            self.assertEqual(rows, [(str(n), stages[n]["file"]) for n in ids])
+            expected = []
+            for n in ids:
+                target = stages[n]["file"]
+                if stages[n].get("retired"):
+                    target = f"{archive}/{stages[n]['retired_commit']}/docs/prompts/{target}"
+                expected.append((str(n), target))
+            self.assertEqual(rows, expected)
         for n in range(71, 79):
             self.assertEqual(stages[n]["kind"], "audit" if n in (75, 78) else "software")
             if n > 71:

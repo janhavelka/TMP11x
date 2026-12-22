@@ -7,7 +7,7 @@ Consumes: `readonly-hil-record`, `volatile-hil-record`, `chip-test-map`, `chip-t
 
 ## Objective and boundaries
 
-Own the remaining reversible measurements from the [chip map](../71_chip-test-map.md).
+Own the remaining reversible measurements from the [chip map](../../feature-coverage.md#ordered-gaps).
 Keep 41 retired. Run only explicitly requested, authorized cases. This stage
 stays outside both software promptsets. It requires the [read-only gate](40_hil-readonly.md)
 on the actual fixture and cannot authorize itself through an earlier result.
