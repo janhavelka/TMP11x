@@ -1,12 +1,12 @@
 # TMP11x implementation progress
 
 **Next eligible stage** — [73, CLI and offline bench access](73_chip-test-routes.md).
-The [manifest](SEQUENCE.json) preserves the execution order.
+The [manifest](SEQUENCE.json) lists 64 retired stages and fifteen open ones.
 Run [chip features](CHIP_FEATURES.md) and then [scope reduction](SCOPE_REDUCTION.md)
 before 44. Missing authorized fixtures constrain physical work separately.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**Latest software checkpoint** — [Stage 72](../reports/prompt_72.md) is COMPLETE.
+**Latest software checkpoint** — [Stage 72](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/reports/prompt_72.md) is COMPLETE.
 Ten native suites now cover the four gaps from the [stage 71 inventory](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md)
 across all six models. All 83 Release tests and 11 focused Debug tests
 passed locally. The [chip test map](../feature-coverage.md#chip-test-map)

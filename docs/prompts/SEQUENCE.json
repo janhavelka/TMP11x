@@ -1842,7 +1842,10 @@
         "consumer-integration",
         "bus-commands",
         "eeprom-programming"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "b883632071db564214ac59a13de13f16d13b831c"
     },
     {
       "id": 73,

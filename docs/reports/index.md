@@ -1,7 +1,7 @@
 # Qualification reports
 
 [Stage 71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) completed the [six-model inventory](../feature-coverage.md#chip-test-map).
-[Stage 72](prompt_72.md) closed its four native test gaps. All 83 Release
+[Stage 72](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/reports/prompt_72.md) closed its four native test gaps. All 83 Release
 tests and 11 focused Debug tests passed locally. The [ordered gaps](../feature-coverage.md#ordered-gaps)
 list the remaining work, starting with the shared CLI and runner.
 

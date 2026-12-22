@@ -1,7 +1,7 @@
 # 73 — Make chip features exercisable from the shared CLI and bench tools
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Chip feature qualification**. Type: **software**.
-Prerequisites: [72](72_chip-operations.md).
+Prerequisites: [72](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/prompts/72_chip-operations.md).
 Produces: `chip-test-routes`.
 Consumes: `chip-operation-tests`, `cli-full-features`, `hil-runner-v2`, `hil-runner-images`, `hil-runner-campaigns`, `ready-trace`, `firmware-cli-handoff`, `chip-test-map`.
 
