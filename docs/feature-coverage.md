@@ -32,19 +32,18 @@ for model counts, [public paths](#public-operations-and-dispatch),
 [runner and image key](#runner-and-image-key) and [ordered gaps](#ordered-gaps).
 
 - **Native fault tests.** Stage 72 closes [items 1 through 4](#ordered-gaps)
-  across all six models. These additions have local Release evidence.
-  The CI column covers the earlier assertions only. Stage 75 owns the next
-  hosted check for this set.
-- **Host and CI.** [CI at `bd5d16c`](https://github.com/janhavelka/TMP11x/actions/runs/50745157038)
+  across all six models. Stage 75 adds the [comparison set](#stage-75-comparison)
+  for independent review and later changes.
+- **Host and CI.** [CI at `675d8cb`](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
   passed all eight jobs. GCC 13 with fatal UBSan and Clang 18 each passed
-  83 tests. The CI column names relevant suites for that checkpoint.
+  90 tests. The CI column names relevant suites for that checkpoint.
   The [test guide](testing.md#hosted-software-checkpoint) explains the builds.
 - **MCU links.** The same run linked 13 Arduino and 17 native ESP-IDF
   images. S2/S3 CLI denotes the shared command processor. Optional
   operations use [separate S3 profiles](firmware-cli-handoff.md#protocol-2-receipts).
   P4 denotes the native shared-bus consumer. The [accepted inventory](accepted-images.json)
-  retains all v1 records and adds 25 [local v2 links](firmware-cli-handoff.md#reviewed-v2-applications)
-  from `d0cf6e7`. A link alone cannot authorize hardware access.
+  retains all v1 records and selects 25 [hosted v2 links](firmware-cli-handoff.md#reviewed-v2-applications)
+  from `675d8cb`. A link alone cannot authorize hardware access.
 - **Physical evidence.** The [read-only session](reports/prompt_40.md#per-model-rows)
   and [Arduino](hil/2026-12-08-likal-coils-u2-com3/README.md) and
   [ESP-IDF](hil/2026-12-09-likal-coils-u2-com3/README.md) volatile trials
@@ -266,12 +265,12 @@ checks. There is no percentage score for a partly exercised row.
 
 | BOM | documented | implemented | host-tested | MCU-linked | remote-CI | physically-qualified |
 |---|---|---|---|---|---|---|
-| TMP116 | SBOS740A pp.4–6,43 · DRV · 47/47 | 16 R rows + R15 alternate, R16 denied · 22 fields, 12 operations | 4 addresses, 512 steady encodings, 32 periods, 4 scratch indices, reset denied | Shared S2/S3 | `bd5d16c` shared | 0 complete, 47 NOT RUN |
-| TMP116N | SBOS740A pp.4–6,43 · DRV · 47/47 | 16 R rows + R15 alternate, R16 denied · 22 fields, 12 operations | 4 addresses, 512 encodings, 32 periods, 4 indices, reset denied | Shared S2/S3 | `bd5d16c` shared | 0 complete, 47 NOT RUN |
-| TMP117 | SNOSD82D pp.5–7,46 · DRV/YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3, P4 example | `bd5d16c` shared | 0 complete, 29 PARTIAL on DRV, 18 NOT RUN |
-| TMP117M | SNOSD82D pp.5–7,46 · DRV/YBG, 0–85 °C · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `bd5d16c` shared | 0 complete, 47 NOT RUN |
-| TMP117N | SNOSD82D pp.5–7,46 · DRV/YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `bd5d16c` shared | 0 complete, 47 NOT RUN |
-| TMP119 | SNIS236 pp.6–8,45 · YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `bd5d16c` shared | 0 complete, 47 NOT RUN |
+| TMP116 | SBOS740A pp.4–6,43 · DRV · 47/47 | 16 R rows + R15 alternate, R16 denied · 22 fields, 12 operations | 4 addresses, 512 steady encodings, 32 periods, 4 scratch indices, reset denied | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
+| TMP116N | SBOS740A pp.4–6,43 · DRV · 47/47 | 16 R rows + R15 alternate, R16 denied · 22 fields, 12 operations | 4 addresses, 512 encodings, 32 periods, 4 indices, reset denied | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
+| TMP117 | SNOSD82D pp.5–7,46 · DRV/YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3, P4 example | `675d8cb` shared | 0 complete, 29 PARTIAL on DRV, 18 NOT RUN |
+| TMP117M | SNOSD82D pp.5–7,46 · DRV/YBG, 0–85 °C · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
+| TMP117N | SNOSD82D pp.5–7,46 · DRV/YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
+| TMP119 | SNIS236 pp.6–8,45 · YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
 
 The field and operation counts expand to **60 words, 140 fields and 68
 opt-in entries**. See [orderables](board-integration.md#orderable-packages-and-conditions)
@@ -533,7 +532,8 @@ They cover 84 successful selections and six prelaunch refusals.
 Items 1–4 are closed for native software and 5–9 for offline access. The [original cases and
 acceptance criteria](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/feature-coverage.md#ordered-gaps)
 remain at the inventory checkpoint. Item 10 is closed for standalone consumption.
-Items 11–16 remain open. The independent audit checks the software evidence.
+Items 11–16 remain open. The independent audit verified the software cases
+and preserved the physical limits.
 
 | Order and owner | Smallest uncovered or failing case | Observable acceptance |
 |---|---|---|
@@ -553,6 +553,30 @@ Items 11–16 remain open. The independent audit checks the software evidence.
 | 14 · [64](prompts/deferred/64_hil-nonvolatile-bus.md) · F06/F12/F21/X01–X04 | No qualified v2 trial for cold or warm adoption, retained TEMP, quiescent trigger, the three distinct reset cases, scratch, PROGRAM, broadcast or ARA. | After separate grants and admission, check zero-write adoption, pointer continuity, one post-trigger CONFIG, reset-specific evidence, scratch preimage, busy brackets, paired debits and two witnessed reloads, segment invalidation and wired zero/one/many responders. No stock 0000 relock or unlocked-CONFIG experiment. Keep those NOT RUN and continuous-start programming refused until independently resolved. |
 | 15 · [70](prompts/deferred/70_hil-ready-timing.md) · R03/R06/R07/F06 | Frozen 47de01b IDF 400 kHz primary took 799 µs against 500 µs. Zero of 20 repetitions admitted. | Preserve the failed qualification and inconclusive timing. Require valid schedule, brackets, gap bounds and separate abort verdict under the frozen criteria. No v2 substitution. |
 | 16 · [79](prompts/deferred/79_hil-reversible.md) · R01–R10/R12/R16/F06–F11 | CONFIG routing with ALERT unwired, a conversion during TEMP, or offset near a threshold. | After 40 and route review require independent timed pin levels, controlled coherent-word discrimination, controlled offset saturation and comparator tests on supported parts, reversible mode, job and cadence trials, then verified stable settings and ownership. On uncertainty retain the hold. COM18 `093250` still needs authorized live verification. |
+
+### Stage 75 comparison
+
+Freeze [`675d8cb`](https://github.com/janhavelka/TMP11x/commit/675d8cb960abc2445f2ff257eaae22eb6badf583)
+for stages 76–78. Protect all 282 dispositions, the field and operation
+splits, 39 conflicts, 11 traces, timing vectors, 71 device signatures,
+73 dispatch entries, 24 golden files and 90 registered tests. Compare
+the observable effects of each case, including refusal and interruption.
+Keep these additional checks alongside the [original ten closures](#ordered-gaps).
+
+| Rows | Protected observation |
+|---|---|
+| Revision · R17/F11/F12/F19/F21 | On TMP117, TMP117M, TMP117N and TMP119 a changed compatible revision stops apply at ID. `adoption_cpp` / `changedRevision` checks both entry forms. `reset_outcomes_cpp` / `changedRevisionAfterCommand` preserves the issued command and stops before profile verification. TMP116/N have no revision field. |
+| Events · X03/F14/F15 | `cli_segment_cpp` / `arbitration` exercises all six. `take-events` returns the ARA byte and loss once and preserves peer and alias evidence without another callback. |
+| Timing · F14/F18 | `hil_runner_unit` rejects late READY and bounds waits across wrap. `hil_runner_serial` rejects overflow before dispatch. These are host clock cases. |
+| Restoration · F12/F21/X01 | `hil_runner_marker` and `hil_runner_program_serial` retain holds by fixture, port or supplied unit label, including across fixture changes. Verify exact unit and witness before restore. |
+| Consumers · F20/X01–X04 | `package_consumers` runs the [external clients](testing.md#protected-consumers) on GCC and Clang. Preserve standalone and optional builds. `firmware_image_regressions` checks [the selected builds](firmware-cli-handoff.md#reviewed-v2-applications). Earlier v2 images lack the revision stop. |
+
+For changes to these paths repeat the affected registered suites and
+the full host run. Rebuild consumers after header or export changes.
+Recheck transcripts, denial traces, links, receipts and flash manifests
+after command, toolchain or firmware changes. Apply [physical retest
+rules](prompts/HANDOFFS.md#physical-retests). Preserve the frozen stage 69
+timing images and separate evidence for every model.
 
 ## Reading the synchronous API routes
 

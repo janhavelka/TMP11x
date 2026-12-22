@@ -57,11 +57,14 @@ Both USB paths retain the suffix of partially accepted input and output and serv
 
 Start with the [offline recipes](testing.md#offline-chip-recipes).
 The [accepted inventory](accepted-images.json) identifies 25 builds of
-`d0cf6e7843fd06c7e351ece95bdab032089ac12c` by backend, target, job,
+`675d8cb960abc2445f2ff257eaae22eb6badf583` by backend, target, job,
 wire version, route classes, mask, bus rate and distinct ELF and BIN
-SHA-256. The 52 protocol 1 records remain historical evidence. The
-archived `bd5d16c` candidates predate the new v2 commands and were
-checked separately. Their hashes cannot select these builds.
+SHA-256. These [hosted builds](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
+replace the [previous v2 selection](https://github.com/janhavelka/TMP11x/blob/eb51a8e9c6291a7bdd056093ba3760f452b16014/docs/accepted-images.json).
+The `d0cf6e7` firmware could continue applying a profile after a revision
+change. The older `bd5d16c` candidates also lack the new commands. Neither
+set qualifies for the current routes. All 52 protocol 1 records remain
+historical evidence.
 
 | Backend | Configuration, address mask and rate | Fixture sets |
 |---|---|---|
@@ -91,26 +94,28 @@ then verify the link and admission as above. No routed segment, mux or
 multiple-responder image is available. Use the host doubles for those
 semantics. The fakes do not qualify electrical behavior.
 
-Physical use of changed routes awaits [review and CI](prompts/HANDOFFS.md#physical-retests)
-at 75 and a fixture-specific original grant. Preserve the [stage 69
+Stage 75 verified the selected source and images offline. Any later
+changes need [review and CI](prompts/HANDOFFS.md#physical-retests).
+Physical use also requires a fixture-specific original grant and resolution
+of applicable holds. Preserve the [stage 69
 images](#stage-69-trace-images) for stage 70. Keep any v2 trace evidence
 separate from that timing qualification.
 
-The local archive is `../_archive/TMP11x-73-d0cf6e7/BACKEND/TARGET/PROFILE/`
+The local archive is `../_archive/TMP11x-75-675d8cb/BACKEND/TARGET/PROFILE/`
 relative to this checkout. For each S3 fixture use the exact SHA-256
 of `flash-set.json` below, then check the files it names. Use the
 inventory for the corresponding ELF and application digests.
 
 | S3 profile | Arduino manifest | Native IDF manifest |
 |---|---|---|
-| `address` | `af41d723fc7145c9a787d568421272c051db9e674b4ef0251ad4a8e2ba7791df` | `723bf3967dc98cd0824bd1644483b5c444b8a01d5c01bced70e298607c7650ad` |
-| `retained` | `60e4acd20d8d49c6f46d6133ae03794a51b3e5b067e03e1a36b23733eb0aae35` | `5393c1329ec4c11820a9c2a8346dedbeb60a70eec92ee0e13a8eab2577b80525` |
-| `dedicated` | `c5b41890f4c01e8b1e6b5694ef5d9144c6d9998bbee66e9ce9bfb9d12710d8d3` | `7c73787d66a1f64ddc645f88f998498b79ee23b39bed2cda295e2a8f4bb1f6b2` |
-| `program` | `6a676c56080b594cea745c2407181cef647231ab1398e85b9007952810242c02` | `957c35e9a74a35f19beca24aea008e295b5886057aae63734238ba2be7173697` |
-| `program-reset` | `731a830daf7888320d1eede0856eee054395bba81ce09a691c962bf6bb6a911f` | `7bb5b6738be512b3f7ae0aec2b2e4940d922cad8a36d0c8dfe487e5accc7f1bf` |
-| `broadcast` | `db8058009d082f5118631decc75c58959fa6ca7864eb2c69649ebc369fde5dec` | `c82fb071d9d0a0813d32edf5d31a9982e64898ad638798d97175b819007f7560` |
-| `ara` | `48aa64b837b6e7a5dfc36f80635469f5e4183b1f11ace0494b9270c1acfc2fd9` | `e52651121b6b60f0229076ae6c84b051a3bdda6dc1c6ffb677b9783f0490f5b6` |
-| `bench` | `424366d61b1ce45644662c98e94e215d71370ee4fa4f47c142e3427d11fb98d1` | `b291494a65ed5cafecd21fe5830fc0243fb0e0afba244e054a7b4922377e8526` |
+| `address` | `5fde8262190d07cbb27be92d4b40fee726e908d5a06c0dc6b1d53ed2eeeba82d` | `71fdddec9c7ebcba2ca57adbd0141ac9ad437a68192958ba89823c515b6c40a7` |
+| `retained` | `67774df5989e7482fa8b563495da5d7169b184b949d85b65ccc938207b6ffb35` | `8f9984a389babe3f0516577b53f9407b2ae82b5358711993cafae2e094507c0d` |
+| `dedicated` | `e39512a8b6c228885f697c39321799dfb61c851b4c03e866335105da9bfcd861` | `ea7d4970aa70f2a90285fed6c9d5adf0e25753d722c7061e6c4f0ca972376046` |
+| `program` | `31831477c72d81b232c821a755020d94d2857891e6ccd5b0e0963fae0fc80706` | `12f3aec8f31a6e22ffc6a3548b7d9850e9e03535d89af658d528a56047eb6f3a` |
+| `program-reset` | `825c6a35be96bc87275a6e44f841bc8267816717b122c0118c6aba7fbe192e04` | `966d6f30ce2cc053db261a4f365f66c3ddc19095661dfbd84f3a6c72b3152021` |
+| `broadcast` | `50a89a860a3f6da5ca600a8ec511661badb5d8069ab078df261b4b5cac065322` | `2af9420dd6733afca545f066a5c0e362e31bfc022c9158a6fd39e65a69071d2c` |
+| `ara` | `abbf514a0c4590f635a62732260584680878f2c5899149415c2f055af7e12cc1` | `b122aae95fb16f7f432f5addd3c7ca45d2896583a533e47acaee0513e05675e8` |
+| `bench` | `2bd69f635b46df84b0618a25ac0cef61b39b74f364f15be6247c09190c87e8d9` | `2504a2cb972be7516c7711fcbe53158b79c6ce636ac1403caa0639936fbca3bf` |
 
 ## Local Arduino links on 2026-12-20
 

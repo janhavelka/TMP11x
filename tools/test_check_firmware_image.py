@@ -162,8 +162,11 @@ class FirmwareImageTests(unittest.TestCase):
         self.assertNotIn("6b540059368555495f102c77b29c7c7fe215f8422ce029a8f74955653172c472", rows)
 
     def test_reviewed_v2_inventory(self):
-        rows = [r for r in load_inventory(INVENTORY)
-                if r["source"] == "d0cf6e7843fd06c7e351ece95bdab032089ac12c"]
+        inventory = load_inventory(INVENTORY)
+        # The earlier v2 builds could continue applying settings after a revision change.
+        self.assertNotIn("d0cf6e7843fd06c7e351ece95bdab032089ac12c", {r["source"] for r in inventory})
+        rows = [r for r in inventory
+                if r["source"] == "675d8cb960abc2445f2ff257eaae22eb6badf583"]
         # These are the reviewed jobs at this revision, independent of future CI changes.
         s3 = {"address", "bench", "retained", "dedicated", "program", "program-reset", "broadcast", "ara"}
         jobs = {("Arduino", "esp32s2"): {"default", "boundary", "bench"},

@@ -1,5 +1,11 @@
 # Qualification reports
 
+[Stage 75](prompt_75.md) completed the independent [chip feature audit](../feature-coverage.md#stage-75-comparison).
+[All eight jobs](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
+passed at `675d8cb`. GCC and Clang each ran 90 tests. The reviewed
+[firmware selection](../firmware-cli-handoff.md#reviewed-v2-applications)
+replaces the earlier v2 builds. Hardware qualification remains partial.
+
 [Stage 71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) completed the [six-model inventory](../feature-coverage.md#chip-test-map).
 [Stage 72](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/reports/prompt_72.md) closed its four native test gaps. All 83 Release
 tests and 11 focused Debug tests passed locally. [Stage 73](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/reports/prompt_73.md) closed
