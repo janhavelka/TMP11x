@@ -1,5 +1,10 @@
 # Qualification reports
 
+[Stage 76](prompt_76.md) completed the responsibility inventory.
+All 90 local tests and seven external consumer runs passed. The review
+found no justified cuts and recorded an [IDF boot availability issue](../feature-coverage.md#ordered-gaps)
+for stage 35. Stage 77 has an empty change list to verify.
+
 [Stage 75](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md) completed the independent [chip feature audit](../feature-coverage.md#stage-75-comparison).
 [All eight jobs](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
 passed at `675d8cb`. GCC and Clang each ran 90 tests. The reviewed
