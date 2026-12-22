@@ -1,9 +1,9 @@
 # 64 — Qualify adoption, EEPROM programming and bus-wide commands on hardware
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md), [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md).
+Prerequisites: [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md), [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md), [73](73_chip-test-routes.md).
 Produces: `nonvolatile-hil-record`.
-Consumes: `volatile-hil-record`, `cli-full-features`, `hil-runner-v2`, `eeprom-programming`, `bus-commands`, `audit-59-61`.
+Consumes: `volatile-hil-record`, `cli-full-features`, `hil-runner-v2`, `eeprom-programming`, `bus-commands`, `audit-59-61`, `chip-test-routes`.
 
 ## Objective and boundaries
 
@@ -26,14 +26,32 @@ until supported.
 
 ## Complete implementation work
 
-- Name each campaign's runner entry point from stage 61 or 67. A campaign
+- Recheck the [stage 73](73_chip-test-routes.md) route and image
+  evidence against the current tree, including any later scope changes.
+  Apply the [review and CI gate](HANDOFFS.md#physical-retests) before access.
+  Name each campaign's stock runner entry point from 61, 67 or 73. A campaign
   without one is NOT RUN; do not use a hand-written bench driver.
 - Before any volatile change, after a documented reload under its own grant,
   capture the power-on image as the original stored defaults. Record the
   participants, the CONFIG and TEMP read order and any flags those reads may
   consume.
 - Adoption with zero writes after a power cycle and after a warm MCU restart.
-- Addressed reset (TMP117/TMP119, `volatile` and `addressed-reset` grants):
+- On a separately authorized quiescent shutdown fixture, verify v2
+  trigger-only issuance after adoption. Require exclusive observation and
+  volatile scope. Check CONFIG once after timely acknowledgement. No
+  polling to completion, retry or restoration write. Leave managed shots
+  separate. Do not assume quiescence from MOD alone.
+- For all three addressed reset trials require exclusive `observe`,
+  `volatile` and `addressed-reset` scope on a supported model.
+  Run `--reset-unverified`
+  alone only if loss of volatile settings is authorized. Verify preflight,
+  issuance and passive evidence only. No restoration or automatic retry.
+  Resolve uncertainty independently before any further operation.
+  For the verified comparator trial use `--campaign reset` on its own
+  qualified baseline. Verify the routing change, reload and restoration.
+- For the THIGH-marker addressed reset trial, the standard comparator
+  trial and issuance-only path cannot substitute. Require the dedicated
+  offline-tested route or record NOT RUN. On the qualified route,
   write a THIGH marker distinct from the captured stored THIGH, reset, read
   back, then restore and verify the original live THIGH.
 - With a nonvolatile grant that states the per-location budget and names the
@@ -44,12 +62,19 @@ until supported.
   timestamps and their resolution; a clear first poll after the 7 ms wait is
   only an upper bound.
 - The `0x0000` relock and the unlocked-CONFIG live-effect experiments have
-  no stage 60 or 61 route. Run them only through a grant-named dedicated
-  bench route that unlocks, makes one test write, reads back and finishes
-  with a documented reload as cleanup, with the cycle reserved. Otherwise
+  no stage 60 or 61 route. Require a dedicated grant, an independently
+  reviewed stock runner route with offline tests and an admitted image.
+  A grant alone cannot enable a bench script. The route must unlock,
+  make one test write, read back and finish with a documented reload
+  as cleanup, with the cycle reserved. Otherwise
   record them NOT RUN and keep the stage 56 uncertainty, including the
   refusal of continuous-start defaults.
-- Writes to the general-purpose words only under a separate
+- Run [locked scratch](../testing.md#locked-scratch-campaign) alone
+  on a dedicated admitted image. Require exclusive `observe`, `volatile`
+  and `traceability-loss` scope binding the stable physical unit, exact
+  index and raw value. Preserve the preimage before dispatch. Confirm
+  lock, shadow readback and subsequent authorized reload independently.
+  Writes to the general-purpose words only under a separate
   `traceability-loss` grant, after backing up the original words.
 - With named `general-call-reset` and `alert-response` grants: general-call
   reset with every listed instance invalidated; ARA with zero, one and
@@ -57,7 +82,11 @@ until supported.
   participant, obtain volatile scope for limit, mode or routing changes,
   observe the physical pin and record the read order.
 - Retained TEMP reads against the ordinary read path.
-- Keep raw transcripts, JSON and counter snapshots per the HIL conventions.
+- Stop on ambiguous outcomes, changed identity or lost continuity. Keep
+  preimages, charges and outstanding holds. Never retry a write or assume
+  restoration. Resolve state independently under the applicable guards.
+  Preserve separate primary and restoration outcomes, raw transcripts,
+  JSON and counter snapshots per the HIL conventions.
 
 ### Recommended defaults (proposed 2026-12-07)
 
@@ -95,8 +124,10 @@ The owner's grants override these.
 
 ## Verification and exit criteria
 
-Report separate verdicts for adoption, addressed reset, retained reads, NVM
-programming, general call and ARA, each scoped to unit, revision and
+Report separate verdicts for power-on capture, adoption, trigger-only,
+comparator reset, THIGH-marker reset, unverified reset issuance, retained
+reads, locked scratch, each programming and reload experiment, general
+call and ARA, each scoped to unit, revision and
 fixture, with actual runner transcripts. Record each campaign without a
 grant or entry point as NOT RUN. Any unexpected device reaction to general
 call stops bus-wide work. Record results as ledger fixture observations;

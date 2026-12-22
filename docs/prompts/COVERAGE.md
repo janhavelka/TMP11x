@@ -8,6 +8,10 @@ The mandatory [R/F/X inventory](FULL_COVERAGE.md) expands this summary to every
 register field, protocol/physical requirement and intentional exclusion. No
 row disappears merely because it is application-owned or lacks hardware.
 
+[Chip feature verification](CHIP_FEATURES.md) covers every row again at
+71–75. [Scope reduction](SCOPE_REDUCTION.md) checks parity at 76–78.
+Preserve test-only routes and keep application policy outside the driver.
+
 [Audit 63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) traces EEPROM commissioning, bus
 operations, command confirmations, image admission and runner accounting
 from the stage 56 contract through stages 59–61.

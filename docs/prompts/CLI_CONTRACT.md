@@ -5,6 +5,12 @@ Arduino and native ESP-IDF. Adapt TMP1x2's bounded line buffer and result
 correlation; do not introduce an independent direct-I2C path that bypasses
 managed driver state. CLI and Python runners are not dependencies of the core.
 
+Stage 73 checks each documented feature against the shared parser,
+driver dispatch, tests, runner and matching protocol/image class. Prefer
+existing typed routes. Exercise restricted commands offline in isolated
+profiles. Keep finite observation and test commands across stages 76–78.
+Do not add product scripts, an autonomous scheduler or a second driver.
+
 ## Canonical command names and effects
 
 Use these names in help, parser, documentation and runner tests. Stage 37

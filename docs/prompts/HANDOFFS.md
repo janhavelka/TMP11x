@@ -107,12 +107,40 @@ than duplicating every transitive consumer list. There are 88 produced IDs and
 | 60 | `eeprom-programming` | Programming session with three persistent states, shutdown-start defaults until evidence allows continuous start, requested-field compare-before-write, power-on image readback, locked scratch and persistent general-purpose writes with traceability acknowledgement, and the fake NVM model. |
 | 61 | `cli-full-features`, `hil-runner-v2` | CLI routes and golden transcripts for every new operation, runner campaigns gated by the per-action permission intersection, a durable per-unit programming ledger with pre-dispatch reservation, inventory v2 with declared route classes, and a dedicated destructive image profile. [ResetEvidence](../api-contracts.md#stage-57-adoption-trigger-and-reset-contract) preserves the unverified reset preflight for the [v2 runner](../cli-protocol.md#unverified-addressed-reset). Stage 64 checks physical effects. Release preparation belongs to stage 68. |
 | 63 | `audit-59-61` | [Audit report](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md) with the programming and bus traces, fixes and repeated checks for prompts 59–61. Require CI on the final commit before stage 64. |
-| 64 | `nonvolatile-hil-record` | Physical adoption, addressed-reset, retained-read, programming, general-call and ARA evidence or a blocked record, with separate per-campaign verdicts scoped to unit and fixture. Each action needs a grant naming it; routed and multi-responder campaigns stay NOT RUN until supported. |
+| 71 | `chip-test-map` | Per-model feature, denial, test and bench routes in docs/feature-coverage.md with a finite gap list and owning stages. |
+| 72 | `chip-operation-tests` | Verified device operations, model-specific refusals and registered native fault tests for gaps from 71. |
+| 73 | `chip-test-routes` | Verified CLI and runner recipes, offline transcripts, image capability and receipt checks, and explicit physical prerequisites. |
+| 74 | `firmware-consumer-proof` | Standalone installed and source consumers and an updated operation-to-owner guide with measured dependency and resource baselines. |
+| 75 | `chip-feature-audit` | Independent row-level reconciliation, executable coverage baseline and residual evidence gates for 76 and 44. |
+| 76 | `scope-inventory` | Path and symbol decisions, protected features, measured baselines and a finite change list or justified no-change finding. |
+| 77 | `scope-reduction` | Small verified changes limited to approved candidates, or evidence that no change was warranted, with compatibility results. |
+| 78 | `scope-audit` | Independent scope verdict and before/after parity for API, CLI, tests, builds, safety gates and retained duties. |
+| 79 | `reversible-chip-evidence` | Remaining per-model volatile, pin and measurement tests with grants, bounded stock recipes, independent observations and verified restoration, or a specific missing gate. |
+| 64 | `nonvolatile-hil-record` | Physical adoption, trigger-only, addressed reset, retained read, scratch, programming, general-call and ARA evidence or a blocked record, with separate per-campaign verdicts scoped to unit and fixture. Each action needs a grant naming it; routed and multi-responder campaigns stay NOT RUN until supported. |
 | 65 | `audit-64` | `docs/reports/prompt_65.md` audits stage 64 evidence offline; a physical rerun needs its own grant and budget. Final closure can proceed while it is blocked. |
-| 44 | `final-audit` | docs/reports/prompt_44.md audits all rows, stages 56–67 and 69 and available stage 36/40/41/43/54/64/65/70 evidence. After CI-covered fixes, run stage 43's procedure within this stage before closing; missing gates remain explicit. |
+| 44 | `final-audit` | docs/reports/prompt_44.md audits all rows, stages 56–67, 69 and 71–78 and available stage 36/40/41/43/54/64/65/70/79 evidence. After CI-covered fixes, run stage 43's procedure within this stage before closing; missing gates remain explicit. |
 | 68 | `clean-release` | Current user documentation, condensed run evidence, durable rules moved out of the promptset, the promptset, reports and audits removed with `docs/development-history.md` naming the last commit that holds them, a documentation checker replacing the promptset checker, and release preparation verified in CI. Tagging needs the owner's OK. |
 
+## Physical retests
+
+Before physical use of a changed path, verify independent review and
+terminal CI for the selected firmware and runner changes, including the
+applicable safety and recovery logic. Check the actual image receipt,
+source revision and dependencies. For 71–74 changes use the 75 checkpoint,
+and for 76–77 changes use 78. A prior 63 pass cannot cover new code.
+Recheck any subsequent fixes. Preserve independent eligibility of
+unchanged previously reviewed paths. Neither CI nor a matching artifact
+grants physical permission.
+
 ## Conditional integration and evidence gates
+
+Stages 71–75 establish the [chip baseline](CHIP_FEATURES.md). Stages 76–78
+consume it for [conditional reductions](SCOPE_REDUCTION.md). Missing
+target builds or fixtures do not prevent verification of available software.
+Use only checked inputs. Keep incomplete evidence explicit and retain
+affected code if the comparison is unavailable. Stage 64 requires the
+actual admitted route and image for each action. Stage 44 reconciles both
+software audits and the available physical evidence.
 
 Stages 34/35 own independent firmware backends. Stage 37 freezes the shared
 wire protocol; stage 38 integrates its final commands/identity into available

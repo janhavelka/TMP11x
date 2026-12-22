@@ -1,6 +1,6 @@
 {
   "version": 2,
-  "scope": "New standalone TMP11x C++17 library: TMP116/TMP116N, TMP117/TMP117M/TMP117N, TMP119",
+  "scope": "Standalone C++17 TMP11x chip driver, examples and test tools for TMP116/TMP116N, TMP117/TMP117M/TMP117N and TMP119. Product policy stays with the caller.",
   "execution_order": "Read prompts in array order among eligible stages. IDs are stable identifiers. Blocked physical or SDK evidence remains open; proceed with independent work.",
   "state": "Release 1.0.0 shipped 2026-12-11. AgentCore skips archived entries. Retired prompts and reports use the entry’s retired_commit when present, otherwise the manifest default.",
   "prompts": [
@@ -1795,6 +1795,194 @@
       "retired_commit": "2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8"
     },
     {
+      "id": 71,
+      "file": "71_chip-test-map.md",
+      "title": "Map every chip function to a public operation and a test",
+      "phase": "Chip feature qualification",
+      "kind": "software",
+      "depends_on": [
+        33,
+        42,
+        63,
+        69
+      ],
+      "produces": [
+        "chip-test-map"
+      ],
+      "consumes": [
+        "register-ledger",
+        "feature-ledger",
+        "native-qualification",
+        "full-feature-contract",
+        "consumer-integration",
+        "audit-59-61",
+        "ready-trace"
+      ]
+    },
+    {
+      "id": 72,
+      "file": "72_chip-operations.md",
+      "title": "Close device operation and fault coverage gaps",
+      "phase": "Chip feature qualification",
+      "kind": "software",
+      "depends_on": [
+        71
+      ],
+      "produces": [
+        "chip-operation-tests"
+      ],
+      "consumes": [
+        "chip-test-map",
+        "api-contract",
+        "variant-fixtures",
+        "adopt-api",
+        "consumer-integration",
+        "bus-commands",
+        "eeprom-programming"
+      ]
+    },
+    {
+      "id": 73,
+      "file": "73_chip-test-routes.md",
+      "title": "Make chip features exercisable from the shared CLI and bench tools",
+      "phase": "Chip feature qualification",
+      "kind": "software",
+      "depends_on": [
+        72
+      ],
+      "produces": [
+        "chip-test-routes"
+      ],
+      "consumes": [
+        "chip-operation-tests",
+        "cli-full-features",
+        "hil-runner-v2",
+        "hil-runner-images",
+        "hil-runner-campaigns",
+        "ready-trace",
+        "firmware-cli-handoff",
+        "chip-test-map"
+      ]
+    },
+    {
+      "id": 74,
+      "file": "74_firmware-consumer.md",
+      "title": "Prove the installed driver meets firmware needs without product dependencies",
+      "phase": "Chip feature qualification",
+      "kind": "software",
+      "depends_on": [
+        73
+      ],
+      "produces": [
+        "firmware-consumer-proof"
+      ],
+      "consumes": [
+        "chip-test-map",
+        "chip-operation-tests",
+        "chip-test-routes",
+        "package-qualification",
+        "consumer-integration"
+      ]
+    },
+    {
+      "id": 75,
+      "file": "75_audit-chip-features.md",
+      "title": "Audit chip feature completeness and test fidelity",
+      "phase": "Chip feature qualification",
+      "kind": "audit",
+      "depends_on": [
+        74
+      ],
+      "produces": [
+        "chip-feature-audit"
+      ],
+      "consumes": [
+        "chip-test-map",
+        "chip-operation-tests",
+        "chip-test-routes",
+        "firmware-consumer-proof"
+      ]
+    },
+    {
+      "id": 76,
+      "file": "76_scope-inventory.md",
+      "title": "Classify responsibilities and identify justified reductions",
+      "phase": "Library scope reduction",
+      "kind": "software",
+      "depends_on": [
+        75
+      ],
+      "produces": [
+        "scope-inventory"
+      ],
+      "consumes": [
+        "chip-feature-audit",
+        "chip-test-map",
+        "firmware-consumer-proof"
+      ]
+    },
+    {
+      "id": 77,
+      "file": "77_reduce-library-scope.md",
+      "title": "Remove proven policy leakage and keep chip test tools usable",
+      "phase": "Library scope reduction",
+      "kind": "software",
+      "depends_on": [
+        76
+      ],
+      "produces": [
+        "scope-reduction"
+      ],
+      "consumes": [
+        "scope-inventory",
+        "chip-feature-audit",
+        "chip-test-routes",
+        "firmware-consumer-proof"
+      ]
+    },
+    {
+      "id": 78,
+      "file": "78_audit-library-scope.md",
+      "title": "Independently verify the reduced library and feature parity",
+      "phase": "Library scope reduction",
+      "kind": "audit",
+      "depends_on": [
+        77
+      ],
+      "produces": [
+        "scope-audit"
+      ],
+      "consumes": [
+        "scope-inventory",
+        "scope-reduction",
+        "chip-feature-audit",
+        "firmware-consumer-proof"
+      ]
+    },
+    {
+      "id": 79,
+      "archived": true,
+      "agentcore_deferred": "Exclusive authorized fixture, matching image and reversible campaigns",
+      "file": "79_hil-reversible.md",
+      "title": "Qualify remaining reversible chip tests on authorized fixtures",
+      "phase": "Physical fixture qualification",
+      "kind": "physical",
+      "depends_on": [
+        40,
+        41,
+        73
+      ],
+      "produces": [
+        "reversible-chip-evidence"
+      ],
+      "consumes": [
+        "readonly-hil-record",
+        "volatile-hil-record",
+        "chip-test-map",
+        "chip-test-routes"
+      ]
+    },
+    {
       "id": 64,
       "archived": true,
       "agentcore_deferred": "Per-action fixture grants and authorized units",
@@ -1805,7 +1993,8 @@
       "depends_on": [
         41,
         61,
-        63
+        63,
+        73
       ],
       "produces": [
         "nonvolatile-hil-record"
@@ -1816,7 +2005,8 @@
         "hil-runner-v2",
         "eeprom-programming",
         "bus-commands",
-        "audit-59-61"
+        "audit-59-61",
+        "chip-test-routes"
       ]
     },
     {
@@ -1854,7 +2044,9 @@
         62,
         63,
         67,
-        69
+        69,
+        75,
+        78
       ],
       "produces": [
         "final-audit"
@@ -1872,7 +2064,9 @@
         "audit-59-61",
         "hil-runner-images",
         "hil-runner-campaigns",
-        "ready-trace"
+        "ready-trace",
+        "chip-feature-audit",
+        "scope-audit"
       ]
     },
     {
@@ -1880,7 +2074,7 @@
       "archived": true,
       "agentcore_deferred": "Explicit owner request and all other stages COMPLETE or CLOSED",
       "file": "68_repository-cleanup-release.md",
-      "title": "Clean up the repository and prepare the first release",
+      "title": "Clean up the repository and prepare the next release",
       "phase": "Package, CI and final review",
       "kind": "software",
       "depends_on": [
@@ -1890,7 +2084,8 @@
         70,
         64,
         65,
-        44
+        44,
+        79
       ],
       "produces": [
         "clean-release"
@@ -1902,7 +2097,8 @@
         "ready-timing-hil-record",
         "nonvolatile-hil-record",
         "audit-64",
-        "final-audit"
+        "final-audit",
+        "reversible-chip-evidence"
       ]
     }
   ],

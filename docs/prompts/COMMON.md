@@ -34,6 +34,14 @@ Preparatory evidence may be reused later after checking its hashes/revisions.
    Verify the underlying artifacts directly. If a producer's MCU link is
    blocked, retain that gate and consume only its verified source artifacts.
 
+## Keep the library at chip level
+
+Apply [CHIP_SCOPE](CHIP_SCOPE.md) across the sequence, including resumed
+stages and audits. Require a concrete device operation, caller contract
+or bounded test for additions. Preserve testability and explicit safety
+mechanisms. Product procedures and policy remain with the consuming
+firmware. A request for one promptset stops at its own last stage.
+
 ## Implement a complete work unit
 
 - Verify addresses, register fields, reserved bits, reset domains, read/clear
@@ -148,9 +156,9 @@ BLOCKED and continue independent software work.
 A blocked stage keeps its exact remaining scope and required evidence. In a
 whole-set invocation, continue independent later work whose concrete inputs
 are satisfied; return if the dependency becomes available. An absent physical
-TMP116/TMP117/TMP119 fixture leaves stages 40–41 and 64 and audits 54 and 65
-BLOCKED. Package,
-CI and final-review work can proceed on its own prerequisites and report the
+fixture blocks dependent measurements in 40, 64, 70 and 79. Audit 65 needs
+actual stage 64 evidence. Preserve retired evidence at its own revision.
+Package, CI and final-review work can proceed independently and report the
 overall product as hardware-unqualified. Stage 68 removes the promptset, so it
 starts only on the owner's explicit request, once every other stage is
 COMPLETE or CLOSED.
@@ -160,7 +168,12 @@ review/report can complete while reporting a PARTIAL overall qualification.
 Remote CI: every stage before 43 in the execution sequence, including the
 interleaved audits, skips deliberate remote dispatch, polling and waiting.
 Stages 66, 67, 56–60 and 62 batch their changes and likewise skip deliberate
-CI. Stages 61, 63 and 68 verify their exact final commit in CI, and stage
+CI. Stages 71–74 and 76–77 use focused local checks and batch CI-covered
+changes for the audit at the end of their set. At 75 and 78 follow stage
+43 for the exact final commit when the set changed CI-covered code,
+builds, test behavior or package inputs. Keep unavailable CI explicit.
+Pure inventory or documentation changes use local verification.
+Stages 61, 63 and 68 verify their exact final commit in CI, and stage
 44 reruns the stage 43 procedure after any later CI-covered fix.
 This overrides the generic major-change dispatch rule during this sequence.
 Stage 10 creates local test scaffolding; stage 43 creates the initial workflow

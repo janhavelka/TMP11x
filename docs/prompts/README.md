@@ -1,15 +1,19 @@
 # TMP11x implementation and audit promptset
 
-[Progress](PROGRESS.md) lists the eight unfinished stages and the evidence
+[Progress](PROGRESS.md) lists the seventeen unfinished stages and the evidence
 each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
 execution order. The [full index](#ordered-prompts) includes historical
 entries so dependencies and stage IDs remain valid.
 
 ## Running with AgentCore
 
-Open **Run prompts** and select `docs/prompts`. Only [stage 44](44_final-independent-audit.md)
-is currently queued. It reviews the software and available fixture evidence.
-Missing measurements stay open even if the software review passes.
+Open **Run prompts** and select `docs/prompts` for the combined queue.
+It runs [A · chip features](CHIP_FEATURES.md) (71–75), then
+[B · scope reduction](SCOPE_REDUCTION.md) (76–78), then the
+[final audit](44_final-independent-audit.md). For just one set use its
+bounded invocation instead. Both sets share one manifest and the
+[library boundary](CHIP_SCOPE.md). Missing measurements stay open
+even if the software review passes.
 
 AgentCore skips entries with `archived: true`. For an open stage,
 `agentcore_deferred` records the missing input. The prompt stays in the
@@ -120,17 +124,27 @@ the completed reviews of the extension and the READY timing experiment.
 | 60 | [Implement EEPROM programming, power-on defaults and general-purpose words](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/60_eeprom-programming.md) | 59, 24, 25 | software |
 | 61 | [Expose the full feature set in the CLI, HIL runner and examples](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md) | 60, 38, 39, 53, 66 | software |
 | 63 | [Audit bus commands, EEPROM programming, CLI and runner (prompts 59–61)](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md) | 59, 60, 61 | audit |
-| 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63 | physical |
+| 71 | [Map every chip function to a public operation and a test](71_chip-test-map.md) | 33, 42, 63, 69 | software |
+| 72 | [Close device operation and fault coverage gaps](72_chip-operations.md) | 71 | software |
+| 73 | [Make chip features exercisable from the shared CLI and bench tools](73_chip-test-routes.md) | 72 | software |
+| 74 | [Prove the installed driver meets firmware needs without product dependencies](74_firmware-consumer.md) | 73 | software |
+| 75 | [Audit chip feature completeness and test fidelity](75_audit-chip-features.md) | 74 | audit |
+| 76 | [Classify responsibilities and identify justified reductions](76_scope-inventory.md) | 75 | software |
+| 77 | [Remove proven policy leakage and keep chip test tools usable](77_reduce-library-scope.md) | 76 | software |
+| 78 | [Independently verify the reduced library and feature parity](78_audit-library-scope.md) | 77 | audit |
+| 79 | [Qualify remaining reversible chip tests on authorized fixtures](79_hil-reversible.md) | 40, 41, 73 | physical |
+| 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63, 73 | physical |
 | 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](65_audit-64.md) | 64 | audit |
-| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67, 69 | audit |
-| 68 | [Clean up the repository and prepare the first release](68_repository-cleanup-release.md) | 36, 41, 54, 70, 64, 65, 44 | software |
+| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67, 69, 75, 78 | audit |
+| 68 | [Clean up the repository and prepare the next release](68_repository-cleanup-release.md) | 36, 41, 54, 70, 64, 65, 44, 79 | software |
 
 ## Completion policy
 
 If the required evidence is unavailable, record physical work as BLOCKED
 or NOT RUN and continue eligible software work. Firmware builds require
 the matching target toolchains. Stage 43 established the CI checkpoint.
-Stage 44 repeats it for CI-covered fixes before closure and reconciles
+Stages 75 and 78 check changed inputs under [COMMON](COMMON.md).
+Stage 44 repeats the procedure for CI-covered fixes before closure and reconciles
 software and physical evidence.
 Stage 40 additionally requires one current fully linked observation image from
 a stage 34 **or** 35 backend after the final stage 38 CLI integration, matching

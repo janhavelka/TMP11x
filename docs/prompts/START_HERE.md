@@ -5,6 +5,16 @@ and [progress](PROGRESS.md) before selecting work. The [stage index](README.md)
 follows the [manifest](SEQUENCE.json) in execution order.
 Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
 
+## Choose a promptset
+
+- [A · Chip features](CHIP_FEATURES.md) runs 71–75 and stops at a reviewed
+  per-model API, test, CLI and consumer baseline.
+- [B · Scope reduction](SCOPE_REDUCTION.md) runs 76–78 against that
+  baseline. Stage 76 alone is the read-only inventory of code.
+- For both, run A then B and stop after 78. AgentCore's complete queue
+  additionally includes 44. Neither choice authorizes HIL or release work.
+  [Reversible measurements](79_hil-reversible.md) are separately deferred.
+
 ## Run one stage
 
 ```text

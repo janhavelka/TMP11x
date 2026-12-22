@@ -30,6 +30,15 @@ its own grant and a new reservation. Check that fixture observations are not
 recorded as resolved TI conflicts. Fix every confirmed documentation gap
 within the original scope.
 
+Check each protocol 2 case against its own admitted image, permissions
+and stock route. Distinguish managed conversion from trigger-only issuance,
+and reset issuance from verified comparator and THIGH-marker reload trials.
+Check the witnessed power-on image separately from adoption. Do not infer
+a fresh conversion, reload or verified restoration from command success.
+Verify the locked scratch selection, stable unit, preimage and shadow
+effects separately from persistent programming and cycle reservations.
+Reject claims based on an unreviewed route or unqualified firmware build.
+
 ## Verification and exit criteria
 
 Repeat the offline verification from prompt 64. Record any blocked check

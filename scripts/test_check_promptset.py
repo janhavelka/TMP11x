@@ -280,9 +280,29 @@ class PromptsetCheckerTests(unittest.TestCase):
     def test_agentcore_queue(self):
         path = self.root / "docs/prompts/SEQUENCE.json"
         prompts = json.loads(path.read_text(encoding="utf-8"))["prompts"]
-        self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True], [44])
+        self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True],
+                         [71, 72, 73, 74, 75, 76, 77, 78, 44])
         self.assertEqual([p["id"] for p in prompts if "agentcore_deferred" in p],
-                         [34, 35, 40, 70, 64, 65, 68])
+                         [34, 35, 40, 70, 79, 64, 65, 68])
+
+    def test_chip_and_reduction_promptsets(self):
+        docs = self.root / "docs/prompts"
+        prompts = json.loads((docs / "SEQUENCE.json").read_text(encoding="utf-8"))["prompts"]
+        stages = {p["id"]: p for p in prompts}
+        for guide, ids in (("CHIP_FEATURES.md", range(71, 76)),
+                           ("SCOPE_REDUCTION.md", range(76, 79))):
+            rows = re.findall(r"^\| \[(\d+)\]\(([^)]+)\)", (docs / guide).read_text(encoding="utf-8"), re.M)
+            self.assertEqual(rows, [(str(n), stages[n]["file"]) for n in ids])
+        for n in range(71, 79):
+            self.assertEqual(stages[n]["kind"], "audit" if n in (75, 78) else "software")
+            if n > 71:
+                self.assertIn(n - 1, stages[n]["depends_on"])
+                self.assertIn(stages[n - 1]["produces"][0], stages[n]["consumes"])
+        self.assertEqual(stages[79]["kind"], "physical")
+        for n, artifact in ((73, "chip-test-map"), (64, "chip-test-routes"),
+                            (79, "chip-test-routes"), (68, "reversible-chip-evidence"),
+                            (44, "chip-feature-audit"), (44, "scope-audit")):
+            self.assertIn(artifact, stages[n]["consumes"])
 
     def test_agentcore_archive_flags(self):
         path = self.root / "docs/prompts/SEQUENCE.json"

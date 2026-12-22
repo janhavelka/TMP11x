@@ -7,6 +7,12 @@ Consumes: `ready-trace`, `volatile-hil-record`, `hil-runner-campaigns`, `hil-run
 
 ## Objective and boundaries
 
+First reconcile the [December 21 COM3 run](../hil/2026-12-21-likal-coils-u2-com3/README.md)
+with this stage, including the failed boot-counter precheck, the unqualified
+primary schedule and remaining analysis. Retain the frozen limits. Identify
+the read-duration cause before planning another primary acquisition. Do
+not reuse a past grant or count a watch sample as proof of freshness.
+
 Use the stage 69 trace on the fixtures stage 41 qualified to answer two
 questions. First, the block cadence at AVG 1 that stage 41 left INCONCLUSIVE
 on the native IDF console. Second, how DATA_READY polling loses indications.

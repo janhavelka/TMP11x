@@ -1,0 +1,30 @@
+# Promptset A — Exercise the whole chip
+
+Run this set when the objective is to expose and test every TMP11x
+capability in a standalone library. Begin with [START_HERE](START_HERE.md)
+and [CHIP_SCOPE](CHIP_SCOPE.md). Its five prompts share the repository
+[manifest](SEQUENCE.json), [handoffs](HANDOFFS.md) and [progress](PROGRESS.md).
+
+| Stage | Task | Exit evidence |
+|---|---|---|
+| [71](71_chip-test-map.md) | Inventory | Every model and R/F/X row traced to evidence or a named gap |
+| [72](72_chip-operations.md) | Device API and tests | Executing success, fault and refusal tests for the supported chip paths |
+| [73](73_chip-test-routes.md) | Diagnostic access | Shared CLI, offline runner, firmware identity and bench recipes |
+| [74](74_firmware-consumer.md) | Consumer proof | Standalone linked consumers and caller responsibilities |
+| [75](75_audit-chip-features.md) | Independent audit | Reviewed feature and test baseline with residual gates |
+
+## Run only this set
+
+```text
+Execute TMP11x promptset A, stages 71 through 75 in docs/prompts/CHIP_FEATURES.md.
+Apply the single-stage procedure and COMMON to each eligible stage. Check
+real inputs and record unresolved obligations. Do not operate hardware,
+start scope reduction or run final cleanup. Stop after the stage 75 handoff.
+```
+
+A physical run needs a separate request and the original fixture permissions.
+Use [40](40_hil-readonly.md), [64](64_hil-nonvolatile-bus.md),
+[70](70_hil-ready-timing.md) and [79](79_hil-reversible.md) for their
+respective remaining measurements.
+Report what can be tested locally even when hardware is unavailable.
+The [scope reduction set](SCOPE_REDUCTION.md) consumes the baseline.

@@ -4,6 +4,9 @@ The [development history](../development-history.md#retired-stages) preserves
 completed stage reports and [design reviews](../development-history.md#prompt-reviews).
 See [progress](../prompts/PROGRESS.md) for all unfinished stages.
 
+The [chip promptset review](chip-promptset-review.md) records independent
+findings on feature coverage, scope reduction and execution order.
+
 | Scope | Status | Evidence | Remaining gate |
 |---|---|---|---|
 | [34 — Arduino adapters and observation example](prompt_34.md#checks-before-and-after-dispatch) | PARTIAL | At `aa1737f` all 13 [protocol 2 links](../firmware-cli-handoff.md#local-arduino-links-on-2026-12-20) and eight S3 flash sets passed locally. The 83 host suites include the new admission and retirement tests. | Hard callback timing and post-fault controller quiescence need finite SDK bounds and [authorized measurements](../testing.md#arduino-callback-qualification). |

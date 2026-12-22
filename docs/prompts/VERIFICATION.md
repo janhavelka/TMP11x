@@ -40,11 +40,17 @@ interpretation or establish any of the implementation layers below.
   Existing automatic triggers remain intact. Stages 61, 63 and 68 verify
   their exact final commit in CI. Stage 44 repeats the stage 43 procedure
   for any CI-covered fixes before closing its final report.
+- **Chip features and scope:** At 71–75 reconcile every model and test,
+  verify public calls from a standalone consumer and exercise the real CLI
+  offline. At 76–78 repeat this comparison for changed paths and check for
+  missing features, guards or tests. Follow COMMON for CI at 75 and 78.
 - **Physical/HIL:** exact part marking/ordering code, address straps, board
   revision, power, I2C clock, wiring, instrument, fixture condition, firmware
   image, runner revision, raw timestamped transcript, faults, and restored
   volatile state. Ordinary HIL forbids EEPROM_UL/data-shadow writes and
-  traffic to 0x00/0x0C. Stage 64 needs the exact unit, action-specific grants,
+  traffic to 0x00/0x0C. Follow the [physical retest gate](HANDOFFS.md#physical-retests)
+  for changed paths. Stage 79 covers separately authorized reversible
+  cases after the read-only qualification. Stage 64 needs the exact unit, action-specific grants,
   preimage and program/restore budgets for each applicable campaign;
   authorized mux routing is separate from sensor register writes.
 

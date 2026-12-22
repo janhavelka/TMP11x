@@ -31,7 +31,7 @@ Recheck exact actual PCB/BOM chip marking, board power/pullups/ADD0/ALERT/wiring
 
 - Record the electrical/accuracy conditions from F02–F04/F16–F17: exact ADD0 strap/pinout, supply vs grade/temperature, bus rate, pullups, bypass and thermal fixture. Optional logic-analyzer evidence may qualify ACK/NACK/repeated START and timing; a printed clock setting does not.
 - Observe arbitrary EEPROM-shadow values without a zero/nonzero serial acceptance rule. State which grade/measurement-condition claims remain untested; read-only room-temperature plausibility does not close full-range accuracy, thermal settling or byte-coherence questions.
-- DATA_READY clear-on-read can be observed without writes. Alert-latch clearing requires an already asserted flag in an observation session; otherwise record that case NOT RUN and leave controlled-limit trials to stage 41. Do not create a threshold event by mutating settings in this stage.
+- DATA_READY clear-on-read can be observed without writes. Alert-latch clearing requires an already asserted flag in an observation session; otherwise record that case NOT RUN and leave further controlled-limit trials to [79](79_hil-reversible.md). Do not create a threshold event by mutating settings in this stage.
 
 ## Verification and exit criteria
 
