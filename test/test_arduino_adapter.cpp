@@ -91,6 +91,11 @@ void boundedConsole() {
   CHECK(readBytes(port, bytes.data(), bytes.size()) == 64 && bytes[0] == 99 && bytes[63] == 36);
   CHECK(readBytes(port, bytes.data(), 3) == 3 && bytes[2] == 33);
   CHECK(readBytes(port, bytes.data(), bytes.size()) == 33);
+  // Count this drain as well, even when it makes room for another packet.
+  port.remaining = 448;
+  CHECK(readBytes(port, bytes.data(), bytes.size()) == 64);
+  port.remaining = 449;
+  CHECK(readBytes(port, bytes.data(), bytes.size()) == SIZE_MAX);
   CHECK(writeBytes(port, bytes.data(), bytes.size()) == 64);
   port.room = 3;
   CHECK(writeBytes(port, bytes.data(), bytes.size()) == 3);

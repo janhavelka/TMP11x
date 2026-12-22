@@ -47,7 +47,9 @@ no EEPROM programming or bus-wide commands.
 
 - `readPowerOnImage()` captures nine words after a witnessed reload.
   `comparePowerOnDefaults()` checks selected settings without further I²C.
-  A qualified image lets programming skip matching words.
+  A qualified image lets programming skip matching words. A one-shot
+  CONFIG contradicts an unchanged reload. It invalidates comparison
+  and prevents an issued CONFIG from releasing a programming hold.
 - `writeEepromScratch()` uses the separate `i2cScratchWrite` callback to
   change one locked shadow until reload. It preserves the original words
   and costs no programming cycle. Both scratch and persistent data writes
@@ -83,6 +85,10 @@ no EEPROM programming or bus-wide commands.
   blocks the reset even after BUSY clears.
 
 ### Firmware, CLI and hardware test runner
+
+- S3 consoles stop parsing on possible RX overflow. Native IDF rejects
+  a zero session draw before opening I²C. Volatile trials block replay
+  on changed EEPROM evidence or unexplained settings after reboot.
 
 - The runner retains the physical unit label across restoration checks
   and fixture moves. READY soaks reject late first indications and

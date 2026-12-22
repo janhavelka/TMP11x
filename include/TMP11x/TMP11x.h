@@ -811,6 +811,8 @@ class TMP11x {
   /// CONFIG can acknowledge alerts and READY. Replaces @p out even on failure,
   /// including late complete words. Only OK qualifies the image for comparison.
   /// A changed compatible revision returns INVALID_CONFIG before reading CONFIG.
+  /// A one-shot CONFIG contradicts the witness. A timely idle read returns INVALID_CONFIG
+  /// with the CONFIG evidence intact. Later one-shot observations also revoke comparison.
   /// Never writes or initializes.
   Status readPowerOnImage(ReloadEvidence reload, RegisterSnapshot& out);
 
@@ -857,6 +859,8 @@ class TMP11x {
   /// Verify a pending session on the same bound unit after result consumption or restoration.
   /// Hold exclusive ownership from the witnessed reload through readback. One operationTimeoutMs
   /// covers ID, startup, locked idle polling and one read per issued word. CONFIG can consume flags.
+  /// With CONFIG issued, a timely idle one-shot observation returns INVALID_CONFIG and
+  /// retains the lockout. Its read effects remain visible even though CONFIG is unchecked.
   /// Replaces @p out even on rejection. Complete readback releases the lockout and leaves the
   /// device uninitialized, including CONFIG_MISMATCH. Incomplete verification retains the session.
   /// Never initiates reload, writes settings or refunds a possible cycle.

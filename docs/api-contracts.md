@@ -580,6 +580,10 @@ Any EUN or BUSY indication ends the scan without polling. A late or incomplete
 scan cannot qualify. `RegisterSnapshot` keeps the completed prefix, including
 a late word, and identifies the failed or blocked pointer. CONFIG reads
 record flags and possible loss even when the scan fails.
+A complete, timely, idle CONFIG with `MOD=11` contradicts the reload
+witness. Capture stops there with `INVALID_CONFIG` and preserves the
+flag evidence. Seeing the same mode later revokes an existing image,
+even if its stored bits match shutdown. `MOD=10` remains a continuous alias.
 
 `comparePowerOnDefaults(settings, fields, matchingFields)` validates the
 profile and requires a nonzero mask of `SettingsField` bits. It compares CONFIG
@@ -687,7 +691,10 @@ still requires the full segment list and no power-cycle veto.
 `ProgramReload::SAME_UNIT_POWER_CYCLE` or, for an eligible idle session,
 `ProgramReload::SAME_UNIT_GENERAL_CALL`. Witness the reload on this unit
 and exclude intervening writes. The verifier establishes identity and
-startup again, checks for locked idle and reads only issued words. A full
+startup again, checks for locked idle and reads only issued words. If CONFIG
+was issued, a timely idle `MOD=11` contradicts the witness. The verifier
+returns `INVALID_CONFIG` before counting CONFIG as checked, preserves
+read-clear evidence and retains the session and possible cycle charges. A full
 scan reports every mismatch and releases the session lockout. It leaves
 the profile uninitialized and preserves unresolved dirty fields. An
 incomplete scan retains the lockout. In `ProgramVerification`, use
@@ -734,7 +741,7 @@ words always use individual checked transfers.
 | `getSettingsSnapshot()`, `healthSnapshot()`, `isOnline()`, `getLastSample(Sample&)`, `getAlertStatus()`, `takeAlertEvents(AlertStatus&)` | Memory-only, available even while a job/result owns the slot. Missing sample yields not-ready. | Zero sensor callbacks. Only take drains the captured alert events/loss indication. It leaves therm observation and hardware alone. A sample-age query needs a valid timestamp and the same clock epoch. |
 | `readAlertPinLevel(bool& high)` | Bound with GPIO hook. Owner-serialized. | One optional GPIO observation, zero I2C. Exposes the physical level, independent of pending events and fresh evidence. |
 | `getOperationSnapshot()`, `operationActive()`, `resultPending()` | Any slot state, including unbound. Owner-serialized. | Return slot metadata by value or test for ACTIVE or RESULT_PENDING respectively. Inspection reads no clock, performs no I2C and preserves the job and its result. |
-| `startInitialize`, `startConfigure`, `startRecover`, `startRead`, `startAdopt` | Free, bound, clock and the corresponding synchronous gates. Configure validates binding equality. Configure and adopt copy the candidate. | Admission has zero I2C. Only a subsequent poll executes the shared engine. |
+| `startInitialize`, `startConfigure`, `startRecover`, `startRead`, `startAdopt`, `startProgram` | Free, bound, clock and the corresponding operation gates above. Configure validates binding equality. Configure, adopt and program copy their inputs. | Admission has zero I2C. Only a subsequent poll executes the shared engine. |
 | `poll(nowMs, maxTransfers)`, `cancel()`, `takeResult(token, out)` | Active job for work/cancel, matching terminal token for take. | Poll spends at most the caller's callback budget. Cancel and take use zero. Terminal ownership persists until matching take, even on timeout or cancellation. |
 
 `getSettingsSnapshot()`, `healthSnapshot()` and `getAlertStatus()` return
@@ -866,11 +873,11 @@ In all cases an unmanaged offset stays outside the replay target.
 
 The device instance has a stable identity and cannot be copied, moved or
 assigned. Tokens and retained result values can be copied. Jobs use
-`OperationKind::{INITIALIZE,CONFIGURE,RECOVER,READ,ADOPT}`. READ also takes
+`OperationKind::{INITIALIZE,CONFIGURE,RECOVER,READ,ADOPT,PROGRAM}`. READ also takes
 `ReadKind::{LATEST,CONTINUOUS_FRESH,ONE_SHOT}`. Start signatures take
 `(uint32_t nowMs, uint32_t timeoutMs, OperationToken& token)`, prepended
-by `const Config&` for configure, `ReadKind` for read, or `const SensorSettings&`
-and optional `ReloadEvidence` for adopt. `poll(uint32_t
+by `const Config&` for configure, `ReadKind` for read, `const SensorSettings&`
+and optional `ReloadEvidence` for adopt, or `const ProgramRequest&` for program. `poll(uint32_t
 nowMs, uint8_t maxTransfers)` returns pending while work remains. Start and
 poll retain the peer's `nowMs` argument for source familiarity. The hook
 alone governs deadlines, timestamps and due times. During active or retained

@@ -15,7 +15,7 @@ protocol authority. Stage 8 freezes any needed exact signatures in
 | States | `UNINIT`, `READY`, `DEGRADED`, `OFFLINE` passive transport health, independent of initialization | TMP1x2 vocabulary; deliberate state-transition difference, see ENGINEERING |
 | Mode and capability | `Model::{TMP116,TMP116N,TMP117,TMP117M,TMP117N,TMP119}`; explicit variant capabilities | TMP1x2 Model style, revised for correct silicon |
 | Sample | Raw/counts/Celsius, observation time/validity, fresh flag, acquisition kind, profile generation, trust and offset provenance; exact fields frozen at stage 8 | TMP1x2 Sample, OPT4001 freshness; extended provenance |
-| Operations | `OperationKind`, token, `startInitialize`, `startConfigure`, `startRecover`, `startAdopt`, `startRead`, `poll`, `cancel`, `takeResult` | TMP1x2 jobs; do not duplicate scheduler |
+| Operations | `OperationKind`, token, `startInitialize`, `startConfigure`, `startRecover`, `startAdopt`, `startRead`, `startProgram`, `poll`, `cancel`, `takeResult` | TMP1x2 jobs; do not duplicate scheduler |
 | Tests | CMake/CTest native independent register device model; PlatformIO native; Arduino & native ESP-IDF link gates | TMP1x2 tests and examples |
 | Packaging | `library.json` version authority; generated checked-in Version.h; standalone CMake and ESP-IDF component | TMP1x2, OPT4001 |
 | CLI | one framework-neutral parser, thin Arduino/ESP-IDF transport adapters; bounded output | TMP1x2 examples/common |

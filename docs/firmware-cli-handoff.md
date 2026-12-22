@@ -51,6 +51,15 @@ a different configured rate, `bus` reports a null rate and zero mask.
 `xfer` returns `UNSUPPORTED`. Never treat that response as a zero-write
 record. A later boot starts a separate history.
 
+Native IDF basic and P4 owners also take one session draw and refuse
+zero before I²C setup. For non-PROGRAM S3 profiles the sole USB reader
+uses a 512-byte RX queue. If the bytes just read plus those still
+waiting exceed 448, the next 64-byte packet might have been lost.
+The CLI retires that stream before parsing the returned bytes. Restart
+the controller and reconcile any outstanding operation before resuming.
+This conservative limit applies even when no loss was observed. S2 and
+the exclusive PROGRAM console have separate receive paths.
+
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
 
 ## Reviewed v2 applications

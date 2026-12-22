@@ -76,6 +76,17 @@ class ProgrammingBudget(unittest.TestCase):
     def visit(self):
         return json.loads(self.ledger.read_bytes())["units"][UNIT]["visits"][-1]
 
+    def test_one_shot_cannot_authorize_or_close_a_reservation(self):
+        initial = self.ledger.read_bytes()
+        with self.assertRaisesRegex(ValueError, "one-shot"):
+            budget.reserve(self.ledger, self.grant, {**BEFORE, "1": 0x0e20})
+        self.assertEqual(self.ledger.read_bytes(), initial)
+        token = budget.reserve(self.ledger, self.grant, {**BEFORE, "1": 0x0620})
+        reserved = self.ledger.read_bytes()
+        with self.assertRaisesRegex(ValueError, "one-shot"):
+            self.record(token, after={**AFTER, "1": 0x0e20})
+        self.assertEqual(self.ledger.read_bytes(), reserved)
+
     def test_partial_therm_uses_signed_captured_limits_before_debit(self):
         initial = self.ledger.read_bytes()
         for high, target in ((1000, 499), (1000, 65535), (499, 1000)):

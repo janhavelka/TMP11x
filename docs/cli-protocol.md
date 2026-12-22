@@ -715,7 +715,9 @@ both before I/O.
 
 The [driver](api-contracts.md#power-on-image) checks ID, startup and the
 lock before reading CONFIG. It reads pointers 15, 4, 1, 2, 3, 5, 6, 7, 8
-once each, stopping on failure, EUN or BUSY. The reply uses `dump` rows
+once each, stopping on failure, EUN or BUSY. A timely idle CONFIG with
+`MOD=11` ends capture at pointer 1 with `INVALID_CONFIG` and `qualified=0`.
+The host checks that prefix before allowing comparison. The reply uses `dump` rows
 with timestamps and clear masks. Pointer 7 is EEPROM3 on TMP116/N and
 OFFSET elsewhere. There is no TEMP read. The terminal includes alert
 history, `failed_ptr`, `possible_cleared` and `qualified`. Only a complete

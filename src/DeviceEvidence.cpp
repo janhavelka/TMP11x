@@ -223,6 +223,8 @@ void DeviceEvidence::captureConfig(std::uint16_t raw, std::optional<std::uint32_
   config.timestampValid = tick.has_value();
   config.observedAtMs = tick.value_or(0);
   live.config = config;
+  // MOD=11 requires a write even when the stored bits still match shutdown.
+  if (config.mode == ObservedMode::ONE_SHOT) live.powerOnImage.reset();
   alerts.lastConfigSource = source;
   alerts.lastConfigAtMs = tick;
   alerts.readClearMask = config.readClearMask;

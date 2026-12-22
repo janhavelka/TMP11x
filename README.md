@@ -91,7 +91,9 @@ Ordinary initialization, recovery and diagnostics never program EEPROM
 or send bus-wide commands. On `main`, [commissioning](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
 and [segment operations](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-59-bus-operations)
 require separate callbacks and explicit authorization. Programming a data
-word can permanently erase factory traceability.
+word can permanently erase factory traceability. A one-shot CONFIG
+contradicts a witnessed reload. Keep the programming record until the
+same unit passes a new reload check.
 
 ## Examples and verification
 

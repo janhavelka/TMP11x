@@ -55,7 +55,13 @@ After reported power loss, call `invalidateDeviceState()` even if the
 next scan returns identical bytes. It drops the prior comparison image
 and startup proof. Only a separate owner witness of an unchanged target
 after reload permits `readPowerOnImage`. A raw `readEepromSnapshot`
-cannot supply that witness. See the [three-boot test](../test/test_eeprom.cpp).
+cannot supply that witness. The parts cannot start in one-shot mode
+(SBOS740A pp. 14, 26, SNOSD82D pp. 15, 27 and SNIS236 pp. 17, 34).
+Reject `MOD=11` before masking CONFIG for a witnessed capture, skip
+decision or issued-word reload check. The runner also rejects this
+contradiction before reserving cycles or accepting a release. Retain
+the pending record and resolve the unit history before proceeding.
+See the [three-boot test](../test/test_eeprom.cpp).
 
 An ordered multiword snapshot is non-atomic. Preserve every raw word,
 including zero, without inferring ID layout,

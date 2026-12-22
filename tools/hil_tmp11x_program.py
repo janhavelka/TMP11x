@@ -8,7 +8,7 @@ from hil_tmp11x_adoption import candidate_settings
 from hil_tmp11x_observations import (
     TRANSPORT_ERRORS, check_alert_history, check_idle_guard, expect, identity_fields, nullable_integer, shadow_pointers,
 )
-from hil_tmp11x_power_on import WITNESS, check_power_on
+from hil_tmp11x_power_on import WITNESS, check_power_on, check_reload_config
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, U64_MAX, integer
 from hil_tmp11x_restoration import encoded, replace_json
 from hil_tmp11x_runner import FixtureSession, TERMINAL_STATUSES, _check_operation_evidence, compiled_fixture
@@ -460,8 +460,8 @@ def _check_reload(reply, job, model, cycle, reads, *, restart=None, direct=False
     mismatched = 0
     for p in checked:
         raw = integer(end, f"readback_{p}", 0, 65535)
-        if p == 1 and raw & 0x1000:
-            raise ProtocolError("busy CONFIG cannot verify stored bits")
+        if p == 1:
+            check_reload_config(raw)
         if (raw ^ int(dispatch[f"target_{p}"])) & (0x07fc if p == 1 else 0xffff):
             mismatched |= 1 << p
     expect(end, checked=_mask(checked), mismatched=mismatched, route_may_clear=0xe000 if issued & 2 else 0,

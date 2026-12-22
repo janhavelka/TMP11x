@@ -1,5 +1,7 @@
 #include "Harness.h"
 #include "CliConsole.h"
+#include "../../examples/arduino/Console.h"
+#include "../../examples/esp_idf/basic/main/Console.h"
 
 namespace {
 using namespace cli_test;
@@ -102,6 +104,59 @@ void stalledConsoleKeepsMalformedSuffix() {
   CHECK(offered == stream.size() && port.fifo.empty() && !h.cli.pending());
   CHECK(field(port.output, "type", "error") && field(port.output, "cmd", "xfer"));
   CHECK(field(port.output, "data_writes", "0") && h.f.bus.trace.empty());
+}
+
+void saturatedUsbQueueRetiresStream() {
+  using tmp11x_cli::Protocol;
+  for (bool idf : {false, true}) {
+    Harness h(TMP11x::Model::TMP117, [](Fixture& f) {
+      auto p = f.platform(37);
+      p.protocol = Protocol::V2;
+      return p;
+    });
+    h.f.advanceClock = true;
+    const auto help = request(1, "help", 37, Protocol::V2);
+    CHECK(h.cli.feed(reinterpret_cast<const std::uint8_t*>(help.data()), help.size()) == help.size());
+    struct Port {
+      bool idf{}, stalled = true;
+      std::string queue;
+      bool receive(char byte) {
+        if (queue.size() == tmp11x_cli::usbRxCapacity) return false;
+        queue += byte;
+        return true;
+      }
+      int available() const { return static_cast<int>(queue.size()); }
+      int read() {
+        const auto byte = queue.front();
+        queue.erase(0, 1);
+        return byte;
+      }
+      int read(std::uint8_t* out, std::size_t n) {
+        n = queue.copy(reinterpret_cast<char*>(out), n);
+        queue.erase(0, n);
+        return static_cast<int>(n);
+      }
+      std::size_t readBytes(std::uint8_t* out, std::size_t n) {
+        if (idf) return tmp11x_idf::Console<Port, true>(*this).readBytes(out, n);
+        return tmp11x_arduino::readBytes(*this, out, n);
+      }
+      std::size_t writeBytes(const char*, std::size_t n) const { return stalled ? 0 : n; }
+    } port;
+    port.idf = idf;
+    tmp11x_cli::CliConsole console;
+    auto prefix = request(2, "begin", 37, Protocol::V2);
+    prefix.pop_back();
+    // Both SDKs silently discard the one-byte "!" packet after a full queue.
+    // A later LF must never complete this damaged request.
+    port.queue = std::string(tmp11x_cli::usbRxCapacity - prefix.size(), '\n') + prefix;
+    CHECK(console.turn(h.cli, port) && !port.receive('!'));
+    port.stalled = false;
+    for (unsigned i = 0; i < 500 && h.cli.pending(); ++i) CHECK(console.turn(h.cli, port));
+    CHECK(!h.cli.pending());
+    CHECK(!console.turn(h.cli, port));
+    CHECK(port.receive('\n'));
+    CHECK(!console.turn(h.cli, port) && h.f.bus.trace.empty());
+  }
 }
 
 void exactCapacity() {
@@ -385,6 +440,7 @@ int main() {
   fragmentationAndBackpressure();
   framingFailures();
   stalledConsoleKeepsMalformedSuffix();
+  saturatedUsbQueueRetiresStream();
   exactCapacity();
   maximumWidthOutput();
   localRefusalsAndCache();

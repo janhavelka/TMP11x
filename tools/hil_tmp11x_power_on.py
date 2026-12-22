@@ -25,6 +25,14 @@ def validate_power_on(model, witness, compare):
     return fields, candidate
 
 
+def check_reload_config(raw):
+    """Check the reload witness before masking out live CONFIG bits."""
+    if raw & 0x1000:
+        raise ProtocolError("busy CONFIG cannot verify stored bits")
+    if raw & 0x0c00 == 0x0c00:
+        raise ProtocolError("one-shot MOD contradicts witnessed reload")
+
+
 def check_power_on(reply, prior_id, model, reads, *, programming=False):
     rows, end = reply.rows, reply.terminal
     n, status = len(rows), end["status"]
@@ -64,11 +72,15 @@ def check_power_on(reply, prior_id, model, reads, *, programming=False):
             stop = (4, "MEASUREMENT_NOT_READY")
         elif words.get(1, 0) & 0x1000:
             stop = (1, "MEASUREMENT_NOT_READY")
+        elif words.get(1, 0) & 0x0c00 == 0x0c00:
+            stop = (1, "INVALID_CONFIG")
 
     failed = "null"
     if stop:
         failed, reason = stop
         if POINTERS[n - 1] != failed or reads != n or status not in (reason, "OPERATION_TIMEOUT"):
+            if failed == 1:
+                check_reload_config(words[1])
             raise ProtocolError("power-on guard contradicts capture")
         if status == "IDENTITY_MISMATCH":
             expect(end, detail=words[15])

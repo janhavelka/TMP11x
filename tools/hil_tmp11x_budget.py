@@ -7,7 +7,7 @@ import re
 from uuid import uuid4
 
 from hil_tmp11x_observations import TMP116_MODELS, decode_id, shadow_pointers
-from hil_tmp11x_power_on import POINTERS
+from hil_tmp11x_power_on import POINTERS, check_reload_config
 from hil_tmp11x_protocol import MODELS, U32_MAX, U64_MAX
 from hil_tmp11x_restoration import digest, encoded, replace_json
 
@@ -215,8 +215,9 @@ def _capture(model, words):
             or any(type(w) is not int or not 0 <= w <= 65535 for w in words.values())):
         raise ValueError("incomplete raw power-on capture")
     group = "TMP116" if model in TMP116_MODELS else "TMP117_LIKE"
-    if decode_id(words["15"])[0] != group or words["4"] & 0xc000 or words["1"] & 0x1000:
+    if decode_id(words["15"])[0] != group or words["4"] & 0xc000:
         raise ValueError("incompatible ID, unlocked or busy capture")
+    check_reload_config(words["1"])
     return {p: words[p] if p != "1" else words[p] & 0x07fc for p in LOCATIONS}
 
 

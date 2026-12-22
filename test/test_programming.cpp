@@ -464,6 +464,52 @@ void continuity(Model model) {
   replaced.trace({{15}});
 }
 
+void oneShotImage(Model model) {
+  Fixture continuous(model);
+  continuous.chip.words[1] = 0x0A20;  // MOD=10 and MOD=00 both mean continuous.
+  continuous.image();
+  continuous.chip.words[1] = 0x0220;
+  RegisterObservation word;
+  CHECK(continuous.device.readRegister(1, word).ok() && word.raw == 0x0220);
+  std::uint8_t matches = 0;
+  CHECK(continuous.device.comparePowerOnDefaults({}, 1, matches).ok() && matches == 1);
+
+  for (const bool duringCapture : {true, false}) {
+    Fixture f(model);
+    f.image();
+    ProgramRequest request;
+    request.settings = f.full().settings;
+    request.fields = 1;
+    if (!duringCapture) CHECK(f.device.adopt(request.settings).ok());
+    f.chip.words[1] = 0xEE20;  // Same stored bits as shutdown, but MOD=11 requires a write.
+    if (duringCapture) {
+      RegisterSnapshot scan;
+      CHECK(f.device.readPowerOnImage(ReloadEvidence::SAME_TARGET_UNCHANGED, scan).is(Err::INVALID_CONFIG));
+      f.trace({{15}, {4}, {1}});
+      CHECK(scan.failedPointer == 1 && scan.wordCount == 3);
+      CHECK(scan.words[2].raw == 0xEE20 && scan.words[2].readClearMask == 0xE000);
+    } else {
+      ConfigurationObservation config;
+      CHECK(f.device.readConfiguration(config).ok() && config.raw == 0xEE20);
+      CHECK(!config.triggerReady && f.device.configTrust() == ConfigTrust::DIRTY);
+    }
+    const auto alerts = f.device.getAlertStatus();
+    CHECK(alerts.pendingHigh && alerts.pendingLow && f.chip.words[1] == 0x0E20);
+    matches = 0xFF;
+    CHECK(f.device.comparePowerOnDefaults(request.settings, 1, matches).is(Err::RESULT_NOT_AVAILABLE));
+    CHECK(matches == 0);
+
+    // Without an image PROGRAM cannot finish by skipping the selected CONFIG.
+    f.bus.trace.clear();
+    f.start(request, 0);
+    CHECK(f.step(2).inProgress());
+    CHECK(f.device.cancel().is(Err::CANCELLED));
+    const auto result = f.finish(Err::CANCELLED);
+    CHECK(!result.program->skipped && !result.writePossible);
+    f.trace({{15}, {4}});
+  }
+}
+
 void shutdownBoundary(Model model) {
   for (const bool cancelled : {false, true}) {
     Fixture f(model);
@@ -1013,17 +1059,23 @@ void reloadBusy(Model model) {
 }
 
 void reloadWords(Model model) {
-  for (const bool mismatch : {false, true}) {
+  const struct {
+    std::uint16_t config;
+    std::uint16_t mismatched;
+  } cases[] = {{0xE623, 0}, {0xE627, 0x186}, {0xEA23, 0x002}};
+  for (const auto& [config, mismatched] : cases) {
     Fixture f(model);
     f.start(f.full(), 0x1EE);
     CHECK(f.finish(Err::OK, 32).program->completed == 0x1EE);
     CHECK(f.reset().aggregateAck());
-    f.chip.words[1] |= 0xE803;  // Flags, MOD1 and nonpersistent low bits.
-    if (mismatch) {
+    f.chip.words[1] |= 0xE003;  // Flags and nonpersistent low bits.
+    if (mismatched == 0x186) {
       f.chip.words[1] ^= 0x0004;
       f.chip.words[2] ^= 0x8000;
       f.chip.words[7] ^= 1;
       f.chip.words[8] ^= 0x8000;
+    } else if (mismatched == 0x002) {
+      f.chip.words[1] = 0xEA23;  // MOD=10 is continuous, a valid mismatch against shutdown.
     }
     f.bus.trace.clear();
     f.automatic = true;
@@ -1032,17 +1084,51 @@ void reloadWords(Model model) {
     CHECK(f.device.verifyProgrammingReload(ProgramReload::UNKNOWN, out).is(Err::INVALID_PARAM));
     CHECK(!out.reloadedLocked && out.session.issued == 0x1EE && f.bus.trace.empty());
     const auto status = f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_GENERAL_CALL, out);
-    CHECK(status.is(mismatch ? Err::CONFIG_MISMATCH : Err::OK));
+    CHECK(status.is(mismatched ? Err::CONFIG_MISMATCH : Err::OK));
     f.trace({{15}, {4}, {1}, {2}, {3}, {5}, {6}, {7}, {8}});
     CHECK(out.reloadedLocked && !out.failedPointer && out.checked == 0x1EE);
-    CHECK(out.mismatched == (mismatch ? 0x186 : 0));
+    CHECK(out.mismatched == mismatched);
     CHECK(out.lock && out.lock->observedAtMs == 3 && !out.lock->busy() && !out.lock->unlocked());
-    CHECK(out.words[1] == (mismatch ? 0xEE27 : 0xEE23) && out.words[7] == (mismatch ? 0xFFFF : 0xFFFE));
+    CHECK(out.words[1] == config && out.words[7] == (mismatched == 0x186 ? 0xFFFF : 0xFFFE));
     CHECK(f.device.getAlertStatus().readClearMask == 0xE000 && !(f.chip.words[1] & 0xE000));
     CHECK(!OperationTestAccess::session(f.device) && !f.device.getSettingsSnapshot().eepromUnsafe);
     CHECK(!f.device.isInitialized() && f.device.configTrust() == ConfigTrust::UNKNOWN);
     CHECK(f.device.verifyProgrammingReload(ProgramReload::SAME_UNIT_GENERAL_CALL, out)
               .is(Err::RESULT_NOT_AVAILABLE));
+  }
+}
+
+void oneShotReload(Model model) {
+  const struct {
+    std::uint16_t config;
+    bool late;
+    Err status;
+  } cases[] = {{0xEE23, false, Err::INVALID_CONFIG}, {0xEE27, false, Err::INVALID_CONFIG},
+               {0xFE23, false, Err::MEASUREMENT_NOT_READY}, {0xEE23, true, Err::OPERATION_TIMEOUT}};
+  for (const auto reload : {ProgramReload::SAME_UNIT_GENERAL_CALL, ProgramReload::SAME_UNIT_POWER_CYCLE}) {
+    for (const auto& test : cases) {
+      Fixture f(model);
+      f.start(f.full(), 0x1EE);
+      const auto plan = *f.finish(Err::OK, 32).program;
+      if (reload == ProgramReload::SAME_UNIT_GENERAL_CALL) CHECK(f.reset().aggregateAck());
+      else f.chip.powerOn();
+      f.chip.words[1] = test.config;
+      f.bus.trace.clear();
+      f.automatic = true;
+      if (test.late) f.expireAt = 3;
+      ProgramVerification out;
+      CHECK(f.device.verifyProgrammingReload(reload, out).is(test.status));
+      f.trace({{15}, {4}, {1}});
+      CHECK(!out.reloadedLocked && out.failedPointer == 1 && !out.checked && !out.mismatched);
+      CHECK(out.session.issued == 0x1EE && out.session.lastPossibleWriteMs == plan.lastPossibleWriteMs);
+      const auto& pending = OperationTestAccess::session(f.device);
+      CHECK(pending && pending->issued == 0x1EE && pending->awaitingReload);
+      CHECK(f.device.getSettingsSnapshot().eepromUnsafe && f.device.recover().is(Err::EEPROM_UNSAFE));
+      const auto alerts = f.device.getAlertStatus();
+      CHECK(alerts.pendingHigh && alerts.pendingLow && alerts.readClearMask == 0xE000);
+      CHECK(alerts.lastConfigSource == ConfigReadSource::PROGRAM && !(f.chip.words[1] & 0xE000));
+      CHECK(f.bus.trace.size() == 3);
+    }
   }
 }
 
@@ -1553,6 +1639,7 @@ int main() {
     synchronousProgramming(model);
     plans(model);
     continuity(model);
+    oneShotImage(model);
     shutdownBoundary(model);
     busyVerification(model);
     partialThermDefaults(model);
@@ -1566,6 +1653,7 @@ int main() {
     reloadBusy(model);
     reloadBinding(model);
     reloadWords(model);
+    oneShotReload(model);
     commissionThenAdopt(model);
     ambiguousReload(model);
     incompleteReload(model);

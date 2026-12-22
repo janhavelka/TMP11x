@@ -20,6 +20,7 @@
 #include <esp_private/usb_console.h>
 #elif CONFIG_IDF_TARGET_ESP32S3 && CONFIG_ESP_CONSOLE_USB_SERIAL_JTAG
 #include <driver/usb_serial_jtag.h>
+#include <driver/usb_serial_jtag_select.h>
 #include <driver/usb_serial_jtag_vfs.h>
 #else
 #error "Select ROM USB CDC on S2 or USB Serial/JTAG on S3"
@@ -141,13 +142,14 @@ struct UsbPort {
 #else
   bool open() {
     usb_serial_jtag_driver_config_t config{};
-    config.rx_buffer_size = 256;
+    config.rx_buffer_size = tmp11x_cli::usbRxCapacity;
     config.tx_buffer_size = 512;
     if (usb_serial_jtag_driver_install(&config) != ESP_OK) return false;
     usb_serial_jtag_vfs_use_driver();  // SDK output shares the driver's TX ring.
     return true;
   }
   int read(std::uint8_t* out, std::size_t len) { return usb_serial_jtag_read_bytes(out, len, 0); }
+  std::size_t available() const { return usb_serial_jtag_get_read_bytes_available(); }
   int write(const char* data, std::size_t len) {
     return usb_serial_jtag_is_connected() ? usb_serial_jtag_write_bytes(data, len, 0) : 0;
   }
@@ -169,11 +171,11 @@ extern "C" void app_main() {
       });
 #else
   std::uint64_t session{};
-  do { esp_fill_random(&session, sizeof(session)); } while (!session);
+  if (!demo::startSession(session, esp_fill_random)) return;
   static Transport bus(backend, chip, profile.hz, session, profile.frames);
   UsbPort port;
   if (!port.open()) { std::fprintf(stderr, "CLI USB console unavailable\n"); return; }
-  demo::Console<UsbPort> usb(port);
+  demo::Console<UsbPort, chip == demo::timing::Chip::s3> usb(port);
   static char imageId[65];
   tmp11x_cli::formatImageDigest(esp_app_get_description()->app_elf_sha256, imageId);
   auto platform = profile.platform();
@@ -212,8 +214,7 @@ extern "C" void app_main() {
   }
   static tmp11x_cli::Cli cli(sensor, platform);
   tmp11x_cli::CliConsole console;
-  for (;;) {
-    console.turn(cli, usb);
+  while (console.turn(cli, usb)) {
     const auto wait = cli.traceWaitUs();
     if (!wait) vTaskDelay(1);
     else if (*wait) {
@@ -222,5 +223,6 @@ extern "C" void app_main() {
       else vTaskDelay(1);
     }
   }
+  if (wake) esp_timer_delete(wake);
 #endif
 }

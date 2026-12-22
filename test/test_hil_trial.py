@@ -68,6 +68,8 @@ class TrialTests(unittest.TestCase):
                     held["baseline"]["boot"] += 1
                 elif fault == "id":
                     held["baseline"]["id"] = "0"
+                elif fault == "missing_shadow":
+                    self.assertEqual(held["baseline"]["dump"].pop()["reg"], "EEPROM3")
                 elif fault == "readback":
                     held["last_verified"]["hardware"]["cycle"] = 4
                 if fault:
@@ -81,14 +83,14 @@ class TrialTests(unittest.TestCase):
                     self.assertEqual(restoration.state(outcome["restoration_readback"]), restoration.state(held["baseline"]))
                     self.assertEqual([x["command"] for x in outcome["restore_steps"]],
                                      ["cycle " + str(held["baseline"]["hardware"]["cycle"])])
-        for fault in (None, "writes", "mask", "boot", "id", "readback", "scope"):
+        for fault in (None, "writes", "mask", "boot", "id", "missing_shadow", "readback", "scope"):
             with self.subTest(fault=fault), tempfile.TemporaryDirectory() as directory:
                 asyncio.run(run(fault, Path(directory) / "restoration.json"))
 
-    async def trial(self, fault=None, model="TMP117", align=True, end=False):
+    async def trial(self, fault=None, model="TMP117", align=True, end=False, protocol=1):
         executable = self.executable
         library = json.loads((ROOT / "library.json").read_text())["version"]
-        async with compiled_fixture(executable, model, library, live_clock=True) as session:
+        async with compiled_fixture(executable, model, library, live_clock=True, protocol=protocol) as session:
             await session.connect()
             if align:
                 # Prepare the profile in the fixture, independent of host poll cadence.
@@ -123,7 +125,7 @@ class TrialTests(unittest.TestCase):
                         raise ValueError("fixture replacement")
 
                 async def capture(command, *args):
-                    nonlocal cycle_requests, scope_ok
+                    nonlocal cycle_requests, scope_ok, fault
                     commands.append(command)
                     if command == "identity" and fault == "cached_guard" and path.exists():
                         return identity_reply
@@ -148,6 +150,16 @@ class TrialTests(unittest.TestCase):
                         scope_ok = False
                     if command == "dump" and fault == "incomplete" and not cycle_requests:
                         reply.rows.pop()
+                    if command == "dump" and fault in (
+                            ("shadow", cycle_requests), ("shadow_busy", cycle_requests)):
+                        register = "EEPROM3" if model.startswith("TMP116") else "EEPROM1"
+                        word = next(row for row in reply.rows if row["reg"] == register)
+                        word["raw"] = str(int(word["raw"]) ^ 1)
+                        if fault == ("shadow_busy", cycle_requests):
+                            config = next(row for row in reply.rows if row["reg"] == "CONFIG")
+                            config["raw"] = str(int(config["raw"]) | 0x1000)
+                            # The next snapshot would look normal if replay were attempted.
+                            fault = None
                     if command == "dump" and fault == "readback" and cycle_requests == 1:
                         # The primary verification sees a complete but stale cycle.
                         # The next snapshot and restore use the actual fixture again.
@@ -185,6 +197,22 @@ class TrialTests(unittest.TestCase):
             self.assertEqual(commands.count("cycle"), 2)
             self.assertIsNone(result["baseline"]["desired"]["managed_offset"])
             self.assertEqual(result["baseline"]["hardware"]["offset_counts"], None if model == "TMP116N" else 0x3333)
+
+    def test_shadow_change_blocks_replay_and_closure(self):
+        for model in ("TMP116", "TMP116N", "TMP117", "TMP117M", "TMP117N", "TMP119"):
+            for protocol in (1, 2):
+                for after, primary in ((1, "FAIL"), (2, "PASS")):
+                    with self.subTest(model=model, protocol=protocol, after=after):
+                        result, commands = asyncio.run(self.trial(("shadow", after), model, protocol=protocol))
+                        self.assertTrue(result["continuity_lost"])
+                        self.assertEqual((result["primary"], result["restoration"]), (primary, "BLOCKED"))
+                        self.assertEqual(commands.count("cycle"), after)
+
+    def test_shadow_change_precedes_profile_refusal(self):
+        result, commands = asyncio.run(self.trial(("shadow_busy", 1), protocol=2))
+        self.assertTrue(result["continuity_lost"])
+        self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"))
+        self.assertEqual(commands.count("cycle"), 1)
 
     def test_start_bound_only(self):
         result, commands = asyncio.run(self.trial(end=True))

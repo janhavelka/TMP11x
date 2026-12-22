@@ -80,6 +80,14 @@ constexpr int timeoutFor(std::uint64_t remainingMs, Chip chip, std::uint32_t hz,
 }
 }  // namespace timing
 
+// One draw per boot. A zero session cannot identify a controller history.
+template<class Fill>
+bool startSession(std::uint64_t& session, Fill fill) {
+  session = 0;
+  fill(&session, sizeof(session));
+  return session != 0;
+}
+
 struct Attempts {
   std::uint64_t session{};
   std::uint32_t pointerWrites{}, dataWrites{}, reads{}, muxWrites{};
@@ -140,7 +148,7 @@ class Transport {
   tmp11x_example::BusFrames frames() const { return enabled_; }
 
   bool freshSession(std::uint32_t hz, std::uint64_t session, bool reset = false) const {
-    return chip_ == timing::Chip::s3 && enabled_.matchesProgram(reset) && hz_ == hz && !retired_ &&
+    return session && chip_ == timing::Chip::s3 && enabled_.matchesProgram(reset) && hz_ == hz && !retired_ &&
            counts_.session == session && !counts_.dataWrites && !counts_.pointerWrites &&
            !counts_.reads && !counts_.muxWrites;
   }

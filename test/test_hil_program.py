@@ -395,6 +395,10 @@ class ProgramPair(ProgramFixture):
             self.assertEqual(visit["charged"]["2"], 0)
             self.assertEqual(sum(visit["charged"].values()), 12)
         finish = result["program_finish"]
+        reply = runner.Reply(**deepcopy(finish["reload"]))
+        reply.terminal["readback_1"] = str(0x0ffc)  # Stored bits still match 0x07fc.
+        with self.assertRaisesRegex(runner.ProtocolError, "one-shot"):
+            program._check_reload(reply, result, model, finish["cycle"], 8)
         for value in ("null", "0", finish["reload"]["terminal"]["guard_at"]):
             reply = runner.Reply(**deepcopy(finish["reload"]))
             reply.rows[1]["last_config_at"] = value

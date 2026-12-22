@@ -345,8 +345,14 @@ Status ProgramSteps::verifyReload(TMP11x& device, ProgramReload reload, ProgramV
       if (completed.ok() && !observed.ok()) return observed;
     }
     if (!completed.ok()) return completed;
-    if (pointer == command::config && (word & command::configBusy)) {
-      return Status::Error(Err::MEASUREMENT_NOT_READY, "CONFIG shows reload busy");
+    if (pointer == command::config) {
+      if (word & command::configBusy) {
+        return Status::Error(Err::MEASUREMENT_NOT_READY, "CONFIG shows reload busy");
+      }
+      // A one-shot requires an intervening write even when the stored bits match.
+      if (device._live.config->mode == ObservedMode::ONE_SHOT) {
+        return Status::Error(Err::INVALID_CONFIG, "One-shot mode contradicts witnessed reload");
+      }
     }
     const auto mask = pointer == command::config ? configMask : command::wholeWord;
     out.checked |= bit(pointer);

@@ -10,6 +10,7 @@ import secrets
 
 import hil_tmp11x_budget as budget
 from hil_tmp11x_observations import check_idle_guard, expect
+from hil_tmp11x_power_on import check_reload_config
 from hil_tmp11x_protocol import U32_MAX, U64_MAX, checksum, integer
 from hil_tmp11x_restoration import digest, encoded
 
@@ -148,8 +149,8 @@ def _check_release(reply, step, phase, visit, *, protected):
     mismatch = 0
     for p in pointers:
         raw = integer(reply, f"readback_{p}", 0, 65535)
-        if p == 1 and raw & 0x1000:
-            raise ValueError("busy controller readback")
+        if p == 1:
+            check_reload_config(raw)
         if (raw ^ history["words"][str(p)]) & (0x07fc if p == 1 else 0xffff):
             mismatch |= 1 << p
     integer(reply, "guard_at", 0, U32_MAX)

@@ -515,9 +515,33 @@ class RebootRecoveryTests(unittest.TestCase):
             await session._bounded(session._request, "xfer")
             persisted = []
 
+            if fault == "lost_before_reboot":
+                request = session._request
+                cycles = 0
+
+                async def fail_then_replace(command, *args):
+                    nonlocal cycles
+                    reply = await request(command, *args)
+                    if command == "cycle":
+                        cycles += 1
+                        self.assertEqual(cycles, 1)
+                        reply.terminal["status"] = "CONFIG_MISMATCH"
+                    if command == "dump" and cycles:
+                        row = next(r for r in reply.rows if r["reg"] == "EEPROM1")
+                        row["raw"] = str(int(row["raw"]) ^ 1)
+                    return reply
+
+                session._request = fail_then_replace
+
             async def reconnect():
+                if fault == "lost_before_reboot":
+                    self.fail("failed setter must prevent reboot")
                 if fault == "no_port":
                     raise OSError("the serial port did not return after the reboot")
+                if fault in ("unrelated", "lost_cycle"):
+                    change = ("avg", "1") if fault == "unrelated" else ("cycle", "4")
+                    changed = await session._bounded(session._request, *change)
+                    self.assertEqual(changed.terminal["status"], "OK")
                 # Emulate the lost MCU state on the same pipes: bound-only with default settings.
                 for command in () if fault == "same_boot" else (("end",), ("bind", "TMP117", "0x48")):
                     reply = await session._bounded(session._request, *command)
@@ -551,6 +575,21 @@ class RebootRecoveryTests(unittest.TestCase):
         result, _ = asyncio.run(self.recover("changed"))
         self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "FAIL"), result)
         self.assertIn("bound-only", result["restoration_error"])
+
+    def test_continuity_lost_restoring_before_reboot(self):
+        result, _ = asyncio.run(self.recover("lost_before_reboot"))
+        self.assertIn("CONFIG_MISMATCH", result["primary_error"])
+        self.assertIn("EEPROM", result["restoration_error"])
+        self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"))
+        self.assertTrue(result["continuity_lost"])
+
+    def test_reboot_blocks_unexplained_changes(self):
+        result, _ = asyncio.run(self.recover("unrelated"))
+        self.assertTrue(result["continuity_lost"])
+        self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "BLOCKED"))
+        self.assertNotIn("begin_write_attempts", result["reboot"])
+        result, _ = asyncio.run(self.recover("lost_cycle"))
+        self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "PASS"))
 
     def test_missing_reboot_is_restored_in_the_same_boot(self):
         # The reset command left the MCU running: the old boot answers and restores the cycle.

@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../common/CliConsole.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -12,7 +14,7 @@ inline constexpr std::size_t consoleChunk = 64;
 template<class SerialPort>
 std::size_t readBytes(SerialPort& port, std::uint8_t* out, std::size_t capacity) {
   std::size_t used = 0;
-  if (!out) return used;
+  if (!out || !capacity) return used;
   while (used < std::min(capacity, consoleChunk)) {
     const int available = port.available();
     if (available < 0) return SIZE_MAX;
@@ -21,7 +23,8 @@ std::size_t readBytes(SerialPort& port, std::uint8_t* out, std::size_t capacity)
     if (value < 0) return SIZE_MAX;
     out[used++] = static_cast<std::uint8_t>(value);
   }
-  return used;
+  const int queued = port.available();
+  return queued < 0 ? SIZE_MAX : tmp11x_cli::checkedUsbRead(used, static_cast<std::size_t>(queued));
 }
 
 template<class SerialPort>

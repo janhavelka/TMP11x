@@ -651,6 +651,7 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
             (2, 4, "EEPROM_UNSAFE", 0xc000),
             (2, 4, "MEASUREMENT_NOT_READY", 0x4000),
             (3, 1, "MEASUREMENT_NOT_READY", 0x1100),
+            (3, 1, "INVALID_CONFIG", 0x0d00),  # MOD=11 contradicts the reload witness.
             (9, 8, "OPERATION_TIMEOUT", 0x4444),
         ):
             with self.subTest(n=n, pointer=pointer, status=status):
@@ -676,6 +677,7 @@ class CorrelationTests(unittest.IsolatedAsyncioTestCase):
             (2, b"raw=279", b"raw=4375"), (3, b"raw=0", b"raw=16384"), (3, b"raw=0", b"raw=32768"),
             (3, b"at=10", b"at=8"), (6, b"at=16", b"at=13"),
             (3, b"startup_proven=1", b"startup_proven=0"), (4, b"raw=256", b"raw=4352"),
+            (4, b"raw=256", b"raw=3328"),
             (4, b"cleared=57344", b"cleared=0"), (4, b"at=12", b"at=null"),
             (6, b"generation=0", b"generation=1"), (7, b"trust=UNKNOWN", b"trust=VERIFIED"),
             (9, b"OFFSET", b"EEPROM3"), (10, b"ptr=8", b"ptr=7"),

@@ -176,6 +176,15 @@ void scratchFrames() {
 void sessionFrames() {
   using TMP11x::Model;
   Fixture disabled;
+  for (bool reset : {false, true}) {
+    const tmp11x_example::BusFrames program{reset, false, false, false, true};
+    Fixture::Bus zero(disabled.sdk, timing::Chip::s3, 100000, 0, program);
+    CHECK(!zero.freshSession(100000, 0, reset));
+    Fixture f(program, 100000);
+    CHECK(f.bus.freshSession(100000, 73, reset));
+    CHECK(!f.bus.freshSession(100000, 74, reset));
+    CHECK(!f.bus.freshSession(100000, 73, !reset));
+  }
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
     Fixture f({false, false, false, false, true});
     const auto c = f.config(0x49, model);
@@ -186,6 +195,18 @@ void sessionFrames() {
     CHECK(!f.sdk.selectCalls && !disabled.sdk.selectCalls);
     CHECK(adapter_test::sessionFrames(c));
     CHECK(f.bus.snapshot().dataWrites == 8);
+  }
+}
+
+void bootSession() {
+  for (std::uint64_t value : {UINT64_C(0), UINT64_C(0x1234567800000025)}) {
+    std::uint64_t session = 123;
+    unsigned calls = 0;
+    const bool ready = demo::startSession(session, [&](void* out, std::size_t size) {
+      CHECK(++calls == 1 && size == sizeof(value));
+      *static_cast<std::uint64_t*>(out) = value;
+    });
+    CHECK(calls == 1 && ready == (value != 0) && session == value);
   }
 }
 
@@ -406,13 +427,20 @@ void fixedObservation() {
 void consolePackets() {
   struct Port {
     int result = 5;
-    std::size_t requested{};
+    std::size_t requested{}, queued{};
+    std::size_t available() const { return queued; }
     int read(std::uint8_t*, std::size_t n) { requested = n; return result; }
     int write(const char*, std::size_t n) { requested = n; return result; }
   } port;
   demo::Console<Port> console(port);
   std::array<std::uint8_t, 100> bytes{};
   CHECK(console.readBytes(bytes.data(), bytes.size()) == 5 && port.requested == 64);
+  demo::Console<Port, true> s3(port);
+  port.queued = 443;
+  CHECK(s3.readBytes(bytes.data(), bytes.size()) == 5);
+  port.queued = 444;
+  CHECK(s3.readBytes(bytes.data(), bytes.size()) == SIZE_MAX);
+  CHECK(console.readBytes(bytes.data(), bytes.size()) == 5);  // S2 uses ROM CDC.
   char out[90]{};
   CHECK(console.writeBytes(out, sizeof(out)) == 5 && port.requested == 64);
   port.result = 0;
@@ -428,6 +456,7 @@ int main() {
   timeoutBoundaries();
   registerPolicy();
   scratchFrames();
+  bootSession();
   sessionFrames();
   optionalFrames();
   receiveFailures();

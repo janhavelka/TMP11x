@@ -100,14 +100,14 @@ extern "C" void app_main() {
   }
   // The main task installs the IRQ on CPU0 and serializes all route and sensor
   // operations. Handles and SDK staging remain alive through any late interrupt.
+  std::uint64_t session{};
+  if (!tmp11x_idf::startSession(session, esp_fill_random)) return;
   static Hardware hardware;
   const auto opened = hardware.open();
   if (opened != ESP_OK) {
     std::printf("I2C setup failed: %s (%d)\n", esp_err_to_name(opened), int(opened));
     return;
   }
-  std::uint64_t session{};
-  esp_fill_random(&session, sizeof(session));
   static tmp11x_shared::SharedBus<Hardware> bus(hardware, board.muxAddress, session, enabledFrames);
   static tmp11x_shared::Consumer<Hardware> consumer(bus, board.first, board.second);
   if (consumer.bind() && consumer.start()) {

@@ -4,6 +4,15 @@
 
 namespace tmp11x_cli {
 
+// USB Serial/JTAG can silently drop a packet (or its suffix) on overflow.
+// As the only reader, count the bytes just drained plus those still queued.
+// If another 64-byte packet might not have fit, retire the stream before
+// feeding anything from this read. Leave room for a full 256-byte line and CRLF.
+inline constexpr std::size_t usbRxCapacity = 512;
+inline std::size_t checkedUsbRead(std::size_t drained, std::size_t queued) {
+  return drained <= 64 && queued <= usbRxCapacity - 64 - drained ? drained : SIZE_MAX;
+}
+
 // Both USB backends retain the unconsumed input suffix across partial writes
 // and service the owner even when the host stops receiving.
 class CliConsole {

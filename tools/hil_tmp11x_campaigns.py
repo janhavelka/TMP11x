@@ -16,7 +16,7 @@ from hil_tmp11x_observations import TMP116_MODELS, TRANSPORT_ERRORS, expect
 from hil_tmp11x_polling import nominal_cycle_ms
 from hil_tmp11x_power_on import check_power_on
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, U64_MAX, integer
-from hil_tmp11x_restoration import shadows, state
+from hil_tmp11x_restoration import state
 from hil_tmp11x_trace import conversion_criterion_us
 from hil_tmp11x_trace_plan import ABORT_CONFIG_POLLS
 from hil_tmp11x_trace_capture import capture_trace
@@ -543,8 +543,6 @@ class MarkerTrial(Trial):
         live = {row["reg"]: int(row["raw"]) for row in baseline["dump"]}
         for row in capture.rows:
             # Compare stable CONFIG bits. Flags can clear on reads and MOD=10 aliases continuous.
-            if row["reg"] == "CONFIG" and int(row["raw"]) & 0x0c00 == 0x0c00:
-                raise NotRun("one-shot MOD is not a restorable power-on profile")
             mask = 0x07fc if row["reg"] == "CONFIG" else 0xffff
             if (live[row["reg"]] ^ int(row["raw"])) & mask:
                 raise NotRun("witness and live preimage differ at " + row["reg"])
@@ -572,8 +570,6 @@ class MarkerTrial(Trial):
 
     async def checked_snapshot(self, *, ended=False):
         current = await self.snapshot()
-        if shadows(current) != shadows(self.baseline):
-            raise ContinuityLost("EEPROM shadow words changed during reset-marker")
         for row in current["dump"]:
             expect(row, startup_proven=int(not ended), trust=current["trust"])
         return current
@@ -1053,7 +1049,6 @@ async def run_reboot_recovery(session, reconnect, persist_baseline, verify_scope
             result.update(primary="BLOCKED", primary_error=str(error) or type(error).__name__)
             return result
         return await _restore_in_boot(trial, error)
-    shadows = {row["reg"]: row["raw"] for row in baseline["dump"] if row["reg"].startswith("EEPROM")}
     trial.restoring = True
     retention = None
     try:
@@ -1080,13 +1075,13 @@ async def run_reboot_recovery(session, reconnect, persist_baseline, verify_scope
         seen = await after.snapshot()
         evidence.update(new_boot=fresh.session != session.session, hardware_after_reboot=seen["hardware"],
                         initialized_after_reboot=seen["initialized"], trust_after_reboot=seen["trust"])
-        if {row["reg"]: row["raw"] for row in seen["dump"] if row["reg"].startswith("EEPROM")} != shadows:
-            raise ContinuityLost("EEPROM words changed: not the same unit")
         if seen["initialized"] or seen["trust"] != "UNKNOWN" or seen["desired"] != baseline["desired"]:
             raise TrialFailure("the new boot did not start bound-only with the default desired profile")
         retention = seen["hardware"] == dict(baseline["hardware"], cycle=code)
         result["primary"] = "PASS" if retention else "FAIL"
         if not retention:
+            if seen["hardware"] != baseline["hardware"]:
+                raise ContinuityLost("unexplained profile change across controller reboot")
             result["primary_error"] = "the sensor did not keep its volatile setting across the MCU reboot"
         response = await after.mutate("begin", needs_write=seen["hardware"] != baseline["hardware"])
         evidence["begin_write_attempts"] = int(response["write_attempts"])
@@ -1111,11 +1106,14 @@ async def _restore_in_boot(trial, error):
     """A failure before the reboot is restored in the same boot like any campaign."""
     result = trial.result
     result.update(primary="FAIL", primary_error=str(error) or type(error).__name__)
-    if isinstance(error, (ContinuityLost, ProtocolError, OSError)):
+    if isinstance(error, (ContinuityLost, ProtocolError, asyncio.TimeoutError, OSError)):
         result.update(restoration="BLOCKED", continuity_lost=True)
         return result
     try:
         await trial.restore()
-    except (ContinuityLost, ProtocolError, asyncio.TimeoutError, OSError, TrialFailure, ValueError) as failure:
+    except (ContinuityLost, ProtocolError, asyncio.TimeoutError, OSError) as failure:
+        result.update(restoration="BLOCKED", restoration_error=str(failure) or type(failure).__name__,
+                      continuity_lost=True)
+    except ValueError as failure:
         result.update(restoration="FAIL", restoration_error=str(failure))
     return result

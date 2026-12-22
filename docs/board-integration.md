@@ -75,6 +75,11 @@ where the table shows “Family limits.”
 | TMP119 | −55 to +125 °C | Family limits | 0.15 °C |
 | TMP119 | −55 to +150 °C | Family limits | 0.20 °C |
 
+Use the TMP117M electrical table in SNOSD82D p. 6. The comparison in
+SNIS236 p. 4 lists 0.10 °C maximum across 0–45 °C for this grade,
+yet lists 0.15 °C at 0 °C. Only the exact-part table above sets the
+limits used here. Reading a compatible ID cannot establish the grade.
+
 The signed 16-bit TEMP encoding has a step of 1/128 °C (0.0078125 °C) and a
 numeric span of −256 to +255.9921875 °C. The power-up word `0x8000` represents
 the initial sentinel until the first conversion result. The encoding describes

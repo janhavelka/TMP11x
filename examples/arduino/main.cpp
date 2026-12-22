@@ -197,6 +197,7 @@ void setup() {
       });
 #else
 #if ARDUINO_USB_MODE
+  if (Serial.setRxBufferSize(tmp11x_cli::usbRxCapacity) != tmp11x_cli::usbRxCapacity) return;
   Serial.begin(115200);
   Serial.setTxTimeoutMs(0);
 #else
@@ -242,7 +243,6 @@ void loop() {
   // runProgram returned. Never reopen the controller or fall back to Serial.
   delay(1000);
 #else
-  if (cli) console.turn(*cli, port);
-  else delay(1000);
+  if (!cli || !console.turn(*cli, port)) delay(1000);
 #endif
 }

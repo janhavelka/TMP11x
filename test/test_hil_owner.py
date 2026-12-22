@@ -17,7 +17,7 @@ import hil_tmp11x_budget as budget
 import hil_tmp11x_program as program
 import hil_tmp11x_runner as runner
 import hil_tmp11x_serial as hil
-from hil_tmp11x_owner import Owner
+from hil_tmp11x_owner import Owner, _check_release
 from hil_tmp11x_protocol import checksum
 
 
@@ -252,6 +252,16 @@ class DirectOwner(unittest.TestCase):
         self.owner.acknowledge(reply, self.journal)
         self.assertEqual(Owner(self.path, self.grant()).generation, 4)
         visit = self.record()["visits"][0]
+        # An issued CONFIG needs a plausible reload in addition to matching stored bits.
+        issued_config = deepcopy(visit)
+        step = issued_config["log"]["program"][-1]
+        history = issued_config["journal"]["program"]["terminal"]
+        history["issued"] |= 2
+        history["words"]["1"] = 0x0620
+        valid = dict(reply, checked="262", readback_1="1568")
+        _check_release(valid, step, "program", issued_config, protected=False)
+        with self.assertRaisesRegex(ValueError, "one-shot"):
+            _check_release(dict(valid, readback_1="3616"), step, "program", issued_config, protected=False)
         before = visit["before"]
         after = {**before, "2": 1200, "8": 42330}
         updated = deepcopy(self.journal)

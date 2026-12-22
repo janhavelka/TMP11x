@@ -4,6 +4,7 @@ import asyncio
 
 from hil_tmp11x_observations import check_config, check_identity, check_scan
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
+from hil_tmp11x_restoration import shadows
 
 SETTINGS = ("mode", "cycle", "avg_code", "alert_mode", "polarity", "pin", "low_counts", "high_counts")
 AVERAGING = ("1", "8", "32", "64")
@@ -141,6 +142,13 @@ class Trial:
     async def snapshot(self, *, after_shot=False):
         self.scope()
         dump = await self.request("dump")
+        # Even a failed or busy scan can contradict continuity. Check every
+        # returned EEPROM word before a profile error could trigger replay.
+        if self.baseline is not None:
+            saved = shadows(self.baseline)
+            for row in dump.rows:
+                if row.get("reg") in saved and row.get("raw") != saved[row["reg"]]:
+                    raise ContinuityLost("EEPROM snapshot changed during trial")
         successful(dump)
         profile = _profile(dump, self.session.expected.model, self.identity, after_shot or self.shot,
                            protocol=self.session.expected.protocol)

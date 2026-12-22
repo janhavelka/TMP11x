@@ -57,7 +57,11 @@ Status TMP11x::readPowerOnImage(ReloadEvidence reload, RegisterSnapshot& out) {
       observed = evidence.observeRegister(pointer, raw, transfer, nullptr, ConfigReadSource::POWER_ON_IMAGE, status.ok());
       if (pointer == command::config && transfer.status.ok()) {
         clearMask = _live.config->readClearMask;
-        if (raw & command::configBusy) observed = Status::Error(Err::MEASUREMENT_NOT_READY, "EEPROM busy");
+        if (raw & command::configBusy) {
+          observed = Status::Error(Err::MEASUREMENT_NOT_READY, "EEPROM busy");
+        } else if (_live.config->mode == ObservedMode::ONE_SHOT) {
+          observed = Status::Error(Err::INVALID_CONFIG, "One-shot mode contradicts unchanged power-on image");
+        }
       }
     }
     if (transfer.status.ok()) {

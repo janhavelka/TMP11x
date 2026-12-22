@@ -1,5 +1,7 @@
 #pragma once
 
+#include "../../../common/CliConsole.h"
+
 #include <algorithm>
 #include <cstddef>
 #include <cstdint>
@@ -8,13 +10,15 @@ namespace tmp11x_idf {
 
 // One nonblocking endpoint call, at most one packet. The caller retains the
 // unaccepted suffix.
-template<class Port>
+template<class Port, bool checkRxQueue = false>
 class Console {
  public:
   explicit Console(Port& port) : port_(port) {}
   std::size_t readBytes(std::uint8_t* out, std::size_t capacity) {
     if (!out || !capacity) return 0;
-    return progress(port_.read(out, std::min(capacity, packet)));
+    const auto count = progress(port_.read(out, std::min(capacity, packet)));
+    if constexpr (checkRxQueue) return tmp11x_cli::checkedUsbRead(count, port_.available());
+    else return count;
   }
   std::size_t writeBytes(const char* data, std::size_t size) {
     if (!data || !size) return 0;
