@@ -11,6 +11,11 @@ struct IdentityResult {
   Status status;
   TransferResult transfer;
   bool revisionChanged = false;  // A different compatible revision breaks target continuity.
+
+  Status sameTargetStatus() const noexcept {
+    if (!status.ok()) return status;  // Keep a late completion or family mismatch.
+    return revisionChanged ? Status::Error(Err::INVALID_CONFIG, "Target revision changed") : status;
+  }
 };
 
 // Interpret a complete DEVICE_ID word, retaining its raw bits even on family mismatch.

@@ -35,8 +35,8 @@ Status TMP11x::readPowerOnImage(ReloadEvidence reload, RegisterSnapshot& out) {
     out.words[out.wordCount++] = {_identity, command::deviceId, _identity.raw, id.transfer.completedMs,
                                   0, _live.trust, _live.startupReady, _live.profileGeneration};
   }
-  if (!id.status.ok()) return id.status;
-  if (id.revisionChanged) return Status::Error(Err::INVALID_CONFIG, "Target revision changed");
+  const auto identity = id.sameTargetStatus();
+  if (!identity.ok()) return identity;
 
   // Each pointer gets exactly one read. A BUSY response ends this capture.
   constexpr std::uint8_t pointers[] = {command::eepromUnlock, command::config, command::highLimit,

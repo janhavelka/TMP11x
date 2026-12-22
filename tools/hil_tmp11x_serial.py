@@ -1260,8 +1260,8 @@ def validate_run(args):
         count = getattr(args, key)
         if count is not None and not 1 <= count <= 1_000_000:
             raise Blocked(f"--{key.replace('_', '-')} must be 1 through 1000000")
-    if not math.isfinite(args.soak_snapshot_s) or args.soak_snapshot_s < 1:
-        raise Blocked("--soak-snapshot-s must be finite and at least one second")
+    if not math.isfinite(args.soak_snapshot_s * 1000) or args.soak_snapshot_s < 1:
+        raise Blocked("--soak-snapshot-s must be at least one second and finite in milliseconds")
     if args.soak_poll_ms is not None and not (math.isfinite(args.soak_poll_ms) and 0 <= args.soak_poll_ms <= 1000):
         raise Blocked("--soak-poll-ms must be 0 through 1000")
     if not 1 <= args.soak_interval_ms <= 0x7fffffff or not 1 <= args.soak_window <= 65535:
@@ -1498,7 +1498,7 @@ def execute(args):
         return 0
     required = ("grant", "fixture", "port", "baud", "model", "address", "route", "peers", "package", "supply",
                 "add0", "alert", "bus_hz", "library", "firmware", "build", "target", "image", "timeout", "output")
-    if args.scratch_write or marker:
+    if args.scratch_write or marker or args.physical_unit is not None:
         required += ("physical_unit",)
     missing = [key for key in required if getattr(args, key) is None or getattr(args, key) == ""]
     if missing:
@@ -1514,7 +1514,7 @@ def execute(args):
     group = now.date().isoformat() + "-" + slug
     run = args.output.resolve() / group / run_id
     archive = ROOT / "docs/hil"
-    unit = {name: getattr(args, name) for name in restoration.UNIT_FIELDS}
+    unit = restoration.selected_unit(vars(args))
 
     def check_hold():
         if not mutating(args):

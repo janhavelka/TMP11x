@@ -1,12 +1,16 @@
 """Witnessed THIGH marker, addressed reset and restoration through a compiled CLI pipe."""
 
 import asyncio
+import contextlib
 from dataclasses import asdict
+from datetime import datetime, timedelta
+import io
 import json
 from pathlib import Path
 import sys
 import tempfile
 import unittest
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "tools"))
@@ -16,9 +20,85 @@ from hil_tmp11x_protocol import ProtocolError, U32_MAX
 from hil_tmp11x_restoration import Disposition, state
 from hil_tmp11x_runner import compiled_fixture
 from hil_tmp11x_trial import _profile
+from test_hil_serial import FakePort, FIELDS, MARKER, MARKER_SCOPE, SerialSetup, grant, hil
 
 LIBRARY = json.loads((ROOT / "library.json").read_text())["version"]
 OBSERVATIONS = {"version", "bus", "xfer", "identity", "dump", "settings", "health"}
+
+
+class MarkerUnitTests(SerialSetup):
+    def setUp(self):
+        super().setUp()
+        self.install_v2("volatile-cycle", "addressed-reset")
+        self.original.write_bytes(grant(MARKER_SCOPE))
+        self.archive = self.root / "docs/hil"
+        self.label = MARKER_SCOPE["physical_unit"]
+        git = patch.object(hil.subprocess, "run")
+        git.start().return_value.stdout = "a" * 40
+        self.addCleanup(git.stop)
+
+        async def interrupt(args, wire, summary, run, verify_scope, *, disposition, held):
+            summary["active_suite"] = "volatile-reset-marker"
+            baseline = {"hardware": {"high_counts": 24576}, "desired": {"high_counts": 24576},
+                        "initialized": 0, "trust": "UNKNOWN", "dump": [{"reg": "EEPROM1", "raw": "100"}],
+                        "marker_counts": 24577}
+            disposition.begin(summary["active_suite"], 1, baseline, 0)
+            raise KeyboardInterrupt
+
+        with patch.object(hil, "open_port", return_value=FakePort([])), patch.object(hil, "run_session", interrupt), \
+                contextlib.redirect_stdout(io.StringIO()):
+            self.assertEqual(hil.main([*self.argv, "--physical-unit", self.label, *MARKER]), 1)
+        path, = self.archive.glob("*/*/restoration.json")
+        self.record = json.loads(path.read_bytes())
+        self.assertEqual(self.record["status"], "OPEN")
+
+    def test_hold_follows_unit_to_another_fixture_before_open(self):
+        moved = dict(MARKER_SCOPE, fixture="other fixture", port="other-port")
+        self.original.write_bytes(grant(moved))
+        args = self.with_options("--fixture", moved["fixture"], "--port", moved["port"],
+                                 "--physical-unit", self.label, *MARKER)
+        with patch.object(hil, "open_port", side_effect=hil.Blocked("unexpected open")) as opened, \
+                contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hil.main(args), 2)
+        opened.assert_not_called()
+        self.assertIn(self.record["baseline_sha256"], json.loads(out.getvalue())["reason"])
+        self.assertEqual(self.record["unit"]["physical_unit"], self.label)
+
+    def test_restore_selection_requires_the_held_unit_before_open(self):
+        digest = self.record["baseline_sha256"]
+        self.original.write_bytes(b"Restore the captured marker baseline on the named fixture.")
+        for label in (None, "another-device", self.label):
+            scope = dict(FIELDS, campaigns="observe,volatile-restore", exclusive=True)
+            review = dict(scope=scope, note="exclusive simulated repair", grant_sha256=hil.digest(self.original),
+                          bus_hz=100000, poll_ready=False, trial_cycle=None, restore_baseline=digest)
+            args = [*self.argv, "--restore-baseline", digest, "--grant-interpretation", str(self.root / "review")]
+            if label:
+                scope["physical_unit"] = review["physical_unit"] = label
+                args.extend(["--physical-unit", label])
+            (self.root / "review").write_text(json.dumps(review))
+            with self.subTest(label=label), contextlib.redirect_stdout(io.StringIO()), \
+                    patch.object(hil, "open_port", side_effect=hil.Blocked("mock open")) as opened:
+                self.assertEqual(hil.main(args), 2)
+                self.assertEqual(opened.call_count, int(label == self.label))
+
+    def test_witness_requires_the_held_unit_even_with_matching_shadows(self):
+        later = datetime.fromisoformat(self.record["opened_utc"]) + timedelta(seconds=1)
+        for label in (None, "another-device", self.label):
+            fixture = dict(FIELDS, address=72)
+            if label:
+                fixture["physical_unit"] = label
+            path = self.archive / "2026-12-22-fixture" / str(label) / "summary.json"
+            path.parent.mkdir(parents=True)
+            hil.write_json(path, {"utc": later.isoformat(), "fixture": fixture, "trial": {
+                "restoration": "PASS", "restoration_readback": self.record["baseline"]}})
+            digest = hil.digest(path)
+            hil.write_json(path.with_name("manifest.json"), {"sha256": {"summary.json": digest}})
+            with self.subTest(label=label):
+                if label == self.label:
+                    hil.restoration.verify_witness(self.archive, digest, self.record)
+                else:
+                    with self.assertRaises(ValueError):
+                        hil.restoration.verify_witness(self.archive, digest, self.record)
 
 
 class ResetMarkerTests(unittest.TestCase):

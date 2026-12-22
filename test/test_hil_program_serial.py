@@ -1450,6 +1450,19 @@ class SerialBoot(SerialFixture):
             self.blocked()  # Repeated challenge.
         self.assertFalse(self.port.sent)
 
+    def test_volatile_hold_follows_program_unit(self):
+        self.args.output = self.root
+        path = self.root / "docs/hil/2026-12-22-first/session/restoration.json"
+        unit = dict(fixture="first", port="previous", physical_unit=UNIT,
+                    model="TMP117", address=75, route="direct", peers="none")
+        baseline = dict(hardware={}, desired={}, initialized=0, trust="UNKNOWN")
+        hil.restoration.Disposition(path, unit, 8).begin("volatile-reset-marker", 1, baseline, 0)
+        with patch.object(hil, "ROOT", self.root):
+            with self.assertRaisesRegex(hil.Blocked, "outstanding volatile restoration"):
+                self.boot()
+        self.assertEqual(self.opens, 0)
+        self.assertFalse(self.port.sent)
+
     def test_wrong_selection_or_archive_before_open(self):
         for change in (dict(ledger=self.root / "missing"), dict(checkpoint=None), dict(mode="serial"),
                        dict(confirm_nonvolatile=False), dict(acknowledge_traceability_loss=False),

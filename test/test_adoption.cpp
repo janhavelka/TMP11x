@@ -436,6 +436,65 @@ void failedJobs(Model model) {
   }
 }
 
+void changedRevision(Model model) {
+  if (model == Model::TMP116 || model == Model::TMP116N) return;
+  for (const auto kind : {OperationKind::ADOPT, OperationKind::INITIALIZE,
+                          OperationKind::CONFIGURE, OperationKind::RECOVER}) {
+    for (bool job : {false, true}) {
+      Fixture f(model);
+      if (kind == OperationKind::CONFIGURE || kind == OperationKind::RECOVER) {
+        CHECK(f.device.adopt(f.candidate).ok());
+      } else {
+        CHECK(f.device.probe().ok());
+      }
+      const auto before = f.device.getSettingsSnapshot();
+      const auto health = f.device.healthSnapshot();
+      CHECK(f.device.identityInfo().raw == 0x3117);
+      f.bus.trace.clear();
+      f.chip.words[15] = 0x2117;  // Still compatible, but contradicts the previous target.
+      constexpr auto reload = ReloadEvidence::SAME_TARGET_UNCHANGED;
+      Status status;
+      if (kind == OperationKind::ADOPT) {
+        status = job ? f.device.startAdopt(f.candidate, reload, 0, 1000, f.token)
+                     : f.device.adopt(f.candidate, f.evidence, reload);
+      } else if (kind == OperationKind::INITIALIZE) {
+        status = job ? f.device.startInitialize(0, 1000, f.token) : f.device.begin();
+      } else if (kind == OperationKind::CONFIGURE) {
+        status = job ? f.device.startConfigure(f.binding, 0, 1000, f.token) : f.device.configure(f.binding);
+      } else {
+        status = job ? f.device.startRecover(0, 1000, f.token) : f.device.recover();
+      }
+      if (job) {
+        CHECK(status.inProgress());
+        f.trace(0);
+        CHECK(f.device.poll(0, 255).is(Err::INVALID_CONFIG));
+        OperationResult result;
+        CHECK(f.device.takeResult(f.token, result).ok());
+        CHECK(result.kind == kind && result.callbackCount == 1 && !result.writePossible);
+        CHECK(result.lastPhysicalStatus && result.lastPhysicalStatus->ok());
+        CHECK(result.lastRead && result.lastRead->pointer == 15 && result.lastRead->raw == 0x2117);
+        CHECK(result.adoption.has_value() == (kind == OperationKind::ADOPT));
+        if (result.adoption) f.evidence = *result.adoption;
+        status = result.status;
+      }
+      CHECK(status.is(Err::INVALID_CONFIG));
+      f.trace(1);
+      if (kind == OperationKind::ADOPT) {
+        f.unchanged();
+        CHECK(f.evidence.failedPointer == 15 && !f.evidence.config);
+      }
+      const auto id = f.device.identityInfo();
+      CHECK(id.compatible && id.raw == 0x2117 && id.revision == 2);
+      const auto after = f.device.getSettingsSnapshot();
+      CHECK(!f.device.isInitialized() && !after.startupReady && after.trust == ConfigTrust::UNKNOWN);
+      CHECK(!after.config && !after.offset && !after.low && !after.high && !after.readyPending);
+      CHECK(after.desired.mode == before.desired.mode && after.verifiedGeneration == before.verifiedGeneration);
+      CHECK(f.device.healthSnapshot().totalSuccess == health.totalSuccess + 1);
+      CHECK(f.device.healthSnapshot().totalFailures == health.totalFailures);
+    }
+  }
+}
+
 void unresolvedWrite(Model model) {
   enum class Loss { INVALIDATE, PROBE, RECOVER, END };
   for (auto loss : {Loss::INVALIDATE, Loss::PROBE, Loss::RECOVER, Loss::END}) {
@@ -513,6 +572,7 @@ int main() {
     cooperativeMatch(model);
     interruptedJobs(model);
     failedJobs(model);
+    changedRevision(model);
     unresolvedWrite(model);
     pendingReset(model);
   }

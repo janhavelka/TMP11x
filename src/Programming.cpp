@@ -385,8 +385,8 @@ Status ProgramSteps::dispatch(TMP11x& device, std::uint32_t remainingMs) {
         original.identity = device._identity;
         original.identityAtMs = id.transfer.completedMs;
       }
-      if (!id.status.ok()) return id.status;
-      if (id.revisionChanged) return Status::Error(Err::INVALID_CONFIG, "Target revision changed");
+      const auto status = id.sameTargetStatus();
+      if (!status.ok()) return status;
       original.failedPointer.reset();
       phase = (plan.selected & caps.traceabilityMask) ? Phase::ORIGINALS : Phase::GUARD;
       return live.startupReady ? pending : budget.waitForUs(startupWaitUs);

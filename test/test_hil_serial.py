@@ -164,6 +164,7 @@ class SerialTests(SerialSetup):
             ["--soak-ready", "1"], ["--soak-interval-ms", "0"], ["--soak-interval-ms", "2147483648"],
             ["--soak-window", "0"], ["--soak-window", "65536"], ["--soak-poll-ms", "-1"],
             ["--soak-poll-ms", "1001"], ["--soak-snapshot-s", "0.5"], ["--repeat", "0"],
+            ["--poll-ready", "--soak-ready", "1", "--soak-snapshot-s", "1e308"],
             ["--repeat", "2"], ["--campaign", "mode", "--repeat", "1001"], ["--baud", "0"],
             ["--bus-hz", "0"], ["--bus-hz", "400001"], ["--timeout", "0"],
             ["--expect-absent", "--campaign", "jobs"], ["--expect-absent", "--soak-watch", "1"],

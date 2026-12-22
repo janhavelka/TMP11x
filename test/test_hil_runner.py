@@ -1492,6 +1492,36 @@ class SoakTests(unittest.IsolatedAsyncioTestCase):
         result, _ = await self.soak(ScriptedSoakDevice(dropped={4}), 8, max_missed_fraction=0.05)
         self.assertEqual(result["failure"], "1 unobserved READY indications exceed 5%")
 
+    async def test_late_first_ready_cannot_pass_a_one_sample_soak(self):
+        device = ScriptedSoakDevice(dropped={1, 2, 3})
+        result, rows = await self.soak(device, 1, poll_ms=1000)
+        self.assertFalse(result["ok"])
+        self.assertEqual(result["failure"], "READY not observed within 3.5 nominal cycles")
+        self.assertEqual((rows, result["samples"], device.reads), ([], 0, 5))  # Initial CONFIG and four polls, no TEMP.
+
+    async def test_soak_wait_across_ready_to_temp_tick_wrap(self):
+        waits = []
+
+        class WrappedClock(ScriptedSoakDevice):
+            async def _request(self, name):
+                reply = await super()._request(name)
+                # READY at 1020 ms, then TEMP at 1022 ms straddle the firmware clock wrap.
+                reply.terminal["at"] = str((self.clock - 1021) & U32_MAX)
+                return reply
+
+            async def sleep(self, seconds):
+                if seconds > 1:
+                    raise AssertionError(f"wait exceeds a conversion cycle: {seconds} s")
+                if seconds != 0.125:
+                    waits.append(seconds)
+                await super().sleep(seconds)
+
+        result, rows = await self.soak(WrappedClock(), 2, poll_ms=125)
+        self.assertTrue(result["ok"], result.get("failure"))
+        self.assertEqual((rows[0]["ready_at"], rows[0]["temp_at"]), (U32_MAX, 1))
+        # One inter-sample wait. 1000 ms minus the 520 ms poll margin and 2 ms TEMP read.
+        self.assertEqual(waits, [0.478])
+
     async def test_late_host_wait_is_not_attributed_to_the_sensor(self):
         # The wait after the second sample overruns past the next conversion: one indication unread.
         result, rows = await self.soak(ScriptedSoakDevice(stall=(2, 1100)), 6, max_missed_fraction=0.2)

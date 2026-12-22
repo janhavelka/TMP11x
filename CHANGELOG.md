@@ -11,6 +11,10 @@ no EEPROM programming or bus-wide commands.
 
 ### Driver and integration
 
+- Initialization, configuration, recovery and adoption on a retained
+  binding now stop at DEVICE_ID if a compatible revision changes.
+  Addressed reset stops verification at that same check. Inspect
+  the new raw ID and confirm the route before further writes.
 - The native example now supplies simulated I²C callbacks and checks
   stored and fresh measurements on every model. Separate clients exercise
   public calls and two routed devices against the extracted package and
@@ -80,6 +84,9 @@ no EEPROM programming or bus-wide commands.
 
 ### Firmware, CLI and hardware test runner
 
+- The runner retains the physical unit label across restoration checks
+  and fixture moves. READY soaks reject late first indications and
+  handle a clock wrap between CONFIG and TEMP.
 - Added v2 typed profile checks, event consumption, retained pointer
   invalidation and a passive job wait hint. The stock runner exercises
   all six models on compiled pipes, checks dry-run limits and supports

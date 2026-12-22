@@ -245,10 +245,10 @@ void exercise(Model model) {
 }  // namespace
 
 int main() {
-  const auto* version = TMP11x::version();
-  CHECK(version && std::string_view{version} == TMP11x::VERSION);
-  CHECK(std::string_view{TMP11x::errorName(TMP11x::Err::EEPROM_UNSAFE)} == "EEPROM_UNSAFE");
-  using TMP11x::Model;
+  const auto* version = ::TMP11x::version();
+  CHECK(version && std::string_view{version} == ::TMP11x::VERSION);
+  CHECK(std::string_view{::TMP11x::errorName(::TMP11x::Err::EEPROM_UNSAFE)} == "EEPROM_UNSAFE");
+  using ::TMP11x::Model;
   for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
                            Model::TMP117M, Model::TMP117N, Model::TMP119}) exercise(model);
   std::puts("public routes OK");

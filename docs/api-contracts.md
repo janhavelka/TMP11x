@@ -905,6 +905,17 @@ detail. [Cooperative owner operations](owner-operations.md).
 
 ## Startup, apply and reset
 
+On a retained binding, a new compatible ID with a different revision
+contradicts continuity. Initialization, recovery, configuration and adoption
+(including jobs) return `INVALID_CONFIG` immediately after a timely ID read.
+The new raw ID remains available, live proof is lost and the desired profile
+is retained. Adoption reports failed pointer 0x0F and cannot attest to
+defaults. During `reset()` the identity check comes **after** the command.
+A changed revision stops further verification. Late reads still report the
+deadline failure. Check the physical target and route before proceeding.
+An explicit new binding starts a new identity history. Equal revisions
+cannot establish that the same device is present.
+
 1. Validate locally. Begin/recover and configuration replay read compatible ID
    before dependent access. If startup proof is missing in begin/recover,
    timestamp that operation's first successful compatible read at completion

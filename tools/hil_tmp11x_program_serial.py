@@ -116,7 +116,7 @@ async def _admitted(args, transcript, *, mode="program-boot", record=None):
     def check_hold():
         if getattr(args, "output", None) is None:
             return
-        unit = {name: getattr(args, name) for name in serial.restoration.UNIT_FIELDS}
+        unit = serial.restoration.selected_unit(vars(args))
         if serial.restoration.outstanding(serial.ROOT / "docs/hil", args.output.resolve(), unit,
                                           serial.fixture_slug(args.fixture)):
             raise serial.Blocked("outstanding volatile restoration for PROGRAM fixture")

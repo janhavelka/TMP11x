@@ -511,6 +511,9 @@ Status verifyGeneralCallIdle(TMP11x* const* aliases, std::size_t count);
 /// Keep the instance at a stable address and its borrowed resources alive while bound.
 /// While an operation or its result owns this instance, unrelated I2C, bind, begin,
 /// end, unbind and invalidateDeviceState return BUSY with zero transfers.
+/// With a retained binding, a changed compatible revision during initialization,
+/// configuration, recovery or adoption stops at DEVICE_ID with INVALID_CONFIG.
+/// Check the unit and route before retrying. Matching bits cannot prove continuity.
 class TMP11x {
  public:
   TMP11x() = default;  ///< Construct an unbound device without invoking any hooks.
@@ -636,6 +639,8 @@ class TMP11x {
   /// TMP116/N returns UNSUPPORTED before I2C. Under stable power and exclusive ownership,
   /// check EEPROM lock/busy, issue the command, wait at least 2 ms, read compatible ID,
   /// wait the separate 3 ms startup interval, then check lock/busy and read the full profile.
+  /// A changed compatible revision stops verification at DEVICE_ID with INVALID_CONFIG.
+  /// The reset command has already been sent in this case.
   /// Each wait includes one extra clock tick for the unknown completion phase.
   /// One operationTimeoutMs covers the entire call. If the startup wait reaches
   /// the deadline, return OPERATION_TIMEOUT without a post-reset guard read.

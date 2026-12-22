@@ -117,7 +117,7 @@ void ApplySteps::finish(Status status) noexcept {
 }
 
 Status ApplySteps::readIdentityStep() {
-  const auto status = DeviceEvidence{device}.identify(budget).status;
+  const auto status = DeviceEvidence{device}.identify(budget).sameTargetStatus();
   if (adoption && !status.ok()) adoption->failedPointer = command::deviceId;
   if (!status.ok()) return status;
 

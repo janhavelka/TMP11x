@@ -38,8 +38,8 @@ Status TMP11x::writeEepromScratch(std::uint8_t index, std::uint16_t value, Trace
     original.identity = _identity;
     original.identityAtMs = id.transfer.completedMs;
   }
-  if (!id.status.ok()) return id.status;
-  if (id.revisionChanged) return Status::Error(Err::INVALID_CONFIG, "Target revision changed");
+  const auto identity = id.sameTargetStatus();
+  if (!identity.ok()) return identity;
 
   const auto captured = readEepromWords(original, &budget);
   if (!captured.ok()) return captured;

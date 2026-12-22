@@ -129,6 +129,26 @@ void addressedOutcomeAndRecovery(Model model, bool managed, AddressedOutcome out
   CHECK(recovered.trust == ConfigTrust::VERIFIED && recovered.verifiedGeneration > before.verifiedGeneration);
 }
 
+void changedRevisionAfterCommand(Model model) {
+  Fixture f{model, true};
+  const auto health = f.device.healthSnapshot();
+  CHECK(f.device.identityInfo().raw == 0xB117);
+  auto image = f.chip.words;
+  image[15] = 0x2117;  // Same family, different revision, otherwise matching profile.
+  f.scriptReset(image);
+  CHECK(f.device.reset().is(Err::INVALID_CONFIG));
+  CHECK(f.bus.trace.size() == 3 && f.writes() == resetCommand);
+  CHECK(f.bus.trace.front().tx == std::vector<std::uint8_t>{4});
+  CHECK(f.bus.trace.back().tx == std::vector<std::uint8_t>{15});
+  const auto id = f.device.identityInfo();
+  CHECK(id.compatible && id.raw == 0x2117 && id.revision == 2);
+  const auto state = f.device.getSettingsSnapshot();
+  CHECK(!f.device.isInitialized() && !state.startupReady && state.trust == ConfigTrust::UNKNOWN);
+  CHECK(!state.verificationReads && !state.config && !state.offset && !state.high && !state.low);
+  CHECK(f.device.healthSnapshot().totalSuccess == health.totalSuccess + 3);
+  CHECK(f.device.healthSnapshot().totalFailures == health.totalFailures);
+}
+
 void independentCommandAndObservationOutcomes() {
   struct Stop {
     std::size_t callbacks;
@@ -281,6 +301,7 @@ void writesDuringStartup(Model model) {
 
 int main() {
   for (const auto model : {Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    changedRevisionAfterCommand(model);
     for (const bool managed : {false, true}) {
       for (const auto outcome : {AddressedOutcome::UNCHANGED, AddressedOutcome::DIFFERENT_IMAGE,
                                  AddressedOutcome::OFFSET_ONLY}) {

@@ -115,9 +115,6 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
     while result["samples"] < samples:
         ready = None
         while ready is None:
-            if elapsed_ms(reference, last_poll) > give_up:
-                result["failure"] = f"READY not observed within {give_up / cycle:g} nominal cycles"
-                return result
             await sleep(poll_ms / 1000)
             poll = await config()
             if poll is None:
@@ -134,6 +131,9 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
             result["polls"] += 1
             if int(poll["raw"]) & 0x0ffc != stable:
                 raise ProtocolError("CONFIG settings changed during soak")
+            if elapsed_ms(reference, poll) > give_up:
+                result["failure"] = f"READY not observed within {give_up / cycle:g} nominal cycles"
+                return result
             if poll["ready"] == "1":
                 ready = poll
         temp = await request("read")
@@ -142,7 +142,8 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
             return result
         expect(temp, source="REGISTER")
         check_read(temp)
-        if elapsed_ms(ready, temp) >= cycle:
+        read_delay = elapsed_ms(ready, temp)
+        if read_delay >= cycle:
             result["failure"] = "TEMP followed READY by a nominal cycle or longer"
             return result
         counts = int(temp["counts"])
@@ -199,8 +200,8 @@ async def run_ready_soak(session, observation, samples, result, *, check_read, s
             window = result["open_window"] = _window(len(result["windows"]))
             window_start = temp
         # Sleep until shortly before the next expected READY, measured on the device clock.
-        wait = int(ready["at"]) + estimate - guard_ms - int(temp["at"])
-        if wait > 0:
+        wait = estimate - guard_ms - read_delay
+        if result["samples"] < samples and wait > 0:
             await sleep(wait / 1000)
     del result["open_window"]
     missed = result["missed_sensor"] + result["missed_host"]

@@ -31,9 +31,8 @@ Status Reset::identifyAndGuard() {
     if (id.transfer.status.ok()) _unverified->identityAtMs = id.transfer.completedMs;
     else _unverified->failedRead = command::deviceId;
   }
-  if (!id.status.ok()) return id.status;
-  if (_unverified && id.revisionChanged) return Status::Error(Err::INVALID_CONFIG, "Target revision changed");
-  return readGuard(startupWaitUs);
+  const auto status = id.sameTargetStatus();
+  return status.ok() ? readGuard(startupWaitUs) : status;
 }
 
 Status Reset::readCommandInput(std::uint16_t& stableWord) {

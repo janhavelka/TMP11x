@@ -111,6 +111,14 @@ void arbitration(Model model) {
     CHECK(alerts.lastResponse->raw == (participant == &f.peer ? 146 : 145));
     CHECK(!participant->healthSnapshot().totalSuccess && !participant->healthSnapshot().totalFailures);
   }
+  const auto events = h.run("take-events");
+  CHECK(field(events, "status", "OK") && field(events, "alert_loss", "1"));
+  CHECK(field(events, "ara_raw", "145") && field(events, "ara_ok", "1") && field(events, "ara_listed", "1"));
+  CHECK(field(events, "pending_high", "0") && field(events, "pending_low", "0"));
+  const auto empty = h.run("take-events");
+  CHECK(field(empty, "ara_raw", "null") && field(empty, "alert_loss", "0"));
+  CHECK(f.alias.getAlertStatus().lastResponse && f.peer.getAlertStatus().lastResponse);
+  CHECK(f.bus.trace.size() == 3 && f.counts.alertResponses == 3);
   CHECK(!f.counts.generalCalls && !f.counts.dataWrites && !f.counts.reads);
 }
 

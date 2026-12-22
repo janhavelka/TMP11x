@@ -14,6 +14,20 @@ STATE_FIELDS = ("hardware", "desired", "initialized", "trust")
 DISPOSITION = "restoration.json"
 
 
+def selected_unit(fields):
+    """Keep the original route fields and any owner-supplied stable unit label."""
+    unit = {key: fields.get(key) for key in UNIT_FIELDS}
+    if fields.get("physical_unit"):
+        unit["physical_unit"] = fields["physical_unit"]
+    return unit
+
+
+def overlaps(saved, unit):
+    # A fixture or port still requires review even when the owner changes labels.
+    return (saved["fixture"] == unit["fixture"] or saved["port"] == unit["port"]
+            or ("physical_unit" in unit and saved.get("physical_unit") == unit["physical_unit"]))
+
+
 def state(snapshot):
     return {key: snapshot[key] for key in STATE_FIELDS}
 
@@ -93,9 +107,8 @@ def legacy_baselines(directory, unit, slug):
     summary_path = directory / "summary.json"
     raw = summary_path.read_bytes() if summary_path.exists() else None
     summary = json.loads(raw) if raw is not None else {}
-    fixture = summary.get("fixture", {})
-    if not (fixture.get("fixture") == unit["fixture"] or fixture.get("port") == unit["port"]
-            or directory.parent.name[11:] == slug):
+    fixture = selected_unit(summary.get("fixture", {}))
+    if not overlaps(fixture, unit) and directory.parent.name[11:] != slug:
         return
     manifest = directory / "manifest.json"
     hashes = json.loads(manifest.read_bytes())["sha256"] if manifest.exists() else {}
@@ -111,7 +124,7 @@ def legacy_baselines(directory, unit, slug):
                 and outcome.get("restoration") == "PASS" and outcome.get("restoration_readback")
                 and state(outcome["restoration_readback"]) == state(baseline)):
             continue
-        yield {"unit": {k: fixture.get(k) for k in UNIT_FIELDS}, "baseline_sha256": sha,
+        yield {"unit": fixture, "baseline_sha256": sha,
                "baseline": baseline, "suite": key, "status": "OPEN",
                "mask": summary["image"]["address_mask"] if published else None,
                "opened_utc": summary["utc"] if published else None}
@@ -153,7 +166,7 @@ def outstanding(archive, output, unit, slug):
             raw = disposition.read_bytes()
             record = json.loads(raw)
             saved = record["unit"]
-            if saved["fixture"] != unit["fixture"] and saved["port"] != unit["port"]:
+            if not overlaps(saved, unit):
                 continue
             manifest = archived / "manifest.json"
             if manifest.exists() and json.loads(manifest.read_bytes())["sha256"].get(DISPOSITION) != digest(raw):
