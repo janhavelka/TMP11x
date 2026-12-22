@@ -1,10 +1,17 @@
 # Qualification reports
 
+[Stage 78](prompt_78.md) completed the independent scope audit.
+All twelve decisions stand. The [matrix](../feature-coverage.md#stage-78-audit)
+and [owner guide](../owner-operations.md#clock-and-work-by-api) now
+distinguish synchronous state from job state and tracked attempts from
+sensor dispatch. All 90 tests passed locally and on both hosted compilers.
+The [manual COM3 checks](../prompts/START_HERE.md#manual-com3-hil-before-stage-44)
+remain separate from the software verdict.
+
 [Stage 77](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md) verified the no-change outcome. All 90 host
 tests, seven external consumer runs and the separate paired test passed.
 Both archive payloads, installed symbols and executable sizes matched
-[stage 75](../feature-coverage.md#stage-75-comparison). Stage 78 owns
-the independent comparison.
+[stage 75](../feature-coverage.md#stage-75-comparison).
 
 [Stage 76](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md) completed the responsibility inventory.
 All 90 local tests and seven external consumer runs passed. The review
