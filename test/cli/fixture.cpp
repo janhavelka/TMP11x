@@ -176,6 +176,7 @@ int main(int argc, char** argv) {
   std::uint32_t periodUs = 250000;
   bool retainedTemp = false;
   bool defaultsOnReset = false;
+  bool bootDefault = false;
   bool closureProfile = false;
   const char* imageRevision = "host-fixture";
   const char* imageElf = "scripted";
@@ -230,6 +231,10 @@ int main(int argc, char** argv) {
       protocol = argv[i + 1];
       if (protocol == "1" || protocol == "2") continue;
     }
+    if (key == "--boot-default" && !bootDefault && i + 1 < argc && std::string_view(argv[i + 1]) == "1") {
+      bootDefault = true;
+      continue;
+    }
     if ((key == "--image-revision" || key == "--image-elf") && i + 1 < argc) {
       if (key == "--image-revision") imageRevision = argv[i + 1];
       else imageElf = argv[i + 1];
@@ -253,11 +258,12 @@ int main(int argc, char** argv) {
           (key == "--profile" && std::string_view(argv[i + 1]) == "closure" && (closureProfile = true)) ||
           (key == "--reset-image" && std::string_view(argv[i + 1]) == "defaults" && (defaultsOnReset = true)) ||
           (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--protocol 1|2] [--model MODEL] [--retained-temp 1] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] [--reset-image defaults] [--absent 1]\n", stderr);
+      std::fputs("usage: tmp11x_cli_fixture [--session N] [--protocol 1|2] [--model MODEL] [--boot-default 1] [--retained-temp 1] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] [--reset-image defaults] [--absent 1]\n", stderr);
       return 2;
     }
   }
   if (retainedTemp && protocol != "2") return 2;
+  if (bootDefault && (protocol != "2" || TMP11X_CLI_PROGRAM || TMP11X_CLI_HAS_SEGMENT)) return 2;
 #if TMP11X_CLI_PROGRAM
   if (protocol != "2" || retainedTemp || closureProfile || !programMask || !stimulus.empty() || defaultsOnReset) return 2;
 #elif TMP11X_CLI_SEGMENT
@@ -357,6 +363,13 @@ int main(int argc, char** argv) {
   if (!fixture.enableScratch(scratchWord)) return 2;
   fixture.advanceClock = true;
 #endif
+  if (bootDefault) {
+    // Both board entry points bind TMP117 before a caller selects the BOM.
+    // Leave the emulated part and its identity unchanged.
+    auto initial = fixture.config;
+    initial.model = TMP11x::Model::TMP117;
+    if (!fixture.device.bind(initial).ok()) return 2;
+  }
   auto platform = fixture.platform(session);
   if (protocol == "2") platform.protocol = tmp11x_cli::Protocol::V2;
   if (closureProfile) {

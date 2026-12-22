@@ -419,6 +419,12 @@ if(TMP11X_BUILD_TESTS)
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_trial.py" "$<TARGET_FILE:tmp11x_cli_fixture>")
   add_test(NAME hil_runner_campaigns COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_campaigns.py" "$<TARGET_FILE:tmp11x_cli_fixture>")
+  add_test(NAME hil_runner_marker COMMAND "${Python3_EXECUTABLE}" -B
+    "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_marker.py" "$<TARGET_FILE:tmp11x_cli_fixture>")
+  foreach(model TMP116 TMP116N TMP117 TMP117M TMP117N TMP119)
+    add_test(NAME hil_runner_exercise_${model} COMMAND "${Python3_EXECUTABLE}" -B
+      "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_exercise.py" "$<TARGET_FILE:tmp11x_cli_fixture>" "${model}")
+  endforeach()
   add_test(NAME hil_runner_trace_sweep COMMAND "${Python3_EXECUTABLE}" -B
     "${CMAKE_CURRENT_SOURCE_DIR}/test/test_hil_trace_sweep.py" "$<TARGET_FILE:tmp11x_cli_fixture>")
 

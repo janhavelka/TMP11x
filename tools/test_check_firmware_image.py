@@ -161,6 +161,24 @@ class FirmwareImageTests(unittest.TestCase):
         self.assertNotIn("2678f0b8df91e8340822592e52a266807cf7f8b211e69dddaef84118b54ae78b", rows)
         self.assertNotIn("6b540059368555495f102c77b29c7c7fe215f8422ce029a8f74955653172c472", rows)
 
+    def test_reviewed_v2_inventory(self):
+        rows = [r for r in load_inventory(INVENTORY)
+                if r["source"] == "d0cf6e7843fd06c7e351ece95bdab032089ac12c"]
+        # These are the reviewed jobs at this revision, independent of future CI changes.
+        s3 = {"address", "bench", "retained", "dedicated", "program", "program-reset", "broadcast", "ara"}
+        jobs = {("Arduino", "esp32s2"): {"default", "boundary", "bench"},
+                ("Arduino", "esp32s3"): {"default", "boundary"} | s3,
+                ("IDF", "esp32s2"): {"basic", "address"},
+                ("IDF", "esp32s3"): {"basic", "two-address"} | s3}
+        self.assertCountEqual([(r["backend"], r["target"], r["profile"]) for r in rows],
+                              [(*board, profile) for board, profiles in jobs.items() for profile in profiles])
+        for key in ("elf_sha256", "bin_sha256"):
+            self.assertEqual(len({r[key] for r in rows}), 25)
+        for row in rows:
+            verify_build_profile(row, row["backend"], row["profile"], 2)
+            self.assertTrue({"observe", "volatile-cycle", "trace", "addressed-reset", "trigger-only"}
+                            <= set(row["route_classes"]))
+
     def test_historical_settings_are_specific_to_the_linked_image(self):
         for row in load_inventory(INVENTORY):
             if row["backend"] != "Arduino":

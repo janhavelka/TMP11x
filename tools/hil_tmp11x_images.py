@@ -302,7 +302,8 @@ def mutating(args):
 
 
 def selects_reset(args):
-    return getattr(args, "reset_unverified", False) or "reset" in (getattr(args, "campaign", None) or ())
+    return getattr(args, "reset_unverified", False) or any(
+        name in ("reset", "reset-marker") for name in (getattr(args, "campaign", None) or ()))
 
 
 def check_image_routes(args, image):
@@ -311,7 +312,7 @@ def check_image_routes(args, image):
         raise ValueError("PROGRAM requires a separate owner exchange before serial access")
     action = getattr(args, "segment_action", None)
     if action:
-        if (getattr(args, "mode", None) != "serial" or image["protocol"] != 2
+        if (getattr(args, "mode", None) not in ("serial", "dry-run") or image["protocol"] != 2
                 or SEGMENT_PROFILES.get(image.get("profile")) != action or action not in image["route_classes"]
                 or image.get("address_mask") != 8 or image.get("target") != "esp32s3" or image.get("bus_hz") != 100000):
             raise ValueError("no admitted direct segment profile for this action")
@@ -328,7 +329,8 @@ def check_image_routes(args, image):
     if profile_mutation(args) and "volatile-cycle" not in classes:
         raise ValueError("volatile-cycle route is outside the accepted image")
     # Historical verified reset is part of the v1 volatile campaign.
-    if selects_reset(args) and (image["protocol"] != 1 or getattr(args, "reset_unverified", False)):
+    marker = "reset-marker" in (getattr(args, "campaign", None) or ())
+    if selects_reset(args) and (image["protocol"] != 1 or marker or getattr(args, "reset_unverified", False)):
         if image["protocol"] != 2 or "addressed-reset" not in classes:
             raise ValueError("addressed reset requires a protocol 2 image with observe and addressed-reset")
     trigger = getattr(args, "trigger_only", None)

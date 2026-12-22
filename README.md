@@ -105,8 +105,10 @@ word can permanently erase factory traceability.
 Current S2/S3 console builds use [protocol 2](https://github.com/janhavelka/TMP11x/blob/main/docs/cli-protocol.md).
 Send `Q2 0 1 version *fb403649` followed by LF to request the version.
 The host fixture defaults to v1 and accepts `--protocol 2`. The
-[accepted hardware inventory](https://github.com/janhavelka/TMP11x/blob/main/docs/accepted-images.json) contains only
-v1 images, so the runner blocks v2 hardware campaigns.
+[accepted hardware inventory](https://github.com/janhavelka/TMP11x/blob/main/docs/accepted-images.json)
+keeps v1 history and identifies each v2 application by its exact build
+and route classes. Start with the [offline chip recipes](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#offline-chip-recipes).
+Physical use requires independent review, CI and specific fixture authority.
 
 ## Release status
 

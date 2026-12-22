@@ -71,6 +71,11 @@ void ordinaryBoardProfiles() {
   for (auto cmd : {"general-call-reset", "alert-response", "eeprom unlock", "eeprom program",
                    "write 4 32768", "bind TMP117 0x00", "bind TMP117 0x0C"})
     status(h, cmd, "INVALID_PARAM");
+  const auto second = h.run("bind TMP117M 73");
+  CHECK(field(second, "status", "OK") && field(second, "model", "TMP117M") && field(second, "addr", "73"));
+  status(h, "bind TMP117 74", "INVALID_CONFIG");
+  CHECK(field(h.run("addr"), "addr", "73"));
+  status(h, "bind TMP117 72");
   CHECK(h.f.bus.trace.empty());
   status(h, "adopt continuous 0 1 0 0 alert low threshold unmanaged");
   status(h, "read");

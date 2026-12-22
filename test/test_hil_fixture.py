@@ -238,8 +238,10 @@ async def main(executable):
         await asyncio.wait_for(exchange(executable, model, library, protocol=2), 15)
         await asyncio.wait_for(observation_trial(executable, model, library), 15)
         await asyncio.wait_for(observation_trial(executable, model, library, protocol=2), 15)
-    for model, last in (("TMP116N", 9), ("TMP117", 8)):
-        for read_number in range(4, last + 1):
+        # Fail every attempted word, including the first ID and the final dump
+        # word. Only TMP116/N have the additional shadow at 07.
+        last = 19 if model in {"TMP116", "TMP116N"} else 18
+        for read_number in range(1, last + 1):
             await asyncio.wait_for(observation_trial(executable, model, library, read_number, protocol=2), 15)
     for read_number in range(1, 19):
         await asyncio.wait_for(observation_trial(executable, "TMP117", library, short_at=read_number), 15)
@@ -464,7 +466,9 @@ async def observation_trial(executable, model, library, short_at=None, *, protoc
                 assert campaign.eeprom.terminal["failed_ptr"] == str(pointers[short_at - 4])
                 assert campaign.registers is None
             else:
-                assert len(campaign.registers.rows) == short_at - 4 - len(pointers)
+                index = short_at - 4 - len(pointers)
+                assert len(campaign.registers.rows) == index
+                assert campaign.registers.terminal["failed_ptr"] == str([15, 0, 1, 2, 3, 4, 5, 6, 7, 8][index])
         else:
             id_word = "4374" if tmp116 else "279"
             assert campaign.initial["id"] == "null"

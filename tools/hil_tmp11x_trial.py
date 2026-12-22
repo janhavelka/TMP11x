@@ -378,7 +378,7 @@ class Trial:
         if self.mutation_attempted:
             await self.restore()
 
-    async def run(self, primary, precheck=None):
+    async def run(self, primary, precheck=None, *, inspect_remaining=True):
         result = self.result
         if not self.session.session:
             result["primary_error"] = "an open session is required"
@@ -397,7 +397,7 @@ class Trial:
             if self.restoring:
                 result["restoration"] = "BLOCKED" if lost else "FAIL"
                 result["restoration_error"] = message
-                if not lost:
+                if not lost and inspect_remaining:
                     # Record what a partial restoration left, without further writes.
                     try:
                         remaining = await self.snapshot()

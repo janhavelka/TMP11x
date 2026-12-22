@@ -230,7 +230,9 @@ auto reboot(const Harness& previous) {
 void blocked(Harness& h) {
   CHECK(field(h.banner, "restore_status", "EEPROM_UNSAFE") && field(h.banner, "program_blocked", "1"));
   CHECK(field(h.run("caps"), "program", "0"));
-  for (auto cmd : {idle, step, image, "discover", "identity", "job auto 1", "unbind"}) {
+  CHECK(field(h.run("wait-hint"), "state", "FREE"));
+  for (auto cmd : {idle, step, image, "discover", "identity", "job auto 1", "unbind",
+                   "probe", "verify", "read-limits", "read-offset", "take-events", "forget-pointer"}) {
     CHECK(field(h.run(cmd), "status", "EEPROM_UNSAFE"));
   }
   CHECK(h.f.bus.trace.empty());

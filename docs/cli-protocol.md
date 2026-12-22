@@ -6,7 +6,9 @@ The host fixture and the Arduino and native ESP-IDF consoles run the same C++17 
 
 The Python runner uses the admitted image's protocol for bootstrap, later
 commands and reconnects. It checks [v2 image declarations](firmware-cli-handoff.md#protocol-2-receipts)
-before opening the port. All currently admitted images use v1. The Python
+before opening the port. An explicit `--protocol` must match the selected
+application. A dry plan without an image or a protocol-specific route
+leaves the wire version unresolved. The Python
 framing functions default to v1 for existing callers and accept an explicit
 integer `protocol=2` for offline v2 testing.
 
@@ -20,7 +22,7 @@ mismatch without retrying. The v2 session-zero bootstrap for request 1 is
 The shared CLI fixes `Platform::protocol` at construction. New Arduino and
 native ESP-IDF CLI builds use v2. The host fixture defaults to v1 and
 accepts `--protocol 2` before boot. Both versions support the common
-commands below. V2 also offers
+commands below. V2 also offers [typed checks](#implemented-command-grammar),
 [`unique-id`](cli-observations.md#raw-unique-id-words),
 [verify-only adoption](#verify-only-adoption),
 [retained TEMP](#retained-temp), [trigger-only one-shot](#trigger-only-one-shot),

@@ -81,6 +81,8 @@ checks read order, timestamps and the absence of data writes.
 | `cli_golden` | Compare observation, failure and job-result transcripts with literal records. Receive the session header, a request terminal and two correlated watch samples over open stdin/stdout pipes. Fill stdout, hold the admission reply past the deadline and verify the owner completed initialization during the stall. |
 | `hil_runner_unit` | Check [v1 and v2 framing](cli-protocol.md#runner-protocol-selection), boot identity and watermark, correlated rows and terminals, timeout, traffic budget, job evidence and cancellation. Ordinary watch cases interleave a counter reply with samples and reject inconsistent identity, indices, counts, completion or read effects. Run directly with `python -B test/test_hil_runner.py`. |
 | `hil_runner_fixture` | Check six EEPROM maps, a short CONFIG read, job control and finite TEMP watches over the compiled fixture's pipes. Watch trials cover bound-only and initialized reads and early termination on a short transfer. The volatile configuration trial checks cancellation after a data write against the fixture counters. Run directly with `python -B test/test_hil_fixture.py <fixture-executable>`. |
+| `hil_runner_exercise_TMP116`, `hil_runner_exercise_TMP116N`, `hil_runner_exercise_TMP117`, `hil_runner_exercise_TMP117M`, `hil_runner_exercise_TMP117N`, `hil_runner_exercise_TMP119` | Run the [15 finite selections](#offline-chip-recipes) through the v2 runner with each exact BOM. Check refusal before launch on unsupported models. |
+| `hil_runner_marker` | [THIGH reload and restoration](#witnessed-thigh-marker) through the compiled fixture, including interrupted requests, changed witnesses and lost continuity. |
 | `hil_runner_serial` | Check dry-run, automatic grants, original prose and review digests, selected images, bootstrap protocol mismatch, offline v2 observation replay, polling verdicts, short writes, partial RX and retrieval of archived evidence. Run with `python -B test/test_hil_serial.py`. |
 | `hil_runner_trial` | Verify a cycle change and restoration through the compiled fixture, including baseline persistence, failed readback, disconnect and target replacement. Run with `python -B test/test_hil_trial.py <fixture-executable>`. |
 | `hil_runner_campaigns` | Run the volatile campaigns, finite soaks, reboot recovery and polling and trace verdicts on the compiled fixture. |
@@ -137,13 +139,162 @@ checks read order, timestamps and the absence of data writes.
 
 Run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library <linked-version>` to verify the default observation campaign. The runner reads the actual ID, verifies the capabilities of the selected BOM model, decodes CONFIG flags, reads TEMP, then verifies the model-specific EEPROM scan and full register dump. Each command has a following passive counter snapshot. A successful direct-route campaign makes 19 combined word reads for TMP116/N and 18 for the four other models, with zero sensor data writes since boot. A short transfer stops dependent commands and retains the final counters, complete rows and possible read-clear effects. Limits and supported offset in the dump use signed counts of 1/128 °C. All observations are sequential.
 
+### Offline chip recipes
+
+Start with the [host build](#host-suite). These commands talk only to
+compiled fakes. Drop `.exe` where appropriate.
+
+```sh
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture.exe --library 1.0.0 --model TMP117 --protocol 2 observe
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture.exe --library 1.0.0 --model TMP116N --protocol 2 exercise checks
+ctest --test-dir build/host -C Release -R "^hil_runner_(exercise_TMP117|marker)$" --no-tests=error --output-on-failure
+```
+
+Use the second command with one exact BOM and one recipe below.
+Each `exercise` runs in one process with one boot nonce. The preceding
+`observe` is independent. The fixed recipes have no command passthrough
+or serial mode. An exercise starts with an empty slot and a bus-silent
+TMP117 binding at decimal 72 (`--boot-default 1`). It verifies the
+empty history, then binds the selected BOM on that same address and
+verifies zero transfers. Its v2 defaults stimulus reloads `0220`, TLOW
+`8000`, THIGH `6000` and offset zero where available. It supplies
+25 °C conversion inputs, normally every 15,500 µs. It tests control
+flow and evidence handling. Do not derive a period or accuracy claim
+from the stimulus.
+
+The [matrix keys](feature-coverage.md#runner-and-image-key) select the
+recipes. Serial sessions and exercises check `bus` during preflight.
+The ordinary `observe` sequence checks version, counters, ID,
+capabilities, CONFIG, TEMP, mapped shadows and a dump with ID first.
+CONFIG can acknowledge alert and ready flags. TEMP can acknowledge ready.
+`discover` ends after its explicit ID probe, without an observation
+campaign or adoption. All other exercises except `trace-bind` and
+`reset-marker` then adopt
+`continuous 4 8 -32768 24576 alert low threshold unmanaged` with zero
+writes. The marker trial takes its witness first and adopts inside its
+own guard. Never reuse a token or a verified profile across processes.
+
+| Selection after `exercise` | Checks and terminal evidence |
+|---|---|
+| `discover` | Explicitly probe only authorized address 72 and check the single candidate against the selected BOM and raw compatible ID. No data writes. |
+| `cycle` | Change cycle 4 to 2 with `run_cycle_trial`, read back and restore 4. Require the original desired and live profile. |
+| `checks` | Probe, compare health, verify, read TLOW/THIGH and supported offset, take events twice and compare counters. Prime TEMP, forget its pointer and require a refused receive with zero attempts. Invalidate and require NOT_INITIALIZED from verification. Zero data writes throughout. |
+| `jobs` | Read latest, start continuous fresh, step to a wait and inspect `wait-hint`. Cancel, try a stale token, take the cancelled result and reject a duplicate. Then run the [jobs trial](#stage-41-volatile-campaigns-and-finite-soaks), including a managed one-shot and stop after two TEMP samples. |
+| `watch`, `soak-oneshot` | Three samples at 10 ms requested spacing, two windows of 2 and 1. Require three TEMP reads with zero writes or six shot writes plus separate setup and restore. Keep the 0–60 °C and 1 °C step limits. |
+| `mode`, `avg`, `limits`, `offset`, `recover`, `reset` | Run the corresponding [single campaign](#stage-41-volatile-campaigns-and-finite-soaks) once. Include four AVG settings and the abort check for `avg`. Require independent PASS for the requested effect and verified restoration. |
+| `trace-bind`, `trace` | One schedule qualification and one independent capture each. Bind-only uses the unchanged 1 s profile and 125,000 µs inputs. Guarded uses the volatile profile and restores it. Check the captured poll count against the adapter. Keep stage 70 separate. |
+| `reset-marker` | Run the [witnessed marker sequence](#witnessed-thigh-marker) once. The fake supplies the reload and keeps its preimage in the JSON reply. |
+
+TMP116 and TMP116N refuse `offset`, `reset` and `reset-marker` before
+launch. The other four selections exercise each path. The six
+`hil_runner_exercise_` tests use the exact model suffix. Each mutating
+trial saves its baseline before writing, checks counters and reads back
+the restored stable fields and software ownership. A broken or
+unattributed exchange stops the exercise. The fixture is disposable.
+Serial dispositions and per-unit PROGRAM reservations remain persistent.
+
+### Witnessed THIGH marker
+
+First use `exercise reset-marker`. For a separate, offline plan use
+
+```sh
+python -B tools/hil_tmp11x_runner.py dry-run --protocol 2 --model TMP117 --campaign reset-marker --power-on-image witnessed-reload same-target stable-power exclusive no-writes
+```
+
+This is a distinct v2 trial for TMP117/M/N and TMP119. Use an ordinary
+image with `observe`, `volatile-cycle` and `addressed-reset`. Serial
+selection additionally requires a named `--physical-unit`, exclusive
+`observe`, `volatile` and `addressed-reset` authority for that unit and
+the marker and replay writes. A structured grant must include
+`volatile-reset-marker`. Reviewed prose must bind `campaign` to
+`["reset-marker"]`, the physical unit and the five literal witness
+arguments. Run once, alone. Any actual reload before capture needs
+independent authorization and evidence.
+
+1. On a fresh boot with zero transfers, capture ID, lock, CONFIG, THIGH,
+   TLOW and 05–08 before ordinary observations. Check the unchanged
+   bound-only desired and live profile, unmanaged calibration, compatible
+   ID, counters, boot and shadow words. Refuse an ambiguous mode,
+   unlocked or busy EEPROM or a different preimage. Persist the original
+   image, live fields and proposed marker before changing ownership.
+2. Adopt without writing. Set `limits LOW MARKER` with THIGH one count
+   higher, or one lower at 32767 if ordered. Require four attributed
+   writes and full stable readback. Issue one verified addressed reset.
+   Expect `CONFIG_MISMATCH` at 02, affected mask 4, DIRTY and
+   uninitialized with the marker still desired. Require the original
+   witnessed profile including THIGH on readback.
+3. Check identity and readback again. `recover` deliberately replays
+   the marker once (four writes). Verify it, set `limits LOW ORIGINAL`
+   (four writes), verify, then `end` without writing and recheck hardware,
+   ownership, shadows, ID and counters. The fixture sees 13 data writes
+   total. Keep primary and restoration outcomes separate.
+
+Stop on a lost reply, uncertain reset, missing reload or unexpected
+state. Keep the hold open without retry or speculative restoration.
+`hil_runner_marker` checks both successful closure and interrupted
+transitions. `--campaign reset` still tests comparator routing.
+`--reset-unverified` ends at issuance and skips restoration.
+
+### Physical case handoff
+
+Every entry below is **NOT RUN** on hardware in this checkpoint.
+Start with the [offline recipes](#offline-chip-recipes). The
+[physical retest gate](prompts/HANDOFFS.md#physical-retests) and the
+owner's original grant apply independently of image admission. Record
+the exact unit, package, wiring, participants, power and boot evidence,
+qualified direct route and hash pair for every trial. Stop on lost
+continuity, mismatch or ambiguous dispatch. Keep transcript, counters,
+preimages, charges and open holds. Never retry a possible write.
+
+| Stage 64 case | Separate selection, evidence and stopping point |
+|---|---|
+| Stored baseline | After a separately authorized reload, run `--power-on-image witnessed-reload same-target stable-power exclusive no-writes` before any volatile change. Save ID, lock, CONFIG, THIGH, TLOW and 05–08. CONFIG can consume flags. No TEMP in that capture. |
+| Cold and warm adoption | In separate fresh sessions after sensor power cycle and after MCU-only restart, use `--adopt` with the exact observed [live profile](cli-protocol.md#verify-only-adoption). Check unchanged identity, matching stable fields and zero writes. Record the ordinary CONFIG and TEMP read order in each. |
+| Quiescent trigger | Require exclusive observation and volatile permission, independently established quiescence and matching shutdown adoption. Append `--trigger-only quiescent`. After timely ACK check CONFIG once. No completion polling or restoration. |
+| Issuance-only reset | `--reset-unverified` alone requires explicit permission to lose live settings. Check the guard, attempt and passive state. Stop for independent resolution. |
+| Comparator reset | On a qualified baseline, `--campaign reset` tests comparator routing, readback after reset and verified restoration. |
+| THIGH reset | Use [the dedicated marker trial](#witnessed-thigh-marker). All three resets require exclusive observation, volatile and addressed-reset authority on 117/M/N or 119. |
+| Retained TEMP | On `retained` add `--retained-temp` to matching adoption. Compare one ordinary read with one retained receive and check counters. The fixture repeats the pair. No claim of freshness from equality. Stop if pointer ownership is lost. |
+| Locked general-purpose word | Use [locked scratch](#locked-scratch-campaign) alone. Back up all words, authorize the unit, index, value and traceability loss. Index 3 uses 07 on 116/N and 08 elsewhere. Verify lock and shadow, then separately authorize and observe reload. |
+| Durable defaults or word and restoration | [Rehearse](#programming-rehearsal) before [protected dispatch and finish](#program-operator-commands). Require nonvolatile, traceability and named reload grants. Back up original words. Reserve both per-location debits first. Require two independently witnessed reloads, power-on readbacks and zero-write profile checks for the programmed and restored images. The protected stream cannot adopt. Record a separate zero-write adoption on the same state only if continuity permits it. Otherwise leave adoption NOT RUN. Never interrupt a protected pair for this check. Retain the last BUSY and first clear times and resolution. A clear first poll after 7 ms gives only an upper bound. |
+| `0x0000` relock | No reviewed stock trial with a reserved test write, readback, cleanup reload and admitted image. Preserve the refusal. |
+| Live CONFIG while unlocked | Same missing controls. Do not infer the live effect or enable continuous-start defaults. |
+| General call | [Broadcast](#direct-serial-segment) requires the named reset grant for every participant. Check all alias invalidations even on an ambiguous outcome. An aggregate ACK cannot prove per-device reload. |
+| ARA with zero, one or several responders | [ARA](#direct-serial-segment) requires separate alert-response authority, participant list, bounded capacity and physical pin evidence. Obtain volatile permission for setup. Record read order. Distinguish an empty scan from an uncertain NACK. Only zero or one responder fits the direct board. Use [segment fakes](#segment-rehearsal) for multiple responders. |
+
+Stage 40 owns read-only fixture observations. Stages 34/35 retain
+transport fault timing. Preserve the [stage 69 images](firmware-cli-handoff.md#stage-69-trace-images)
+for 70. Report v2 traces separately. Stage 79 needs instrumentation
+for pin, electrical and thermal effects. No CLI command supplies those
+measurements.
+
 ### Serial acquisition and dry-run
+
+For an offline plan, specify `--protocol 1` or `--protocol 2` to select
+`eeprom` or `unique-id` respectively. An operation specific to v2 implies
+protocol 2. A generic plan with neither a protocol nor an image lists
+both alternatives. To verify actual image scope offline pass `--image`
+with `--firmware`, `--build`, `--target`, `--bus-hz`, `--address` and
+`--route direct`. A missing file, wrong profile or protocol disagreement
+blocks the plan. A dry run neither validates a grant nor opens a port.
+Both modes reject repeated flags, incompatible trials, nonfinite
+deadlines, zero sample counts, more than 1,000,000 samples or more than 1,000 repetitions.
+
+The default serial route checks the already selected target. To change
+it on a fresh ordinary v2 boot, explicitly add `--bind` with the exact
+model and address. Require exclusive observation and explicit binding
+scope. A structured grant names `bind` and a reviewed interpretation
+sets `bind` to true. Require the board default, zero request watermark,
+no cached ID, a free slot, matching bus declaration and empty transfer
+history. Check counters again after binding. Any discrepancy stops the
+run before an ID read. Segment and PROGRAM have separate admission.
+Reboot recovery and restoration may not use this fresh-boot route.
 
 For offline image checks run `python -B tools/test_check_firmware_image.py`
 and `python -B test/test_hil_serial.py`. Synthetic v2 tests keep the shared
 command table visible while narrowing the image classes. Missing classes
 must stop the selection before port open. A passing test does not qualify
-a board image. All currently admitted applications use v1. New Arduino
+a board image. Historical applications use v1. New Arduino
 and native ESP-IDF CLI links must pass the [v2 receipt checks](firmware-cli-handoff.md#protocol-2-receipts)
 on clean source before admission.
 
@@ -158,13 +309,13 @@ request ID, reply sequence number or aggregate read short of the full
 operation. The preflight must stop before the mutation. Include the retained
 TEMP count in the read total and reserve room for all follow-up records.
 
-Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B --poll-ready` to print the observation and polling plan offline. Use `serial --help` for the physical arguments. Only serial mode imports pyserial. Select the application BIN and use its inventory row for the firmware SHA, target, ELF digest, allowed addresses, rate and campaign classes. Ordinary campaigns require the selected BOM model and address already bound. The [direct segment campaign](#direct-serial-segment) binds the BOM model itself. Before the first sensor request, the runner checks the BIN and its embedded identity, the live bootstrap and the bus rate and address mask. [Accepted images](accepted-images.json) · [Firmware handoff](firmware-cli-handoff.md#matching-an-image)
+Run `python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --address 0x4B --poll-ready` to print the observation and polling plan offline. Use `serial --help` for the physical arguments. Dry runs and fixture commands do not need pyserial. Select the application BIN and use its inventory row for the firmware SHA, target, ELF digest, allowed addresses, rate and campaign classes. Ordinary campaigns require the selected BOM model and address already bound unless `--bind` passes the fresh-boot checks above. The [direct segment campaign](#direct-serial-segment) binds the BOM model itself. Before the first sensor request, the runner checks the BIN and its embedded identity, the live bootstrap and the bus rate and address mask. [Accepted images](accepted-images.json) · [Firmware handoff](firmware-cli-handoff.md#matching-an-image)
 
 ```text
 python -B tools/hil_tmp11x_runner.py serial --grant <original-grant-path> --fixture <board> --port <port> --baud <baud> --route direct --peers <bus-participants> --model <BOM-model> --address <address> --package <package> --supply <voltage> --add0 <wiring> --alert <wiring> --bus-hz <Hz> --library <version> --firmware <source-sha> --target <chip> --build <ELF-sha256> --image <BIN> --timeout <seconds> --output <archive-dir>
 ```
 
-Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive` and the [scratch](#locked-scratch-campaign) or [segment](#direct-serial-segment) fields when applicable. The campaign classes include `observe`, `traceability-loss`, `addressed-reset`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Volatile campaigns also require `exclusive=yes` and either `volatile` or their own class such as `volatile-offset` or `volatile-soak`. Both addressed reset paths require `observe`, `volatile`, `addressed-reset` and exclusive scope together. The legacy `volatile-reset` token cannot replace either required mutation class. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
+Pass the original user-written grant at its declared path, or supply the original visible message verbatim on standard input with `--grant -`. For automatic validation the runner reads flat JSON or one `key=value` per line. The fields are `fixture`, `port`, `model`, `address`, `route`, `peers` and `campaigns`, with optional `exclusive` and the [scratch](#locked-scratch-campaign) or [segment](#direct-serial-segment) fields when applicable. The campaign classes include `observe`, `traceability-loss`, `addressed-reset`, `volatile-cycle`, `volatile`, `volatile-<campaign>`, `volatile-soak`, `upload` and `power-cycle`. Observation, read-only polling and the read-only soaks require `observe`. Volatile campaigns also require `exclusive=yes` and either `volatile` or their own class such as `volatile-offset` or `volatile-soak`. All three addressed reset paths require `observe`, `volatile`, `addressed-reset` and exclusive scope together. For [the marker](#witnessed-thigh-marker) include the additional unit, witness and campaign permission. The legacy `volatile-reset` token cannot replace either required mutation class. Check that the entire planned command sequence fits the grant, including the flag-consuming reads. Port opening requests DTR and RTS deasserted. Electrical reset-on-open behavior requires a fixture measurement.
 
 For prose, read the original grant directly and review the dry-run against every restriction. Supply the original with `--grant` and the interpretation with `--grant-interpretation <review.json>`. Keep the interpretation separate from the owner's authorization record. The JSON object has these fields.
 
@@ -175,10 +326,11 @@ For prose, read the original grant directly and review the dry-run against every
 | `bus_hz`, `poll_ready`, `trial_cycle` | Integer bus rate, JSON boolean for polling, and the authorized cycle code or `null` for observations alone. Each must match the invocation. |
 | `soak_ready`, `soak_watch`, `soak_oneshot` | Optional. The authorized sample count of each soak. Required with the matching option and must match it. |
 | `campaign` | Optional. The authorized list of volatile campaigns in run order, for example `["mode", "offset"]`. Required with `--campaign` and must match it. |
+| `bind` | Top-level JSON true only with explicit `--bind`. Require exclusive observation and an untouched direct v2 boot. For a structured grant without a prose interpretation add `bind` to `campaigns`. |
 | `reset_unverified` | JSON true only with standalone `--reset-unverified`. Include `observe`, `volatile`, `addressed-reset` and exclusive access in `scope`. |
 | `scratch_write` | Only for [locked scratch](#locked-scratch-campaign). The top-level list contains the three exact CLI strings. The separate `scope.scratch_write` names the index and raw value. |
 | `segment_action`, `participants`, `capacity` | For a [direct segment](#direct-serial-segment), name the action and repeat the participant string and any ARA capacity from `scope`. |
-| `physical_unit` | Required for serial scratch and [programming budget](#programming-budget) checks. Use the same exact owner label in the selection and scope. |
+| `physical_unit` | Required for serial scratch, [THIGH marker](#witnessed-thigh-marker) and [programming budget](#programming-budget) checks. Use the same exact owner label in the selection and scope. |
 | `program_words`, `restore_words`, `cycle_budget`, `reload` | For a programming budget check, bind all four strings at the top level and in `scope`. For general-call reload, also bind `participants` as the string `"75"` in both places. |
 | `soak_interval_ms`, `soak_window` | Required with a watch or one-shot soak: the authorized interval and samples per counter window. |
 | `note` | Explain how the selected fixture and actions satisfy the original restrictions. If the planned sequence exceeds them, stop. |
@@ -189,7 +341,7 @@ Add `--poll-ready` to the serial command for a bound-only fixture in continuous 
 
 The summary retains the read order, device timestamps and transfer counters. CONFIG and TEMP timestamps must advance or stay equal in acquisition order, allowing for 32-bit clock wrap. The runner reports the largest gap between CONFIG polls from the first READY to the last. A poll gap or a READY-to-TEMP delay of a nominal cycle or longer leaves the timing inconclusive. Each read-to-clear experiment must wait at least 1.25 nominal cycles in device ticks. The polling campaign reports PASS, INCONCLUSIVE or NOT RUN (observed shutdown), with separate `config_clear`, `temp_clear` and `ready_spacing` verdicts; only a protocol or evidence violation fails it. The READY soak needs a PASS; independent later suites still run. The session verdict is FAIL if any suite failed, BLOCKED if a scope or prerequisite check stopped one, INCONCLUSIVE (exit code 3) if a requested suite stayed unresolved or NOT RUN, and PASS otherwise. Passive `latest` must report `MEASUREMENT_NOT_READY`. Equal temperatures and counted indications cannot establish a count of missed conversions. Run the same campaign offline with `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library <linked-version> poll-ready`. The test fixture supplies one continuous conversion per `--stimulus-period-us` (default 250 000) and starts CONFIG at the matching CONV code; `hil_runner_campaigns` covers a 15.5 ms cycle and a conversion between two consecutive CONFIG reads. [Archived read-only campaign](hil/2026-12-05-likal-coils-u2-com3/README.md)
 
-For a finite read-only soak add `--soak-ready <N>` after `--poll-ready`. After a passing polling campaign, the runner reads TEMP after each of N DATA_READY indications in the unchanged continuous profile. Each request has its own `--timeout` deadline. The runner sleeps on the device clock until shortly before the next expected READY, then polls CONFIG with a host sleep of 1/64 of the nominal cycle (at least 5 ms) between polls, or the `--soak-poll-ms` value (0 polls back to back). The request round trip adds to that spacing. On Windows the serial runner requests 1 ms timer resolution for the session and records it as `host_timer_resolution_ms`. Under the default 15.6 ms tick, the 2026-12-07 runs polled about every 46 ms with a 16 ms round trip. Every `--soak-snapshot-s` seconds (default 600) it closes a window. The window records the sample count, polls, temperature minimum, maximum and mean, the READY interval range, the largest step and poll gap, and how often READY was already set at the first poll. The runner then takes a counter snapshot, and the read increase must equal the requested words with zero data writes. DATA_READY is one bit that every CONFIG or TEMP read clears. TI does not specify a read that coincides with the end of a conversion; the 2026-12-07 fixture showed a correlation between long READY intervals, CONFIG poll density and SCL period ([timing analysis](hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion)). The runner counts a READY interval within the window of two or three cycles as one or two inferred missing indications. When the polls were contiguous, the runner attributes them to the sensor side. When READY was already set at the first poll after the planned wait, or a poll gap reached most of a cycle, it attributes them to the host side. The soak fails when unobserved indications exceed 1% of the expected conversions or any other interval leaves the window. It also fails on a sensor status, when READY is not seen for 3.5 cycles, when consecutive samples differ by more than 1 °C, or when a value falls outside 0–60 °C. A host link or protocol error ends the run as a host-side loss. The summary keeps the completed windows and the open one. Per-sample rows go to `soak.jsonl`. The serial byte budget grows by 8 KiB per sample. The summary lists each unobserved indication with its sample, interval, polls and gaps.
+For a finite read-only soak add `--soak-ready <N>` after `--poll-ready`. After a passing polling campaign, the runner reads TEMP after each of N DATA_READY indications in the unchanged continuous profile. Each request has its own `--timeout` deadline. The runner sleeps on the device clock until shortly before the next expected READY, then polls CONFIG with a host sleep of 1/64 of the nominal cycle (at least 5 ms) between polls, or the `--soak-poll-ms` value (0 polls back to back). The request round trip adds to that spacing. On Windows the serial runner requests 1 ms timer resolution for the session and records it as `host_timer_resolution_ms`. Under the default 15.6 ms tick, the 2026-12-07 runs polled about every 46 ms with a 16 ms round trip. Every `--soak-snapshot-s` seconds (default 600) it closes a window. The window records the sample count, polls, temperature minimum, maximum and mean, the READY interval range, the largest step and poll gap, and how often READY was already set at the first poll. The runner then takes a counter snapshot, and the read increase must equal the requested words with zero data writes. DATA_READY is one bit that every CONFIG or TEMP read clears. TI does not specify a read that coincides with the end of a conversion; the 2026-12-07 fixture showed a correlation between long READY intervals, CONFIG poll density and SCL period ([timing analysis](hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion)). The runner counts a READY interval within the window of two or three cycles as one or two inferred missing indications. When the polls were contiguous, the runner attributes them to the sensor side. When READY was already set at the first poll after the planned wait, or a poll gap reached most of a cycle, it attributes them to the host side. The soak fails when unobserved indications exceed 1% of the expected conversions or any other interval leaves the window. It also fails on a sensor status, when READY is not seen for 3.5 cycles, when consecutive samples differ by more than 1 °C, or when a value falls outside 0–60 °C. A host link or protocol error ends the run as a host-side loss. The summary keeps the completed windows and the open one. Per-sample rows go to `soak.jsonl`. The serial byte budget grows by 32 KiB per sample with `--soak-poll-ms` below 5 and by 8 KiB per sample otherwise. The summary lists each unobserved indication with its sample, interval, polls and gaps.
 
 For a long run add `--archive-raw` with an `--output` outside the repository. The transcript and `soak.jsonl` stay there. The committed review copy then holds only the summary, any baseline and a manifest with the external files' SHA-256, sizes and acquisition directory. Run `python -B tools/hil_tmp11x_runner.py dry-run --poll-ready --soak-ready <N>` to print the soak plan.
 
@@ -283,8 +435,8 @@ python -B tools/hil_tmp11x_runner.py dry-run --target esp32s3 --model TMP117 --a
 
 For [serial acquisition](#serial-acquisition-and-dry-run) supply all
 fixture and image options. Use the actual model and port. The
-[accepted inventory](accepted-images.json) currently contains only v1,
-so both selections remain blocked before port open. A local build or
+[accepted inventory](accepted-images.json) identifies the separate
+`broadcast` and `ara` applications by source and digest. A local build or
 test receipt grants no access. Keep ordinary campaigns on other images.
 
 | Required v2 profile | Exact grant campaigns | Additional grant fields |
@@ -983,6 +1135,10 @@ alone cannot commission such a unit.
 
 ### Stage 41 volatile campaigns and finite soaks
 
+Use the [v2 marker trial](#witnessed-thigh-marker) separately. It cannot
+join this list or be repeated. The runner rejects lists containing
+`offset` or `reset` for TMP116/N before running any earlier campaign.
+
 Add `--campaign <names>` with names from `mode`, `avg`, `limits`, `offset`, `recover`, `reset` and `jobs`; they run in that order. Each campaign is a separate trial on the same exclusive connection. It persists `baseline-<name>.json` before the first possible write, rechecks the grant, boot, bus and identity before each typed command, attributes every data write to that command, verifies each step by readback, then restores the stable fields it changed and verifies the baseline again. Restoration refuses any other changed field. It recovers first if a lifecycle step cleared owned state, and it reads back the exact offset word before releasing management. Model or baseline conditions that prevent a campaign end it NOT RUN before its baseline and any write. A failed primary step still restores unless continuity or attribution was lost. A failed restoration is reported with each attempted step and, where a read is still safe, the remaining state; it stops later suites. A campaign whose measured step the host could not resolve ends INCONCLUSIVE. The baseline file is synced before the first write; directory durability across host power loss is not established.
 
 | Campaign | Steps and evidence |
@@ -1106,8 +1262,7 @@ python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --power-on-image wit
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --adopt continuous 0 1 0 0 alert low threshold unmanaged
 ```
 
-Serial `--adopt` requires a v2 image with the `observe` class. All
-currently accepted images fail this check before the port opens. The
+Serial `--adopt` requires a v2 image with the `observe` class. The
 serial runner performs the observation baseline first and rechecks the
 original observation grant immediately before synchronous adoption.
 A reviewed prose interpretation must include `adopt` as the exact array
@@ -1170,7 +1325,8 @@ ambiguous attempt, resolve the device state independently before proceeding.
 
 For a [witnessed power-on capture](cli-protocol.md#witnessed-power-on-capture),
 use serial `--power-on-image` with the five literal assertions shown above.
-It runs alone on an exclusive direct route with an observation grant
+It runs alone or before the [THIGH marker](#witnessed-thigh-marker)
+on an exclusive direct route with an observation grant
 and a v2 observation image. The operator must independently establish the
 reload and continuity. The runner checks bootstrap, bus and counters,
 then captures without a preceding observation campaign. It never issues a

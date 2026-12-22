@@ -6,7 +6,8 @@ The ESP32-S2 and ESP32-S3 basic applications use protocol 2 and share the parser
 
 The [runner](cli-protocol.md#runner-protocol-selection) selects the wire
 version from the accepted image before sending the first request. The
-accepted inventory still contains only v1 images. New board builds
+accepted inventory retains v1 and adds [reviewed v2 builds](#reviewed-v2-applications).
+New board builds
 and the [compiled host fixture](testing.md#run-the-compiled-cli-fixture)
 with `--protocol 2` support [`unique-id`](cli-observations.md#raw-unique-id-words),
 [verify-only adoption](cli-protocol.md#verify-only-adoption) and
@@ -23,20 +24,21 @@ with both `observe` and `retained-temp` image classes. The runner checks
 the image before opening a port and the live receive capability before
 sensor access. It requires exclusive observation scope on the direct
 route. Only the separate S3 [`retained` jobs](#protocol-2-receipts)
-enable this board callback. No such image is in the accepted inventory
-yet. The host fixture enables its receive callback separately.
+enable this board callback. The host fixture enables its receive callback separately.
 
 The [trigger-only route](cli-protocol.md#trigger-only-one-shot) requires
-a v2 image with `observe` and `trigger-only`. No admitted image qualifies yet.
+a v2 image with `observe` and `trigger-only`.
 The host runner requires an exclusive observation and volatile grant,
 an explicit quiescence assertion and successful adoption in shutdown.
 The v1 `volatile-cycle` class never admits this route. Keep the existing
 managed `oneshot` and observation campaigns separate.
 
 [Unverified addressed reset](cli-protocol.md#unverified-addressed-reset)
-requires a v2 image with `observe` and `addressed-reset`. None is admitted
-yet. Verified `--campaign reset` uses the original v1 `volatile-cycle`
-route or, on v2, also requires `addressed-reset`. Both paths require
+requires a v2 image with `observe` and `addressed-reset`.
+Verified `--campaign reset` uses the original v1 `volatile-cycle`
+route or, on v2, also requires `addressed-reset`. The separate
+[THIGH trial](testing.md#witnessed-thigh-marker) needs both classes on
+v2 and a fresh witnessed stored image. All three paths require
 `observe`, `volatile`, `addressed-reset` and exclusive access in the grant.
 Neither an image declaration nor a previous volatile trial authorizes reset.
 
@@ -50,6 +52,65 @@ a different configured rate, `bus` reports a null rate and zero mask.
 record. A later boot starts a separate history.
 
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
+
+## Reviewed v2 applications
+
+Start with the [offline recipes](testing.md#offline-chip-recipes).
+The [accepted inventory](accepted-images.json) identifies 25 builds of
+`d0cf6e7843fd06c7e351ece95bdab032089ac12c` by backend, target, job,
+wire version, route classes, mask, bus rate and distinct ELF and BIN
+SHA-256. The 52 protocol 1 records remain historical evidence. The
+archived `bd5d16c` candidates predate the new v2 commands and were
+checked separately. Their hashes cannot select these builds.
+
+| Backend | Configuration, address mask and rate | Fixture sets |
+|---|---|---|
+| Arduino S2 | `default` 1 at 100 kHz, `boundary` 8 at 39,063 Hz, `bench` 8 at 400 kHz | No S3 layout |
+| Arduino S3 | `default` 1 at 100 kHz, `boundary` 3 at 1 kHz, eight direct jobs below | 8 |
+| IDF S2 | `basic` 1 and `address` 8 at 100 kHz | No S3 layout |
+| IDF S3 | `basic` 1 and `two-address` 3 at 100 kHz, eight direct jobs below | 8 |
+
+Both backends use mask 8 for S3 `address`, `retained`, `dedicated`,
+`broadcast`, `ara`, `program` and `program-reset` at 100 kHz and
+`bench` at 400 kHz. Each has a separate checked 4 MiB manifest.
+Use [the per-job settings](#protocol-2-receipts) and the original
+manifest beside the matching receipt. Re-run
+`python -B tools/check_fixture_flash.py DIRECTORY BACKEND PROFILE REVISION`
+before selecting a set. No PROGRAM layout, bootloader, partition table
+or application may be substituted across jobs. For a new build, repeat
+the clean [Arduino](../.github/workflows/ci.yml) or [IDF](../scripts/ci_idf.py)
+job and review its own receipt and flash set before import. A rebuild
+may produce different digests even from identical sources.
+
+Masks 1, 3 and 8 expose 48, 48/49 and 4B hex. V2 `--bind` can explicitly
+select the BOM within the board's mask before traffic on a fresh boot.
+It needs a [separate scope check](testing.md#serial-acquisition-and-dry-run).
+There is no 4A job. To add one, first review the wiring and fixture,
+provide a matching `TMP11X_ADDRESS=0x4A` build job and mask 4 checks,
+then verify the link and admission as above. No routed segment, mux or
+multiple-responder image is available. Use the host doubles for those
+semantics. The fakes do not qualify electrical behavior.
+
+Physical use of changed routes awaits [review and CI](prompts/HANDOFFS.md#physical-retests)
+at 75 and a fixture-specific original grant. Preserve the [stage 69
+images](#stage-69-trace-images) for stage 70. Keep any v2 trace evidence
+separate from that timing qualification.
+
+The local archive is `../_archive/TMP11x-73-d0cf6e7/BACKEND/TARGET/PROFILE/`
+relative to this checkout. For each S3 fixture use the exact SHA-256
+of `flash-set.json` below, then check the files it names. Use the
+inventory for the corresponding ELF and application digests.
+
+| S3 profile | Arduino manifest | Native IDF manifest |
+|---|---|---|
+| `address` | `af41d723fc7145c9a787d568421272c051db9e674b4ef0251ad4a8e2ba7791df` | `723bf3967dc98cd0824bd1644483b5c444b8a01d5c01bced70e298607c7650ad` |
+| `retained` | `60e4acd20d8d49c6f46d6133ae03794a51b3e5b067e03e1a36b23733eb0aae35` | `5393c1329ec4c11820a9c2a8346dedbeb60a70eec92ee0e13a8eab2577b80525` |
+| `dedicated` | `c5b41890f4c01e8b1e6b5694ef5d9144c6d9998bbee66e9ce9bfb9d12710d8d3` | `7c73787d66a1f64ddc645f88f998498b79ee23b39bed2cda295e2a8f4bb1f6b2` |
+| `program` | `6a676c56080b594cea745c2407181cef647231ab1398e85b9007952810242c02` | `957c35e9a74a35f19beca24aea008e295b5886057aae63734238ba2be7173697` |
+| `program-reset` | `731a830daf7888320d1eede0856eee054395bba81ce09a691c962bf6bb6a911f` | `7bb5b6738be512b3f7ae0aec2b2e4940d922cad8a36d0c8dfe487e5accc7f1bf` |
+| `broadcast` | `db8058009d082f5118631decc75c58959fa6ca7864eb2c69649ebc369fde5dec` | `c82fb071d9d0a0813d32edf5d31a9982e64898ad638798d97175b819007f7560` |
+| `ara` | `48aa64b837b6e7a5dfc36f80635469f5e4183b1f11ace0494b9270c1acfc2fd9` | `e52651121b6b60f0229076ae6c84b051a3bdda6dc1c6ffb677b9783f0490f5b6` |
+| `bench` | `424366d61b1ce45644662c98e94e215d71370ee4fa4f47c142e3427d11fb98d1` | `b291494a65ed5cafecd21fe5830fc0243fb0e0afba244e054a7b4922377e8526` |
 
 ## Local Arduino links on 2026-12-20
 
@@ -174,8 +235,8 @@ diff. Reimporting an identical record is safe.
 13 Arduino and 12 IDF receipts at `6f5cdda`. All 16 S3 fixture sets passed
 offline checks. For a build review, direct each import to a fresh inventory
 under `build/`. Select the route classes from the job configuration
-independently of the receipt. Keep the 52 accepted v1 rows unchanged
-until a separate image admission decision. No v2 image was promoted.
+independently of the receipt. Preserve the 52 accepted v1 rows unchanged.
+Stage 61 promoted no v2 image. See [the subsequent review](#reviewed-v2-applications).
 
 The [observation profile](../examples/common/ObservationProfile.h) supplies
 the protocol, transport permissions, target, rate and authorized address
@@ -397,7 +458,8 @@ At `a1f6f86` both [clean PROGRAM receipts](https://github.com/janhavelka/TMP11x/
 passed import and manifest verification in a separate review inventory.
 Neither the [budget check](testing.md#programming-budget) nor the
 [host rehearsal](testing.md#programming-rehearsal) grants image permissions.
-The [accepted inventory](accepted-images.json) still contains only v1.
+Only the exact [reviewed v2 applications](#reviewed-v2-applications)
+qualify for their respective routes.
 
 ### PROGRAM flash layout
 

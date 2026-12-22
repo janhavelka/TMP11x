@@ -75,6 +75,11 @@ no EEPROM programming or bus-wide commands.
 
 ### Firmware, CLI and hardware test runner
 
+- Added v2 typed profile checks, event consumption, retained pointer
+  invalidation and a passive job wait hint. The stock runner exercises
+  all six models on compiled pipes, checks dry-run limits and supports
+  explicit BOM binding on a fresh v2 boot. The separate witnessed THIGH
+  reset trial verifies restoration and retains a hold on uncertainty.
 - New Arduino and ESP-IDF S2/S3 CLI builds use protocol 2. The native
   fixture defaults to v1 and accepts `--protocol 2`. New commands include
   `unique-id`, adoption, power-on capture and comparison, `trigger-only`
@@ -84,7 +89,8 @@ no EEPROM programming or bus-wide commands.
   scratch, general-call reset, SMBus alert response or programming.
   The runner checks each image against its declared build and routes.
   The [accepted inventory](https://github.com/janhavelka/TMP11x/blob/main/docs/accepted-images.json)
-  still contains only v1 images. The runner blocks v2 hardware runs.
+  now includes 25 v2 applications alongside the 52 v1 records. Physical
+  use still requires review, CI and an appropriate fixture grant.
 - Scratch writes require a matching `--physical-unit` and a dedicated
   image without retained TEMP, PROGRAM or bus-wide capabilities. Bus-wide
   actions each need their own confirmation and participant list. The

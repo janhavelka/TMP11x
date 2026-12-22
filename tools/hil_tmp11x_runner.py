@@ -377,6 +377,7 @@ class ObservationSession:
         self.reader = reader
         self.writer = writer
         self.expected = expected
+        self._selected_target = expected
         self._boot_default = boot_default
         self.timeout = timeout
         self.remaining = byte_limit
@@ -439,7 +440,9 @@ class ObservationSession:
         # A caller that will explicitly bind may also encounter the board's
         # default model. Pin the first report until that bind is requested.
         if self._last_reported_id is None and record["model"] == self._boot_default:
-            self.expected = replace(self.expected, model=self._boot_default)
+            # A mask-3 image with an explicit 0x49 selection boots at 0x48.
+            address = 72 if self.expected.address == 73 else self.expected.address
+            self.expected = replace(self.expected, model=self._boot_default, address=address)
         self.expected.check_route(record)
         self._last_reported_id = record["id"]
         return record
@@ -459,6 +462,8 @@ class ObservationSession:
             self.expected.check_version(record)
             if record["last_req"] != "0":
                 raise ProtocolError("unexpected boot watermark")
+            if self._boot_default is not None and record["id"] != "null":
+                raise ProtocolError("unexpected identity in a cold boot announcement")
         if bootstrap_id is not None:
             if announced:
                 record = await self._receive()
@@ -473,6 +478,42 @@ class ObservationSession:
         self.session = int(record["session"])
         self.last_request = int(record["last_req"])
         return record
+
+    async def bind_selected(self, model, *, bus_hz, address_mask, verify_scope):
+        """Select the declared route once from an untouched ordinary v2 boot."""
+        target = self._selected_target
+        if (not self.session or self.last_request or target.protocol != 2 or self._boot_default != "TMP117"
+                or self.expected.model != self._boot_default or self._last_reported_id != "null"
+                or model not in MODELS or model != target.model):
+            raise ProtocolError("explicit bind requires the selected BOM model and a fresh TMP117 boot")
+        if (type(address_mask) is not int or address_mask not in (1, 3, 8)
+                or self.expected.address != (75 if address_mask == 8 else 72)
+                or not 72 <= target.address <= 75 or not address_mask & (1 << (target.address - 72))
+                or type(bus_hz) is not int or not 1 <= bus_hz <= 400000):
+            raise ProtocolError("explicit bind outside the authorized bus profile")
+        return await self._bounded(self._bind_selected, bus_hz, address_mask, verify_scope)
+
+    async def _bind_selected(self, bus_hz, address_mask, verify_scope):
+        evidence = {}
+
+        async def query(label, *tokens, **fields):
+            end = evidence[label] = (await self._request(*tokens)).terminal
+            expect(end, status="OK", id="null", rows=0, **fields)
+            if tokens[0] == "xfer":
+                self._direct_observation_counts(end)
+                expect(end, reads=0, pointer_writes=0, retained_reads=0, saturated=0)
+
+        require_scope(verify_scope)
+        await query("bus", "bus", bus_hz=bus_hz, authorized_mask=address_mask)
+        await query("jobs", "jobs", state="FREE", token="null", kind="null", read_kind="null", op_status="null")
+        await query("health", "health", state=0, initialized=0, online=0, successes=0, failures=0)
+        await query("before", "xfer")
+        require_scope(verify_scope)
+        self.expected = self._selected_target
+        self._boot_default = None
+        await query("bind", "bind", self.expected.model, str(self.expected.address))
+        await query("after", "xfer")
+        return evidence
 
     async def observe(self, command: str) -> Reply:
         """Return ordered rows and the matching terminal, including device failures."""
@@ -864,6 +905,12 @@ class ObservationSession:
             elif command == "alert-response" and self.expected.protocol == 2:
                 if record["type"] != "row" or len(rows) >= 5:
                     raise ProtocolError("unexpected alert response row")
+            elif command == "help" and self.expected.protocol == 2:
+                if record["type"] != "row" or len(rows) >= 2 or not record.get("commands"):
+                    raise ProtocolError("unexpected help row")
+            elif command == "discover" and self.expected.protocol == 2:
+                if record["type"] != "row" or len(rows) >= 4:
+                    raise ProtocolError("unexpected discovery row")
             elif record["type"] != "row" or command not in SCAN_COMMANDS | {"trace-page", "reset-unverified", "scratch-write"}:
                 raise ProtocolError("unexpected record while waiting for request terminal")
             rows.append(record)
@@ -1050,13 +1097,17 @@ async def _fixture_streams(command):
 async def compiled_fixture(executable, model, library, *, short_at=None, live_clock=False, stimulus=None,
                            stimulus_period_us=None, reset_image=None, absent=False, protocol=1, retained_temp=False,
                            scratch_word=None, program_mask=None, program_pair=False, segment_action=None,
-                           direct_program=False, reset_pair=False):
+                           direct_program=False, reset_pair=False, boot_default=False):
     """Own stdin/stdout of a synthetic CLI fixture for the duration of a session."""
     options = ["--model", model]
     if reset_pair and not (direct_program and program_pair):
         raise ValueError("reset pair requires the dedicated direct PROGRAM fixture")
     if protocol != 1:
         options += ["--protocol", str(protocol)]
+    if boot_default:
+        if protocol != 2 or program_mask is not None or segment_action is not None:
+            raise ValueError("the TMP117 boot default needs an ordinary v2 fixture")
+        options += ["--boot-default", "1"]
     if segment_action is not None:
         if (protocol != 2 or segment_action not in ("general-call-reset", "alert-response")
                 or scratch_word is not None or program_mask is not None or retained_temp or stimulus
@@ -1104,12 +1155,10 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
     async with _fixture_streams([executable, *options]) as (reader, writer):
         expected = ExpectedTarget(library, "host-fixture", "scripted", "native", model,
                                   75 if direct_program else 72, protocol=protocol)
-        if stimulus == "continuous":
-            clock = _ClockedFixtureInput(writer)
-            session = FixtureSession(reader, clock, expected)
+        clock = _ClockedFixtureInput(writer) if stimulus == "continuous" else None
+        session = FixtureSession(reader, clock or writer, expected, boot_default="TMP117" if boot_default else None)
+        if clock:
             session._poll_sleep = clock.sleep
-        else:
-            session = FixtureSession(reader, writer, expected)
         yield session
         writer.close()
         if await asyncio.wait_for(reader.read(1), 5):
@@ -1117,6 +1166,11 @@ async def compiled_fixture(executable, model, library, *, short_at=None, live_cl
 
 
 async def _fixture_command(args):
+    if args.command == "exercise":
+        from hil_tmp11x_exercise import run_exercise
+        evidence = await run_exercise(args.fixture, args.model, args.library, args.arguments[0])
+        print(json.dumps({"source": "compiled-fixture", "physical": "NOT RUN", **evidence}))
+        return 0 if evidence["ok"] else 1
     job = args.command == "job"
     polling = args.command == "poll-ready"
     async with compiled_fixture(args.fixture, args.model, args.library, protocol=args.protocol,
@@ -1183,7 +1237,8 @@ def main():
     if sys.argv[1:2] in (["dry-run"], ["serial"], ["program-budget"], ["program-fixture"], ["segment-fixture"]):
         from hil_tmp11x_serial import main as serial_main
         return serial_main(sys.argv[1:])
-    parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation, watch or job.",
+    from hil_tmp11x_exercise import EXERCISES, validate_exercise
+    parser = argparse.ArgumentParser(description="Inspect a compiled-fixture observation, watch, job or v2 exercise.",
                                      epilog="See dry-run, serial, program-budget, program-fixture, program-dispatch, "
                                             "program-finish or segment-fixture with --help.")
     parser.add_argument("--fixture", required=True, help="path to the tmp11x_cli_fixture executable")
@@ -1199,8 +1254,9 @@ def main():
     parser.add_argument("--compare-defaults", nargs=10, metavar="FIELD", help="mask and profile for power-on-image")
     parser.add_argument("command", nargs="?", default="observe",
                         choices=(*OBSERVATIONS, "observe", "adopt", "power-on-image", "reset-unverified",
-                                 "scratch-write", "job", "watch", "poll-ready"))
-    parser.add_argument("arguments", nargs="*", help="watch count and interval, profile, reload assertions or job arguments")
+                                 "scratch-write", "job", "watch", "poll-ready", "exercise"))
+    parser.add_argument("arguments", nargs="*", help="watch count and interval, profile, reload assertions, "
+                        "job arguments or a v2 exercise name (" + ", ".join(EXERCISES) + ")")
     args = parser.parse_args()
     adoption = args.command == "adopt" or (args.command == "job" and args.arguments[:1] == ["adopt"])
     if args.retained_temp and not adoption:
@@ -1230,6 +1286,11 @@ def main():
             parser.error(str(error))
     if args.command != "watch" and (args.oneshot is not None or args.stop_after_samples is not None):
         parser.error("watch options require the watch command")
+    if args.command == "exercise":
+        try:
+            validate_exercise(args.model, args.protocol, args.arguments)
+        except ValueError as error:
+            parser.error(str(error))
     if args.command == "job":
         if not args.arguments or args.arguments[0] not in JOB_KINDS:
             parser.error("job requires an explicit job selector")
@@ -1239,7 +1300,7 @@ def main():
         parser.error("job options require the job command")
     elif args.command == "watch" and len(args.arguments) != 2:
         parser.error("watch requires count and interval in milliseconds")
-    elif args.command not in ("watch", "adopt", "power-on-image", "scratch-write") and args.arguments:
+    elif args.command not in ("watch", "adopt", "power-on-image", "scratch-write", "exercise") and args.arguments:
         parser.error("unexpected observation arguments")
     try:
         return asyncio.run(_fixture_command(args))

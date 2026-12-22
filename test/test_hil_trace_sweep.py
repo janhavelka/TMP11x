@@ -98,8 +98,9 @@ class TraceSweep(unittest.TestCase):
                              "--closure-bin applies only to TraceSweep.test_primary_closure")
             from hil_tmp11x_images import INVENTORY, load_inventory
             row, = [r for r in load_inventory(INVENTORY) if r["bin_sha256"] == hil.digest(self.closure_bin)]
-            self.assertEqual((row["backend"], row["target"], row["bus_hz"], row["address_mask"]),
-                             ("IDF", "esp32s3", 400000, 8))
+            self.assertEqual((row["backend"], row["target"], row["bus_hz"], row["address_mask"], row["protocol"]),
+                             ("IDF", "esp32s3", 400000, 8, 1))
+            self.assertIn("trace", row["route_classes"])
             self.source, self.elf, self.image, self.inventory = row["source"], row["elf_sha256"], self.closure_bin, INVENTORY
         self.scope = {"fixture": "host-rehearsal", "port": "PIPE", "model": "TMP117", "address": 75,
                       "route": "direct", "peers": "none", "exclusive": True,
@@ -152,6 +153,7 @@ class TraceSweep(unittest.TestCase):
 
     def test_denied_before_open(self):
         options = ["--trace-sweep", "guarded", "--repeat", "20"]
+        self.receipt(["observe", "volatile-cycle", "trace"])
         self.authorize(options)
         with patch.object(hil, "open_port", side_effect=AssertionError) as port:
             self.receipt(["observe", "volatile-cycle"])
@@ -165,7 +167,12 @@ class TraceSweep(unittest.TestCase):
             for changed in (["--repeat", "19"], ["--trace-exposure-us", "900000"], ["--trace-seed", "1"],
                             ["--trace-intervals-us", "500,1000"], ["--trace-sweep", "bind-only"]):
                 with self.subTest(changed=changed):
-                    code, result = self.invoke("serial", [*options, *changed])
+                    altered = options.copy()
+                    if changed[0] in altered:
+                        altered[altered.index(changed[0]) + 1] = changed[1]
+                    else:
+                        altered.extend(changed)
+                    code, result = self.invoke("serial", altered)
                     self.assertEqual(code, 2)
                     self.assertIn("trace_plan", result["reason"])
             self.scope["campaigns"].remove("volatile-trace")
@@ -220,6 +227,7 @@ class TraceSweep(unittest.TestCase):
 
     def test_partial_and_failed_repetitions(self):
         opts = ["--trace-sweep", "guarded", "--repeat", "3"]
+        self.receipt(["observe", "volatile-cycle", "trace"])
         plan = self.authorize(opts)
         for middle, restored, expected in (("PASS", "PASS", "INCONCLUSIVE"), ("FAIL", "PASS", "FAIL"),
                                            ("FAIL", "BLOCKED", "INCONCLUSIVE")):

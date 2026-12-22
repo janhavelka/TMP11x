@@ -9,23 +9,24 @@ failure.
 
 import asyncio
 import statistics
+from dataclasses import asdict
 from fractions import Fraction
 
-from hil_tmp11x_observations import TRANSPORT_ERRORS
+from hil_tmp11x_observations import TMP116_MODELS, TRANSPORT_ERRORS, expect
 from hil_tmp11x_polling import nominal_cycle_ms
-from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
+from hil_tmp11x_power_on import check_power_on
+from hil_tmp11x_protocol import ProtocolError, U32_MAX, U64_MAX, integer
+from hil_tmp11x_restoration import shadows, state
 from hil_tmp11x_trace import conversion_criterion_us
 from hil_tmp11x_trace_plan import ABORT_CONFIG_POLLS
 from hil_tmp11x_trace_capture import capture_trace
 from hil_tmp11x_trial import AVERAGING, ContinuityLost, NotRun, Trial, TrialFailure, successful
 
-TMP116_MODELS = {"TMP116", "TMP116N"}
-CAMPAIGNS = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
 # Fields each campaign may change and therefore restores.
 FIELDS = {"mode": {"mode"}, "avg": {"mode", "cycle", "avg_code"},
           "limits": {"alert_mode", "polarity", "pin", "low_counts", "high_counts"},
           "offset": {"offset"}, "recover": set(), "reset": {"alert_mode", "polarity", "pin"}, "jobs": {"mode"},
-          "soak-oneshot": {"mode"}}
+          "reset-marker": {"high_counts"}, "soak-oneshot": {"mode"}}
 # Scheduling budgets and the exploratory period domain are independent of device acceptance.
 BLOCK_BUDGET_PER_SAMPLE_MS = 17.5
 CONSOLE_SEARCH_US = (9750, 26250)
@@ -509,6 +510,142 @@ def _profile_args(desired):
             "unmanaged" if desired["managed_offset"] is None else str(desired["managed_offset"]))
 
 
+class MarkerTrial(Trial):
+    """One witnessed THIGH reload. Only the expected, attributed drift permits restoration."""
+
+    def qualify(self, baseline, fixture):
+        image = fixture.get("power_on_image")
+        if image is None or not image.ok or image.comparison is not None:
+            raise NotRun("reset-marker needs a fresh witnessed power-on image")
+        if (self.expected_writes != 0 or baseline["initialized"] or baseline["desired"]["managed_offset"] is not None
+                or fixture.get("reset_image") != baseline["hardware"]):
+            raise NotRun("expected the original bound-only profile, unmanaged offset and zero data writes")
+        target = self.session.expected
+        capture = image.capture
+        for event in (image.initial, *capture.rows, capture.terminal, image.after_capture):
+            target.check_route(event)
+            expect(event, session=self.boot, id="null" if event is image.initial else self.identity)
+        for counter, reads in ((image.initial, 0), (image.after_capture, 9)):
+            expect(counter, cmd="xfer", status="OK", pointer_writes=reads, reads=reads, retained_reads=0,
+                   mux_writes=0, data_writes=0, saturated=0)
+        expect(capture.terminal, cmd="power-on-image", qualified=1)
+        check_power_on(capture, "null", target.model, 9)
+        expect(capture.rows[0], startup_proven=0)
+        for row in baseline["dump"]:
+            expect(row, startup_proven=1, trust="UNKNOWN")
+        if int(image.after_capture["req"]) >= int(self.qualified[0]["req"]):
+            raise NotRun("power-on witness must precede the observation campaign")
+        # From persistence through the final guard: 83 requests, seven ten-row
+        # dumps, eight identity probes and five operations capped at 256 steps.
+        if (self.session.last_request + 83 > U32_MAX or self.session.decoder.previous_seq + 83 + 70 > U64_MAX
+                or self.session._last_counts["reads"] + 70 + 8 + 5 * 256 >= U32_MAX):
+            raise NotRun("insufficient command or counter headroom for reset-marker and restoration")
+        live = {row["reg"]: int(row["raw"]) for row in baseline["dump"]}
+        for row in capture.rows:
+            # Compare stable CONFIG bits. Flags can clear on reads and MOD=10 aliases continuous.
+            if row["reg"] == "CONFIG" and int(row["raw"]) & 0x0c00 == 0x0c00:
+                raise NotRun("one-shot MOD is not a restorable power-on profile")
+            mask = 0x07fc if row["reg"] == "CONFIG" else 0xffff
+            if (live[row["reg"]] ^ int(row["raw"])) & mask:
+                raise NotRun("witness and live preimage differ at " + row["reg"])
+        high = baseline["hardware"]["high_counts"]
+        marker = high + 1 if high < 32767 else high - 1
+        if baseline["hardware"]["alert_mode"] and marker < baseline["hardware"]["low_counts"]:
+            raise NotRun("no different ordered THIGH marker")
+        # Capture both the stored image and the original live word in the durable hold.
+        self.result["baseline"].update(power_on_image=asdict(image), marker_counts=marker)
+        self.result["reset_marker"] = {"stored_raw": int(capture.rows[3]["raw"]),
+                                       "original_counts": high, "marker_counts": marker}
+
+    async def _execute(self, primary, precheck):
+        target = self.session.expected
+        if target.model in TMP116_MODELS or target.protocol != 2:
+            raise NotRun("reset-marker requires v2 and an addressed-reset target")
+        if not self.bus[1] & (1 << (target.address - 72)):
+            raise NotRun("target outside the authorized bus mask")
+        await self.capture(precheck)
+        # A failed or interrupted marker trial leaves the preimage open. In
+        # particular, do not replay a marker after an uncertain reset attempt.
+        await primary(self)
+        self.result["primary"] = "PASS"
+        await self.restore()
+
+    async def checked_snapshot(self, *, ended=False):
+        current = await self.snapshot()
+        if shadows(current) != shadows(self.baseline):
+            raise ContinuityLost("EEPROM shadow words changed during reset-marker")
+        for row in current["dump"]:
+            expect(row, startup_proven=int(not ended), trust=current["trust"])
+        return current
+
+    async def apply(self, command, *args, high):
+        step = {"command": " ".join((command, *args)), "status": "FAIL"}
+        self.result["restore_steps" if self.restoring else "steps"].append(step)
+        end = await self.mutate(command, *args, needs_write=True)
+        # Guarded shutdown, both limits, final mode. Calibration stays unmanaged.
+        expect(end, write_attempts=4, route_may_clear=0xe000)
+        readback = await self.checked_snapshot()
+        self.compare(readback, 1, {"high_counts": high})
+        step.update(status="OK", write_attempts=4, high_counts=high)
+        return readback
+
+    async def measure(self):
+        evidence = self.result["reset_marker"]
+        await self.guard()
+        # Install the captured profile without a writing initializer.
+        self.mutation_attempted = True  # Adoption can change software ownership even with zero sensor writes.
+        adopted = await self.session.run_adopt(*_profile_args(self.baseline["desired"]), verify_scope=self.scope)
+        successful(adopted)
+        self.compare(await self.checked_snapshot(), 1, {})
+        marker = evidence["marker_counts"]
+        low = self.baseline["hardware"]["low_counts"]
+        self.result["trial_readback"] = await self.apply("limits", str(low), str(marker), high=marker)
+        before = await self.guard()
+        reads = self.session._last_counts["reads"]
+        reply = await self.request("reset")
+        end = reply.terminal
+        after = await self.direct_counters(after_write=True)
+        writes = int(after["data_writes"]) - before
+        evidence.update(status=end["status"], write_attempts=writes, reset_reply=end, counters_after=after)
+        if writes != 1 or after["id"] != self.identity or end["id"] != self.identity:
+            raise ContinuityLost("unattributed reset write or changed identity")
+        expect(end, write_possible=1, write_attempts=1, route_may_clear=0xe000)
+        if end["status"] not in ("CONFIG_MISMATCH", "OK"):
+            successful(reply)
+        # Guard, then ID and guard after the reset wait, then the four profile words.
+        if int(after["reads"]) - reads < 7:
+            raise ContinuityLost("reset omitted required guard or profile reads")
+        observed = evidence["readback"] = await self.checked_snapshot()
+        if observed["hardware"] != self.baseline["hardware"]:
+            raise TrialFailure("reset did not return the witnessed profile and original THIGH")
+        expect(end, status="CONFIG_MISMATCH", detail=2, profile_trust="DIRTY")
+        if (observed["initialized"] or observed["trust"] != "DIRTY"
+                or observed["desired"] != self.result["trial_readback"]["desired"]):
+            raise TrialFailure("reset did not retain the marker as uninitialized, dirty desired settings")
+        expect(await self.observe("settings"), affected=4, verified_fields=15, dirty_reason=1)
+
+    async def restore(self):
+        self.restoring = True
+        await self.guard()
+        evidence = self.result["reset_marker"]
+        if state(await self.checked_snapshot()) != state(evidence["readback"]):
+            raise ContinuityLost("profile changed before restoration")
+        # Verified reset retained the marker as the desired target. Recovery
+        # explicitly replays it once before the guarded setter can restore THIGH.
+        await self.apply("recover", high=evidence["marker_counts"])
+        high = evidence["original_counts"]
+        await self.apply("limits", str(self.baseline["hardware"]["low_counts"]), str(high), high=high)
+        reads = self.session._last_counts["reads"]
+        await self.mutate("end")
+        if self.session._last_counts["reads"] != reads + 1:  # Only the preceding identity guard.
+            raise ContinuityLost("unexpected read across end")
+        self.result["restore_steps"].append({"command": "end", "status": "OK", "write_attempts": 0})
+        final = self.result["restoration_readback"] = await self.checked_snapshot(ended=True)
+        self.compare(final, 0, {})
+        await self.guard()
+        self.result["restoration"] = "PASS"
+
+
 # Data writes per job on these profiles: none for reads and cancellation before a transfer,
 # the guarded shutdown and trigger for a one-shot. Lifecycle jobs write the whole owned profile.
 JOB_WRITES = {"read": 0, "tryfresh": 0, "oneshot": SHOT_WRITES}
@@ -690,8 +827,17 @@ async def run_campaign(session, name, persist_baseline, verify_scope, *, qualifi
 
     ``fixture`` declares capabilities from the grant and wiring: ``alert_wired`` and ``power_cycle``, and
     ``reset_image``, the hardware profile observed before any write in this session.
+    Only reset-marker also requires a fresh witnessed ``power_on_image`` preceding that observation.
     """
     fixture = fixture or {}
+    if name == "reset-marker":
+        if trace_cells is not None:
+            raise ValueError("reset-marker runs alone")
+        trial = MarkerTrial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
+                            qualified_bus=qualified_bus, name=name, fields=FIELDS[name])
+        # Preserve the first failure without a second destructive diagnostic scan.
+        return await trial.run(MarkerTrial.measure, lambda baseline: trial.qualify(baseline, fixture),
+                               inspect_remaining=False)
     trial = Trial(session, persist_baseline, verify_scope, qualified_id=qualified_id,
                   qualified_bus=qualified_bus, name=name, fields=FIELDS[name])
     trial.last_read_at = None

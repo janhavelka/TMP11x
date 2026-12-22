@@ -30,7 +30,7 @@ from hil_tmp11x_reset import run_reset_unverified
 from hil_tmp11x_scratch import run_scratch, validate_scratch
 from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_power_on import WITNESS, validate_power_on
-from hil_tmp11x_protocol import MODELS, ProtocolError, integer
+from hil_tmp11x_protocol import MODELS, ProtocolError, integer, require_scope
 from hil_tmp11x_trace_plan import build_trace_plan, capture_cell
 import hil_tmp11x_restoration as restoration
 
@@ -44,12 +44,12 @@ SCOPE_FIELDS = {*GRANT_FIELDS, "exclusive", "scratch_write", "physical_unit", *c
                 "participants", "capacity"}
 # Grant classes: observe (reads, read-only soaks), volatile-cycle (the cycle trial),
 # volatile (stage 41 campaigns, the one-shot soak and trigger-only), upload and power-cycle.
-CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "jobs")
-# Both reset paths require volatile AND addressed-reset. A legacy volatile-reset
+CAMPAIGN_NAMES = ("mode", "avg", "limits", "offset", "recover", "reset", "reset-marker", "jobs")
+# All reset paths require volatile AND addressed-reset. A legacy volatile-reset
 # token can appear in existing grants but cannot supply either permission.
 GRANT_CLASSES = {"observe", "trace", "volatile-trace", "volatile-cycle", "volatile", "volatile-soak", "volatile-reboot", "volatile-restore", "upload", "power-cycle",
                  "addressed-reset", "traceability-loss", *("volatile-" + name for name in CAMPAIGN_NAMES)}
-SELECTIONS = ("physical_unit", *cycles.PROGRAM_FIELDS, "provision_log", "segment_action", "participants", "capacity",
+SELECTIONS = ("physical_unit", *cycles.PROGRAM_FIELDS, "provision_log", "segment_action", "participants", "capacity", "bind",
               "adopt", "retained_temp", "trigger_only", "reset_unverified", "scratch_write", "power_on_image", "compare_defaults",
               "soak_ready", "campaign", "soak_oneshot", "soak_watch",
               "expect_absent", "repeat", "reboot_recovery", "reboot_command", "restore_baseline", "restore_witness")
@@ -136,6 +136,28 @@ def check_trace_plan(fields, args):
             raise Blocked("authorized trace_plan differs from the frozen selection")
 
 
+def reset_marker(args):
+    return "reset-marker" in (getattr(args, "campaign", None) or ())
+
+
+def require_binding(args):
+    if (args.model not in MODELS or args.address not in (72, 73, 75)
+            or any(getattr(args, key, None) for key in ("segment_action", "reboot_recovery", "restore_baseline",
+                                                        "restore_witness", "program_words"))):
+        raise Blocked("--bind requires a model and an admitted direct address without segment, PROGRAM, reboot or restore")
+
+
+def require_marker(args):
+    other = ("compare_defaults", "adopt", "retained_temp", "trigger_only", "reset_unverified", "scratch_write",
+             "expect_absent", "poll_ready", "reboot_recovery", "restore_baseline", "restore_witness",
+             "trace_plan", "segment_action")
+    if (args.campaign != ["reset-marker"] or tuple(getattr(args, "power_on_image", None) or ()) != WITNESS
+            or args.model not in MODELS or args.model in TMP116_MODELS or getattr(args, "repeat", 1) != 1
+            or any(getattr(args, key, None) for key in other)
+            or any(getattr(args, key, None) is not None for key in ("trial_cycle", "soak_ready", "soak_watch", "soak_oneshot"))):
+        raise Blocked("reset-marker needs a supported model and runs alone with --power-on-image")
+
+
 def check_grant(raw, args, review=None):
     """Match the original authorization or a digest-bound interpretation of prose."""
     try:
@@ -184,6 +206,9 @@ def check_grant(raw, args, review=None):
         host_segment = getattr(args, "mode", None) == "segment-fixture"
         segment = host_segment or bool(getattr(args, "segment_action", None))
         allowed = set(SEGMENT_ACTIONS) | {"observe"} if segment else GRANT_CLASSES
+        if getattr(args, "bind", False):
+            require_binding(args)
+            allowed = allowed | {"bind"}
         if program_reset:
             allowed = allowed | {"general-call-reset"}
         if provisioning:
@@ -202,6 +227,8 @@ def check_grant(raw, args, review=None):
                 and fields["exclusive"] not in ("yes", "no")):
             raise ValueError("invalid exclusive field")
         exclusive = fields.get("exclusive") is True or fields.get("exclusive") == "yes"
+        if getattr(args, "bind", False) and (not exclusive or (review is None and "bind" not in campaigns)):
+            raise Blocked("--bind requires exclusive scope and explicit bind permission")
         if segment:
             action = args.segment_action
             if not host_segment:
@@ -229,7 +256,8 @@ def check_grant(raw, args, review=None):
         elif {"participants", "capacity"} & fields.keys() or getattr(args, "participants", None) is not None:
             raise Blocked("segment scope requires a segment selection")
         scratch = getattr(args, "scratch_write", None)
-        if programming or scratch or "physical_unit" in fields or getattr(args, "physical_unit", None) is not None:
+        if (programming or scratch or reset_marker(args) or "physical_unit" in fields
+                or getattr(args, "physical_unit", None) is not None):
             cycles.check_unit(fields.get("physical_unit"))
             if fields["physical_unit"] != getattr(args, "physical_unit", None):
                 raise Blocked("grant and selected physical unit differ")
@@ -253,6 +281,11 @@ def check_grant(raw, args, review=None):
                 raise Blocked("grant must name the exact scratch_write index and raw value")
         if selects_reset(args) and (not exclusive or not {"volatile", "addressed-reset"}.issubset(campaigns)):
             raise Blocked("addressed reset requires volatile, addressed-reset and exclusive scope")
+        if reset_marker(args):
+            # A reviewed interpretation already binds the exact campaign and witness.
+            if review is None and "volatile-reset-marker" not in campaigns:
+                raise Blocked("structured grant must explicitly include volatile-reset-marker")
+            require_marker(args)
         if getattr(args, "trigger_only", None) and (not exclusive or "volatile" not in campaigns):
             raise Blocked("trigger-only requires volatile and exclusive scope")
         if getattr(args, "retained_temp", False) and not exclusive:
@@ -329,11 +362,23 @@ def digest(path):
 
 def accepted_image(args):
     try:
-        return match_image(args, INVENTORY)
+        image = match_image(args, INVENTORY)
+        check_protocol(args, image)
+        return image
     except TraceUnavailable:
         raise
     except (OSError, ValueError) as error:
         raise Blocked(str(error)) from error
+
+
+def check_protocol(args, image):
+    if getattr(args, "protocol", None) not in (None, image["protocol"]):
+        raise Blocked("selected --protocol differs from the accepted image")
+    if getattr(args, "bind", False):
+        require_binding(args)
+        if image["protocol"] != 2 or image["address_mask"] not in (1, 3, 8) or not (
+                image["address_mask"] & (1 << (args.address - 72))):
+            raise Blocked("--bind requires a protocol 2 image authorizing the exact address")
 
 
 def write_json(path, data):
@@ -440,7 +485,8 @@ def open_port(args, *, exclusive=False):
     if not hasattr(serial, "Serial"):
         raise Blocked("serial mode requires pyserial (serial.Serial unavailable)")
     # Windows opens serial ports exclusively. On POSIX, serialize mutations and witnessed captures at open.
-    exclusive = exclusive or mutating(args) or getattr(args, "power_on_image", None) or getattr(args, "retained_temp", False)
+    exclusive = (exclusive or mutating(args) or getattr(args, "power_on_image", None)
+                 or getattr(args, "retained_temp", False) or getattr(args, "bind", False))
     options = {"exclusive": True} if os.name == "posix" and exclusive else {}
     port = serial.Serial(port=None, baudrate=args.baud, timeout=0, write_timeout=min(.05, args.timeout), **options)
     try:
@@ -530,8 +576,11 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     retained = getattr(args, "retained_temp", False)
     trigger = getattr(args, "trigger_only", None)
     reset = getattr(args, "reset_unverified", False)
+    marker = reset_marker(args)
+    bind = getattr(args, "bind", False)
     scratch = getattr(args, "scratch_write", None)
     segment = getattr(args, "segment_action", None)
+    check_protocol(args, summary["image"])
     try:
         check_image_routes(args, summary["image"])
     except ValueError as error:
@@ -540,19 +589,32 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
         require_trigger(args)
     if retained and not adopt:
         raise Blocked("retained TEMP requires explicit adoption")
+    if marker:
+        require_marker(args)
     summary["active_suite"] = "reset-unverified" if reset else "power-on-image" if witness else "observe"
     if scratch:
         summary["active_suite"] = "scratch-write"
     if segment:
         summary["active_suite"] = segment
         verify_scope()
+    if bind:
+        selected_suite = summary["active_suite"]
+        summary["active_suite"] = "bind"
+        require_scope(verify_scope)
     expected = ExpectedTarget(args.library, args.firmware, args.build, args.target, args.model, args.address,
                               protocol=summary["image"]["protocol"])
     session = ObservationSession(wire, wire, expected, timeout=args.timeout, byte_limit=wire.limit,
-                                 boot_default="TMP117" if segment else None)
+                                 boot_default="TMP117" if segment or bind else None)
     # A prior connection's captured, checksummed bootstrap must not satisfy this opening.
     await session.connect(bootstrap_id=1 + secrets.randbelow(0xffffffff))
     summary["session"] = session.session
+    if bind:
+        summary["bind"] = await session.bind_selected(args.model, bus_hz=args.bus_hz,
+                                                      address_mask=summary["image"]["address_mask"],
+                                                      verify_scope=verify_scope)
+        require_scope(verify_scope)
+        summary["suites"]["bind"] = "PASS"
+        summary["active_suite"] = selected_suite
     if reset or scratch or segment:
         if segment:
             result = summary["segment"] = {}
@@ -597,18 +659,22 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
             raise Blocked("live binding does not support retained TEMP")
         verify_scope()
     if witness:
-        result = await session.run_power_on_image(*witness, compare=args.compare_defaults, verify_scope=verify_scope)
-        summary["power_on_image"] = asdict(result)
-        pending = wire.port.read(1024)
-        if pending:
-            wire.record("rx", pending)
-        if wire.input or pending:
-            raise ProtocolError("unexpected trailing serial bytes")
-        summary["suites"]["power-on-image"] = summary["primary"] = "PASS" if result.ok else "FAIL"
-        if not result.ok:
-            status = (result.comparison or result.capture.terminal)["status"]
+        power_on = await session.run_power_on_image(*witness, compare=args.compare_defaults,
+                                                    verify_scope=verify_scope, fresh=marker)
+        summary["power_on_image"] = asdict(power_on)
+        summary["suites"]["power-on-image"] = summary["primary"] = "PASS" if power_on.ok else "FAIL"
+        if not power_on.ok:
+            status = (power_on.comparison or power_on.capture.terminal)["status"]
             summary["error"] = "selected defaults differ" if status == "OK" else f"power-on image returned {status}"
-        return result.ok
+        if not marker or not power_on.ok:
+            pending = wire.port.read(1024)
+            if pending:
+                wire.record("rx", pending)
+            if wire.input or pending:
+                raise ProtocolError("unexpected trailing serial bytes")
+            return power_on.ok
+        summary["active_suite"] = "observe"
+        require_scope(verify_scope)
     if held:
         summary["active_suite"] = "restore"
         verify_scope()
@@ -699,6 +765,14 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
                "power_cycle": "power-cycle" in (summary.get("grant_interpretation") or {}).get("scope", {}).get(
                    "campaigns", []),
                "reset_image": reset_image}
+    if marker and result.ok:
+        # A new observation must start on this boot, at the exact end of the witnessed scan.
+        for key in ("id", "reads", "pointer_writes", "data_writes", "retained_reads", "mux_writes"):
+            if result.initial[key] != power_on.after_capture[key]:
+                raise ProtocolError(f"{key} changed between power-on image and reset-marker observation")
+        if result.identity["raw"] != power_on.capture.terminal["id"] or reset_image is None:
+            raise Blocked("reset-marker requires the original identity and a safe live profile")
+        fixture["power_on_image"] = power_on
 
     def sink_to(name):
         samples = (run / name).open("x", encoding="ascii", newline="\n")
@@ -935,7 +1009,8 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
     summary["restoration"] = (next((r for r in restorations if r not in ("PASS", "NOT RUN")), None)
                               or ("PASS" if "PASS" in restorations else "NOT RUN"))
     # A requested suite that stayed unresolved or NOT RUN keeps the run from a PASS without failing it.
-    requested = {"observe", "adopt" if adopt else None, "retained-temp" if retained else None,
+    requested = {"observe", "power-on-image" if witness else None,
+                 "adopt" if adopt else None, "retained-temp" if retained else None,
                  "trigger-only" if trigger else None,
                  "poll-ready" if args.poll_ready else None,
                  "soak-ready" if args.soak_ready is not None else None,
@@ -999,6 +1074,12 @@ CAMPAIGN_PLAN = {
     "reset": ["change polarity and pin routing so the reload is visible",
               "typed addressed reset with one attributed write; registers must equal the session's first readout",
               "initialization and trust cleared; recover, then restore the comparator"],
+    "reset-marker": ["capture stored THIGH on a fresh boot after a separately witnessed reload",
+                     "verify the unchanged live profile, identity and counters, then persist the baseline",
+                     "adopt without writing, then limits LOW MARKER (4 writes) and verify the changed THIGH",
+                     "reset once (1 write), require CONFIG_MISMATCH at THIGH and the original live profile",
+                     "recover explicitly replays the marker (4 writes), then limits LOW ORIGINAL (4 writes)",
+                     "end without writing and verify the full baseline. Stop on uncertainty and retain the hold."],
     "jobs": ["read --fresh until a new conversion", "jobs read and tryfresh under owner polling",
              "cancel a tryfresh job before its first transfer", "jobs recover, configure (same profile) and init",
              "one-shot job in desired shutdown", "TEMP watch stopped after two samples", "restore the baseline mode"],
@@ -1079,6 +1160,10 @@ def parser(*, budget_only=False, program_fixture=False, segment_fixture=False):
     p.add_argument("--build", help="expected application ELF SHA-256")
     p.add_argument("--target", help="expected firmware target chip")
     p.add_argument("--image", type=Path, help="application BIN listed in docs/accepted-images.json")
+    p.add_argument("--protocol", type=int, choices=(1, 2),
+                   help="plan the selected wire version and require an exact match when using an image")
+    p.add_argument("--bind", action="store_true",
+                   help="v2 only, select the granted model and address from a fresh TMP117 boot before sensor access")
     p.add_argument("--timeout", type=float, help="positive finite host deadline in seconds")
     p.add_argument("--output", type=Path, help="acquisition directory; each run gets a new directory")
     p.add_argument("--poll-ready", action="store_true", help="run the read-only DATA_READY polling campaign")
@@ -1105,8 +1190,8 @@ def parser(*, budget_only=False, program_fixture=False, segment_fixture=False):
     p.add_argument("--soak-poll-ms", type=float, metavar="MS",
                    help="host sleep between soak CONFIG polls (default cycle/64, at least 5 ms; 0 polls back to back)")
     p.add_argument("--campaign", type=campaign_list, metavar="NAMES",
-                   help="stage 41 volatile campaigns, comma-separated from " + ",".join(CAMPAIGN_NAMES)
-                        + "; each restores its baseline before the next")
+                   help="volatile campaigns, comma-separated from " + ",".join(CAMPAIGN_NAMES)
+                        + ". Each restores its baseline. reset-marker runs alone with --power-on-image.")
     p.add_argument("--avg-timing", choices=("console", "trace"), default="console",
                    help="timing method for the guarded avg campaign")
     p.add_argument("--trace-sweep", choices=("guarded", "bind-only"),
@@ -1161,6 +1246,44 @@ def observation_commands(protocol, adopt=None, retained=False):
     return commands
 
 
+def validate_run(args):
+    """Validate bounds and combinations before computing either plan's transfer budget."""
+    if args.timeout is not None and not (math.isfinite(args.timeout) and args.timeout > 0):
+        raise Blocked("--timeout must be positive and finite")
+    if args.baud is not None and args.baud <= 0:
+        raise Blocked("--baud must be positive")
+    if args.bus_hz is not None and not 1 <= args.bus_hz <= 400000:
+        raise Blocked("--bus-hz must be 1 through 400000")
+    if args.soak_ready is not None and not args.poll_ready:
+        raise Blocked("the soak requires --poll-ready")
+    for key in ("soak_ready", "soak_watch", "soak_oneshot"):
+        count = getattr(args, key)
+        if count is not None and not 1 <= count <= 1_000_000:
+            raise Blocked(f"--{key.replace('_', '-')} must be 1 through 1000000")
+    if not math.isfinite(args.soak_snapshot_s) or args.soak_snapshot_s < 1:
+        raise Blocked("--soak-snapshot-s must be finite and at least one second")
+    if args.soak_poll_ms is not None and not (math.isfinite(args.soak_poll_ms) and 0 <= args.soak_poll_ms <= 1000):
+        raise Blocked("--soak-poll-ms must be 0 through 1000")
+    if not 1 <= args.soak_interval_ms <= 0x7fffffff or not 1 <= args.soak_window <= 65535:
+        raise Blocked("--soak-interval-ms must be 1 through 2147483647 and --soak-window 1 through 65535")
+    if args.reboot_recovery != (args.reboot_command is not None):
+        raise Blocked("--reboot-recovery and --reboot-command go together")
+    if args.reboot_recovery:
+        try:
+            command = shlex.split(args.reboot_command)
+            if not command or not command[0]:
+                raise ValueError("empty")
+        except ValueError as error:
+            raise Blocked(f"--reboot-command is not a usable argument vector: {error}") from error
+    if not 1 <= args.repeat <= 1000 or (args.repeat > 1 and not (args.campaign or args.trace_sweep)):
+        raise Blocked("--repeat must be 1 through 1000 and needs --campaign or --trace-sweep")
+    if args.expect_absent and (args.poll_ready or mutating(args) or args.soak_watch is not None
+                               or args.soak_ready is not None):
+        raise Blocked("--expect-absent runs alone")
+    if args.archive_raw and args.output is not None and args.output.resolve().is_relative_to(ROOT):
+        raise Blocked("--archive-raw needs an --output directory outside the repository")
+
+
 def execute(args):
     if args.mode in ("program-fixture", "segment-fixture"):
         if not args.grant or not args.model:
@@ -1194,6 +1317,10 @@ def execute(args):
             result.update(reload=args.reload, participants=args.participants)
         print(json.dumps(result))
         return 0
+    validate_run(args)
+    if args.model in TMP116_MODELS and "offset" in (args.campaign or ()):
+        raise Blocked("TMP116/N has no hardware offset")
+    marker = reset_marker(args)
     plan = {"trial_cycle": args.trial_cycle,
             "read_effects": "CONFIG and TEMP can acknowledge flags; EEPROM reads observe volatile shadows",
             "restoration_scope": "the stable settings each volatile suite changes, then prior initialization"
@@ -1216,6 +1343,9 @@ def execute(args):
         if args.model in TMP116_MODELS:
             raise Blocked("TMP116/N has no addressed reset")
         plan["reset_scope"] = ["observe", "volatile", "addressed-reset", "exclusive"]
+    if marker:
+        require_marker(args)
+        plan["reset_scope"].extend(["physical_unit", "volatile-reset-marker (structured grant)"])
     if args.reset_unverified:
         if (not args.model or args.adopt or args.expect_absent or args.trace_plan or args.poll_ready
                 or profile_mutation(args) or args.power_on_image or args.soak_ready is not None
@@ -1232,8 +1362,9 @@ def execute(args):
     if args.compare_defaults and not args.power_on_image:
         raise Blocked("--compare-defaults requires --power-on-image")
     if args.power_on_image:
-        if (not args.model or args.adopt or args.expect_absent or args.trace_plan or args.poll_ready or mutating(args)
-                or args.soak_ready is not None or args.soak_watch is not None or args.repeat != 1):
+        if not marker and (not args.model or args.adopt or args.expect_absent or args.trace_plan or args.poll_ready
+                           or mutating(args) or args.soak_ready is not None or args.soak_watch is not None
+                           or args.repeat != 1):
             raise Blocked("--power-on-image needs --model and runs alone")
         validate_power_on(args.model, args.power_on_image, args.compare_defaults)
         plan["required_protocol"] = 2
@@ -1242,6 +1373,9 @@ def execute(args):
                             "power-on-image " + " ".join(args.power_on_image), "xfer"]
         if args.compare_defaults:
             plan["commands"].extend(("compare-defaults <capture request> " + " ".join(args.compare_defaults), "xfer"))
+        if marker:
+            plan["commands"].extend(observation_commands(2)[2:])
+            plan["read_effects"] = "CONFIG and TEMP can acknowledge flags. The owner must witness the prior reload."
     if args.adopt:
         if (not args.model or args.expect_absent or args.trace_plan or args.poll_ready or profile_mutation(args)
                 or args.soak_ready is not None or args.soak_watch is not None):
@@ -1338,57 +1472,41 @@ def execute(args):
             "account for data-write attempts at each mutation and reject changes between mutations",
             "read back original hardware, desired ownership and initialization state, then verify final counters",
         ]
+    if args.bind:
+        require_binding(args)
+        plan["required_protocol"] = 2
+        plan["bind_scope"] = ["observe", "exclusive", "bind"]
+        plan.setdefault("commands", observation_commands(2))[1:1] = [
+            "bus", "jobs", "health", "xfer", f"bind {args.model} {args.address}", "xfer"]
+    if args.protocol is not None:
+        if plan.get("required_protocol", args.protocol) != args.protocol:
+            raise Blocked("selected operation requires protocol 2")
+        plan["required_protocol"] = args.protocol
     if args.mode == "dry-run":
-        plan.setdefault("commands", observation_commands(1))
+        if args.image is not None:
+            if not all((args.firmware, args.build, args.target, args.address, args.bus_hz, args.route)):
+                raise Blocked("--image requires --firmware, --build, --target, --address, --bus-hz and --route")
+            plan["required_protocol"] = accepted_image(args)["protocol"]
+        if "required_protocol" in plan:
+            plan.setdefault("commands", observation_commands(plan["required_protocol"]))
+        else:
+            plan["protocol"] = "unresolved until --protocol or --image is selected"
+            plan.setdefault("commands", ["eeprom (v1) or unique-id (v2)" if cmd == "eeprom" else cmd
+                                         for cmd in observation_commands(1)])
         print(json.dumps({"mode": "dry-run", "physical": "NOT RUN", "model": args.model,
                           "address": args.address, "port": args.port, **plan}))
         return 0
     required = ("grant", "fixture", "port", "baud", "model", "address", "route", "peers", "package", "supply",
                 "add0", "alert", "bus_hz", "library", "firmware", "build", "target", "image", "timeout", "output")
-    if args.scratch_write:
+    if args.scratch_write or marker:
         required += ("physical_unit",)
     missing = [key for key in required if getattr(args, key) is None or getattr(args, key) == ""]
     if missing:
         raise Blocked("serial mode requires " + ", ".join("--" + key.replace("_", "-") for key in missing))
-    if not math.isfinite(args.timeout) or args.timeout <= 0 or args.baud <= 0 or args.bus_hz <= 0:
-        raise Blocked("expected positive finite timeout, baud and bus frequency")
-    if args.soak_ready is not None:
-        if not args.poll_ready:
-            raise Blocked("the soak requires --poll-ready")
-        if not 1 <= args.soak_ready <= 1_000_000:
-            raise Blocked("--soak-ready must be 1 through 1000000")
-        if not math.isfinite(args.soak_snapshot_s) or args.soak_snapshot_s < 1:
-            raise Blocked("--soak-snapshot-s must be at least one second")
-        if args.soak_poll_ms is not None and not (math.isfinite(args.soak_poll_ms) and 0 <= args.soak_poll_ms <= 1000):
-            raise Blocked("--soak-poll-ms must be 0 through 1000")
-    if args.reboot_recovery != bool(args.reboot_command):
-        raise Blocked("--reboot-recovery and --reboot-command go together")
-    if args.reboot_recovery:
-        try:
-            if not shlex.split(args.reboot_command):
-                raise ValueError("empty")
-        except ValueError as error:
-            raise Blocked(f"--reboot-command is not a usable argument vector: {error}") from error
-    if not 1 <= args.repeat <= 1000 or (args.repeat > 1 and not (args.campaign or args.trace_sweep)):
-        raise Blocked("--repeat must be 1 through 1000 and needs --campaign or --trace-sweep")
-    if args.expect_absent and (args.poll_ready or mutating(args) or args.soak_watch is not None
-                               or args.soak_ready is not None):
-        raise Blocked("--expect-absent runs alone")
-    for key in ("soak_watch", "soak_oneshot"):
-        if getattr(args, key) is not None and not 1 <= getattr(args, key) <= 1_000_000:
-            raise Blocked(f"--{key.replace('_', '-')} must be 1 through 1000000")
-    if not 1 <= args.soak_interval_ms <= 0x7fffffff or not 1 <= args.soak_window <= 65535:
-        raise Blocked("--soak-interval-ms must be positive and --soak-window 1 through 65535")
-    if args.archive_raw and args.output.resolve().is_relative_to(ROOT):
-        raise Blocked("--archive-raw needs an --output directory outside the repository")
     original = grant_bytes(args.grant)
     review = grant_bytes(args.grant_interpretation, label="grant interpretation") if args.grant_interpretation else None
     interpretation = check_grant(original, args, review)
-    try:
-        image = accepted_image(args)
-    except TraceUnavailable as error:
-        print(json.dumps({"physical": "NOT RUN", "reason": str(error)}))
-        return 3
+    image = accepted_image(args)
     plan.setdefault("commands", observation_commands(image["protocol"]))
     now = datetime.now(timezone.utc)
     run_id = now.strftime("%H%M%S") + "-" + uuid4().hex[:12]
@@ -1425,7 +1543,7 @@ def execute(args):
             raise Blocked("original fixture authorization changed during this session")
         if review is not None and grant_bytes(args.grant_interpretation, label="grant interpretation") != review:
             raise Blocked("grant interpretation changed during this session")
-        if mutating(args):
+        if mutating(args) or args.bind:
             try:
                 if digest(INVENTORY) != image["inventory_sha256"] or digest(args.image) != image["bin_sha256"]:
                     raise Blocked("image admission changed during this session")
@@ -1464,7 +1582,9 @@ def execute(args):
                    if getattr(args, name.replace("-", "_")) is not None})
     if args.reboot_recovery:
         suites["reboot"] = "NOT RUN"
-    if args.power_on_image:
+    if marker:
+        suites = {"power-on-image": "NOT RUN", "observe": "NOT RUN", "volatile-reset-marker": "NOT RUN"}
+    elif args.power_on_image:
         suites = {"power-on-image": "NOT RUN"}
     if args.reset_unverified:
         suites = {"reset-unverified": "NOT RUN"}
@@ -1490,6 +1610,9 @@ def execute(args):
                                  "reset_on_open": "unmeasured; OS or USB adapter may pulse control lines"},
                "runner_files_sha256": {p.name: digest(p) for p in Path(__file__).parent.glob("hil_tmp11x_*.py")},
                "plan": plan}
+    if marker:
+        summary["applicable_rows"] = ["R11", "R12", "F12", "F21"]
+        summary["unresolved"].append("Addressed reset behavior is measured only on the witnessed target")
     if args.reset_unverified:
         summary["applicable_rows"] = ["R11", "F12"]
         summary["unresolved"] = ["Addressed reset reload, EUN and bus availability are unverified"]
@@ -1502,6 +1625,8 @@ def execute(args):
         summary["applicable_rows"] = ["X02" if reset else "X03"]
         summary["unresolved"] = ["Aggregate ACK proves no individual reload" if reset else
                                  "Responder direction cannot establish CONFIG flags or pin state"]
+    if args.bind:
+        summary["suites"]["bind"] = "NOT RUN"
     wire = None
     try:
         with (run / "transcript.jsonl").open("x", encoding="ascii", newline="\n") as transcript:
@@ -1512,7 +1637,7 @@ def execute(args):
                 held = check_hold()
                 summary["physical"] = "FAIL"
                 wire = SerialWire(port, transcript, budget)
-                if mutating(args):
+                if mutating(args) or args.bind:
                     wire.before_continue = verify_files
                 try:
                     disposition = restoration.Disposition(archive / group / run_id / restoration.DISPOSITION,
@@ -1568,11 +1693,14 @@ def main(argv):
     args = parser(budget_only=argv[:1] == ["program-budget"], program_fixture=argv[:1] == ["program-fixture"],
                   segment_fixture=argv[:1] == ["segment-fixture"]).parse_args(argv)
     try:
-        if args.mode == "program-budget":
-            options = [token.partition("=")[0] for token in argv if token.startswith("--")]
-            if len(options) != len(set(options)):
-                raise Blocked("duplicate programming budget option")
+        # argparse otherwise lets the last occurrence replace an earlier scope.
+        options = [token.partition("=")[0] for token in argv if token.startswith("--")]
+        if len(options) != len(set(options)):
+            raise Blocked("duplicate runner option")
         return execute(args)
+    except TraceUnavailable as error:
+        print(json.dumps({"physical": "NOT RUN", "reason": str(error)}))
+        return 3
     except (ValueError, OSError, asyncio.TimeoutError, subprocess.SubprocessError) as error:
         print(json.dumps({"physical": "BLOCKED", "reason": str(error)}))
         return 2

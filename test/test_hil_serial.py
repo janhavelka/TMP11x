@@ -25,6 +25,9 @@ SCRATCH = ["3", "42330", "acknowledge-traceability-loss"]
 SCRATCH_SCOPE = {**FIELDS, "campaigns": "observe,volatile,traceability-loss", "exclusive": "yes",
                  "physical_unit": "device-17", "scratch_write": "3 42330"}
 WITNESS = "witnessed-reload same-target stable-power exclusive no-writes".split()
+MARKER = ["--campaign", "reset-marker", "--power-on-image", *WITNESS]
+MARKER_SCOPE = {**FIELDS, "exclusive": "yes", "physical_unit": "device-17",
+                "campaigns": "observe,volatile,addressed-reset,volatile-reset-marker"}
 DEFAULTS = "15 continuous 2 1 0 0 alert low threshold 0".split()
 
 
@@ -92,6 +95,15 @@ class SerialSetup(unittest.TestCase):
                      "--output", str(self.root / "raw")]
         self.args = hil.parser().parse_args(self.argv)
 
+    def with_options(self, *options):
+        argv = self.argv.copy()
+        for flag in options:
+            if flag.startswith("--") and flag in argv:
+                # The default serial arguments are all flag/value pairs.
+                index = argv.index(flag)
+                del argv[index:index + 2]
+        return [*argv, *options]
+
     def install_v2(self, *classes):
         routes = ["observe", *classes]
         payload = self.payload + b"unique-id\0adopt\0power-on-image\0compare-defaults\0cycle\0oneshot\0"
@@ -122,6 +134,126 @@ class SerialSetup(unittest.TestCase):
 
 
 class SerialTests(SerialSetup):
+    def test_conflicting_selections_fail_before_grant_or_port(self):
+        scratch = ["--scratch-write", "3", "42330", "acknowledge-traceability-loss"]
+        conflicts = [
+            ["--campaign", "reset-marker", "--campaign", "reset"],
+            ["--campaign", "reset", "--campaign=reset-marker"],
+            ["--protocol", "2", "--protocol=1"],
+            [*scratch, *scratch],
+            ["--campaign", "mode", "--repeat", "2", "--repeat", "1"],
+        ]
+        with patch.object(hil, "open_port") as opened, patch.object(hil, "grant_bytes") as grant:
+            for mode in ("serial", "dry-run"):
+                for options in conflicts:
+                    with self.subTest(mode=mode, options=options), contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(hil.main([mode, *self.argv[1:], *options]), 2)
+                        self.assertIn("duplicate", json.loads(out.getvalue())["reason"])
+                for model in ("TMP116", "TMP116N"):
+                    args = [mode, *self.argv[1:]]
+                    args[args.index("--model") + 1] = model
+                    for names in ("offset", "mode,offset"):
+                        with self.subTest(mode=mode, model=model, names=names), contextlib.redirect_stdout(io.StringIO()) as out:
+                            self.assertEqual(hil.main([*args, "--bind", "--campaign", names]), 2)
+                            self.assertIn("no hardware offset", json.loads(out.getvalue())["reason"])
+            grant.assert_not_called()
+            opened.assert_not_called()
+
+    def test_finite_selections_match_before_planning_or_dispatch(self):
+        invalid = [
+            ["--soak-ready", "1"], ["--soak-interval-ms", "0"], ["--soak-interval-ms", "2147483648"],
+            ["--soak-window", "0"], ["--soak-window", "65536"], ["--soak-poll-ms", "-1"],
+            ["--soak-poll-ms", "1001"], ["--soak-snapshot-s", "0.5"], ["--repeat", "0"],
+            ["--repeat", "2"], ["--campaign", "mode", "--repeat", "1001"], ["--baud", "0"],
+            ["--bus-hz", "0"], ["--bus-hz", "400001"], ["--timeout", "0"],
+            ["--expect-absent", "--campaign", "jobs"], ["--expect-absent", "--soak-watch", "1"],
+            ["--reboot-recovery"], ["--reboot-command", "reset"], ["--reboot-recovery", "--reboot-command", " "],
+        ]
+        for flag in ("--timeout", "--soak-poll-ms", "--soak-snapshot-s"):
+            invalid.extend([[flag, value] for value in ("nan", "inf")])
+        for flag in ("--soak-watch", "--soak-oneshot", "--soak-ready"):
+            prefix = ["--poll-ready"] if flag == "--soak-ready" else []
+            invalid.extend([[*prefix, flag, count] for count in ("0", "-1", "1000001")])
+        with patch.object(hil, "open_port") as opened, patch.object(hil, "grant_bytes") as read_grant:
+            for options in invalid:
+                with self.subTest(options=options):
+                    errors = []
+                    for argv in (["dry-run", "--model", "TMP117", *options], self.with_options(*options)):
+                        with contextlib.redirect_stdout(io.StringIO()) as out:
+                            self.assertEqual(hil.main(argv), 2)
+                        errors.append(json.loads(out.getvalue()))
+                    self.assertEqual(errors[0], errors[1])
+                    self.assertEqual(errors[0]["physical"], "BLOCKED")
+            for count, window, interval, poll in (("1", "1", "1", "0"), ("1000000", "65535", "2147483647", "1000")):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(["dry-run", "--soak-ready", count, "--poll-ready", "--soak-watch", count,
+                                               "--soak-window", window, "--soak-interval-ms", interval,
+                                               "--soak-poll-ms", poll, "--campaign", "mode", "--repeat", "1000"]), 0)
+            read_grant.assert_not_called()
+            opened.assert_not_called()
+
+    def test_dry_run_uses_requested_or_admitted_protocol(self):
+        with patch.object(hil, "open_port") as opened:
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(["dry-run"]), 0)
+            unresolved = json.loads(out.getvalue())
+            self.assertIn("unresolved", unresolved["protocol"])
+            self.assertIn("eeprom (v1) or unique-id (v2)", unresolved["commands"])
+            for version in (1, 2):
+                if version == 2:
+                    self.install_v2()
+                for options in (["--protocol", str(version)], self.argv[1:]):
+                    with contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(hil.main(["dry-run", *options]), 0)
+                    plan = json.loads(out.getvalue())
+                    self.assertEqual(plan["required_protocol"], version)
+                    self.assertEqual(plan["commands"], hil.observation_commands(version))
+                    self.assertIn("eeprom" if version == 1 else "unique-id", plan["commands"])
+                for mode in ("dry-run", "serial"):
+                    with contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(hil.main([mode, *self.argv[1:], "--protocol", str(3 - version)]), 2)
+                    self.assertIn("protocol", json.loads(out.getvalue())["reason"])
+            for extra in (["--protocol", "1", "--model", "TMP117", "--adopt", *ADOPT],
+                          ["--image", str(self.args.image)], self.with_options("--build", "f" * 64)[1:]):
+                with contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(["dry-run", *extra]), 2)
+            self.args.image.unlink()
+            with contextlib.redirect_stdout(io.StringIO()):
+                self.assertEqual(hil.main(["dry-run", *self.argv[1:]]), 2)
+            opened.assert_not_called()
+
+    def test_cold_bind_requires_explicit_grant_and_v2_image(self):
+        argv = [*self.argv, "--bind"]
+        args = hil.parser().parse_args(argv)
+        scope = dict(FIELDS, campaigns="observe,bind", exclusive="yes")
+        self.original.write_bytes(grant(scope))
+        with patch.object(hil, "open_port") as opened:
+            for mode in ("dry-run", "serial"):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main([mode, *argv[1:]]), 2)
+                self.assertIn("protocol 2", json.loads(out.getvalue())["reason"])
+            self.install_v2()
+            self.assertEqual(hil.accepted_image(args)["protocol"], 2)
+            for change in (dict(campaigns="observe"), dict(campaigns="bind"), dict(exclusive="no"),
+                           dict(model="TMP117M"), dict(address=73)):
+                self.original.write_bytes(grant(dict(scope, **change)))
+                with self.subTest(change=change), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(argv), 2)
+            prose = b"Exclusively bind the specified target and observe only."
+            review = dict(grant_sha256=sha256(prose).hexdigest(), note="simulated cold binding",
+                          scope=dict(FIELDS, exclusive=True), bus_hz=100000, poll_ready=False, trial_cycle=None)
+            with self.assertRaises(hil.Blocked):
+                hil.check_grant(prose, args, json.dumps(review).encode())
+            hil.check_grant(prose, args, json.dumps(dict(review, bind=True)).encode())
+            for options in (["--model", "TMP117"], ["--address", "72"], ["--model", "TMP117", "--address", "74"],
+                            [*self.argv[1:], "--protocol", "1"], [*self.argv[1:], "--bind"],
+                            [*self.argv[1:], "--restore-baseline", "f" * 64],
+                            [*self.argv[1:], "--reboot-recovery", "--reboot-command", "reset"],
+                            [*self.argv[1:], "--segment-action", "alert-response"]):
+                with self.subTest(options=options), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(["dry-run", "--bind", *options]), 2)
+            opened.assert_not_called()
+
     def test_v2_image_intersections_before_open(self):
         self.original.write_bytes(grant({**FIELDS, "exclusive": "yes",
                                          "campaigns": "observe,volatile,volatile-cycle,addressed-reset"}))
@@ -253,6 +385,68 @@ class SerialTests(SerialSetup):
             else:
                 with self.assertRaisesRegex(hil.Blocked, "protocol 2"):
                     hil.accepted_image(args)
+
+    def test_reset_marker_requires_witness_unit_and_named_permission(self):
+        argv = [*self.argv, "--physical-unit", "device-17", *MARKER]
+        args = hil.parser().parse_args(argv)
+        with patch.object(hil, "open_port") as opened:
+            for model in ("TMP117", "TMP117M", "TMP117N", "TMP119"):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main(["dry-run", "--model", model, *MARKER]), 0)
+                plan = json.loads(out.getvalue())
+                self.assertEqual(plan["required_protocol"], 2)
+                self.assertEqual(plan["commands"][2:5], ["xfer", "power-on-image " + " ".join(WITNESS), "xfer"])
+                self.assertIn("unique-id", plan["commands"])
+                self.assertEqual(list(plan["campaigns"]), ["reset-marker"])
+            for model in ("TMP116", "TMP116N"):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main(["dry-run", "--model", model, *MARKER]), 2)
+                self.assertIn("no addressed reset", json.loads(out.getvalue())["reason"])
+            for selection in (MARKER[:2], [*MARKER[:-1], "writes"], [*MARKER, "--protocol", "1"],
+                              ["--campaign", "reset", *MARKER],
+                              [*MARKER, "--compare-defaults", *DEFAULTS], [*MARKER, "--reset-unverified"],
+                              [*MARKER, "--trial-cycle", "0"], [*MARKER, "--adopt", *ADOPT],
+                              [*MARKER, "--soak-oneshot", "1"], [*MARKER, "--soak-watch", "1"],
+                              [*MARKER, "--poll-ready"], [*MARKER, "--repeat", "2"],
+                              ["--campaign", "reset-marker,reset", "--power-on-image", *WITNESS]):
+                with self.subTest(selection=selection), contextlib.redirect_stdout(io.StringIO()):
+                    self.assertEqual(hil.main(["dry-run", "--model", "TMP117", *selection]), 2)
+            for encode in (grant, lambda fields: json.dumps(fields).encode()):
+                hil.check_grant(encode(MARKER_SCOPE), args)
+                for missing in MARKER_SCOPE["campaigns"].split(","):
+                    kept = [name for name in MARKER_SCOPE["campaigns"].split(",") if name != missing]
+                    with self.subTest(missing=missing), self.assertRaises(hil.Blocked):
+                        hil.check_grant(encode(dict(MARKER_SCOPE, campaigns=",".join(kept))), args)
+                for change in (dict(exclusive="no"), dict(physical_unit="another"), dict(model="TMP117M")):
+                    with self.assertRaises(hil.Blocked):
+                        hil.check_grant(encode(dict(MARKER_SCOPE, **change)), args)
+            prose = b"Simulated unit device-17. Exclusive volatile THIGH marker and addressed reset."
+            review = dict(grant_sha256=sha256(prose).hexdigest(), note="simulated owner witness",
+                          scope=dict(MARKER_SCOPE, campaigns="observe,volatile,addressed-reset"),
+                          bus_hz=100000, poll_ready=False, trial_cycle=None, campaign=["reset-marker"],
+                          power_on_image=WITNESS, physical_unit="device-17")
+            hil.check_grant(prose, args, json.dumps(review).encode())
+            for change in (dict(campaign=["reset"]), dict(power_on_image=WITNESS[:-1]), dict(physical_unit="device-19")):
+                with self.assertRaises(hil.Blocked):
+                    hil.check_grant(prose, args, json.dumps(dict(review, **change)).encode())
+            self.original.write_bytes(grant(MARKER_SCOPE))
+            for classes, reason in ((None, "protocol 2"), (["volatile-cycle"], "addressed-reset"),
+                                    (["addressed-reset"], "volatile-cycle")):
+                if classes:
+                    self.install_v2(*classes)
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main(argv), 2)
+                self.assertIn(reason, json.loads(out.getvalue())["reason"])
+            self.install_v2("volatile-cycle", "addressed-reset")
+            self.assertEqual(hil.accepted_image(args)["protocol"], 2)
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(self.argv + MARKER), 2)
+            self.assertIn("--physical-unit", json.loads(out.getvalue())["reason"])
+            with patch.object(hil.restoration, "outstanding", return_value=[(self.root, {"baseline_sha256": "open"})]), \
+                    contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(argv), 2)
+            self.assertIn("outstanding restoration", json.loads(out.getvalue())["reason"])
+            opened.assert_not_called()
 
     def test_reset_unverified_selection(self):
         self.original.write_bytes(grant({**FIELDS, "exclusive": "yes", "campaigns": "observe,volatile,addressed-reset"}))
@@ -775,7 +969,7 @@ class SerialTests(SerialSetup):
         # A later operator selecting a different acquisition disk still encounters the legacy preimage.
         with patch.object(hil, "open_port") as open_port, \
                 contextlib.redirect_stdout(io.StringIO()) as output:
-            self.assertEqual(hil.main(self.argv + ["--trial-cycle", "3", "--output", str(self.root / "other")]), 2)
+            self.assertEqual(hil.main(self.with_options("--trial-cycle", "3", "--output", str(self.root / "other"))), 2)
         open_port.assert_not_called()
         self.assertIn("outstanding restoration", output.getvalue())
 
@@ -867,7 +1061,8 @@ class SerialTests(SerialSetup):
 
     def observation_replay(self, mask=1, suffix=b"", trial_cycle=None, poll_ready=False, soak_ready=None,
                            bus_hz=100000, verify_scope=lambda: None, campaign=None, repeat=1, trace_caps=None,
-                           protocol=1, adopt=None, power_on=False, retained=None, trigger=False):
+                           protocol=1, adopt=None, power_on=False, retained=None, trigger=False,
+                           marker=False, extra_reads=0, bind=False):
         stored = Path(__file__).with_name("cli") / "campaign.golden"
         records = [line.rsplit(" *", 1)[0].split() for line in stored.read_text().splitlines()]
         bootstrap = records[1].copy()
@@ -875,7 +1070,29 @@ class SerialTests(SerialSetup):
         bootstrap[-1] = "last_req=0"
         bus = records[2][:13] + ["bus_hz=100000", f"authorized_mask={mask}"]
         bus[2:5] = ["seq=3", "req=1", "cmd=bus"]
-        if power_on:
+        if marker:
+            # Insert the three power-on requests before the observation baseline on this boot.
+            scan = stored.with_name("power-on-image.golden").read_text().splitlines()[1:13]
+            prefix = [line.rsplit(" *", 1)[0].split() for line in scan]
+            for row in prefix:
+                if "reg=CONFIG" in row:
+                    row[row.index("raw=256")] = "raw=0"
+                if "reg=OFFSET" in row:
+                    row[row.index("raw=0")] = "raw=13107"
+                    row[row.index("counts=0")] = "counts=13107"
+            for row in records[1:]:
+                row[2] = "seq=" + str(int(row[2][4:]) + len(prefix))
+                row[3] = "req=" + str(int(row[3][4:]) + 3)
+                row[9] = "id=279"
+                for i, token in enumerate(row):
+                    key, _, value = token.partition("=")
+                    if key in ("reads", "pointer_writes"):
+                        row[i] = f"{key}={int(value) + 9 + extra_reads}"
+                    elif key == "startup_proven":
+                        row[i] = "startup_proven=1"
+            records[1][-1] = "last_req=5"
+            records[1:1] = prefix
+        elif power_on:
             scan = stored.with_name("power-on-image.golden").read_text().splitlines()[1:15]
             records[1:] = [line.rsplit(" *", 1)[0].split() for line in scan]
             comparison = next(row for row in records if "cmd=compare-defaults" in row)
@@ -913,6 +1130,8 @@ class SerialTests(SerialSetup):
                                alert="open", adopt=adopt, trigger_only="quiescent" if trigger else None)
         if power_on:
             args.power_on_image, args.compare_defaults = WITNESS, DEFAULTS
+        if marker:
+            args.campaign, args.power_on_image, args.compare_defaults = ["reset-marker"], WITNESS, None
         if retained is not None:
             args.retained_temp = True
             caps = next(row for row in records if "cmd=caps" in row).copy()
@@ -923,18 +1142,122 @@ class SerialTests(SerialSetup):
                 tokens[2] = "seq=" + str(int(tokens[2][4:]) + 1)
                 tokens[3] = "req=" + str(int(tokens[3][4:]) + 1)
             records.insert(1, caps)
-        data = b"".join(frame(t) for t in (records[0], bootstrap, bus, *records[1:]))
+        prefix = []
+        if bind:
+            # The two-address image boots on 0x48. The requested BOM target is at 0x49.
+            args.bind, args.model, args.address = True, "TMP117M", 73
+            lines = stored.with_name("reset-unverified.golden").read_text().splitlines()
+            boot = [line.rsplit(" *", 1)[0].split() for line in lines]
+            prefix = [bus.copy(), boot[6], boot[4], boot[7], boot[7][:13], boot[7].copy()]
+            prefix[4][4] = "cmd=bind"
+            for i, row in enumerate(prefix):
+                row[2:4] = [f"seq={i + 3}", f"req={i + 1}"]
+            for row in (bus, *records[1:]):
+                row[2:4] = ["seq=" + str(int(row[2][4:]) + 6), "req=" + str(int(row[3][4:]) + 6)]
+            records[1][-1] = "last_req=8"
+            for row in (*prefix[4:], bus, *records[1:]):
+                row[7:9] = ["model=TMP117M", "addr=73"]
+        data = b"".join(frame(t) for t in (records[0], bootstrap, *prefix, bus, *records[1:]))
         port = FakePort([bytes([b]) for b in data + suffix])
         wire = hil.SerialWire(port, io.StringIO())
         summary = {"physical": "NOT RUN", "suites": {}, "restoration": "NOT RUN",
                    "image": {"address_mask": 1, "protocol": protocol, "route_classes": ["observe"]}}
+        if bind:
+            summary["image"]["address_mask"] = 3
         if trial_cycle is not None or campaign:
             summary["image"]["route_classes"].append("volatile-cycle")
+        if marker:
+            summary["image"]["route_classes"].extend(("volatile-cycle", "addressed-reset"))
         if trace_caps is not None:
             args.trace_sweep = "guarded"
             args.trace_plan = {"cells": [{"limits": {"max_clock_us": 10}, "interval_us": 1000}]}
             summary["image"]["route_classes"] = ["observe", "volatile-cycle", "trace"]
         return port, summary, hil.run_session(args, wire, summary, self.root, verify_scope)
+
+    def test_cold_bind_from_48_to_49_before_observation(self):
+        with patch.object(hil.secrets, "randbelow", return_value=54):
+            port, summary, run = self.observation_replay(protocol=2, mask=3, bind=True)
+            self.assertTrue(asyncio.run(run))
+            self.assertEqual(summary["suites"], {"bind": "PASS", "observe": "PASS"})
+            for key, model, address in (("before", "TMP117", "72"), ("after", "TMP117M", "73")):
+                record = summary["bind"][key]
+                self.assertEqual((record["model"], record["addr"], record["id"]), (model, address, "null"))
+                for field in ("reads", "pointer_writes", "retained_reads", "data_writes", "mux_writes"):
+                    self.assertEqual(record[field], "0")
+            with contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(hil.main(["dry-run", "--model", "TMP117M", "--address", "73", "--bind"]), 0)
+            plan = json.loads(out.getvalue())
+            self.assertEqual(plan["bind_scope"], ["observe", "exclusive", "bind"])
+            sent = [" ".join(line.decode().split()[3:-1]) for line in port.frames.splitlines()]
+            self.assertEqual(sent[5], "bind TMP117M 73")
+            self.assertEqual(["version (bootstrap)", *sent[1:]], plan["commands"])
+
+    def test_cold_bind_refuses_used_boot_or_changed_scope_before_sensor_access(self):
+        with patch.object(hil.secrets, "randbelow", return_value=54):
+            for index, old, new in ((0, "model=TMP117", "model=TMP119"), (0, "addr=72", "addr=73"),
+                                    (1, "id=null", "id=279"), (1, "last_req=0", "last_req=9"),
+                                    (2, "authorized_mask=3", "authorized_mask=1"), (3, "state=FREE", "state=ACTIVE"),
+                                    (4, "initialized=0", "initialized=1"), (4, "failures=0", "failures=1"),
+                                    (5, "reads=0", "reads=1"), (5, "data_writes=0", "data_writes=1"),
+                                    (6, "model=TMP117M", "model=TMP117"), (6, "addr=73", "addr=72"),
+                                    (7, "data_writes=0", "data_writes=1")):
+                port, _, run = self.observation_replay(protocol=2, mask=3, bind=True)
+                lines = b"".join(port.chunks).splitlines(keepends=True)
+                body = lines[index].rsplit(b" *", 1)[0]
+                self.assertIn(old.encode(), body)
+                body = body.replace(old.encode(), new.encode())
+                lines[index] = body + b" *" + checksum(body) + b"\n"
+                port.chunks = lines
+                with self.subTest(index=index, new=new), self.assertRaises(hil.ProtocolError):
+                    asyncio.run(run)
+                self.assertEqual(b" bind " in port.frames, index >= 6)
+                self.assertNotIn(b" identity ", port.frames)
+            for at in range(4):
+                approvals = iter([True] * at + [False])
+                port, _, run = self.observation_replay(protocol=2, mask=3, bind=True, verify_scope=lambda: next(approvals))
+                with self.assertRaisesRegex(hil.ProtocolError, "scope denied"):
+                    asyncio.run(run)
+                self.assertEqual(b" bind " in port.frames, at == 3)
+                self.assertNotIn(b" identity ", port.frames)
+
+    def test_reset_marker_only_after_a_fresh_continuous_witness(self):
+        with patch.object(hil.secrets, "randbelow", return_value=54), \
+                patch("hil_tmp11x_campaigns.run_campaign") as campaign:
+            port, _, run = self.observation_replay(protocol=2, marker=True)
+            # A single sensor read predating the witnessed capture invalidates this boot.
+            lines = b"".join(port.chunks).splitlines(keepends=True)
+            initial = lines[3].rsplit(b" *", 1)[0].replace(b"pointer_writes=0", b"pointer_writes=1")
+            initial = initial.replace(b" reads=0", b" reads=1")
+            lines[3] = initial + b" *" + checksum(initial) + b"\n"
+            port.chunks = lines
+            with self.assertRaisesRegex(hil.ProtocolError, "untouched"):
+                asyncio.run(run)
+            self.assertNotIn(b"power-on-image", port.frames)
+            permissions = iter((True, False))
+            port, _, run = self.observation_replay(protocol=2, marker=True, verify_scope=lambda: next(permissions))
+            with self.assertRaisesRegex(hil.ProtocolError, "scope denied"):
+                asyncio.run(run)
+            self.assertIn(b"power-on-image", port.frames)
+            self.assertNotIn(b" identity ", port.frames)
+            port, _, run = self.observation_replay(protocol=2, marker=True, extra_reads=1)
+            with self.assertRaisesRegex(hil.ProtocolError, "between power-on image"):
+                asyncio.run(run)
+            self.assertNotIn(b" reset ", port.frames)
+            campaign.assert_not_called()
+            for restoration in ("BLOCKED", "PASS"):
+                campaign.return_value = {"primary": "PASS", "restoration": restoration}
+                port, summary, run = self.observation_replay(protocol=2, marker=True)
+                self.assertEqual(asyncio.run(run), restoration == "PASS")
+                self.assertEqual(campaign.call_args.args[1], "reset-marker")
+                fixture = campaign.call_args.kwargs["fixture"]
+                self.assertTrue(fixture["power_on_image"].ok)
+                self.assertEqual(fixture["power_on_image"].after_capture["reads"], "9")
+                self.assertEqual(fixture["reset_image"]["high_counts"], 0)
+                self.assertEqual(summary["suites"]["power-on-image"], "PASS")
+                self.assertEqual(summary["suites"]["volatile-reset-marker"], "PASS" if restoration == "PASS" else "FAIL")
+                commands = [line.split()[3] for line in port.frames.splitlines()]
+                self.assertEqual(commands[:5], [b"version", b"bus", b"xfer", b"power-on-image", b"xfer"])
+                self.assertEqual(commands.count(b"power-on-image"), 1)
 
     def test_power_on_standalone_replay_and_scope_rechecks(self):
         with patch.object(hil.secrets, "randbelow", return_value=54):

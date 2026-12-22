@@ -1,6 +1,8 @@
 """TMP11x runner tests using literal wire vectors and damaged records."""
 
 import asyncio
+import contextlib
+import io
 import json
 import re
 import sys
@@ -8,11 +10,12 @@ import time
 import unittest
 from dataclasses import replace
 from pathlib import Path
+from unittest.mock import patch
 
 HERE = Path(__file__).resolve().parent
 sys.path.insert(0, str(HERE.parent / "tools"))
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, U64_MAX, checksum, encode_request, iter_replies
-from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read, _fixture_streams
+from hil_tmp11x_runner import ExpectedTarget, FixtureSession, ObservationSession, _check_ordinary_read, _fixture_streams, main
 from hil_tmp11x_observations import check_config
 from hil_tmp11x_trigger import run_trigger_only
 from hil_tmp11x_reset import run_reset_unverified
@@ -40,6 +43,19 @@ V2_XFER = (b"R2 session=37 seq=3 req=2 cmd=xfer type=end index=0 model=TMP117 ad
 
 
 class FixturePipeTests(unittest.IsolatedAsyncioTestCase):
+    def test_exercise_rejects_unlisted_commands_before_launch(self):
+        fixed = ["runner", "--fixture", "unused", "--library", "1.0.0"]
+        for request in ("exercise jobs", "--protocol 2 exercise", "--protocol 2 exercise jobs mode",
+                        "--protocol 2 exercise scratch-write", "--protocol 2 exercise program",
+                        "--protocol 2 --model TMP119M exercise checks", "--protocol 2 --oneshot 5 exercise watch",
+                        "--protocol 2 --cancel-after-steps 1 exercise jobs"):
+            with self.subTest(request=request), patch.object(sys, "argv", fixed + request.split()), \
+                    patch("hil_tmp11x_runner._fixture_command") as launch, contextlib.redirect_stderr(io.StringIO()):
+                with self.assertRaises(SystemExit) as error:
+                    main()
+                self.assertEqual(error.exception.code, 2)
+                launch.assert_not_called()
+
     async def test_binary_and_backpressure(self):
         # Send more than the reader high-water mark, followed by a binary witness.
         echo = "import sys; sys.stdout.buffer.write(sys.stdin.buffer.read())"
