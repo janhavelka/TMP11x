@@ -90,6 +90,10 @@ constexpr Route routes[] = {
     {"read", "--fresh", true}, {"identity", "", true}, {"config", "", true},
     {"status", "", true}, {"dump", "", true}, {"eeprom", "", true}, {"discover", "", true},
     {"unique-id", "", true, Protocol::V2},
+    {"wait-hint", "", true, Protocol::V2}, {"take-events", "", true, Protocol::V2},
+    {"probe", "", true, Protocol::V2}, {"verify", "", true, Protocol::V2},
+    {"read-limits", "", true, Protocol::V2}, {"read-offset", "", true, Protocol::V2},
+    {"forget-pointer", "", false, Protocol::V2},
 #if TMP11X_CLI_SEGMENT || TMP11X_CLI_BROADCAST
     {"general-call-reset", "PARTICIPANTS exclusive confirm-general-call-reset", false, Protocol::V2},
 #endif
@@ -153,7 +157,7 @@ bool matches(Word syntax, const Word* words, std::size_t count) {
 }
 
 void helpCommands(Fields& fields, Protocol since, [[maybe_unused]] bool finish = false) {
-  char names[570]{};
+  char names[640]{};
   std::size_t used = 0;
   for (const auto& route : routes) {
     if (route.since != since) continue;
@@ -444,7 +448,8 @@ void Cli::completeLine() {
     else if (route.observation) {
       const bool live = name == "read" || name == "read-retained" || name == "identity" ||
                         name == "config" || name == "status" || name == "dump" || name == "eeprom" ||
-                        name == "unique-id" || name == "discover";
+                        name == "unique-id" || name == "discover" || name == "probe" || name == "verify" ||
+                        name == "read-limits" || name == "read-offset" || name == "take-events";
 #if TMP11X_CLI_DIRECT_PROGRAM
       if (live) {
         programPreimage_ = false;

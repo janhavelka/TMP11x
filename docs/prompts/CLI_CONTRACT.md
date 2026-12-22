@@ -19,6 +19,8 @@ freezes arguments and output fields; do not create competing `average`,
 
 | Command | Required semantics |
 |---|---|
+| `wait-hint`, `take-events` (v2) | Observe the retained job and earliest tick passively. Consume event history explicitly with zero transfers. Preserve separate CONFIG and ARA evidence. |
+| `probe`, `verify`, `read-limits`, `read-offset`, `forget-pointer` (v2) | Check identity, verify the live profile including destructive CONFIG effects, read signed limits or supported offset, or discard pointer ownership. Use the [typed checks](../cli-protocol.md#implemented-command-grammar) and keep the verified retention guard. |
 | `help`, `version`, `model`, `addr`, `caps`, `health`, `settings`, `jobs`, `bus` | Query cached/software state without I2C. `settings` reports desired/trusted state; observed CONFIG uses `config`. `model` and `addr` are query-only: change them through explicit `bind`, rejected while a job/result owns the instance. |
 | `latest` | Return the cached sample with validity and acquisition provenance; no I2C and no new-conversion claim. |
 | `bind <model> <addr>`, `unbind`, `end` | Bus-silent lifecycle actions; bind validates the full available profile and preserves the instance on rejection. Stage 37 freezes omitted/default arguments; stage 38 wires final routes. |

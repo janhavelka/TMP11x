@@ -320,6 +320,12 @@ int main(int argc, char** argv) {
     image[3] = 0x8000;
     image[7] = 0;
     fixture.resetImage = image;
+    // V2 can witness a reload before the first observation or volatile write.
+    if (protocol == "2") {
+      fixture.chip.loadResetImage(image);
+      // Exercise the normal room-temperature soak window on the timed fixture.
+      if (stimulus == "continuous") fixture.shotCounts = fixture.stimulusCounts = 3200;
+    }
   }
   if (closureProfile) {
     fixture.busHz = 400000;

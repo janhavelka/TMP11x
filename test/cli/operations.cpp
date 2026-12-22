@@ -306,6 +306,64 @@ tmp11x_cli::Platform withRetainedTemp(Fixture& f) {
   return protocol2(f);
 }
 
+void typedChecks() {
+  Harness legacy;
+  for (auto cmd : {"wait-hint", "take-events", "verify", "probe", "read-limits", "read-offset", "forget-pointer"})
+    status(legacy, cmd, "INVALID_PARAM");
+  CHECK(legacy.f.bus.trace.empty());
+  for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
+    Harness h(model, withRetainedTemp);
+    const bool offset = model != Model::TMP116 && model != Model::TMP116N;
+    for (auto cmd : {"bind TMP119M 72", "pec", "crc", "fault-queue 1", "extended-mode 1", "sample-count",
+                     "probe 15", "take-events 1", "verify 0", "read-limits 1", "read-offset 7", "wait-hint 1"})
+      status(h, cmd, "INVALID_PARAM");
+    status(h, "verify", "NOT_INITIALIZED");
+    status(h, "read-limits", "NOT_INITIALIZED");
+    CHECK(h.f.bus.trace.empty());
+    status(h, "probe");
+    CHECK(h.f.counts.reads == 1 && h.f.bus.trace.back().tx[0] == 15);
+    CHECK(field(h.run("health"), "successes", "0"));
+    status(h, "config");
+    const auto events = h.run("take-events");
+    CHECK(field(events, "pending_high", "1") && field(events, "pending_low", "1"));
+    CHECK(field(h.run("take-events"), "pending_high", "0") && h.f.counts.reads == 2);
+    status(h, "job auto 0");
+    status(h, "job start init 100");
+    status(h, "job step", "IN_PROGRESS");
+    const auto slot = h.f.device.getOperationSnapshot();
+    CHECK(slot.nextPollAtMs);
+    const auto before = h.f.counts.reads;
+    CHECK(field(h.run("wait-hint"), "next_poll_ms", std::to_string(*slot.nextPollAtMs)));
+    status(h, "verify", "BUSY");
+    status(h, "forget-pointer", "BUSY");
+    status(h, "job cancel", "CANCELLED");
+    CHECK(field(h.run("wait-hint"), "op_status", "CANCELLED"));
+    status(h, "job result 1");
+    CHECK(field(h.run("wait-hint"), "next_poll_ms", "null") && h.f.counts.reads == before);
+    status(h, "adopt continuous 0 1 0 0 alert low threshold unmanaged");
+    const auto adopted = h.f.counts.reads;
+    const auto verify = h.run("verify");
+    CHECK(field(verify, "trust", "VERIFIED") && field(verify, "route_may_clear", "57344"));
+    CHECK(h.f.counts.reads == adopted + (offset ? 4 : 3));
+    const auto limits = h.run("read-limits");
+    CHECK(field(limits, "low_counts", "0") && field(limits, "high_counts", "0"));
+    if (offset) CHECK(field(h.run("read-offset"), "offset_counts", "13107"));
+    else status(h, "read-offset", "UNSUPPORTED");
+    CHECK(h.f.counts.reads == adopted + (offset ? 7 : 5));
+    status(h, "read");
+    status(h, "forget-pointer");
+    status(h, "read-retained", "MEASUREMENT_NOT_READY");
+    CHECK(h.f.counts.retainedReads == 0 && h.f.counts.dataWrites == 0);
+    h.f.shortAt = h.f.counts.reads + 2;
+    const auto partial = h.run("read-limits");
+    CHECK(field(partial, "status", "I2C_SHORT_TRANSFER") && partial.find("low_counts=") == std::string::npos);
+    h.f.shortAt = h.f.counts.reads + 1;
+    CHECK(field(h.run("verify"), "status", "I2C_SHORT_TRANSFER"));
+    CHECK(field(h.run("take-events"), "alert_loss", "1"));
+    CHECK(h.f.counts.reads == h.f.shortAt && h.f.counts.dataWrites == 0);
+  }
+}
+
 void resetUnverified() {
   constexpr auto reset = "reset-unverified";
   Harness legacy;
@@ -967,6 +1025,7 @@ void finiteWatch() {
 }  // namespace
 
 int main() {
+  typedChecks();
   ordinaryBoardProfiles();
   retainedBoardProfile();
   invalidAndForbidden();

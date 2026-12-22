@@ -87,6 +87,16 @@ def trial(executable, name, args, *, protocol=1, requests=None):
         assert ends[0]["last_req"] == "0" and ends[2]["last_req"] == "3"
         assert records[2]["reason"] == "envelope"
         assert ends[1]["pointer_writes"] == ends[1]["reads"] == ends[1]["data_writes"] == "0"
+    elif name == "checks":
+        op, = (r for r in records if r["type"] == "operation")
+        assert ends[3]["state"] == "ACTIVE" and ends[3]["next_poll_ms"] == "108"
+        assert ends[5]["status"] == "TOKEN_MISMATCH" and ends[6]["status"] == "OK"
+        assert op["op_status"] == "CANCELLED" and op["callbacks"] == "1"
+        assert ends[9]["verified_fields"] == "15" and ends[11]["offset_counts"] == "13107"
+        assert ends[12]["alert_loss"] == "0" and ends[14]["reads"] == "15"
+        assert ends[15]["status"] == "I2C_SHORT_TRANSFER" and ends[15]["verified_fields"] == "0"
+        assert ends[16]["alert_loss"] == "1" and ends[17]["reads"] == ends[17]["pointer_writes"] == "16"
+        assert ends[17]["data_writes"] == ends[17]["retained_reads"] == "0"
     elif name in ("program-direct", "program-reset"):
         if name == "program-reset":
             reset, snapshot = ends[-4:-2]
@@ -373,6 +383,7 @@ if __name__ == "__main__":
     trial(sys.argv[1], "fault", ["--short-at", "3"])
     trial(sys.argv[1], "operations", [])
     trial(sys.argv[1], "protocol2", ["--protocol", "2"], protocol=2)
+    trial(sys.argv[1], "checks", ["--protocol", "2", "--stimulus", "shutdown", "--short-at", "16"], protocol=2)
     trial(sys.argv[1], "reset-unverified", ["--protocol", "2", "--stimulus", "shutdown"], protocol=2)
     trial(sys.argv[1], "trigger-only", ["--protocol", "2", "--stimulus", "shutdown"], protocol=2)
     trial(sys.argv[1], "adopt", ["--protocol", "2", "--stimulus", "continuous", "--short-at", "3"], protocol=2)

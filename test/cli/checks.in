@@ -1,0 +1,18 @@
+Q2 37 1 job auto 0 *1186f5bf
+Q2 37 2 job start init 100 *2b24c86e
+Q2 37 3 job step *fa054dd4
+Q2 37 4 wait-hint *b51cdd81
+Q2 37 5 job cancel *6a66780e
+Q2 37 6 job result 2 *5349a39c
+Q2 37 7 job result 1 *0b550bf0
+Q2 37 8 probe *c9ebac62
+Q2 37 9 adopt shutdown 0 1 0 0 alert low threshold unmanaged *03163601
+Q2 37 10 verify *15a7ddf6
+Q2 37 11 read-limits *1add5f05
+Q2 37 12 read-offset *782c2207
+Q2 37 13 take-events *dc720aef
+Q2 37 14 forget-pointer *4721272e
+Q2 37 15 xfer *fa424583
+Q2 37 16 verify *aa1243dc
+Q2 37 17 take-events *ccb8c92b
+Q2 37 18 xfer *2f9c9846

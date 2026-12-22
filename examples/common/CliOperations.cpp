@@ -220,6 +220,10 @@ Status Cli::operate(Word name, const Word* args, std::size_t count) {
   if (name == "job") return job(args, count);
   if (name == "watch") return startWatch(args, count);
   if (device_.getOperationSnapshot().state != OperationState::FREE) return busy;
+  if (name == "forget-pointer") {
+    device_.invalidateRetainedPointer();
+    return Status::Ok();
+  }
 #if TMP11X_CLI_SEGMENT || TMP11X_CLI_BROADCAST
   if (name == "general-call-reset") return runSegment(true, args);
 #endif

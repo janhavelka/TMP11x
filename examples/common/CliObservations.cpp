@@ -73,7 +73,7 @@ bool transportError(Status status) {
   }
 }
 
-void jobs(Device& device, Fields& fields) {
+void jobs(Device& device, Fields& fields, bool hint) {
   const auto slot = device.getOperationSnapshot();
   const char* state = "FREE";
   if (slot.state == OperationState::ACTIVE) state = "ACTIVE";
@@ -84,6 +84,7 @@ void jobs(Device& device, Fields& fields) {
   fields.add("kind", slot.kind ? jobName(*slot.kind) : "null");
   fields.add("read_kind", slot.readKind ? readName(*slot.readKind) : "null");
   fields.add("op_status", slot.terminalStatus ? errorName(slot.terminalStatus->code) : "null");
+  if (hint) optionalNumber(fields, "next_poll_ms", slot.nextPollAtMs);
 }
 
 void settings(Device& device, Reply& out) {
@@ -127,8 +128,7 @@ void health(Device& device, Fields& fields) {
   fields.number("last_detail", snapshot.lastError.detail);
 }
 
-void alertHistory(Device& device, Fields& fields) {
-  const auto alerts = device.getAlertStatus();
+void alertHistory(const AlertStatus& alerts, Fields& fields) {
   fields.flag("pending_high", alerts.pendingHigh);
   fields.flag("pending_low", alerts.pendingLow);
   fields.flag("alert_loss", alerts.possibleLoss);
@@ -147,6 +147,10 @@ void alertHistory(Device& device, Fields& fields) {
     fields.add("first_generation", "null");
     fields.add("first_at", "null");
   }
+}
+
+void alertHistory(Device& device, Fields& fields) {
+  alertHistory(device.getAlertStatus(), fields);
 }
 
 void registerWord(Fields& fields, const RegisterObservation& word) {
@@ -610,8 +614,36 @@ void observe(::TMP11x::TMP11x& device, const Platform& platform, const char* com
     }
   } else if (is("health")) health(device, fields);
   else if (is("settings")) settings(device, out);
-  else if (is("jobs")) jobs(device, fields);
-  else if (is("bus")) {
+  else if (is("jobs") || is("wait-hint")) jobs(device, fields, is("wait-hint"));
+  else if (is("take-events")) {
+    AlertStatus events{};
+    out.status = device.takeAlertEvents(events);
+    alertHistory(events, fields);
+    fields.number("last_clear_mask", events.readClearMask);
+    if (events.lastResponse) {
+      fields.number("ara_raw", events.lastResponse->raw);
+      fields.flag("ara_ok", events.lastResponse->transferOk);
+      fields.flag("ara_listed", events.lastResponse->listed);
+    } else fields.add("ara_raw", "null");
+  } else if (is("probe")) {
+    out.status = device.probe();
+    if (out.status.ok() || out.status.is(Err::IDENTITY_MISMATCH)) identityFields(fields, device.identityInfo());
+  } else if (is("verify")) {
+    out.status = device.verifyConfiguration();
+    fields.number("route_may_clear", configFlags);
+    if (device.isBound()) settings(device, out);
+  } else if (is("read-limits")) {
+    Limits limits{};
+    out.status = device.readLimits(limits);
+    if (out.status.ok()) {
+      fields.number("low_counts", limits.lowCounts);
+      fields.number("high_counts", limits.highCounts);
+    }
+  } else if (is("read-offset")) {
+    std::int16_t counts{};
+    out.status = device.readTemperatureOffset(counts);
+    if (out.status.ok()) fields.number("offset_counts", counts);
+  } else if (is("bus")) {
     if (platform.busHz) fields.number("bus_hz", platform.busHz);
     else fields.add("bus_hz", "null");
     fields.number("authorized_mask", platform.discoverMask);
