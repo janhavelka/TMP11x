@@ -1,12 +1,12 @@
 # TMP11x implementation progress
 
 **Next eligible stage** — [75, independent feature audit](75_audit-chip-features.md).
-The [manifest](SEQUENCE.json) lists 65 retired stages, one completed checkpoint and thirteen open stages.
+The [manifest](SEQUENCE.json) lists 66 retired stages and thirteen open ones.
 Run [chip features](CHIP_FEATURES.md) and then [scope reduction](SCOPE_REDUCTION.md)
 before 44. Missing authorized fixtures constrain physical work separately.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**Latest software checkpoint** — [Stage 74](../reports/prompt_74.md) is COMPLETE.
+**Latest software checkpoint** — [Stage 74](https://github.com/janhavelka/TMP11x/blob/d53594fab672f879976bb0db12a18c3f7fbe2a37/docs/reports/prompt_74.md) is COMPLETE.
 The [standalone clients](../testing.md#protected-consumers) passed seven runs
 across source, archive and relocated installation. They cover all six BOM
 selections, 71 device signatures and two shared TMP117 routes. All 90 host
@@ -42,7 +42,6 @@ for retired prompts, reports and reviews.
 | [35](deferred/35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback wall time and terminal controller quiescence after a fault remain NOT RUN residual obligations; the owner declined a logic analyzer on 2026-12-07. |
 | [40](deferred/40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
 | [70](deferred/70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | PARTIAL — [COM3 captures](../hil/2026-12-21-likal-coils-u2-com3/README.md) include all four profiles. The primary IDF qualification exceeded the read limit. Reconcile remaining analysis and retests in 70. COM18 remains held. |
-| [74](74_firmware-consumer.md) | Standalone consumer | COMPLETE — [relocated clients and target links](../reports/prompt_74.md). |
 | [75](75_audit-chip-features.md) | Independent feature audit | NOT_STARTED — baseline for reduction. |
 | [76](76_scope-inventory.md) | Scope inventory | NOT_STARTED — classify responsibilities and justify candidates. |
 | [77](77_reduce-library-scope.md) | Conditional reduction | NOT_STARTED — retain protected functionality even if no cuts qualify. |

@@ -7,7 +7,7 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
 
 ## Choose a promptset
 
-- [A · Chip features](CHIP_FEATURES.md) runs 74–75 and stops at a reviewed
+- [A · Chip features](CHIP_FEATURES.md) runs stage 75 and stops at a reviewed
   per-model API, test, CLI and consumer baseline.
 - [B · Scope reduction](SCOPE_REDUCTION.md) runs 76–78 against that
   baseline. Stage 76 alone is the read-only inventory of code.
@@ -19,7 +19,7 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
 
 When running the prompts yourself, finish 78, run the short COM3 checks
 in a supervised session, then give 44 the results. AgentCore skips this
-manual step. To include it when using AgentCore, select 74–78 first
+manual step. To include it when using AgentCore, select 75–78 first
 and select 44 separately afterward.
 
 1. Give the [original grant](COMMON.md#blocked-tasks-and-the-final-verdict)

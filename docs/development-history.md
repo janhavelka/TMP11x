@@ -16,7 +16,7 @@ reviewed groups of implementation stages before later work depended on them.
 | Packaging and CI | 42–43, audit 55 | CMake package, Doxygen, consumer checks and the hosted CI checkpoint |
 | Hardware | 40–41, 66–67, audit 54 | Image inventory, runner campaigns and the [fixture evidence](hil/2026-12-10-likal-coils-u2-com3/README.md) |
 | Extension | 56–65, 69–70 | Commissioning and bus-operation contract, EEPROM programming, bus commands and the firmware-timed DATA_READY trace. Still open; see [progress](prompts/PROGRESS.md). |
-| Chip feature qualification | 71–75, 79 | [Six-model inventory](feature-coverage.md#chip-test-map), native fault tests and offline routes complete. Consumers, review and measurements remain open. |
+| Chip feature qualification | 71–75, 79 | [Six-model inventory](feature-coverage.md#chip-test-map), native fault tests, offline routes and standalone consumer checks complete. Review and measurements remain open. |
 
 ## Retired stages
 
@@ -115,6 +115,7 @@ passed all eight jobs. The open fixture obligations remain in
 | [71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/prompts/71_chip-test-map.md) | Map every chip function to a public operation and a test | [report](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) | COMPLETE — The [chip test map](feature-coverage.md#chip-test-map) covers 47 requirements on six models. All 83 local Release tests passed. The [16 remaining gaps](feature-coverage.md#ordered-gaps) include software and physical work. |
 | [72](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/prompts/72_chip-operations.md) | Close device operation and fault coverage gaps | [report](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/reports/prompt_72.md) | COMPLETE — Expanded ten native suites across all six models. All 83 Release tests and 11 focused Debug tests passed locally. Stage 73 owns [items 5–9](feature-coverage.md#ordered-gaps). |
 | [73](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/prompts/73_chip-test-routes.md) | Make chip features exercisable from the shared CLI and bench tools | [report](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/reports/prompt_73.md) | COMPLETE — 90 Release tests passed. [Offline trials](testing.md#offline-chip-recipes) cover six models and the [reviewed inventory](firmware-cli-handoff.md#reviewed-v2-applications) adds 25 v2 applications. Physical measurements remain open. |
+| [74](https://github.com/janhavelka/TMP11x/blob/d53594fab672f879976bb0db12a18c3f7fbe2a37/docs/prompts/74_firmware-consumer.md) | Prove the installed driver meets firmware needs without product dependencies | [report](https://github.com/janhavelka/TMP11x/blob/d53594fab672f879976bb0db12a18c3f7fbe2a37/docs/reports/prompt_74.md) | COMPLETE — [Three clients](testing.md#protected-consumers) passed seven runs across source, extracted and relocated packages. All 90 Release tests and [nine firmware links](firmware-cli-handoff.md#consumer-link-baseline) passed locally. |
 
 ## Prompt reviews
 

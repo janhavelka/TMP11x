@@ -1,6 +1,6 @@
 # TMP11x implementation and audit promptset
 
-[Progress](PROGRESS.md) lists the fourteen unfinished stages and the evidence
+[Progress](PROGRESS.md) lists the thirteen unfinished stages and the evidence
 each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
 execution order. The [full index](#ordered-prompts) includes historical
 entries so dependencies and stage IDs remain valid.
@@ -8,7 +8,7 @@ entries so dependencies and stage IDs remain valid.
 ## Running with AgentCore
 
 Open **Run prompts** and select `docs/prompts` for the combined queue.
-It runs [A · chip features](CHIP_FEATURES.md) (74–75), then
+It runs [A · chip features](CHIP_FEATURES.md) (75), then
 [B · scope reduction](SCOPE_REDUCTION.md) (76–78), then the
 [final audit](44_final-independent-audit.md). For just one set use its
 bounded invocation instead. Both sets share one manifest and the
@@ -130,7 +130,7 @@ the completed reviews of the extension and the READY timing experiment.
 | 71 | [Map every chip function to a public operation and a test](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/prompts/71_chip-test-map.md) | 33, 42, 63, 69 | software |
 | 72 | [Close device operation and fault coverage gaps](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/prompts/72_chip-operations.md) | 71 | software |
 | 73 | [Make chip features exercisable from the shared CLI and bench tools](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/prompts/73_chip-test-routes.md) | 72 | software |
-| 74 | [Prove the installed driver meets firmware needs without product dependencies](74_firmware-consumer.md) | 73 | software |
+| 74 | [Prove the installed driver meets firmware needs without product dependencies](https://github.com/janhavelka/TMP11x/blob/d53594fab672f879976bb0db12a18c3f7fbe2a37/docs/prompts/74_firmware-consumer.md) | 73 | software |
 | 75 | [Audit chip feature completeness and test fidelity](75_audit-chip-features.md) | 74 | audit |
 | 76 | [Classify responsibilities and identify justified reductions](76_scope-inventory.md) | 75 | software |
 | 77 | [Remove proven policy leakage and keep chip test tools usable](77_reduce-library-scope.md) | 76 | software |

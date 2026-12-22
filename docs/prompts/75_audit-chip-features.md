@@ -1,7 +1,7 @@
 # 75 — Audit chip feature completeness and test fidelity
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Chip feature qualification**. Type: **audit**.
-Prerequisites: [74](74_firmware-consumer.md).
+Prerequisites: [74](https://github.com/janhavelka/TMP11x/blob/d53594fab672f879976bb0db12a18c3f7fbe2a37/docs/prompts/74_firmware-consumer.md).
 Produces: `chip-feature-audit`.
 Consumes: `chip-test-map`, `chip-operation-tests`, `chip-test-routes`, `firmware-consumer-proof`.
 

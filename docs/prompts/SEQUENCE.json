@@ -1891,7 +1891,10 @@
         "chip-test-routes",
         "package-qualification",
         "consumer-integration"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "d53594fab672f879976bb0db12a18c3f7fbe2a37"
     },
     {
       "id": 75,
