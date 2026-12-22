@@ -1868,7 +1868,10 @@
         "ready-trace",
         "firmware-cli-handoff",
         "chip-test-map"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "efc2c93d7e374715e096249751cdb623d669e75d"
     },
     {
       "id": 74,

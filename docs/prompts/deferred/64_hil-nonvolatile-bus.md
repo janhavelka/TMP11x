@@ -1,7 +1,7 @@
 # 64 — Qualify adoption, EEPROM programming and bus-wide commands on hardware
 
 Apply [COMMON.md](../COMMON.md) and root [AGENTS.md](../../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md), [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md), [73](../73_chip-test-routes.md).
+Prerequisites: [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md), [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md), [73](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/prompts/73_chip-test-routes.md).
 Produces: `nonvolatile-hil-record`.
 Consumes: `volatile-hil-record`, `cli-full-features`, `hil-runner-v2`, `eeprom-programming`, `bus-commands`, `audit-59-61`, `chip-test-routes`.
 
@@ -26,7 +26,7 @@ until supported.
 
 ## Complete implementation work
 
-- Recheck the [stage 73](../73_chip-test-routes.md) route and image
+- Recheck the [stage 73](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/prompts/73_chip-test-routes.md) route and image
   evidence against the current tree, including any later scope changes.
   Apply the [review and CI gate](../HANDOFFS.md#physical-retests) before access.
   Name each campaign's stock runner entry point from 61, 67 or 73. A campaign

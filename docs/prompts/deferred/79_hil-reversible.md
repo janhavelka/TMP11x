@@ -1,7 +1,7 @@
 # 79 — Qualify remaining reversible chip tests on authorized fixtures
 
 Apply [COMMON.md](../COMMON.md) and root [AGENTS.md](../../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [40](40_hil-readonly.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [73](../73_chip-test-routes.md).
+Prerequisites: [40](40_hil-readonly.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [73](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/prompts/73_chip-test-routes.md).
 Produces: `reversible-chip-evidence`.
 Consumes: `readonly-hil-record`, `volatile-hil-record`, `chip-test-map`, `chip-test-routes`.
 

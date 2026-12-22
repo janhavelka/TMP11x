@@ -2,7 +2,7 @@
 
 [Stage 71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) completed the [six-model inventory](../feature-coverage.md#chip-test-map).
 [Stage 72](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/reports/prompt_72.md) closed its four native test gaps. All 83 Release
-tests and 11 focused Debug tests passed locally. [Stage 73](prompt_73.md) closed
+tests and 11 focused Debug tests passed locally. [Stage 73](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/reports/prompt_73.md) closed
 the five CLI, runner and image gaps. All 90 Release tests passed.
 The [inventory](../accepted-images.json) includes 25 reviewed v2
 applications. The [ordered gaps](../feature-coverage.md#ordered-gaps)

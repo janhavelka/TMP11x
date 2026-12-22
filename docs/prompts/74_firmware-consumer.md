@@ -1,7 +1,7 @@
 # 74 — Prove the installed driver meets firmware needs without product dependencies
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Chip feature qualification**. Type: **software**.
-Prerequisites: [73](73_chip-test-routes.md).
+Prerequisites: [73](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/prompts/73_chip-test-routes.md).
 Produces: `firmware-consumer-proof`.
 Consumes: `chip-test-map`, `chip-operation-tests`, `chip-test-routes`, `package-qualification`, `consumer-integration`.
 
