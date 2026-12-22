@@ -1,9 +1,15 @@
 # Qualification reports
 
+[Stage 77](prompt_77.md) verified the no-change outcome. All 90 host
+tests, seven external consumer runs and the separate paired test passed.
+Both archive payloads, installed symbols and executable sizes matched
+[stage 75](../feature-coverage.md#stage-75-comparison). Stage 78 owns
+the independent comparison.
+
 [Stage 76](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md) completed the responsibility inventory.
 All 90 local tests and seven external consumer runs passed. The review
 found no justified cuts and recorded an [IDF boot availability issue](../feature-coverage.md#ordered-gaps)
-for stage 35. Stage 77 has an empty change list to verify.
+for stage 35.
 
 [Stage 75](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md) completed the independent [chip feature audit](../feature-coverage.md#stage-75-comparison).
 [All eight jobs](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)

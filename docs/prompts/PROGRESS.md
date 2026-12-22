@@ -1,16 +1,17 @@
 # TMP11x implementation progress
 
-**Next eligible stage** — [77, conditional reduction](77_reduce-library-scope.md).
-The [manifest](SEQUENCE.json) lists 68 retired stages and eleven open ones.
+**Next eligible stage** — [78, independent scope audit](78_audit-library-scope.md).
+The [manifest](SEQUENCE.json) lists 68 retired stages, one completed checkpoint and ten open stages.
 [Scope review](SCOPE_REDUCTION.md) precedes 44. Physical gates remain open.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**Latest software checkpoint** — [Stage 76](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md) is COMPLETE.
-The evidence-only inventory found no justified cuts. Stage 77 has an
-empty change list to verify against the [comparison set](../feature-coverage.md#stage-75-comparison).
-All 90 registered tests and seven external consumer runs passed locally.
+**Latest software checkpoint** — [Stage 77](../reports/prompt_77.md) is COMPLETE.
+All twelve [inventory decisions](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md#ordered-decisions-for-77)
+stood. [Verification](../feature-coverage.md#stage-77-verification) matched
+the stage 75 payloads, symbols, commands and tests. All 90 host tests,
+seven external runs and the separate paired test passed locally.
 [Item 12](../feature-coverage.md#ordered-gaps) includes the separate IDF
-zero-session retry finding for 35. The driver and runtime packages are unchanged.
+zero-session retry finding for 35. The driver and packaged files are unchanged.
 
 **Last hosted checkpoint** — [Stage 75](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md) is COMPLETE.
 The [comparison set](../feature-coverage.md#stage-75-comparison) protects
@@ -35,7 +36,7 @@ for retired prompts, reports and reviews.
 | [35](deferred/35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback timing and post-fault quiescence remain NOT RUN. The owner declined a logic analyzer on 2026-12-07. Review repeated zero session values at ordinary IDF boot under [item 12](../feature-coverage.md#ordered-gaps). |
 | [40](deferred/40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
 | [70](deferred/70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | PARTIAL — [COM3 captures](../hil/2026-12-21-likal-coils-u2-com3/README.md) include all four profiles. The primary IDF qualification exceeded the read limit. Reconcile remaining analysis and retests in 70. COM18 remains held. |
-| [77](77_reduce-library-scope.md) | Conditional reduction | NOT_STARTED — verify the no-change outcome against the reviewed baseline. |
+| [77](77_reduce-library-scope.md) | Conditional reduction | COMPLETE — [No cuts](../reports/prompt_77.md). The stage 75 comparison set is intact. |
 | [78](78_audit-library-scope.md) | Independent scope audit | NOT_STARTED — compare with 75. |
 | [79](deferred/79_hil-reversible.md) | Outstanding reversible hardware tests | NOT_STARTED — needs a qualified fixture, stock routes and exclusive action grants. |
 | [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | NOT_STARTED; each campaign needs an owner grant naming the action, unit and reload path; routed and multi-responder campaigns need runner support. |
@@ -62,8 +63,8 @@ authorizes physical work. These records document previous runs.
   was restored and verified. These protocol 1 runs give no v2 evidence.
 - **COM18** — The [second unit](../hil/2026-12-09-likal-coils-com18/README.md)
   was TMP117-compatible. Its exact part remains unverified. Keep the
-  restoration hold for reboot run `093250` until the runner obtains
-  authorized live readback. Run `093338` stopped before writing.
+  restoration hold for [reboot run 093250](../hil/2026-12-10-likal-coils-com18/093250-bef95f806322/summary.json)
+  pending an authorized zero-write boot and live readback. Run `093338` stopped before writing.
 - **December 9–10** — [COM3](../hil/2026-12-10-likal-coils-u2-com3/README.md)
   and [COM18](../hil/2026-12-10-likal-coils-com18/README.md) each restored
   the baseline in 20 endurance iterations. AVG 1 timing was inconclusive

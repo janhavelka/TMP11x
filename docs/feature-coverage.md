@@ -579,6 +579,16 @@ after command, toolchain or firmware changes. Apply [physical retest
 rules](prompts/HANDOFFS.md#physical-retests). Preserve the frozen stage 69
 timing images and separate evidence for every model.
 
+### Stage 77 verification
+
+The [no-change report](reports/prompt_77.md) retains all twelve decisions
+from stage 76. The 282 dispositions, 71 signatures, 73 dispatch entries,
+24 golden files and 90 registered tests match the comparison set.
+All host tests, seven external runs and the separate paired test passed.
+Both 51-file package payloads matched even though archive timestamps
+changed. The eleven closed items and five outstanding items in the
+[gap list](#ordered-gaps) keep their owners. No physical verdict changed.
+
 ## Reading the synchronous API routes
 
 Initialize, configure, recover and adopt run the shared Apply phases through
