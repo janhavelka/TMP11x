@@ -1,12 +1,18 @@
 # TMP11x implementation progress
 
-**Next eligible stage** — [71, chip test map](71_chip-test-map.md).
-The [manifest](SEQUENCE.json) lists 62 retired stages and seventeen open ones.
+**Next eligible stage** — [72, chip operations](72_chip-operations.md).
+The [manifest](SEQUENCE.json) preserves the execution order.
 Run [chip features](CHIP_FEATURES.md) and then [scope reduction](SCOPE_REDUCTION.md)
 before 44. Missing authorized fixtures constrain physical work separately.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**Last software checkpoint** — The [stage 63 audit](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md)
+**Latest inventory** — [Stage 71](../reports/prompt_71.md) is COMPLETE.
+The [chip test map](../feature-coverage.md#chip-test-map) covers 47 IDs
+on six selections. All 83 local Release tests passed. Start with the
+[four native test gaps](../feature-coverage.md#ordered-gaps). The
+25 rechecked v2 receipts remain outside the accepted inventory.
+
+**Last hosted checkpoint** — The [stage 63 audit](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/reports/prompt_63.md)
 closed on December 21. [All eight jobs passed at `bd5d16c`](https://github.com/janhavelka/TMP11x/actions/runs/50745157038).
 GCC and Clang each passed 83 tests. The 30 firmware images, 25 protocol 2
 receipts and 16 S3 flash sets were checked separately. The accepted
@@ -25,8 +31,7 @@ for retired prompts, reports and reviews.
 | [35](deferred/35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback wall time and terminal controller quiescence after a fault remain NOT RUN residual obligations; the owner declined a logic analyzer on 2026-12-07. |
 | [40](deferred/40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
 | [70](deferred/70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | PARTIAL — [COM3 captures](../hil/2026-12-21-likal-coils-u2-com3/README.md) include all four profiles. The primary IDF qualification exceeded the read limit. Reconcile remaining analysis and retests in 70. COM18 remains held. |
-| [71](71_chip-test-map.md) | Chip test inventory | NOT_STARTED — compare all six models and the finer ledger rows. |
-| [72](72_chip-operations.md) | Device behavior and native tests | NOT_STARTED — close confirmed gaps from 71. |
+| [72](72_chip-operations.md) | Device behavior and native tests | NOT_STARTED — expand the identity, interrupted transfer, timing, GPIO and shadow cases in [items 1–4](../feature-coverage.md#ordered-gaps). |
 | [73](73_chip-test-routes.md) | CLI and offline bench access | NOT_STARTED — verify v2 routes, receipts and image admission separately. |
 | [74](74_firmware-consumer.md) | Standalone consumer | NOT_STARTED — verify public access and package boundaries. |
 | [75](75_audit-chip-features.md) | Independent feature audit | NOT_STARTED — baseline for reduction. |

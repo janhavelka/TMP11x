@@ -1,4 +1,8 @@
-# Open qualification reports
+# Qualification reports
+
+[Stage 71](prompt_71.md) completed the [six-model inventory](../feature-coverage.md#chip-test-map).
+All 83 local Release tests passed. The [ordered gaps](../feature-coverage.md#ordered-gaps)
+separate remaining software work from hardware qualification.
 
 The [development history](../development-history.md#retired-stages) preserves
 completed stage reports and [design reviews](../development-history.md#prompt-reviews).
