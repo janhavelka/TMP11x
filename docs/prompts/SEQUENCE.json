@@ -2091,7 +2091,10 @@
         "ready-trace",
         "chip-feature-audit",
         "scope-audit"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "c14965d6b41fed4253e732ba46c0980a2e19604a"
     },
     {
       "id": 68,

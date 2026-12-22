@@ -60,7 +60,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertEqual(validate(self.root), [])
 
     def test_missing_stage(self):
-        (self.root / "docs/prompts/44_final-independent-audit.md").unlink()
+        (self.root / "docs/prompts/deferred/34_arduino-examples.md").unlink()
         self.assertTrue(any("missing stage file" in s for s in validate(self.root)))
 
     def test_forward_dependency(self):
@@ -97,7 +97,7 @@ class PromptsetCheckerTests(unittest.TestCase):
                 path.write_text(original, encoding="utf-8")
 
     def test_missing_required_section(self):
-        path = self.root / "docs/prompts/44_final-independent-audit.md"
+        path = self.root / "docs/prompts/deferred/34_arduino-examples.md"
         path.write_text(path.read_text(encoding="utf-8").replace("## Source audit", "## Sources"), encoding="utf-8")
         self.assertTrue(any("missing heading Source audit" in s for s in validate(self.root)))
 
@@ -145,14 +145,14 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertTrue(any("bad dependencies" in s for s in validate(self.root)))
 
     def test_title_mismatch(self):
-        path = self.root / "docs/prompts/44_final-independent-audit.md"
+        path = self.root / "docs/prompts/deferred/34_arduino-examples.md"
         path.write_text(path.read_text(encoding="utf-8").replace(
-            "# 44 — Perform independent silicon/API/safety/consumer closure", "# 44 — Wrong task"),
+            "# 34 — Implement Arduino/PlatformIO adapters and reusable example", "# 34 — Wrong task"),
             encoding="utf-8")
         self.assertTrue(any("title differs" in s for s in validate(self.root)))
 
     def test_empty_stage(self):
-        (self.root / "docs/prompts/44_final-independent-audit.md").write_text("", encoding="utf-8")
+        (self.root / "docs/prompts/deferred/34_arduino-examples.md").write_text("", encoding="utf-8")
         self.assertTrue(any("title differs" in s for s in validate(self.root)))
 
     def edit_handoff(self, stage, field, value, sync_prose=True):
@@ -280,8 +280,7 @@ class PromptsetCheckerTests(unittest.TestCase):
     def test_agentcore_queue(self):
         path = self.root / "docs/prompts/SEQUENCE.json"
         prompts = json.loads(path.read_text(encoding="utf-8"))["prompts"]
-        self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True],
-                         [44])
+        self.assertEqual([p["id"] for p in prompts if p.get("archived") is not True], [])
         self.assertEqual([p["id"] for p in prompts if "agentcore_deferred" in p],
                          [34, 35, 40, 70, 79, 64, 65, 68])
 
@@ -320,6 +319,10 @@ class PromptsetCheckerTests(unittest.TestCase):
             with self.subTest(stage=stage, flag=flag):
                 info = json.loads(original)
                 item = next(p for p in info["prompts"] if p["id"] == stage)
+                if flag is True:
+                    # An ordinary active stage cannot be hidden from the queue.
+                    del item["retired"]
+                    del item["retired_commit"]
                 if flag is None:
                     del item["archived"]
                 else:

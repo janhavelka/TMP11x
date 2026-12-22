@@ -602,7 +602,7 @@ These offline results leave the physical columns unchanged.
 
 ### Stage 44 audit
 
-The [independent review](reports/prompt_44.md) confirmed scope parity.
+The [independent review](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) confirmed scope parity.
 The hosted fix and [receipt integration](https://github.com/janhavelka/TMP11x/actions/runs/51074949389)
 each passed all eight jobs. Preserve the 75 comparison set and add these
 regressions for each applicable model.

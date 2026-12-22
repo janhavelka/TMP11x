@@ -21,6 +21,6 @@ transfer limits and the [matrix](../feature-coverage.md#stage-78-audit)
 for the verified scope. The audit grants no permission to operate a board,
 remove public routes, weaken a guard or edit consumer repositories.
 
-Before [44](44_final-independent-audit.md), see the
+The [final audit](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) reviewed the
 [manual COM3 checks](START_HERE.md#manual-com3-hil-before-stage-44).
 Physical evidence remains separate from the software verdict.

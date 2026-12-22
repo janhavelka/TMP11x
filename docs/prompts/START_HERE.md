@@ -12,14 +12,15 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
 - [B · Scope reduction](SCOPE_REDUCTION.md) ended with the
   [independent parity audit](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md). All twelve decisions retained
   existing behavior.
-- Only [44](44_final-independent-audit.md) remains in the automated queue.
-  It grants no hardware or release permission.
-  [Reversible measurements](deferred/79_hil-reversible.md) are separately deferred.
+- The [final audit](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) completed the automated queue.
+  Software and scope passed. [Deferred work](deferred/README.md) remains
+  gated by measurements, audit evidence and owner decisions.
 
 ## Manual COM3 HIL before stage 44
 
-For a manual run, do these short checks in a supervised session before
-starting 44 and give the audit the results. AgentCore skips this step.
+The [December 22 run](../hil/2026-12-22-likal-coils-u2-com3/README.md)
+covered these checks in a separately authorized session. Retain the recipe
+for future supervised work. AgentCore skips this step.
 [Stage 78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md#physical-handoff-to-44) verified all twelve ordinary
 plans offline with the reviewed S3 images. Neither the plans nor the
 receipts authorize access.
@@ -67,7 +68,7 @@ to clear a hold. Restore and verify the original controller image on every
 safe exit, including failed tests. Record any unresolved restoration.
 Save [evidence](VERIFICATION.md) under `docs/hil/<date>-<fixture>/` and
 link the results, missing cases and both restoration outcomes in
-[progress](PROGRESS.md) for [44](44_final-independent-audit.md).
+[progress](PROGRESS.md) for [44](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/prompts/44_final-independent-audit.md).
 
 ## Run one stage
 

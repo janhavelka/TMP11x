@@ -1,6 +1,6 @@
 # Qualification reports
 
-[Stage 44](prompt_44.md) completed the independent review.
+[Stage 44](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) completed the independent review.
 [Software](https://github.com/janhavelka/TMP11x/actions/runs/51073050637)
 and [scope](../feature-coverage.md#stage-44-audit) passed.
 The [COM3 record](../hil/2026-12-22-likal-coils-u2-com3/README.md)

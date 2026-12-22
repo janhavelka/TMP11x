@@ -1,7 +1,7 @@
 # 68 — Clean up the repository and prepare the next release
 
 Apply [COMMON.md](../COMMON.md) and root [AGENTS.md](../../../AGENTS.md). Phase: **Package, CI and final review**. Type: **software**.
-Prerequisites: [36](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [54](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/54_audit-40-41.md), [70](70_hil-ready-timing.md), [64](64_hil-nonvolatile-bus.md), [65](65_audit-64.md), [44](../44_final-independent-audit.md), [79](79_hil-reversible.md).
+Prerequisites: [36](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [54](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/54_audit-40-41.md), [70](70_hil-ready-timing.md), [64](64_hil-nonvolatile-bus.md), [65](65_audit-64.md), [44](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/prompts/44_final-independent-audit.md), [79](79_hil-reversible.md).
 Produces: `clean-release`.
 Consumes: `p4-build-record`, `volatile-hil-record`, `audit-40-41`, `ready-timing-hil-record`, `nonvolatile-hil-record`, `audit-64`, `final-audit`, `reversible-chip-evidence`.
 

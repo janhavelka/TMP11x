@@ -1,21 +1,17 @@
 # TMP11x implementation and audit promptset
 
-[Progress](PROGRESS.md) lists the nine unfinished stages and the evidence
+[Progress](PROGRESS.md) lists the eight unfinished stages and the evidence
 each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
 execution order. The [full index](#ordered-prompts) includes historical
 entries so dependencies and stage IDs remain valid.
 
 ## Running with AgentCore
 
-[A · chip features](CHIP_FEATURES.md) and [B · scope reduction](SCOPE_REDUCTION.md)
-are complete. The [final audit](44_final-independent-audit.md) is the
-only remaining automated stage. Open **Run prompts** and select
-`docs/prompts` to run it. Missing measurements stay open.
-
-For [manual COM3 HIL](START_HERE.md#manual-com3-hil-before-stage-44),
-use a separately authorized supervised session before starting 44.
-The queue does not open COM3. Skip soaks unless needed, with one hour
-maximum in total.
+The queue is empty. [Chip features](CHIP_FEATURES.md), [scope reduction](SCOPE_REDUCTION.md)
+and the [final review](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) are complete. Software and scope passed.
+Hardware qualification remains partial. The [manual COM3 checks](START_HERE.md#manual-com3-hil-before-stage-44)
+have a [separate record](../hil/2026-12-22-likal-coils-u2-com3/README.md).
+Future measurements require their own live authorization or owner record.
 
 The [deferred folder](deferred/README.md) holds open prompts awaiting
 fixtures, evidence or owner approval. AgentCore skips these entries
@@ -135,7 +131,7 @@ the completed reviews of the extension and the READY timing experiment.
 | 79 | [Qualify remaining reversible chip tests on authorized fixtures](deferred/79_hil-reversible.md) | 40, 41, 73 | physical |
 | 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](deferred/64_hil-nonvolatile-bus.md) | 41, 61, 63, 73 | physical |
 | 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](deferred/65_audit-64.md) | 64 | audit |
-| 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67, 69, 75, 78 | audit |
+| 44 | [Perform independent silicon/API/safety/consumer closure](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/prompts/44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67, 69, 75, 78 | audit |
 | 68 | [Clean up the repository and prepare the next release](deferred/68_repository-cleanup-release.md) | 36, 41, 54, 70, 64, 65, 44, 79 | software |
 
 ## Completion policy

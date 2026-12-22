@@ -1,10 +1,10 @@
 # TMP11x implementation progress
 
 **Final review COMPLETE · software and scope PASS · physical PARTIAL.**
-The [manifest](SEQUENCE.json) lists 70 retired stages, one completed checkpoint and eight deferred stages.
+The [manifest](SEQUENCE.json) lists 71 retired stages and eight deferred stages.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**Latest software checkpoint** — [Stage 44](../reports/prompt_44.md) fixed
+**Latest software checkpoint** — [Stage 44](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) fixed
 one-shot evidence, EEPROM shadow checks during restoration, S3 receive
 saturation and IDF session admission. CI passed all eight jobs on
 [the fix](https://github.com/janhavelka/TMP11x/actions/runs/51073050637)
@@ -56,7 +56,6 @@ for retired prompts, reports and reviews.
 | [79](deferred/79_hil-reversible.md) | Outstanding reversible hardware tests | PARTIAL — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) includes four reversible profiles, repeats and reboot. Pin, coherence, controlled offset tests and additional models need suitable fixtures. |
 | [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | PARTIAL — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) includes warm adoption and retained TEMP. Cold adoption, trigger-only, resets, scratch, programming and bus-wide cases remain [NOT RUN](../hil/2026-12-22-likal-coils-u2-com3/README.md#unperformed-cases). |
 | [65](deferred/65_audit-64.md) | Audit prompt 64 | NOT_STARTED — awaits the stage 64 record and separate audit. |
-| [44](44_final-independent-audit.md) | Final independent audit | COMPLETE — Verified software and scope. Hardware remains PARTIAL. |
 | [68](deferred/68_repository-cleanup-release.md) | Repository cleanup and release preparation | NOT_STARTED — The early 1.0.0 release left full cleanup open. Start only at the owner's request once every other stage is COMPLETE or CLOSED. Removal and tagging each need separate approval. |
 
 ## Fixture evidence
