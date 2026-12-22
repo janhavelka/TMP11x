@@ -1,6 +1,6 @@
 # Qualification reports
 
-[Stage 75](prompt_75.md) completed the independent [chip feature audit](../feature-coverage.md#stage-75-comparison).
+[Stage 75](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md) completed the independent [chip feature audit](../feature-coverage.md#stage-75-comparison).
 [All eight jobs](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
 passed at `675d8cb`. GCC and Clang each ran 90 tests. The reviewed
 [firmware selection](../firmware-cli-handoff.md#reviewed-v2-applications)

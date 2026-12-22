@@ -1913,7 +1913,10 @@
         "chip-operation-tests",
         "chip-test-routes",
         "firmware-consumer-proof"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "c18980bf1330201ea0c98463a15afd19a1280146"
     },
     {
       "id": 76,

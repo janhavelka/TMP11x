@@ -1,7 +1,7 @@
 # 76 — Classify responsibilities and identify justified reductions
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Library scope reduction**. Type: **software**.
-Prerequisites: [75](75_audit-chip-features.md).
+Prerequisites: [75](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/prompts/75_audit-chip-features.md).
 Produces: `scope-inventory`.
 Consumes: `chip-feature-audit`, `chip-test-map`, `firmware-consumer-proof`.
 

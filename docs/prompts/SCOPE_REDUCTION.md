@@ -2,7 +2,7 @@
 
 This separate set answers whether the repository contains procedures
 better owned by upper-level firmware. Run it against the reviewed
-[feature baseline](75_audit-chip-features.md). Use [CHIP_SCOPE](CHIP_SCOPE.md)
+[feature baseline](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md). Use [CHIP_SCOPE](CHIP_SCOPE.md)
 for decisions, [SEQUENCE](SEQUENCE.json) for order and [HANDOFFS](HANDOFFS.md)
 for inputs. Use the same [progress](PROGRESS.md) and report IDs across
 both sets. No fixture or product firmware is required.
