@@ -63,6 +63,30 @@ class ArchiveTests(unittest.TestCase):
             check_package.pack(self.root, self.archive, {"export": {"include": ["LICENSE"]}}, self.files)
         self.assertFalse(self.archive.exists())
 
+    def test_external_target_boundaries(self):
+        app = self.root / "test/consumer"
+        headers = self.root / "moved prefix/include"
+        shared = self.root / "examples/shared_bus"
+        includes = [{"path": str(headers)}]
+        unit = {"path": "public_routes.cpp", "compileGroupIndex": 0}
+        target = {"compileGroups": [{"includes": includes}], "sources": [unit]}
+
+        def check(name):
+            check_package.check_target(name, target, app, headers, None, check_package.QUALIFICATION)
+
+        check("public_routes")
+        includes.append({"path": str(shared)})
+        with self.assertRaisesRegex(ValueError, "include directories"):
+            check("public_routes")
+        unit["path"] = "shared_owner.cpp"
+        check("shared_owner")
+        unit["path"] = str(check_package.ROOT / "test/consumer/shared_owner.cpp")
+        with self.assertRaisesRegex(ValueError, "compiled outside"):
+            check("shared_owner")
+        includes.append({"path": str(check_package.ROOT / "src")})
+        with self.assertRaisesRegex(ValueError, "include directories"):
+            check("shared_owner")
+
     def test_installed_peer_archive(self):
         lib = self.root / "lib"
         lib.mkdir()

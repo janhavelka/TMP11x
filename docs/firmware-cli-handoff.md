@@ -663,10 +663,45 @@ and `-DTMP11X_SCL_HZ=400000`, then flash the 4 MB table as above.
 The standalone S3 Arduino sketch reads the linked version and TMP117 capabilities.
 The sketch linked locally from the independently packed `64115f5` archive. WinError 10013 blocked the local dependency download. The hosted S3 job later fetched the pinned GitHub revision `96634524` and linked the standalone sketch. [Local package acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance), [hosted package result](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_43.md#phase-d-acceptance-on-7861da5)
 
+## Consumer link baseline
+
+For the independent audit and size comparisons, use the core at
+`0e912d82a03ceb4dc644b9557b4440ec4949247f`. Stage 74 changed the native
+consumer and package prose. [Host sizes and exports](testing.md#consumer-build-baseline)
+use the same core. These are local full application links. They add no
+entries to the accepted image inventory and establish no bench results.
+
+| Application | Target | Application BIN bytes | Evidence |
+| --- | --- | ---: | --- |
+| Arduino package, GitHub `96634524` | S3 | 284016 | PASS, TMP11x 0.1.0, downloaded successfully |
+| Arduino package, current PlatformIO archive | S3 | 284016 | PASS, TMP11x 1.0.0, all 51 library files matched |
+| IDF minimal | S2 | 131824 | PASS, Version only |
+| IDF basic | S2 | 285648 | PASS, v2 CLI and native transport |
+| IDF minimal | S3 | 161360 | PASS, Version only |
+| IDF basic | S3 | 322224 | PASS, v2 CLI and native transport |
+| IDF P4, default pins unset | P4 | 248976 | PASS, boot refusal profile |
+| IDF P4, direct TMP117 | P4 | 248976 | PASS, HP0, GPIO4/5, address 0x48 |
+| IDF P4, paired | P4 | 261584 | PASS, mux 0x70, channels 0 and 1, each 0x48 |
+
+Use the application BIN length, excluding bootloader, partitions and
+padding to a flash slot. Compare only like targets and SDK settings.
+The Arduino sketch calls `version` and `getCapabilities`. Both links used
+PlatformIO Core 6.2.0, pioarduino 55.03.311, Arduino 3.3.11, the existing
+Xtensa toolchain and the sketch's `-std=gnu++17` flag. PlatformIO reported
+280109 flash and 21584 RAM bytes for each.
+
+The native links used ESP-IDF 5.5.5 (`b774170`), CMake 3.30.2 and Ninja,
+Espressif GCC 14.2.0_20260121 (Xtensa or RISC-V), `-Og -std=gnu++2b` on
+the component. Inspect `compile_commands.json` and the application map.
+Minimal pulls `Version.cpp.obj` alone from the component. Basic pulls
+20 component objects with the 100 kHz, address-mask 1 observation profile.
+Only paired P4 links TMP1x2 `0791429f8fce1170e2082f1b011456fc461318b8`
+for TMP102. P4 uses the shared owner and no CLI.
+
 ## Shared-core compatibility links
 
 Five ESP-IDF 5.5.5 compatibility profiles linked from the same clean source `64115f5702c74998560db733f97045cfffbb77ae`.
-The P4 ON profile uses the 14 verified TMP1x2 blobs from `0791429f8fce1170e2082f1b011456fc461318b8`. Link checks verified the board topology, boot refusal before I²C open, UART console and peer symbols. The minimal S2/S3 examples link the portable core with the native adapter.
+The P4 ON profile uses the 14 verified TMP1x2 blobs from `0791429f8fce1170e2082f1b011456fc461318b8`. Link checks verified the board topology, boot refusal before I²C open, UART console and peer symbols. The minimal S2/S3 applications print the library version and source revision. The basic applications exercise the native adapter.
 
 | Profile | Target | TMP1x2 linked | Application ELF SHA-256 | Application BIN SHA-256 |
 | --- | --- | --- | --- | --- |

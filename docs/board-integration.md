@@ -596,6 +596,13 @@ ESP-IDF 5.5.5 can issue clear pulses before applying the first handle's
 need a board trace. [Portable consumer](../examples/shared_bus/Consumer.h),
 [verification record](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_36.md).
 
+For a board-free check, the [two-channel owner](../test/consumer/shared_owner.cpp)
+uses the same shared-bus bindings with a simulated clock. It exercises
+one-step service, route loss, explicit recovery and a failed receive.
+Follow [the installation checks](testing.md#protected-consumers) to run it
+against a relocated library. The board decides when or whether to resume
+after a fault. See [firmware owner decisions](owner-operations.md#firmware-owner-decisions).
+
 ## Fixture evidence
 
 Identify the board revision, installed part, controller pins, route, wiring

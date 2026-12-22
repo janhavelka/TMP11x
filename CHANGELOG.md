@@ -11,6 +11,11 @@ no EEPROM programming or bus-wide commands.
 
 ### Driver and integration
 
+- The native example now supplies simulated I²C callbacks and checks
+  stored and fresh measurements on every model. Separate clients exercise
+  public calls and two routed devices against the extracted package and
+  the relocated CMake installation. The installed API is unchanged.
+
 - Expanded native tests across all six models for address and identity
   rejection, interrupted configuration and acquisition, reset deadlines,
   GPIO failures and EEPROM snapshots across power loss. Clarified the

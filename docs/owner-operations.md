@@ -7,6 +7,29 @@ The synchronous APIs use the same apply and acquisition steps. The public
 types, callback signatures and device gates are defined in the
 [API contract](api-contracts.md) and the [register ownership map](architecture.md).
 
+## Firmware owner decisions
+
+The application owns the controller, pins, routes, clock and arbitration.
+One callback can include a separate mux selection. Count that bus work
+in the adapter, in addition to the sensor frames below.
+
+| Owner decision | Public input and evidence | Maximum work and follow-up |
+| --- | --- | --- |
+| Identify a target or leave it alone | `bind(Config)`, `readIdentity(IdentityInfo&)`, `unbind()` | Zero, one combined read, zero. Reject a mismatch and verify the BOM and route. |
+| Adopt, install or repair | `startAdopt(SensorSettings, …)`, `startInitialize`, `startConfigure(Config, …)` or `startRecover`. Inspect the terminal status and `getSettingsSnapshot()`. | Start uses zero I²C. Adoption only reads. Apply and recovery can write. Select recovery explicitly when the retained profile and target are still intended. |
+| Pace a sample | `startRead(ReadKind, …)` returns an `OperationToken`. Use `getOperationSnapshot().nextPollAtMs` and the bound floor clock. | Only the owner calls `poll(0, 1)`, giving at most one callback per turn. The optional absolute tick wraps and can be absent while runnable. Reaching it cannot schedule I²C or prove freshness. |
+| Collect data and handle alarms | `takeResult(token, result)`, `getAlertStatus()`, `takeAlertEvents(events)` | Zero I²C. Check `result.status` separately from successful collection. Use `sample`, `observedFlags`, `readClearMask` and `possibleReadClearMask` even when a read may have cleared an event before failure. The application decides what to store or signal. |
+| Stop or defer | `cancel()` then `takeResult`. Inspect `callbackCount`, `targetAttemptCount()`, `writeRefusal` and `writePossible`. | Zero I²C. Cancellation retains effects. Never infer rollback. If a write was possible, inspect trust before deciding whether to verify, recover or leave the target idle. |
+| Lose route or device continuity | Drop the board's route cache and call `invalidateRetainedPointer()` on affected aliases. For possible foreign changes use `invalidateDeviceState()` on the affected device with a free slot. | Local only. Re-establish ownership and confirm identity before further writes. Rebind on a clock discontinuity or target change. |
+| Commission or address a segment | Supply explicit `ProgramRequest` and history, or a complete participant list for `generalCallReset` or `scanAlertResponses`. | The owner authorizes, budgets and persists the session, reconciles possible writes and invalidates affected aliases. See [EEPROM and reset policy](eeprom-and-reset-policy.md) and [work by API](#clock-and-work-by-api). |
+
+The [work limits](#work-limits) cap a timed job across turns at 256 phase
+dispatches. The [two-device client](../test/consumer/shared_owner.cpp)
+parks A, finishes B, then services A on the same clock. A later receive
+fails. The owner discards route evidence and takes no further bus action,
+even after advancing the clock by ten seconds. The choice to retry, report
+or stop belongs to firmware.
+
 ## Admission
 
 Synchronous `adopt()` requires a free slot and uses `operationTimeoutMs`.

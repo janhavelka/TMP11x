@@ -15,6 +15,35 @@ in tagged releases.
 | Inspect or change EEPROM shadows | [Traceability](#read-eeprom-traceability-metadata) · [Scratch](#use-a-volatile-scratch-word) · [Startup comparison](#compare-startup-settings-before-initialization) · [Programming](#commission-power-on-defaults-once) |
 | Use optional bus transactions | [Retained TEMP](#repeat-a-temp-read-without-sending-the-pointer) · [Alert response](#scan-for-smbus-alert-responders) · [General call](#reset-a-physical-segment) |
 
+## Firmware integration
+
+The [runnable example](../examples/native_consumer/main.cpp) supplies the bus and
+clock for each of the six BOM choices. Replace its simulated register words
+with your callbacks. The driver never owns the controller or starts a task.
+
+1. Choose `Config::model` from the BOM and set the route, address and callbacks.
+   Keep the borrowed state alive until `unbind()`. Use `bind(cfg)` and
+   `readIdentity(id)` for observation. Compatible ID bits cannot select a grade.
+2. With a stable powered target, use `adopt(cfg.settings, evidence)` to check
+   the live profile without writes. To install a profile explicitly, call
+   `begin(cfg)`. Check each status before proceeding. To change it later,
+   copy the binding, replace its settings with `sensor.desiredSettings()`,
+   edit the desired fields and call `configure(candidate)`.
+3. In verified continuous mode, `tryReadFresh(sample)` returns
+   `MEASUREMENT_NOT_READY` while waiting. The owner chooses when to try
+   again. On success check `sample.freshConversion`, `sample.configTrust`
+   and `sample.timestampValid` before using the value or its time.
+   The example checks a stored −1 °C followed by a fresh 25 °C above a
+   24 °C limit. `takeAlertEvents(events)` recovers the HIGH event consumed
+   by the CONFIG read. Treat `possibleLoss` as a gap in history.
+4. After a fault, check [write and read effects](owner-operations.md#firmware-owner-decisions).
+   The application can leave the bus idle. Cancel any active job and collect
+   its result before detaching. `unbind()` releases the callbacks without
+   changing the device's operating mode.
+
+See the [external clients](testing.md#protected-consumers) for adoption,
+shared routes, bounded polling and protected command refusals.
+
 ## Read the device ID
 
 Supply the board's synchronous write and combined write/read callbacks and
@@ -537,8 +566,9 @@ Use the [offline budget check](testing.md#programming-budget) and
 [programming rehearsal](testing.md#programming-rehearsal) before considering
 a physical operation. The [operator procedure](testing.md#program-operator-commands)
 requires a dedicated S3 image, an enrolled unit and explicit authorization.
-The accepted inventory contains no PROGRAM image. Physical programming
-remains unqualified.
+The [reviewed v2 applications](firmware-cli-handoff.md#reviewed-v2-applications)
+include PROGRAM and PROGRAM_RESET. A linked image grants no permission
+to program a device. Physical programming remains unqualified.
 
 For cooperative service, pass a `TMP11x::ProgramRequest` to
 `startProgram(request, nowMs, timeoutMs, token)`, poll and take the result.

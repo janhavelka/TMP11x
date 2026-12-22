@@ -95,8 +95,10 @@ word can permanently erase factory traceability.
 
 ## Examples and verification
 
-- [Native consumer](examples/native_consumer/read_temperature.h) and
-  [host build and test commands](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md)
+- [Runnable native consumer](examples/native_consumer/main.cpp) with a
+  simulated bus for all six models. It checks a stored sample, a fresh
+  conversion and a HIGH event. See the [measurement helper](examples/native_consumer/read_temperature.h)
+  and [host build commands](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#source-consumer).
 - [Arduino](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#arduino-observation-example) and
   [native ESP-IDF](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#native-esp-idf-observation-example)
   observation firmware for ESP32-S2/S3

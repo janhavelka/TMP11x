@@ -126,7 +126,7 @@ checks read order, timestamps and the absence of data writes.
 | `averaging_blocks_cpp` | Feed synthetic counts on six models in continuous and one-shot modes. Check TEMP and READY at block completion, acknowledgement, shutdown abort and the first full block after resuming. |
 | `limits_cpp` | Trace signed limit and routing changes through guarded shutdown, ordered writes and final readback. Exercise both partial pair reads and replay after drift or an ambiguous write. |
 | `alert_comparator_cpp` | Check strict threshold crossings, latch re-arm, therm hysteresis through shutdown and all eight polarity/mode/routing combinations on six models. Exercise bound GPIO sampling and callback failures. Report an outside ARA, reset or limit write, then verify invalidation, retained alert history and explicit recovery. |
-| `package_consumers` | Build and run the native example from a source snapshot, an extracted archive and a moved installation. Check the installed headers, static library, license, CMake files and dependency-free imported target. |
+| `package_consumers` | Run the native example from source, archive and moved installation. Check exports, dependencies, all public routes and the two-device owner. See [protected consumers](#protected-consumers). |
 | `package_regressions` | Reject changed bytes, missing notices, duplicate names, links, escaping paths, extra reference, CLI or test files, and README links to files absent from the archive. |
 | `firmware_image_regressions` | Check historical profile exceptions, [link job selection](firmware-cli-handoff.md#accepted-firmware-builds), [protocol 2 declarations](firmware-cli-handoff.md#protocol-2-receipts) in both ELF and BIN, altered first imports, mixed inventories, flash sets and image route restrictions. Check both [PROGRAM partition tables](firmware-cli-handoff.md#program-flash-layout) against SDK digests and exercise PROGRAM receipt creation and import in temporary inventories. |
 | `doxygen_public` | Generate a fresh public reference with fatal documentation warnings. Verify every published member description and anchor, all local links and the input inventory. |
@@ -1470,10 +1470,11 @@ On Windows with MinGW, add `-G "MinGW Makefiles"` and use the executable's
 `.exe` suffix. With a multi-config generator, run the executable under
 `build/consumer/Release/`. It checks the public register policy for TMP117
 offset, inspects a new device's health and exercises the missing-bus-hook
-path for every BOM selection. It prints the linked version when these checks
-pass and the header version matches. With bus and clock callbacks installed,
-the same [measurement function](../examples/native_consumer/read_temperature.h)
-initializes the requested profile and returns the stored TEMP sample.
+path for every BOM selection. It then supplies callbacks and a floor clock
+to the [measurement function](../examples/native_consumer/read_temperature.h).
+It checks the four profile writes, a stored −1 °C sample, an injected fresh
+25 °C conversion, the retained HIGH event and detach. Success prints the
+linked version after a header comparison.
 `sync_api_cpp` runs that path with the register fixture, including the
 returned word, Celsius value, acquisition kind and callback trace.
 The [stage 33 verification plan](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_33.md#verification-plan)
@@ -1574,9 +1575,10 @@ a copied source package and the extracted archive. It then installs the
 static library, headers, license and CMake configuration, removes both
 package sources and builds, moves the prefix and builds a new application
 with `find_package`. CMake's code model identifies the actual compiled sources
-and include directories. Git and Python executable sentinels detect calls
-during the three consumer builds. The harness and tests-on development build
-use Python. Use `--generator "MinGW Makefiles"` to select an explicit generator.
+and include directories. Two external clients also build against the
+extracted sources and the moved prefix. Git and Python sentinels watch
+the five builds and seven executions. The checker itself uses Python.
+Use `--generator "MinGW Makefiles"` to select an explicit generator.
 
 To check the archive produced by the managed PlatformIO installation,
 pack and validate it from the same revision.
@@ -1591,6 +1593,78 @@ The archive contains the portable source and headers, build and package
 metadata, MIT license, changelog, README and native consumer. The host suite
 uses the development checkout. Firmware links, remote CI and physical fixtures have their own
 [verification requirements](prompts/VERIFICATION.md).
+
+### Protected consumers
+
+Append `--work-dir ../_archive/TMP11x-consumer-run` to the archive check
+for a fresh directory outside the checkout. The checker refuses to reuse
+an existing directory. It keeps `moved prefix`, `installed-build`,
+`installed-qualified` and the isolated clients for inspection. Without
+that flag it uses temporary storage under `build/package`. Use the same
+compiler and Release flags when comparing sizes.
+
+| Application | Compatibility evidence |
+| --- | --- |
+| [Native example](../examples/native_consumer/main.cpp) | `package_consumers` runs `tmp11x_native_consumer` three times with optional hooks absent, for TMP116, TMP116N, TMP117, TMP117M, TMP117N and TMP119. `sync_api_cpp` checks its callback trace. `package_regressions` rejects unexpected files, sources or include paths. |
+| [Public routes](../test/consumer/public_routes.cpp) | `package_consumers` runs `public_routes` twice on the same six models. Public headers alone support identity, observations, adoption, sampling, guards and cancellation. The deny callback must stay unused. Positive optional effects belong to the separate fake suites `scratch_cpp`, `programming_cpp`, `power_on_image_cpp`, `general_call_cpp` and `alert_response_cpp`. |
+| [Two TMP117 routes](../test/consumer/shared_owner.cpp) | `package_consumers` runs `shared_owner` twice with copied example headers and no peer. Each channel has its own token, limit, sample, recovery and health. See `shared_bus_cpp`, `job_lifecycle_cpp`, `configuration_jobs_cpp`, `adoption_cpp` and `measurement_jobs_cpp` for deeper fault cases. |
+| [Shared bus](../examples/shared_bus) | Run `tmp11x_shared_bus_consumer` with `TMP11X_USE_INSTALLED=ON` and `CMAKE_PREFIX_PATH` pointing at the moved prefix. Check `TMP11X_WITH_TMP1X2=OFF` first. With it ON and `BUILD_TESTING=ON`, also run `shared_bus_peer_cpp` in that separate build. Only the paired application needs the pinned peer. |
+| [Arduino package](../examples/arduino_package) and native IDF [minimal](../examples/esp_idf/minimal), [basic](../examples/esp_idf/basic) and [P4](../examples/esp_idf/p4) | Keep the downloaded pin separate from the current archive. Check links and maps per target, `arduino_adapter_cpp` and `idf_adapter_cpp` for transport behavior, `doxygen_public` and `doxygen_regressions` for the installed interface. See [firmware sizes](firmware-cli-handoff.md#consumer-link-baseline). |
+
+### Consumer build baseline
+
+The stage 74 comparison uses core `0e912d82a03ceb4dc644b9557b4440ec4949247f`
+and the revised native example. No core source or installed header changed.
+The 51 source archive files are the following groups.
+
+- At the root, `CMakeLists.txt`, `library.json`, `idf_component.yml`,
+  `README.md`, `CHANGELOG.md` and `LICENSE`.
+- In `examples/native_consumer`, `CMakeLists.txt`, `main.cpp` and `read_temperature.h`.
+- In `include/TMP11x`, the headers CommandTable, Config, Configuration,
+  Status, TMP11x, Temperature, Timing, Version and detail/OperationBudget.
+- In `src`, both `.cpp` and `.h` for Acquisition, Apply, DeviceEvidence,
+  Identity, LatestRead, OperationBudget, Operations, Programming,
+  RegisterTransport and Reset. Also ModelDescriptor.h and the `.cpp` files
+  AlertResponse, CommandTable, Config, Configuration, Diagnostics, GeneralCall,
+  PowerOnImage, Scratch, TMP11x, Temperature, Timing and Version.
+
+The Release install contains only the nine headers, `lib/libTMP11x.a`,
+`lib/cmake/TMP11x/TMP11xConfig{,-release,Version}.cmake` and
+`share/licenses/TMP11x/LICENSE` on MinGW. The exact-version import has
+no interface link dependencies. `nm -Cu` on the library found only `round`
+outside TMP11x. The package supplies no CLI, test header, SDK or peer.
+
+The [reverse index](feature-coverage.md#public-operations-and-dispatch)
+names the public operations. Compile `external/test/consumer/public_routes.cpp`
+with `g++ -std=c++17 -O0 -fno-inline -I"<moved prefix>/include" -c`
+and inspect the object with `nm -C`. It calls 71 device signatures under
+66 names. `begin`, `adopt`, `startAdopt`, `resetUnverified` and
+`programPowerOnDefaults` each have two overloads. Nine are inline
+(`isBound`, `isInitialized`, `configTrust`, `desiredSettings`, `identityInfo`,
+`getAlertStatus`, `operationActive`, `resultPending` and `invalidateRetainedPointer`).
+The Release client's 80 external TMP11x references comprise the remaining
+62 plus these 18 entries.
+
+- `generalCallReset`, `verifyGeneralCallIdle`, `scanAlertResponses`.
+- `version`, `isValidModel`, `getCapabilities`, `command::accessFor`,
+  `validateSettings`, `encodeConfiguration`, `decodeConfiguration`,
+  `compareExpectedRegister`, `getConversionTiming`, `temperature::encodeCelsius`.
+- `RegisterObservation::{name,signedCounts}`, `EepromLockObservation::{busy,unlocked}`
+  and `ConfigurationObservation::rawMode`.
+
+Windows x64, CMake 4.0.1, MinGW Makefiles, GCC 15.1.0, Release
+`-O3 -DNDEBUG`. GNU `size` 2.44 reports whole executable sections in bytes.
+The diagnostic fixture also uses `-std=c++17 -Wall -Wextra -Wpedantic -Werror`
+and includes its host simulator. Inspect imports with `objdump -p`.
+Every row imports KERNEL32 and UCRT. The last column lists additional DLLs.
+
+| Client | text | data | bss | Additional imports |
+| --- | ---: | ---: | ---: | --- |
+| Native at `0e912d8`, missing-hook path | 114772 | 308 | 464 | libstdc++-6 |
+| Native, relocated | 115988 | 308 | 464 | libstdc++-6 |
+| public_routes, relocated | 163792 | 372 | 3008 | None |
+| shared_owner, relocated | 187796 | 372 | 3008 | libstdc++-6, libgcc_s_seh-1 |
+| tmp11x_cli_fixture | 237648 | 372 | 3008 | libstdc++-6, libgcc_s_seh-1 |
 
 ## READY trace and restoration evidence
 

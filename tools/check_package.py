@@ -19,6 +19,11 @@ ROOT = Path(__file__).resolve().parents[1]
 APP = Path("examples/native_consumer")
 TOP_FILES = {"CMakeLists.txt", "LICENSE", "library.json", "idf_component.yml", "README.md", "CHANGELOG.md"}
 APP_FILES = {"CMakeLists.txt", "main.cpp", "read_temperature.h"}
+# These are external clients. Never add them to the shipping inventory.
+QUALIFICATION = {"public_routes": ("public_routes.cpp", "public routes OK"),
+                 "shared_owner": ("shared_owner.cpp", "shared owner OK")}
+OWNER_HEADERS = ("shared_bus/HostChannels.h", "shared_bus/SharedBus.h",
+                 "esp_idf/basic/main/IdfTransport.h", "common/BusFrames.h", "common/RegisterPolicy.h")
 
 
 def inventory(root):
@@ -126,7 +131,33 @@ def guarded_environment(work, cmake, generator):
     return env
 
 
-def build_consumer(work, cmake, generator, env, app, build, headers, source, options, version):
+def copy_qualification(work):
+    app = work / "external/test/consumer"
+    app.mkdir(parents=True)
+    for name in ("CMakeLists.txt", *(filename for filename, _ in QUALIFICATION.values())):
+        shutil.copyfile(ROOT / "test/consumer" / name, app / name)
+    for name in OWNER_HEADERS:
+        copy = work / "external/examples" / name
+        copy.parent.mkdir(parents=True, exist_ok=True)
+        shutil.copyfile(ROOT / "examples" / name, copy)
+    return app
+
+
+def check_target(name, target, app, headers, source, clients):
+    includes = {Path(entry["path"]).resolve() for group in target["compileGroups"]
+                for entry in group.get("includes", [])}
+    allowed = {headers.resolve()}
+    if name == "shared_owner":
+        allowed.add((app / "../../examples/shared_bus").resolve())
+    if includes != allowed:
+        raise ValueError(f"{name} include directories: {includes}")
+    units = {(app / item["path"]).resolve() for item in target["sources"] if "compileGroupIndex" in item}
+    wanted = set((source / "src").glob("*.cpp")) if name == "TMP11x" else {app / clients[name][0]}
+    if units != wanted:
+        raise ValueError(f"{name} compiled outside its package: {units ^ wanted}")
+
+
+def build_consumer(work, cmake, generator, env, app, build, headers, source, options, clients):
     query = build / ".cmake/api/v1/query"
     query.mkdir(parents=True)
     (query / "codemodel-v2").touch()
@@ -140,7 +171,7 @@ def build_consumer(work, cmake, generator, env, app, build, headers, source, opt
     model = json.loads(model_file.read_bytes())
     config = next(c for c in model["configurations"] if c["name"] == "Release")
     targets = {t["name"]: t["jsonFile"] for t in config["targets"]}
-    expected = {"tmp11x_native_consumer"}
+    expected = set(clients)
     if source:
         expected.add("TMP11x")
     # Multi-config generators can also expose CMake utility targets.
@@ -152,19 +183,14 @@ def build_consumer(work, cmake, generator, env, app, build, headers, source, opt
     if libraries.keys() != expected:
         raise ValueError(f"unexpected consumer targets: {sorted(libraries)}")
     for name, target in libraries.items():
-        includes = {Path(entry["path"]).resolve() for group in target["compileGroups"]
-                    for entry in group.get("includes", [])}
-        if includes != {headers.resolve()}:
-            raise ValueError(f"{name} include directories: {includes}")
-        units = {(app / item["path"]).resolve() for item in target["sources"] if "compileGroupIndex" in item}
-        wanted = set((source / "src").glob("*.cpp")) if name == "TMP11x" else {app / "main.cpp"}
-        if units != wanted:
-            raise ValueError(f"{name} compiled outside its package: {units ^ wanted}")
-    filename = "tmp11x_native_consumer" + (".exe" if os.name == "nt" else "")
-    executable, = (build / item["path"] for item in libraries["tmp11x_native_consumer"]["artifacts"]
-                   if Path(item["path"]).name == filename)
-    if run(executable, cwd=work, env=env) != version:
-        raise ValueError("consumer output differs from library.json version")
+        check_target(name, target, app, headers, source, clients)
+    for name, (_, output) in clients.items():
+        filename = name + (".exe" if os.name == "nt" else "")
+        executable, = (build / item["path"] for item in libraries[name]["artifacts"]
+                       if Path(item["path"]).name == filename)
+        if run(executable, cwd=work, env=env) != output:
+            raise ValueError(f"{name} output differs from expected {output!r}")
+        print(f"PASS: {build.name}/{name}: {output}")
 
 
 def check_install(prefix, expected):
@@ -207,6 +233,8 @@ def qualify(work, archive_path, generator):
     extract_checked(archive_path, extracted, expected)
     env = guarded_environment(work, cmake, generator)
     version = manifest["version"]
+    ordinary = {"tmp11x_native_consumer": ("main.cpp", version)}
+    external = copy_qualification(work)
     prefix = work / "install"
     for package in (source, extracted):
         build = work / (package.name + "-build")
@@ -215,8 +243,13 @@ def qualify(work, archive_path, generator):
         build_consumer(work, cmake, generator, env, app, build, package / "include", package,
                        [f"-DTMP11X_SOURCE_DIR={package}", f"-DCMAKE_INSTALL_PREFIX={prefix}",
                         "-DCMAKE_INSTALL_LIBDIR=lib", "-DCMAKE_INSTALL_INCLUDEDIR=include",
-                        "-DCMAKE_INSTALL_DATADIR=share"], version)
+                        "-DCMAKE_INSTALL_DATADIR=share"], ordinary)
         if package == extracted:
+            # Exercise the same external calls with source and with the imported library.
+            extra_build = work / "extracted-qualified"
+            build_consumer(work, cmake, generator, env, external, extra_build, package / "include", package,
+                           [f"-DTMP11X_SOURCE_DIR={package}"], QUALIFICATION)
+            shutil.rmtree(extra_build)
             run(cmake, "--install", build, "--config", "Release", cwd=work, env=env)
         shutil.rmtree(package)
         shutil.rmtree(build)
@@ -231,19 +264,9 @@ def qualify(work, archive_path, generator):
               "-DCMAKE_FIND_USE_PACKAGE_REGISTRY=OFF", "-DCMAKE_FIND_USE_SYSTEM_PACKAGE_REGISTRY=OFF",
               f"-DCMAKE_PREFIX_PATH={moved}"]
     build_consumer(work, cmake, generator, env, app, work / "installed-build", moved / "include", None,
-                   ["-DTMP11X_USE_INSTALLED=ON", *search], version)
-
-    # Inspect the exact-version import in its own project so the sample must
-    # discover the installed target using its shipped CMakeLists.txt.
-    probe = work / "import"
-    probe.mkdir()
-    (probe / "CMakeLists.txt").write_text(
-        "cmake_minimum_required(VERSION 3.16)\nproject(import_probe LANGUAGES CXX)\n"
-        f"find_package(TMP11x {version} EXACT CONFIG REQUIRED)\n"
-        "get_target_property(deps TMP11x::TMP11x INTERFACE_LINK_LIBRARIES)\n"
-        "if(deps)\n  message(FATAL_ERROR \"Unexpected exported dependencies: ${deps}\")\nendif()\n",
-        encoding="utf-8")
-    run(cmake, "-S", probe, "-B", work / "import-build", *generator, *search, cwd=work, env=env)
+                   ["-DTMP11X_USE_INSTALLED=ON", *search], ordinary)
+    build_consumer(work, cmake, generator, env, external, work / "installed-qualified", moved / "include", None,
+                   [f"-DTMP11X_EXPECTED_VERSION={version}", *search], QUALIFICATION)
     if (work / "tool.log").exists():
         raise ValueError(f"consumer invoked Git/Python: {(work / 'tool.log').read_text()}")
     print(f"PASS: {len(expected)} byte-matched files; source, extracted and relocated consumers ran {version}")
@@ -254,12 +277,19 @@ def main():
     parser.add_argument("--archive", type=Path, help="qualify an independently packed .tar.gz from this source")
     parser.add_argument("--generator", default=os.environ.get("CMAKE_GENERATOR") or
                         ("MinGW Makefiles" if os.name == "nt" and shutil.which("mingw32-make") else None))
+    parser.add_argument("--work-dir", type=Path,
+                        help="create a fresh directory and keep the relocated install and consumer builds for inspection")
     args = parser.parse_args()
     base = ROOT / "build/package"
     base.mkdir(parents=True, exist_ok=True)
     try:
-        with tempfile.TemporaryDirectory(dir=base, prefix="check-") as scratch:
-            qualify(Path(scratch), args.archive, args.generator)
+        if args.work_dir:
+            work = args.work_dir.resolve()
+            work.mkdir(parents=True, exist_ok=False)
+            qualify(work, args.archive, args.generator)
+        else:
+            with tempfile.TemporaryDirectory(dir=base, prefix="check-") as scratch:
+                qualify(Path(scratch), args.archive, args.generator)
     except subprocess.CalledProcessError as error:
         print(error.stdout.decode(errors="replace"), file=sys.stderr)
         print(error, file=sys.stderr)
