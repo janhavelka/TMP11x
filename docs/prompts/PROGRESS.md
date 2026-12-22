@@ -1,12 +1,19 @@
 # TMP11x implementation progress
 
-**Next eligible stage** — [44, final independent audit](44_final-independent-audit.md).
-The [manifest](SEQUENCE.json) lists 70 retired stages and nine open ones.
-For a supervised run, follow the [manual COM3 checks](START_HERE.md#manual-com3-hil-before-stage-44)
-before 44. Physical gates remain open.
+**Final review COMPLETE · software and scope PASS · physical PARTIAL.**
+The [manifest](SEQUENCE.json) lists 70 retired stages, one completed checkpoint and eight deferred stages.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**Latest software checkpoint** — [Stage 78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md) is COMPLETE.
+**Latest software checkpoint** — [Stage 44](../reports/prompt_44.md) fixed
+one-shot evidence, EEPROM shadow checks during restoration, S3 receive
+saturation and IDF session admission. CI passed all eight jobs on
+[the fix](https://github.com/janhavelka/TMP11x/actions/runs/51073050637)
+and [receipt integration](https://github.com/janhavelka/TMP11x/actions/runs/51074949389).
+Both hosted compilers and the local suite passed 90/90.
+The [matrix](../feature-coverage.md#stage-44-audit) and [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md)
+keep model and timing limits explicit.
+
+[Stage 78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md) is COMPLETE.
 Scope and feature parity passed. The audit corrected the [owner work
 table](../owner-operations.md#clock-and-work-by-api) and matrix. All 90
 host tests passed locally and under both compilers in the [eight-job input
@@ -43,13 +50,13 @@ for retired prompts, reports and reviews.
 | Open stage | Objective | Current state and evidence |
 |---|---|---|
 | [34](deferred/34_arduino-examples.md) | Arduino adapters and observation example | PARTIAL — [Checks before and after dispatch](../reports/prompt_34.md#checks-before-and-after-dispatch) at `aa1737f`. All 13 Arduino links, eight S3 flash sets, 12 focused tests and 83 host suites passed locally. Hard callback timing and post-fault controller quiescence remain BLOCKED pending finite SDK bounds and [authorized measurements](../testing.md#arduino-callback-qualification). The owner declined a logic analyzer on 2026-12-07. |
-| [35](deferred/35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback timing and post-fault quiescence remain NOT RUN. The owner declined a logic analyzer on 2026-12-07. Review repeated zero session values at ordinary IDF boot under [item 12](../feature-coverage.md#ordered-gaps). |
+| [35](deferred/35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback timing and post-fault quiescence remain NOT RUN. The owner declined a logic analyzer on 2026-12-07. Stage 44 closed the zero-session boot issue under [item 12](../feature-coverage.md#ordered-gaps). |
 | [40](deferred/40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
 | [70](deferred/70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | PARTIAL — [COM3 captures](../hil/2026-12-21-likal-coils-u2-com3/README.md) include all four profiles. The primary IDF qualification exceeded the read limit. Reconcile remaining analysis and retests in 70. COM18 remains held. |
-| [79](deferred/79_hil-reversible.md) | Outstanding reversible hardware tests | NOT_STARTED — needs a qualified fixture, stock routes and exclusive action grants. |
-| [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | NOT_STARTED; each campaign needs an owner grant naming the action, unit and reload path; routed and multi-responder campaigns need runner support. |
-| [65](deferred/65_audit-64.md) | Audit prompt 64 | NOT_STARTED; fixture-dependent |
-| [44](44_final-independent-audit.md) | Final independent audit | NOT_STARTED — reviews stages 56–67, 69 and 71–78 and available 40/41/54/64/65/70/79 physical evidence; absent physical results keep the overall result PARTIAL. |
+| [79](deferred/79_hil-reversible.md) | Outstanding reversible hardware tests | PARTIAL — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) includes four reversible profiles, repeats and reboot. Pin, coherence, controlled offset tests and additional models need suitable fixtures. |
+| [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | PARTIAL — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) includes warm adoption and retained TEMP. Cold adoption, trigger-only, resets, scratch, programming and bus-wide cases remain [NOT RUN](../hil/2026-12-22-likal-coils-u2-com3/README.md#unperformed-cases). |
+| [65](deferred/65_audit-64.md) | Audit prompt 64 | NOT_STARTED — awaits the stage 64 record and separate audit. |
+| [44](44_final-independent-audit.md) | Final independent audit | COMPLETE — Verified software and scope. Hardware remains PARTIAL. |
 | [68](deferred/68_repository-cleanup-release.md) | Repository cleanup and release preparation | NOT_STARTED — The early 1.0.0 release left full cleanup open. Start only at the owner's request once every other stage is COMPLETE or CLOSED. Removal and tagging each need separate approval. |
 
 ## Fixture evidence
@@ -57,6 +64,12 @@ for retired prompts, reports and reviews.
 Only an original grant under [COMMON](COMMON.md#blocked-tasks-and-the-final-verdict)
 authorizes physical work. These records document previous runs.
 
+- **December 22, protocol 2** — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) on TMP117 DRV.
+  Arduino and ESP-IDF at 100 and 400 kHz passed read-only and reversible
+  checks. Eight short soaks collected 1,118 samples. The initial post-adoption
+  observation failed before polling. Timing remains inconclusive. All 22
+  writing runs verified sensor restoration. Original 4 MiB controller
+  image restored and verified independently.
 - **COM3** — The owner confirmed a TMP117AIDRVR at `0x4B`.
   [Read-only campaigns](../reports/prompt_40.md#stock-runner-rerun-2026-12-07)
   ran on Arduino and ESP-IDF. [READY soaks](../hil/2026-12-07-likal-coils-u2-com3/README.md#read-only-soak-400-khz-main-and-100-khz)

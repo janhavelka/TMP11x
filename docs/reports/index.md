@@ -1,5 +1,12 @@
 # Qualification reports
 
+[Stage 44](prompt_44.md) completed the independent review.
+[Software](https://github.com/janhavelka/TMP11x/actions/runs/51073050637)
+and [scope](../feature-coverage.md#stage-44-audit) passed.
+The [COM3 record](../hil/2026-12-22-likal-coils-u2-com3/README.md)
+covers the reversible checks, timing limits and independent sensor and
+controller restoration. Hardware remains PARTIAL. See [open work](../prompts/PROGRESS.md#open-work).
+
 [Stage 78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md) completed the independent scope audit.
 All twelve decisions stand. The [matrix](../feature-coverage.md#stage-78-audit)
 and [owner guide](../owner-operations.md#clock-and-work-by-api) now

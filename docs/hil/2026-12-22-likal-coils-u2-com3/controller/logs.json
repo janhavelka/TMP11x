@@ -1,0 +1,181 @@
+{
+  "location": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261222\\controller-logs",
+  "originals": {
+    "a100-boot0-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "a100-flash.json": {
+      "sha256": "d2bdfc9d9906aad8a2a809bb3394dad60cccd01341ed4972628a70490ac33ee1",
+      "bytes": 1486
+    },
+    "a100-flash.log": {
+      "sha256": "d043cab1df424b776c0cfa507b24356f19a6f2ef9450a2302921d2b26e744c8b",
+      "bytes": 2262
+    },
+    "b100-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "backup.log": {
+      "sha256": "9d24cb252c6593d5b7c2402d718825bff3590ed2f1aa4b181e2f540d2b70e9c8",
+      "bytes": 28386
+    },
+    "identify.log": {
+      "sha256": "a606793ab89a78e3333c3c11cd0588542a596aaf45bee8d576274dd2d99b92ea",
+      "bytes": 497
+    },
+    "qa100-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa100-boot2-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa100-boot3-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa100-boot4-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa100-boot5-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa100-boot6-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa100-flash.json": {
+      "sha256": "096fc9cbbca705f913fc395f254f9a030e8f350d9a2231f75024e96877fd41ef",
+      "bytes": 1486
+    },
+    "qa100-flash.log": {
+      "sha256": "37c815ecdd17b54fea654e7360d7dd5e1fdf60b9e0611e3d40a99cc377455cb7",
+      "bytes": 2262
+    },
+    "qa400-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa400-boot2-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa400-boot3-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa400-boot4-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa400-boot5-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qa400-flash.json": {
+      "sha256": "10996656cf2af7b98e81016198a3d09f59d8ff46fdc6e6c0f6d9ffb671e86fb4",
+      "bytes": 1476
+    },
+    "qa400-flash.log": {
+      "sha256": "aada9a4674d01dc9a8da169a1e36305db3b42b4fd708839e7e850341f7d291ef",
+      "bytes": 2262
+    },
+    "qaret-flash.json": {
+      "sha256": "09552080bb676ebea94d6a5062e76e310b330a826db05fbe75268173b148fcfd",
+      "bytes": 1514
+    },
+    "qaret-flash.log": {
+      "sha256": "1bc6e9becc2eddbe6c5fe39966e696f4a9abc89ed9298910251cb11a8e9228fd",
+      "bytes": 2262
+    },
+    "qi100-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi100-boot2-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi100-boot3-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi100-boot4-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi100-boot5-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi100-boot6-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi100-flash.json": {
+      "sha256": "b469b4e1c5a63b6fc2f65cd8b76f60f97b688435d6a3851107feb81861bda834",
+      "bytes": 1384
+    },
+    "qi100-flash.log": {
+      "sha256": "ee928cdb541eda9d96c9a25513a5020b8e758f12822b9caa8d33596333308336",
+      "bytes": 1894
+    },
+    "qi400-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi400-boot2-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi400-boot3-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi400-boot4-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi400-boot5-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "qi400-flash.json": {
+      "sha256": "99835ef7f9038cd4c38fd1ef6ea1b7eb17a7d8aa9da6f3a5f718bc56af9cbc7b",
+      "bytes": 1376
+    },
+    "qi400-flash.log": {
+      "sha256": "43fc063d9373139af47d99d95298f14f08bb09d3b394690cfd6e89bbd579ae82",
+      "bytes": 1894
+    },
+    "qiret-flash.json": {
+      "sha256": "1c14f89b857bc956f1c9e095f102e811c8a469b877d41c8ce34754db4fa9cc35",
+      "bytes": 1411
+    },
+    "qiret-flash.log": {
+      "sha256": "8e667e4d39937e7d790e3896273ce5a82af6a2dc194ea68193533954b59de4e8",
+      "bytes": 1894
+    },
+    "restore.log": {
+      "sha256": "e20d65b1015688ad5e54d1aec56e6663dc7d74ff6813d612425b05ec7ee82018",
+      "bytes": 1078
+    },
+    "verify-after.log": {
+      "sha256": "6483d1aac2e914f056a5c04224841fbd0b26f155b27a16f46d7e22cf2488c04b",
+      "bytes": 997
+    },
+    "verify-before.log": {
+      "sha256": "68069f96ec1c26eb93d4dd2fb31e4bbca08da2ed880e43af23155b0afabcf0ea",
+      "bytes": 561
+    },
+    "before.json": {
+      "sha256": "d32b9e34217e627e809553e66ea0356f65770acd977d236de9aa3b733d7d7b8c",
+      "bytes": 133
+    }
+  }
+}

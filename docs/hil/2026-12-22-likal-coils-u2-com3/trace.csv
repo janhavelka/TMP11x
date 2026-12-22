@@ -1,0 +1,64 @@
+run,selection,file,rep,avg,interval_us,polls,ready,max_spacing_us,max_read_us,skips,qualified,reason,verdict,usable,missing,bounds_us
+133401-4330958c929e,b100-slow,trace-0-0.json,0,8,1000,10001,10,1007,896,0,True,cycle_cadence_only,INCONCLUSIVE,9,"[0, 0]","[['8206405/8', '2052399/2']]"
+133401-4330958c929e,b100-slow,trace-0-1.json,1,8,1000,10001,7,1008,899,0,True,empty_feasible_set,INCONCLUSIVE,6,,[]
+133401-4330958c929e,b100-slow,trace-1-0.json,0,8,2000,5001,9,2002,880,0,True,cycle_cadence_only,INCONCLUSIVE,8,"[0, 0]","[['3074702/3', '3076298/3']]"
+133401-4330958c929e,b100-slow,trace-1-1.json,1,8,2000,5001,10,2002,886,0,True,cycle_cadence_only,INCONCLUSIVE,9,"[0, 0]","[['2049851/2', '3076298/3']]"
+133401-4330958c929e,b100-slow,trace-2-0.json,0,8,5000,2001,10,5002,888,0,True,cycle_cadence_only,INCONCLUSIVE,9,"[0, 0]","[['4097203/4', '2051399/2']]"
+133401-4330958c929e,b100-slow,trace-2-1.json,1,8,5000,2001,10,5002,891,0,True,cycle_cadence_only,INCONCLUSIVE,9,"[0, 0]","[['8194401/8', '8205599/8']]"
+133401-4330958c929e,b100-slow,trace-3-0.json,0,8,10000,1001,9,10001,888,0,True,cycle_cadence_only,INCONCLUSIVE,8,"[0, 0]","[['5119404/5', '3075298/3']]"
+133401-4330958c929e,b100-slow,trace-3-1.json,1,8,10000,1001,11,10001,890,0,True,cycle_cadence_only,INCONCLUSIVE,10,"[0, 0]","[['1023675', '1025075']]"
+135531-f20e592e2f9c,qa400-avg,trace-avg-1.json,,1,1000,789,48,1002,533,0,False,schedule_quality,INCONCLUSIVE,,,
+135531-f20e592e2f9c,qa400-avg,trace-avg-1.json,,8,4000,561,18,4003,538,0,False,schedule_quality,INCONCLUSIVE,,,
+135531-f20e592e2f9c,qa400-avg,trace-avg-1.json,,32,8000,701,11,8002,523,0,False,schedule_quality,INCONCLUSIVE,,,
+135531-f20e592e2f9c,qa400-avg,trace-avg-1.json,,64,16000,631,10,16002,542,0,False,schedule_quality,INCONCLUSIVE,,,
+135706-f0414f770156,qa400-fast,trace-0-0.json,0,1,1000,1201,74,1003,521,0,False,schedule_quality,INCONCLUSIVE,,,
+135706-f0414f770156,qa400-fast,trace-1-0.json,0,1,2000,601,74,2002,543,0,False,schedule_quality,INCONCLUSIVE,,,
+135706-f0414f770156,qa400-fast,trace-2-0.json,0,1,5000,241,74,5003,534,0,False,schedule_quality,INCONCLUSIVE,,,
+135706-f0414f770156,qa400-fast,trace-3-0.json,0,1,10000,121,75,10002,553,0,False,schedule_quality,INCONCLUSIVE,,,
+135706-f0414f770156,qa400-fast,trace-4-0.json,0,1,500,2401,72,636,534,0,False,schedule_quality,INCONCLUSIVE,,,
+135737-e68a7f904cbd,qa400-slow,trace-0-0.json,0,8,1000,10001,10,1002,517,0,False,schedule_quality,INCONCLUSIVE,,,
+135737-e68a7f904cbd,qa400-slow,trace-1-0.json,0,8,2000,5001,10,2003,514,0,False,schedule_quality,INCONCLUSIVE,,,
+135737-e68a7f904cbd,qa400-slow,trace-2-0.json,0,8,5000,2001,10,5003,528,0,False,schedule_quality,INCONCLUSIVE,,,
+135737-e68a7f904cbd,qa400-slow,trace-3-0.json,0,8,10000,1001,10,10002,526,0,False,schedule_quality,INCONCLUSIVE,,,
+135737-e68a7f904cbd,qa400-slow,trace-4-0.json,0,8,500,20001,8,629,528,0,False,schedule_quality,INCONCLUSIVE,,,
+140035-fe11bf6ff749,qi400-avg,trace-avg-1.json,,1,1000,789,48,1083,889,0,False,schedule_quality,INCONCLUSIVE,,,
+140035-fe11bf6ff749,qi400-avg,trace-avg-1.json,,8,4000,561,19,4002,885,0,False,schedule_quality,INCONCLUSIVE,,,
+140035-fe11bf6ff749,qi400-avg,trace-avg-1.json,,32,8000,701,11,8000,901,0,False,schedule_quality,INCONCLUSIVE,,,
+140035-fe11bf6ff749,qi400-avg,trace-avg-1.json,,64,16000,631,10,16000,888,0,False,schedule_quality,INCONCLUSIVE,,,
+140215-156a259ebca9,qi400-fast,trace-0-0.json,0,1,1000,1201,74,1086,891,0,False,schedule_quality,INCONCLUSIVE,,,
+140215-156a259ebca9,qi400-fast,trace-1-0.json,0,1,2000,601,75,2003,881,0,False,schedule_quality,INCONCLUSIVE,,,
+140215-156a259ebca9,qi400-fast,trace-2-0.json,0,1,5000,241,74,5000,884,0,False,schedule_quality,INCONCLUSIVE,,,
+140215-156a259ebca9,qi400-fast,trace-3-0.json,0,1,10000,121,76,10040,887,0,False,schedule_quality,INCONCLUSIVE,,,
+140215-156a259ebca9,qi400-fast,trace-4-0.json,0,1,500,2401,72,1071,889,2,False,schedule_quality,INCONCLUSIVE,,,
+140246-839921511f19,qi400-slow,trace-0-0.json,0,8,1000,10001,9,1037,847,0,False,schedule_quality,INCONCLUSIVE,,,
+140246-839921511f19,qi400-slow,trace-1-0.json,0,8,2000,5001,10,2003,856,0,False,schedule_quality,INCONCLUSIVE,,,
+140246-839921511f19,qi400-slow,trace-2-0.json,0,8,5000,2001,10,5000,859,0,False,schedule_quality,INCONCLUSIVE,,,
+140246-839921511f19,qi400-slow,trace-3-0.json,0,8,10000,1001,10,10033,859,0,False,schedule_quality,INCONCLUSIVE,,,
+140246-839921511f19,qi400-slow,trace-4-0.json,0,8,500,20001,10,1021,851,2,False,schedule_quality,INCONCLUSIVE,,,
+140500-074d6138b52c,qa100-avg,trace-avg-1.json,,1,1000,789,46,1021,914,0,False,schedule_quality,INCONCLUSIVE,,,
+140500-074d6138b52c,qa100-avg,trace-avg-1.json,,8,4000,561,16,4003,920,0,False,schedule_quality,INCONCLUSIVE,,,
+140500-074d6138b52c,qa100-avg,trace-avg-1.json,,32,8000,701,10,8003,918,0,False,schedule_quality,INCONCLUSIVE,,,
+140500-074d6138b52c,qa100-avg,trace-avg-1.json,,64,16000,631,10,16002,916,0,False,schedule_quality,INCONCLUSIVE,,,
+140646-394e9ff27c44,qa100-fast,trace-0-0.json,0,1,1000,1201,67,1031,923,0,False,schedule_quality,INCONCLUSIVE,,,
+140646-394e9ff27c44,qa100-fast,trace-1-0.json,0,1,2000,601,73,2003,924,0,False,schedule_quality,INCONCLUSIVE,,,
+140646-394e9ff27c44,qa100-fast,trace-2-0.json,0,1,5000,241,74,5002,912,0,False,schedule_quality,INCONCLUSIVE,,,
+140646-394e9ff27c44,qa100-fast,trace-3-0.json,0,1,10000,121,74,10002,917,0,False,schedule_quality,INCONCLUSIVE,,,
+140710-61c47c18fafe,qa100-slow,trace-0-0.json,0,8,1000,10001,10,1003,896,0,True,cycle_cadence_only,INCONCLUSIVE,9,"[0, 0]","[['8206423/8', '4104789/4']]"
+140710-61c47c18fafe,qa100-slow,trace-0-1.json,1,8,1000,10001,9,1002,884,0,True,cycle_cadence_only,INCONCLUSIVE,8,"[1, 1]","[['4102711/4', '8208579/8']]"
+140710-61c47c18fafe,qa100-slow,trace-1-0.json,0,8,2000,5001,9,2002,893,0,True,cycle_cadence_only,INCONCLUSIVE,8,"[0, 0]","[['7173423/7', '1025316']]"
+140710-61c47c18fafe,qa100-slow,trace-1-1.json,1,8,2000,5001,11,2003,897,0,True,cycle_cadence_only,INCONCLUSIVE,10,"[0, 0]","[['4099711/4', '5126577/5']]"
+140710-61c47c18fafe,qa100-slow,trace-2-0.json,0,8,5000,2001,9,5003,895,0,True,cycle_cadence_only,INCONCLUSIVE,8,"[1, 1]","[['8189421/8', '8200575/8']]"
+140710-61c47c18fafe,qa100-slow,trace-2-1.json,1,8,5000,2001,10,5003,898,0,True,cycle_cadence_only,INCONCLUSIVE,9,"[0, 0]","[['5119423/5', '4100289/4']]"
+140710-61c47c18fafe,qa100-slow,trace-3-0.json,0,8,10000,1001,10,10002,906,0,False,schedule_quality,INCONCLUSIVE,,,
+140946-4ec34df127c9,qi100-avg,trace-avg-1.json,,1,1000,789,47,1450,1255,0,False,schedule_quality,INCONCLUSIVE,,,
+140946-4ec34df127c9,qi100-avg,trace-avg-1.json,,8,4000,561,19,4000,1243,0,False,schedule_quality,INCONCLUSIVE,,,
+140946-4ec34df127c9,qi100-avg,trace-avg-1.json,,32,8000,701,11,8000,1257,0,False,schedule_quality,INCONCLUSIVE,,,
+140946-4ec34df127c9,qi100-avg,trace-avg-1.json,,64,16000,631,9,16001,1263,0,False,schedule_quality,INCONCLUSIVE,,,
+141141-7b06e0d884a8,qi100-fast,trace-0-0.json,0,1,1000,1201,71,1451,1255,0,False,schedule_quality,INCONCLUSIVE,,,
+141141-7b06e0d884a8,qi100-fast,trace-1-0.json,0,1,2000,601,72,2042,1250,0,False,schedule_quality,INCONCLUSIVE,,,
+141141-7b06e0d884a8,qi100-fast,trace-2-0.json,0,1,5000,241,74,5015,1261,0,False,schedule_quality,INCONCLUSIVE,,,
+141141-7b06e0d884a8,qi100-fast,trace-3-0.json,0,1,10000,121,75,10000,1260,0,False,schedule_quality,INCONCLUSIVE,,,
+141209-1480bc567802,qi100-slow,trace-0-0.json,0,8,1000,10001,9,1407,1213,0,False,schedule_quality,INCONCLUSIVE,,,
+141209-1480bc567802,qi100-slow,trace-1-0.json,0,8,2000,5001,9,2016,1216,0,False,schedule_quality,INCONCLUSIVE,,,
+141209-1480bc567802,qi100-slow,trace-2-0.json,0,8,5000,2001,10,5000,1217,0,False,schedule_quality,INCONCLUSIVE,,,
+141209-1480bc567802,qi100-slow,trace-3-0.json,0,8,10000,1001,10,10000,1219,0,False,schedule_quality,INCONCLUSIVE,,,

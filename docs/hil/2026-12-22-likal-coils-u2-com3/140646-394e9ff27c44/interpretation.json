@@ -1,0 +1,181 @@
+{
+  "grant_sha256": "3a7b2d31afb5a7aa1697a0dd845f0c8ec209c5f213316b257ff20bbd30993bc8",
+  "scope": {
+    "fixture": "likal-coils-u2-com3",
+    "port": "COM3",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "exclusive": "yes",
+    "campaigns": [
+      "observe",
+      "trace",
+      "volatile"
+    ]
+  },
+  "bus_hz": 100000,
+  "poll_ready": false,
+  "trial_cycle": null,
+  "note": "Live owner message authorizes COM3 testing and short stress on this chip. Only Likal_coils U2 TMP117AIDRVR at 0x4B on the matched S3 with direct SDA8/SCL9. Exclusive controller, reviewed v2 upload, flag-consuming reads, restore reversible settings and original MCU. No peer access, broadcast, ARA or nonvolatile programming. Selection: --trace-sweep guarded --trace-intervals-us 1000,2000,5000,10000 --repeat 2 --trace-seed 73 --trace-exposure-us 1200000",
+  "trace_plan": {
+    "selection": "guarded",
+    "model": "TMP117",
+    "address": 75,
+    "route": "direct",
+    "target": "esp32s3",
+    "firmware": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
+    "elf_sha256": "1bbd5aa8acdd6e71d8a3a586b9f77a11527eb233d4e957d96e2ea3b25762167b",
+    "bus_hz": 100000,
+    "request_timeout_s": 60.0,
+    "repetitions": 2,
+    "phase_seed": 73,
+    "qualification_captures_per_cell": 1,
+    "qualification_start_offset_us": 0,
+    "cells": [
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 1201,
+        "bus_hz": 100000,
+        "interval_us": 1000,
+        "deadline_us": 1210000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 301,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 1000,
+          "max_spacing_us": 1250,
+          "max_read_us": 900,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 1201,
+          "deadline_us": 1210000,
+          "min_spacing_us": 750
+        },
+        "start_offsets_us": [
+          4584,
+          2002
+        ]
+      },
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 601,
+        "bus_hz": 100000,
+        "interval_us": 2000,
+        "deadline_us": 1210000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 151,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 2000,
+          "max_spacing_us": 2500,
+          "max_read_us": 900,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 601,
+          "deadline_us": 1210000,
+          "min_spacing_us": 1500
+        },
+        "start_offsets_us": [
+          8227,
+          7867
+        ]
+      },
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 241,
+        "bus_hz": 100000,
+        "interval_us": 5000,
+        "deadline_us": 1210000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 61,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 5000,
+          "max_spacing_us": 6250,
+          "max_read_us": 900,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 241,
+          "deadline_us": 1210000,
+          "min_spacing_us": 3750
+        },
+        "start_offsets_us": [
+          9242,
+          3000
+        ]
+      },
+      {
+        "samples": 1,
+        "cycle": 0,
+        "polls": 121,
+        "bus_hz": 100000,
+        "interval_us": 10000,
+        "deadline_us": 1220000,
+        "exposure_us": 1200000,
+        "scheduled_span_us": 1200000,
+        "window_stride_slots": 31,
+        "window_count": 4,
+        "window_width_slots": 8,
+        "capture_byte_limit": 131072,
+        "limits": {
+          "interval_us": 10000,
+          "max_spacing_us": 12500,
+          "max_read_us": 900,
+          "max_clock_us": 10,
+          "max_skipped_slots": 0,
+          "min_brackets": 41,
+          "max_missing": 4,
+          "period_domain_us": [
+            9750,
+            26250
+          ],
+          "requested_polls": 121,
+          "deadline_us": 1220000,
+          "min_spacing_us": 7500
+        },
+        "start_offsets_us": [
+          7552,
+          4876
+        ]
+      }
+    ],
+    "trace_poll_budget": 6492,
+    "profile_reads_per_capture": 2,
+    "capture_count": 12,
+    "abort_config_polls_per_campaign": {},
+    "trace_byte_budget": 7864320,
+    "session_byte_limit": 8912896
+  },
+  "repeat": 2
+}

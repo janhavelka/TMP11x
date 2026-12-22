@@ -1,0 +1,28 @@
+{
+  "grant_sha256": "3a7b2d31afb5a7aa1697a0dd845f0c8ec209c5f213316b257ff20bbd30993bc8",
+  "scope": {
+    "fixture": "likal-coils-u2-com3",
+    "port": "COM3",
+    "model": "TMP117",
+    "address": "0x4B",
+    "route": "direct",
+    "peers": "0x2A,0x3C,0x50,0x51,0x54",
+    "exclusive": "yes",
+    "campaigns": [
+      "observe",
+      "volatile"
+    ]
+  },
+  "bus_hz": 100000,
+  "poll_ready": false,
+  "trial_cycle": null,
+  "note": "Live owner message authorizes COM3 testing and short stress on this chip. Only Likal_coils U2 TMP117AIDRVR at 0x4B on the matched S3 with direct SDA8/SCL9. Exclusive controller, reviewed v2 upload, flag-consuming reads, restore reversible settings and original MCU. No peer access, broadcast, ARA or nonvolatile programming. Selection: --campaign mode,limits,offset,recover,jobs --repeat 2",
+  "campaign": [
+    "mode",
+    "limits",
+    "offset",
+    "recover",
+    "jobs"
+  ],
+  "repeat": 2
+}

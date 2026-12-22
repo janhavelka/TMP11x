@@ -1,0 +1,49 @@
+{
+  "command": [
+    "C:/esp/v5.5.5/tools/python_env/idf5.5_py3.12_env/Scripts/python.exe",
+    "-B",
+    "-m",
+    "esptool",
+    "--chip",
+    "esp32s3",
+    "-p",
+    "COM3",
+    "-b",
+    "460800",
+    "--after",
+    "watchdog_reset",
+    "write_flash",
+    "--flash_mode",
+    "keep",
+    "--flash_freq",
+    "keep",
+    "--flash_size",
+    "keep",
+    "0x0",
+    "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-44-b62529f\\IDF\\esp32s3\\retained\\bootloader\\bootloader.bin",
+    "0x8000",
+    "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-44-b62529f\\IDF\\esp32s3\\retained\\partition_table\\partition-table.bin",
+    "0x10000",
+    "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-44-b62529f\\IDF\\esp32s3\\retained\\tmp11x_observation.bin"
+  ],
+  "manifest": "2c9ca466a1bdc2c7eefff2505f3a0d821c2ca035c1f6625eb50e80b6b598a974",
+  "application": {
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
+    "target": "esp32s3",
+    "protocol": 2,
+    "elf_sha256": "26149848ca4921295909a77b603241909c4e5d1bc76a368744fba838dd5e5eb5",
+    "bin_sha256": "385a09c7fc84595f3cad39dba4aa5cdee6c93a4110b74e4c8f859f5ed5c8d5c2",
+    "backend": "IDF",
+    "profile": "retained",
+    "bus_hz": 100000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle",
+      "trace",
+      "trigger-only",
+      "addressed-reset",
+      "retained-temp"
+    ]
+  }
+}

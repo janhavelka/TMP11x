@@ -630,8 +630,11 @@ still requires live restoration verification.
 
 The other five BOM selections, physical ALERT level, P4 hardware, hard
 adapter time bounds and controller quiescence after faults remain unqualified.
-The firmware-timed DATA_READY trace has only host evidence. These runs
-do not qualify EEPROM programming, scratch writes or bus-wide operations.
+The [December 21 captures](hil/2026-12-21-likal-coils-u2-com3/README.md)
+and [COM3 v2 trials](hil/2026-12-22-likal-coils-u2-com3/README.md)
+exercised the firmware trace. Timing remains inconclusive. Both stacks
+passed warm adoption and pointer-free TEMP receive on COM3. The tests
+leave EEPROM programming, scratch writes and bus-wide operations unqualified.
 
 For a board accuracy claim, identify the exact ordering code and package,
 pad attachment, supply, averaging and cadence from the tables above. Record

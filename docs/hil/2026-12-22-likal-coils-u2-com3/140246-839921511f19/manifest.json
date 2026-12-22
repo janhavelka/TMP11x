@@ -1,0 +1,33 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261222\\2026-12-22-likal-coils-u2-com3\\140246-839921511f19",
+  "artifact_location": ".",
+  "external": {
+    "trace-0-0.json": {
+      "bytes": 31619,
+      "sha256": "0452f7dc05c8fa9de3375547e87d2fb9651e16d252f43a7c8aa3368209b2041e"
+    },
+    "trace-1-0.json": {
+      "bytes": 32303,
+      "sha256": "b092da37821ef3cfcc00c783f8fc060aed39085e593ddf8e15fa80f8e0680afe"
+    },
+    "trace-2-0.json": {
+      "bytes": 32295,
+      "sha256": "f39245ffa0763989afc0d54b63918863046ff8b7168282c89f071781332aa791"
+    },
+    "trace-3-0.json": {
+      "bytes": 32285,
+      "sha256": "df8c0de966a46653b7dfda771c3235ce1e609188fd97470bcf67b329607d17df"
+    },
+    "trace-4-0.json": {
+      "bytes": 31235,
+      "sha256": "8fb299ba23120211008dfc401a5644b77ce0286b204bc2268e28c03ec9dbe20a"
+    },
+    "transcript.jsonl": {
+      "bytes": 360265,
+      "sha256": "6fd3328d9c487db33b89b1d866cf901f9592830e2d5eee84128b8b8abc9a2c02"
+    }
+  },
+  "sha256": {
+    "summary.json": "0139d77bb70825666909c0056f6c774406f3045c97cd1d2187258ba0ba8c36a2"
+  }
+}
