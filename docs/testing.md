@@ -1495,7 +1495,7 @@ of that six-model fixture to the exported library.
 
 ## Hosted software checkpoint
 
-[CI for `675d8cb`](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
+[CI for `b62529f`](https://github.com/janhavelka/TMP11x/actions/runs/51073050637)
 passed all eight jobs. GCC 13 with fatal UBSan and Clang 18 each passed
 the same 90 tests, seven selected by name and 83 in the remaining group.
 The firmware jobs linked 13 Arduino and 17 native ESP-IDF images.

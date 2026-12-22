@@ -165,8 +165,10 @@ class FirmwareImageTests(unittest.TestCase):
         inventory = load_inventory(INVENTORY)
         # The earlier v2 builds could continue applying settings after a revision change.
         self.assertNotIn("d0cf6e7843fd06c7e351ece95bdab032089ac12c", {r["source"] for r in inventory})
+        # Stage 75 lacks the S3 backlog check and the one-shot reload refusals.
+        self.assertNotIn("675d8cb960abc2445f2ff257eaae22eb6badf583", {r["source"] for r in inventory})
         rows = [r for r in inventory
-                if r["source"] == "675d8cb960abc2445f2ff257eaae22eb6badf583"]
+                if r["source"] == "b62529f080cd0f4656db17c29209ba3ba8eea0d5"]
         # These are the reviewed jobs at this revision, independent of future CI changes.
         s3 = {"address", "bench", "retained", "dedicated", "program", "program-reset", "broadcast", "ara"}
         jobs = {("Arduino", "esp32s2"): {"default", "boundary", "bench"},

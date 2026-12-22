@@ -34,7 +34,7 @@ for model counts, [public paths](#public-operations-and-dispatch),
 - **Native fault tests.** Stage 72 closes [items 1 through 4](#ordered-gaps)
   across all six models. Stage 75 adds the [comparison set](#stage-75-comparison)
   for independent review and later changes.
-- **Host and CI.** [CI at `675d8cb`](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
+- **Host and CI.** [CI at `b62529f`](https://github.com/janhavelka/TMP11x/actions/runs/51073050637)
   passed all eight jobs. GCC 13 with fatal UBSan and Clang 18 each passed
   90 tests. The CI column names relevant suites for that checkpoint.
   The [test guide](testing.md#hosted-software-checkpoint) explains the builds.
@@ -43,7 +43,7 @@ for model counts, [public paths](#public-operations-and-dispatch),
   operations use [separate S3 profiles](firmware-cli-handoff.md#protocol-2-receipts).
   P4 denotes the native shared-bus consumer. The [accepted inventory](accepted-images.json)
   retains all v1 records and selects 25 [hosted v2 links](firmware-cli-handoff.md#reviewed-v2-applications)
-  from `675d8cb`. A link alone cannot authorize hardware access.
+  from `b62529f`. A link alone cannot authorize hardware access.
 - **Physical evidence.** The [read-only session](reports/prompt_40.md#per-model-rows)
   and [Arduino](hil/2026-12-08-likal-coils-u2-com3/README.md) and
   [ESP-IDF](hil/2026-12-09-likal-coils-u2-com3/README.md) volatile trials
@@ -265,12 +265,12 @@ checks. There is no percentage score for a partly exercised row.
 
 | BOM | documented | implemented | host-tested | MCU-linked | remote-CI | physically-qualified |
 |---|---|---|---|---|---|---|
-| TMP116 | SBOS740A pp.4–6,43 · DRV · 47/47 | 16 R rows + R15 alternate, R16 denied · 22 fields, 12 operations | 4 addresses, 512 steady encodings, 32 periods, 4 scratch indices, reset denied | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
-| TMP116N | SBOS740A pp.4–6,43 · DRV · 47/47 | 16 R rows + R15 alternate, R16 denied · 22 fields, 12 operations | 4 addresses, 512 encodings, 32 periods, 4 indices, reset denied | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
-| TMP117 | SNOSD82D pp.5–7,46 · DRV/YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3, P4 example | `675d8cb` shared | 0 complete, 29 PARTIAL on DRV, 18 NOT RUN |
-| TMP117M | SNOSD82D pp.5–7,46 · DRV/YBG, 0–85 °C · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
-| TMP117N | SNOSD82D pp.5–7,46 · DRV/YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
-| TMP119 | SNIS236 pp.6–8,45 · YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `675d8cb` shared | 0 complete, 47 NOT RUN |
+| TMP116 | SBOS740A pp.4–6,43 · DRV · 47/47 | 16 R rows + R15 alternate, R16 denied · 22 fields, 12 operations | 4 addresses, 512 steady encodings, 32 periods, 4 scratch indices, reset denied | Shared S2/S3 | `b62529f` shared | 0 complete, 47 NOT RUN |
+| TMP116N | SBOS740A pp.4–6,43 · DRV · 47/47 | 16 R rows + R15 alternate, R16 denied · 22 fields, 12 operations | 4 addresses, 512 encodings, 32 periods, 4 indices, reset denied | Shared S2/S3 | `b62529f` shared | 0 complete, 47 NOT RUN |
+| TMP117 | SNOSD82D pp.5–7,46 · DRV/YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3, P4 example | `b62529f` shared | 0 complete, 29 PARTIAL on DRV, 18 NOT RUN |
+| TMP117M | SNOSD82D pp.5–7,46 · DRV/YBG, 0–85 °C · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `b62529f` shared | 0 complete, 47 NOT RUN |
+| TMP117N | SNOSD82D pp.5–7,46 · DRV/YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `b62529f` shared | 0 complete, 47 NOT RUN |
+| TMP119 | SNIS236 pp.6–8,45 · YBG · 47/47 | 17 R rows + R14 alternate · 24 fields, 11 operations | 4 addresses, 512 encodings, 32 periods, 3 indices, addressed reset | Shared S2/S3 | `b62529f` shared | 0 complete, 47 NOT RUN |
 
 The field and operation counts expand to **60 words, 140 fields and 68
 opt-in entries**. See [orderables](board-integration.md#orderable-packages-and-conditions)

@@ -784,11 +784,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s2",
     "protocol": 2,
-    "elf_sha256": "82ef23507607903243e8a94f814e1f1bf12877d1329ad638f6db7698d511e8f2",
-    "bin_sha256": "4c601a095befdd7ec7d40a9cea0d65ed36d14f53aa1da1262e8728ea67da4cfd",
+    "elf_sha256": "292a30b849e56e9a6d18836bd920dea8797fa5a070c184c30c0866ea78d434e0",
+    "bin_sha256": "a52de1db1aadaeb82a17e54e8ccfde184bd897b0558b80d536d376dd4f99f742",
     "backend": "Arduino",
     "profile": "default",
     "bus_hz": 100000,
@@ -802,11 +802,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s2",
     "protocol": 2,
-    "elf_sha256": "ae0f79c95d37ef29208b56858e30c477904319d5cb7857c72d4385c01ac33b1f",
-    "bin_sha256": "064e408eaca4912db291a15fe85a8d73e7bd7d810b96a643e5ef7ebed1dc8a72",
+    "elf_sha256": "f7ad186a5413cae77a2912a203ddbc00685b9cf2b3337ce98deacacdbc04189d",
+    "bin_sha256": "108bdd054584ff405b51ce1b5a3a5c824bb2f66f54ea395e219c3d8e94a90599",
     "backend": "Arduino",
     "profile": "boundary",
     "bus_hz": 39063,
@@ -820,11 +820,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s2",
     "protocol": 2,
-    "elf_sha256": "ac77d19fdbf45622d383187c7bce204e4f8aaa26cb48121ddcc8b1d424e87f45",
-    "bin_sha256": "66c7a8ae44ca38a10b8a5aac60737564ed4b38bf973cdc5de49c9ffdc8630b7d",
+    "elf_sha256": "d805a8ea159fbb07ffdbd63996115b34cde1bc380c4434908b785ef10835c91e",
+    "bin_sha256": "931f40dec0ed54d3d1fb245464be8fed6719100ecf3baa31fd14636fcd3a784f",
     "backend": "Arduino",
     "profile": "bench",
     "bus_hz": 400000,
@@ -838,11 +838,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "19ac634d916ffadfab100a6e14312203e748b61355f8b2c7afd4062a1a65b495",
-    "bin_sha256": "505181bbb6abd48473e0672d542ad98520599458836e0eaed944ac1b51afa9d7",
+    "elf_sha256": "8c2c13841926a41fd69431153dd25d31dde3d8e8f2ed871eb25d4494144967e6",
+    "bin_sha256": "33267a209a8c5c455bc8802e5e728e9f1e8680635282505c59dff03dd1b30ee9",
     "backend": "Arduino",
     "profile": "default",
     "bus_hz": 100000,
@@ -856,11 +856,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "7762d97b1b9125bf96c32930dce7317916ea5fc909fde297c46e37c1529c0760",
-    "bin_sha256": "95b82aea1c1a41806709d3414f2c7a8ec4d19b17714f090b42286e6b3428e69b",
+    "elf_sha256": "85592570a79b5ecf82af9e73dd6d83c65a4078466de77c2bfb0bc08faf17f60f",
+    "bin_sha256": "2567c2096ff87ade5752305e28a9acfaeac92777237d91668afa745e73e9914b",
     "backend": "Arduino",
     "profile": "boundary",
     "bus_hz": 1000,
@@ -874,11 +874,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "db97077d7b6bc9b9ead2a55ccbc3a613e1f93be8269f92524d211de4983c0165",
-    "bin_sha256": "788a8c66141b4dfa38faf1c5c4d00a942ba261083417eca1c7ca2b7be4cd8c3f",
+    "elf_sha256": "1bbd5aa8acdd6e71d8a3a586b9f77a11527eb233d4e957d96e2ea3b25762167b",
+    "bin_sha256": "7600ab1a8d76ec2225d77e22adc1280d4596554cda52007daf28a33e0f9357d1",
     "backend": "Arduino",
     "profile": "address",
     "bus_hz": 100000,
@@ -892,11 +892,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "cee88337c4deb81b897d07c38460fe54c73b10ceb761cf9656f76045fd9d8838",
-    "bin_sha256": "b55004c564d2da11568ef32f8c0c034872a129152fcf75d8552aa371187e90c9",
+    "elf_sha256": "bbbd460929b2daa11564eed83d51dd740e159344d0ee6fc3ae45acece8547025",
+    "bin_sha256": "7715b554a77f91e8e2dbe1ec486380193f6a1d02f40af44ee4775e300118d9c5",
     "backend": "Arduino",
     "profile": "retained",
     "bus_hz": 100000,
@@ -911,11 +911,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "a66b2e459fc38f56286fe429cd1e966e43ee9592ad3ec02f11426e04f7421948",
-    "bin_sha256": "468ca6d947ad6e5fbf7a850525b7aa0fd9e86343f637da2eef2506bef633d8f4",
+    "elf_sha256": "d4ae4e19854440308a3fe9cb45c195f9b55472f8883a227a4cdda7f1c8e52341",
+    "bin_sha256": "4b69f5b888488e97271787a8bc9b228d1ce3216c06426991b46f943c6e72a7ea",
     "backend": "Arduino",
     "profile": "dedicated",
     "bus_hz": 100000,
@@ -931,11 +931,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "0add92104a29545ec2d1240fac46200513ac11292a4ce1f2160fa5e3eeaa3fb7",
-    "bin_sha256": "d96a74bb48d92e6c0581cfa34ec062364ff4c9e3cfb13f60978cf9e674027e8e",
+    "elf_sha256": "ae9d05181137f4dcf44ebbb49279e08e4661b87c4073c7d957fe2e15d1bfea1e",
+    "bin_sha256": "4217219efadf20eeb4314390c117da6da2092fcad5d7e95dd7dc046a893726d4",
     "backend": "Arduino",
     "profile": "program",
     "bus_hz": 100000,
@@ -951,11 +951,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "6d52a5a907297c6d1b1333b46210f0d2f39da8a07c4f94e343bff648129083b7",
-    "bin_sha256": "3cc5ac5207a5dbd779259783d6b5311e29dce0f46b1b33b47e269a7f9c063a12",
+    "elf_sha256": "f582399ce519e02c5a30b159ed71d09039f771eb12ade3699cf6f5ef68434365",
+    "bin_sha256": "28d2d934a5c83188832cf076ae4bb1e20dbd12d27aee83b8be9df93e0219ebd0",
     "backend": "Arduino",
     "profile": "program-reset",
     "bus_hz": 100000,
@@ -972,11 +972,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "afe2fd67783018e25e6c1998c58da48588fd7388b38ab07fc70a3efc2452a617",
-    "bin_sha256": "8407f2270187e1a6eb8e0eaad42caa8dfd1a496b80da8037992b9b7aca836524",
+    "elf_sha256": "dfcc39fcc8925c60a3885a83619d2e183f3ffbf518a8f331f3c2ef90ade0b926",
+    "bin_sha256": "3e8cbb2872db449debcee978101c5918ccd275ae3dbb14530d6732e6d1800b47",
     "backend": "Arduino",
     "profile": "broadcast",
     "bus_hz": 100000,
@@ -991,11 +991,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "765f2053a6f73b31abbef7c2e8a6cf6a4e7e13869e48a27354fda0c9212b38fb",
-    "bin_sha256": "33edaf755a7d5e069cc2be11e414706f59211041f425cb0370382e073dc348b3",
+    "elf_sha256": "823bb68d2a58786ab540f9f8841a6c14fbfb07a4a79e1439fac99d958a53763c",
+    "bin_sha256": "08db2768bf37d9647c04cced457a3438a72b1aafd045b212f518fd357acd43af",
     "backend": "Arduino",
     "profile": "ara",
     "bus_hz": 100000,
@@ -1010,11 +1010,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "5237bdc5015482274a5fbdcfe0ad090cd680f1b71f8ba12f102af6951bf3494e",
-    "bin_sha256": "21cb76d521168fdca505f5fbdc5dd82e2c8cb38e9c89d007cc68165559a126a7",
+    "elf_sha256": "f03263e792243286f7a1b2dd2c656163e6b9a48ab2bc08a287b66d8b8a095090",
+    "bin_sha256": "ccaf66c8551cbbf5118792d6a425f06f2ddc0d64444a0fc883c2b51687fd2ca6",
     "backend": "Arduino",
     "profile": "bench",
     "bus_hz": 400000,
@@ -1028,11 +1028,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s2",
     "protocol": 2,
-    "elf_sha256": "20e986ca6ecd5780b1690df635259db283bd05d1ca1e3ae6d1c703ccadb9202e",
-    "bin_sha256": "21dc8ee84b863b713771d4f32198fc6f5591549bea666172083ccaa230e955cc",
+    "elf_sha256": "26f12aaf0cdad2210309913ecfb312c7129ec915adc3273dda6c9c666e6c95f7",
+    "bin_sha256": "725927b6277db08247200a281a9ff69d225fc24878774290dd8abcaccbd5f656",
     "backend": "IDF",
     "profile": "basic",
     "bus_hz": 100000,
@@ -1046,11 +1046,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s2",
     "protocol": 2,
-    "elf_sha256": "c4b7a7bc7cd7449c678d29811ea14e741ca0141d98ba116cae85c22071e6c4ea",
-    "bin_sha256": "016d138e5a6b95776e54115e3953eb254fb22ad87f0e6f1b883a5be170ff7f34",
+    "elf_sha256": "1154756157de1bbeb9543464181d841e1aa2263edc132c50eaf955e666de0883",
+    "bin_sha256": "f274cfdf0b2f46ae3144e3e186b5b113fe647ba7b4898c39d79eca1998776fbf",
     "backend": "IDF",
     "profile": "address",
     "bus_hz": 100000,
@@ -1064,11 +1064,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "fb17ada8e3ab1e9c84d444c53f41ef14b4c41bd9ecf49c7753a1dd39d7806631",
-    "bin_sha256": "a2574fa83edabb2cdc779ac8925b029bdf50f85ebb9c6b244ca69dada01de28a",
+    "elf_sha256": "094a2dbc7f66ce74b7559d5e8876c9c7144ce14bb7b05a31acb6886861a92e1b",
+    "bin_sha256": "71d8958e988c0f5b387d4dcc18945fd7bc3c6b020c0d274a2f0dfe7a93774032",
     "backend": "IDF",
     "profile": "basic",
     "bus_hz": 100000,
@@ -1082,11 +1082,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "b7fa1b7e4a9b616e7206e3654be5d519676fb5ea24277a288c224b11b367b714",
-    "bin_sha256": "443a68fa4883cf160c4eaf5d85e8111ee88cead7295babc8bd1d20ff6208cfde",
+    "elf_sha256": "a091fe11ec3bccc322c708b8cc3564e1a427c5d5e0f47b6b964ab291bb0ac308",
+    "bin_sha256": "6590d3980149d145089a94c15c0a57640e37901d3940b8bc112427b67fc0f1d7",
     "backend": "IDF",
     "profile": "two-address",
     "bus_hz": 100000,
@@ -1100,11 +1100,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "4cf61b62793da1ae9dffaab088691495fdc8e5cce6d54e5ea52d60f79df5ec90",
-    "bin_sha256": "8e38cb78c85f49dba720fa6b68b6836c60c2b366c31dfe232f7f99871923514f",
+    "elf_sha256": "23de445ca5964a60be9c1b0cd9413ea3981af46f6d0fa598fec7b51c0a18d6e1",
+    "bin_sha256": "dc29bf79f29c95b63b62ade27da96aa49e85a30db393a75fda710d6c81e2f914",
     "backend": "IDF",
     "profile": "address",
     "bus_hz": 100000,
@@ -1118,11 +1118,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "b58258253f1ffcb3525612f3683d436f2c9ddc5398f546c9c46cb31980b57672",
-    "bin_sha256": "e9e2e8ca8810f1833feeb174232e6a0fd1a46b44d77f06fe2dbb97316b1e5ccb",
+    "elf_sha256": "26149848ca4921295909a77b603241909c4e5d1bc76a368744fba838dd5e5eb5",
+    "bin_sha256": "385a09c7fc84595f3cad39dba4aa5cdee6c93a4110b74e4c8f859f5ed5c8d5c2",
     "backend": "IDF",
     "profile": "retained",
     "bus_hz": 100000,
@@ -1137,11 +1137,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "8ae058716b4c81cd071e5f96cf10145bc8fdf3fc00193ec71dc89bab40236f2b",
-    "bin_sha256": "9db90ddae5fd986fd25e8135cdc4a28bd08db2c8c393c79244e96e77c30c0f3b",
+    "elf_sha256": "1f81fec46141ec058e2a82a5bc0594639df30c5cfde8b465372d1e10422bfcbb",
+    "bin_sha256": "04d9da74a677ed681711241e58ad2d590552e90fab523177462adcee72d31b15",
     "backend": "IDF",
     "profile": "dedicated",
     "bus_hz": 100000,
@@ -1157,11 +1157,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "cb223b88d7168d8a6350c35140d8683a14a134a7eb6baff4d0001b63b998c484",
-    "bin_sha256": "fcc4092a9a37967e6958af43d09c9bcce99b9838557485ea6eb9761b85013fc6",
+    "elf_sha256": "01e67b45a2f0f061b8e1b8b280bd79acc00301509dc423117f8e2a1fa0c38967",
+    "bin_sha256": "604254e9acd09aed52f535f6450300652af28cf4c4c3795d4a3a5bc95736f4da",
     "backend": "IDF",
     "profile": "program",
     "bus_hz": 100000,
@@ -1177,11 +1177,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "29464211cf904eecf8a83672cbb31e24dea36523b12ec8455624b7380366e22c",
-    "bin_sha256": "5460cb1607d9aef5406cf3296fa58c6d5a4c954b7e078402341933762360f05e",
+    "elf_sha256": "0129e68a101727a50fed4e2a7591136e2ae8c01978700a1920a07f1a82c2aaa3",
+    "bin_sha256": "fd4de1abfdfd631c0fcaf70ec045e5ea940e4b6236baa5ca8093909ee5a9ce62",
     "backend": "IDF",
     "profile": "program-reset",
     "bus_hz": 100000,
@@ -1198,11 +1198,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "a418d7d879b65741dda19464804a1d5f379f86c1b4f19d0819613eecdc9190c6",
-    "bin_sha256": "c8a9cdfb566ae8f02b9b3e5a22fd78c06f9501d049fe3c0947133cff3a1e8176",
+    "elf_sha256": "64bad140490a222aa4c18bc1f9c62d6f2fe9909bb9b600e2411068fb71c8ba14",
+    "bin_sha256": "80dd66023ccbe2eed9bc96fa32389c78a3cf9127ccb6c13a31a81b79bb8b2320",
     "backend": "IDF",
     "profile": "broadcast",
     "bus_hz": 100000,
@@ -1217,11 +1217,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "25f099ec107897fe3339443ebe54cbd75c78e79535242606cb2ed259a97e6fd2",
-    "bin_sha256": "bfa0d9bb5555bf42ff1907adf261eea5651943831368739fb6701238ca9cb13c",
+    "elf_sha256": "1a5e6f8a96cc949c709f519df93bb7892d4da33738a58a4f37bc8b1a3a6977a3",
+    "bin_sha256": "0d90f832e5a7f367956f6055f6a0857284369ca0b6790d6e9c3e572060da4f57",
     "backend": "IDF",
     "profile": "ara",
     "bus_hz": 100000,
@@ -1236,11 +1236,11 @@
     ]
   },
   {
-    "source": "675d8cb960abc2445f2ff257eaae22eb6badf583",
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
     "target": "esp32s3",
     "protocol": 2,
-    "elf_sha256": "b181b13f7ae3e004bb33ecc02af74dea2dab8af9305443c5c1fa52dcaceba317",
-    "bin_sha256": "bf09812186b5e1671bf681463b68e9cbb04a614bfd311d31b8420c82e2e59020",
+    "elf_sha256": "e4a328e4a069ccbabb8c543ec66aae7efd395dfdc4818f92ef40825b9e6c333f",
+    "bin_sha256": "bfc0ef4b442e04e494ce93664978daec536fe3c625992e6492dbcdd2b6fcb1a1",
     "backend": "IDF",
     "profile": "bench",
     "bus_hz": 400000,
