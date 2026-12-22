@@ -1978,7 +1978,10 @@
         "scope-reduction",
         "chip-feature-audit",
         "firmware-consumer-proof"
-      ]
+      ],
+      "retired": true,
+      "archived": true,
+      "retired_commit": "a266b610c42d6cb2be67439881156d24816379ea"
     },
     {
       "id": 79,

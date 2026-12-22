@@ -591,7 +591,7 @@ changed. The eleven closed items and five outstanding items in the
 
 ### Stage 78 audit
 
-The [independent audit](reports/prompt_78.md) confirmed all twelve
+The [independent audit](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md) confirmed all twelve
 retentions and all 90 registered tests. The owner guide lists [clock and
 callback limits](owner-operations.md#clock-and-work-by-api). Count failed
 route selection separately from sensor dispatch when interpreting F18.

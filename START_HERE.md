@@ -8,6 +8,6 @@
   [feature evidence](docs/feature-coverage.md) and [changelog](CHANGELOG.md).
 - **Contribute.** Read [AGENTS.md](AGENTS.md) and the [testing guide](docs/testing.md).
   For numbered tasks, follow the [execution guide](docs/prompts/START_HERE.md)
-  and check [current progress](docs/prompts/PROGRESS.md). Choose
-  [chip feature verification](docs/prompts/CHIP_FEATURES.md) or
-  [scope reduction](docs/prompts/SCOPE_REDUCTION.md).
+  and check [current progress](docs/prompts/PROGRESS.md). The completed
+  [chip feature](docs/prompts/CHIP_FEATURES.md) and
+  [scope](docs/prompts/SCOPE_REDUCTION.md) audits record the baseline.

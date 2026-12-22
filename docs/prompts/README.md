@@ -1,22 +1,19 @@
 # TMP11x implementation and audit promptset
 
-[Progress](PROGRESS.md) lists the ten unfinished stages and the evidence
+[Progress](PROGRESS.md) lists the nine unfinished stages and the evidence
 each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
 execution order. The [full index](#ordered-prompts) includes historical
 entries so dependencies and stage IDs remain valid.
 
 ## Running with AgentCore
 
-Open **Run prompts** and select `docs/prompts` for the combined queue.
-[A · chip features](CHIP_FEATURES.md) is complete. The queue runs
-[B · scope reduction](SCOPE_REDUCTION.md) (78), then the
-[final audit](44_final-independent-audit.md). For just scope reduction
-use its bounded invocation. Both sets share one manifest and the
-[library boundary](CHIP_SCOPE.md). Missing measurements stay open
-even if the software review passes.
+[A · chip features](CHIP_FEATURES.md) and [B · scope reduction](SCOPE_REDUCTION.md)
+are complete. The [final audit](44_final-independent-audit.md) is the
+only remaining automated stage. Open **Run prompts** and select
+`docs/prompts` to run it. Missing measurements stay open.
 
 For [manual COM3 HIL](START_HERE.md#manual-com3-hil-before-stage-44),
-run through 78, test the board in a supervised session and then run 44.
+use a separately authorized supervised session before starting 44.
 The queue does not open COM3. Skip soaks unless needed, with one hour
 maximum in total.
 
@@ -134,7 +131,7 @@ the completed reviews of the extension and the READY timing experiment.
 | 75 | [Audit chip feature completeness and test fidelity](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/prompts/75_audit-chip-features.md) | 74 | audit |
 | 76 | [Classify responsibilities and identify justified reductions](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/prompts/76_scope-inventory.md) | 75 | software |
 | 77 | [Remove proven policy leakage and keep chip test tools usable](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/prompts/77_reduce-library-scope.md) | 76 | software |
-| 78 | [Independently verify the reduced library and feature parity](78_audit-library-scope.md) | 77 | audit |
+| 78 | [Independently verify the reduced library and feature parity](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/prompts/78_audit-library-scope.md) | 77 | audit |
 | 79 | [Qualify remaining reversible chip tests on authorized fixtures](deferred/79_hil-reversible.md) | 40, 41, 73 | physical |
 | 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](deferred/64_hil-nonvolatile-bus.md) | 41, 61, 63, 73 | physical |
 | 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](deferred/65_audit-64.md) | 64 | audit |

@@ -1,6 +1,6 @@
 # Qualification reports
 
-[Stage 78](prompt_78.md) completed the independent scope audit.
+[Stage 78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md) completed the independent scope audit.
 All twelve decisions stand. The [matrix](../feature-coverage.md#stage-78-audit)
 and [owner guide](../owner-operations.md#clock-and-work-by-api) now
 distinguish synchronous state from job state and tracked attempts from

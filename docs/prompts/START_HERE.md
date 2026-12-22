@@ -7,21 +7,22 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
 
 ## Choose a promptset
 
-- [A · Chip features](CHIP_FEATURES.md) provides the reviewed
+- [A · Chip features](CHIP_FEATURES.md) established the reviewed
   per-model API, test, CLI and consumer baseline.
-- [B · Scope reduction](SCOPE_REDUCTION.md) runs stage 78 against that
-  baseline, the [completed inventory](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md)
-  and [verified no-change outcome](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md).
-- Stop after 78 for set B alone. AgentCore's complete queue additionally
-  includes 44. Neither choice authorizes HIL or release work.
+- [B · Scope reduction](SCOPE_REDUCTION.md) ended with the
+  [independent parity audit](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md). All twelve decisions retained
+  existing behavior.
+- Only [44](44_final-independent-audit.md) remains in the automated queue.
+  It grants no hardware or release permission.
   [Reversible measurements](deferred/79_hil-reversible.md) are separately deferred.
 
 ## Manual COM3 HIL before stage 44
 
-When running the prompts yourself, finish 78, run the short COM3 checks
-in a supervised session, then give 44 the results. AgentCore skips this
-manual step. To include it when using AgentCore, select 78 first
-and select 44 separately afterward.
+For a manual run, do these short checks in a supervised session before
+starting 44 and give the audit the results. AgentCore skips this step.
+[Stage 78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md#physical-handoff-to-44) verified all twelve ordinary
+plans offline with the reviewed S3 images. Neither the plans nor the
+receipts authorize access.
 
 1. Give the [original grant](COMMON.md#blocked-tasks-and-the-final-verdict)
    in the session that runs the hardware. Confirm exclusive COM3 access,
