@@ -27,7 +27,7 @@ built v2 receipts from actual admitted artifacts. Inspect the December
    Prefer existing commands. Close missing exercisable routes through the
    typed API. For pure helpers or physical-only observations cite the
    appropriate native test or instrument and justify any CLI exception.
-2. Reconcile the [physical cases](64_hil-nonvolatile-bus.md) individually.
+2. Reconcile the [physical cases](deferred/64_hil-nonvolatile-bus.md) individually.
    Keep the existing comparator-routing reset test. A THIGH-marker reload
    needs a distinct guarded stock trial with offline tests and verified
    restoration. Implement that trial if its safety conditions can be met,

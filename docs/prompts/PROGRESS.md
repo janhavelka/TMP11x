@@ -21,10 +21,10 @@ for retired prompts, reports and reviews.
 
 | Open stage | Objective | Current state and evidence |
 |---|---|---|
-| [34](34_arduino-examples.md) | Arduino adapters and observation example | PARTIAL — [Checks before and after dispatch](../reports/prompt_34.md#checks-before-and-after-dispatch) at `aa1737f`. All 13 Arduino links, eight S3 flash sets, 12 focused tests and 83 host suites passed locally. Hard callback timing and post-fault controller quiescence remain BLOCKED pending finite SDK bounds and [authorized measurements](../testing.md#arduino-callback-qualification). The owner declined a logic analyzer on 2026-12-07. |
-| [35](35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback wall time and terminal controller quiescence after a fault remain NOT RUN residual obligations; the owner declined a logic analyzer on 2026-12-07. |
-| [40](40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
-| [70](70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | PARTIAL — [COM3 captures](../hil/2026-12-21-likal-coils-u2-com3/README.md) include all four profiles. The primary IDF qualification exceeded the read limit. Reconcile remaining analysis and retests in 70. COM18 remains held. |
+| [34](deferred/34_arduino-examples.md) | Arduino adapters and observation example | PARTIAL — [Checks before and after dispatch](../reports/prompt_34.md#checks-before-and-after-dispatch) at `aa1737f`. All 13 Arduino links, eight S3 flash sets, 12 focused tests and 83 host suites passed locally. Hard callback timing and post-fault controller quiescence remain BLOCKED pending finite SDK bounds and [authorized measurements](../testing.md#arduino-callback-qualification). The owner declined a logic analyzer on 2026-12-07. |
+| [35](deferred/35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback wall time and terminal controller quiescence after a fault remain NOT RUN residual obligations; the owner declined a logic analyzer on 2026-12-07. |
+| [40](deferred/40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
+| [70](deferred/70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | PARTIAL — [COM3 captures](../hil/2026-12-21-likal-coils-u2-com3/README.md) include all four profiles. The primary IDF qualification exceeded the read limit. Reconcile remaining analysis and retests in 70. COM18 remains held. |
 | [71](71_chip-test-map.md) | Chip test inventory | NOT_STARTED — compare all six models and the finer ledger rows. |
 | [72](72_chip-operations.md) | Device behavior and native tests | NOT_STARTED — close confirmed gaps from 71. |
 | [73](73_chip-test-routes.md) | CLI and offline bench access | NOT_STARTED — verify v2 routes, receipts and image admission separately. |
@@ -33,11 +33,11 @@ for retired prompts, reports and reviews.
 | [76](76_scope-inventory.md) | Scope inventory | NOT_STARTED — classify responsibilities and justify candidates. |
 | [77](77_reduce-library-scope.md) | Conditional reduction | NOT_STARTED — retain protected functionality even if no cuts qualify. |
 | [78](78_audit-library-scope.md) | Independent scope audit | NOT_STARTED — compare with 75. |
-| [79](79_hil-reversible.md) | Outstanding reversible hardware tests | NOT_STARTED — needs a qualified fixture, stock routes and exclusive action grants. |
-| [64](64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | NOT_STARTED; each campaign needs an owner grant naming the action, unit and reload path; routed and multi-responder campaigns need runner support. |
-| [65](65_audit-64.md) | Audit prompt 64 | NOT_STARTED; fixture-dependent |
+| [79](deferred/79_hil-reversible.md) | Outstanding reversible hardware tests | NOT_STARTED — needs a qualified fixture, stock routes and exclusive action grants. |
+| [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | NOT_STARTED; each campaign needs an owner grant naming the action, unit and reload path; routed and multi-responder campaigns need runner support. |
+| [65](deferred/65_audit-64.md) | Audit prompt 64 | NOT_STARTED; fixture-dependent |
 | [44](44_final-independent-audit.md) | Final independent audit | NOT_STARTED — reviews stages 56–67, 69 and 71–78 and available 40/41/54/64/65/70/79 physical evidence; absent physical results keep the overall result PARTIAL. |
-| [68](68_repository-cleanup-release.md) | Repository cleanup and release preparation | NOT_STARTED — The early 1.0.0 release left full cleanup open. Start only at the owner's request once every other stage is COMPLETE or CLOSED. Removal and tagging each need separate approval. |
+| [68](deferred/68_repository-cleanup-release.md) | Repository cleanup and release preparation | NOT_STARTED — The early 1.0.0 release left full cleanup open. Start only at the owner's request once every other stage is COMPLETE or CLOSED. Removal and tagging each need separate approval. |
 
 ## Fixture evidence
 

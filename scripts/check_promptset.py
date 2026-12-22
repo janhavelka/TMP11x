@@ -8,6 +8,7 @@ from __future__ import annotations
 
 import argparse
 import json
+import posixpath
 import re
 from pathlib import Path
 
@@ -177,6 +178,13 @@ def unique_json_object(pairs):
     return result
 
 
+def valid_stage_file(n: int, item: dict) -> bool:
+    """Only deferred entries may name files below the prompt root."""
+    prefix = "deferred/" if "agentcore_deferred" in item else ""
+    name = item.get("file")
+    return isinstance(name, str) and bool(re.fullmatch(rf"{prefix}{n}_[a-z0-9-]+\.md", name))
+
+
 def validate_handoffs(docs: Path, stages: dict[int, dict], positions: dict[int, int]) -> list[str]:
     """Validate planned ownership/reachability without requiring future files."""
     errors: list[str] = []
@@ -200,10 +208,9 @@ def validate_handoffs(docs: Path, stages: dict[int, dict], positions: dict[int, 
                         errors.append(f"artifact {value}: duplicate producer {producers[value]} and {n}")
                     else:
                         producers[value] = n
-        filename = item.get("file")
-        if not isinstance(filename, str) or not re.fullmatch(rf"{n}_[a-z0-9-]+\.md", filename):
+        if not valid_stage_file(n, item):
             continue
-        path = docs / filename
+        path = docs / item["file"]
         if not path.is_file():
             continue
         lines = path.read_text(encoding="utf-8").splitlines()
@@ -274,6 +281,14 @@ def validate(root: Path) -> list[str]:
     for name in REQUIRED_SHARED:
         if not (docs / name).is_file():
             errors.append(f"missing shared contract: {name}")
+    # Without a local manifest AgentCore would queue every numbered file here.
+    try:
+        deferred = json.loads((docs / "deferred/SEQUENCE.json").read_text(encoding="utf-8"),
+                              object_pairs_hook=unique_json_object)
+        if deferred != {"prompts": []}:
+            errors.append("deferred/SEQUENCE.json must keep the standalone queue empty")
+    except (OSError, ValueError) as exc:
+        errors.append(f"invalid deferred/SEQUENCE.json: {exc}")
     path = docs / "SEQUENCE.json"
     if not path.is_file():
         return errors
@@ -328,8 +343,7 @@ def validate(root: Path) -> list[str]:
         name = item.get("file")
         deps = item.get("depends_on")
         kind = item.get("kind")
-        if (type(n) is not int or n not in positions or not isinstance(name, str)
-                or not re.fullmatch(rf"{n}_[a-z0-9-]+\.md", name)):
+        if type(n) is not int or n not in positions or not valid_stage_file(n, item):
             errors.append(f"invalid prompt id or filename: {n!r} {name!r}")
             continue
         if name in allnames or name in retired_names:
@@ -383,13 +397,16 @@ def validate(root: Path) -> list[str]:
                            if line.startswith("Prerequisites:")), "")
             links = [(int(label), target) for label, target
                      in PREREQUISITE_LINK.findall(prereq)]
-            expected = [(d, targets.get(d)) for d in deps]
+            expected = [(d, posixpath.relpath(targets[d], posixpath.dirname(name) or ".")
+                         if d not in retired and d in stages and valid_stage_file(d, stages[d])
+                         else targets.get(d)) for d in deps]
             if not prereq or links != expected or (not deps and "None" not in prereq):
                 errors.append(f"prompt {n}: prose prerequisites differ from SEQUENCE.json")
             row = [f"[{title}]({name})", ", ".join(map(str, deps)) or "—", kind]
             if index_rows.get(n) != row:
                 errors.append(f"prompt {n}: README index differs from SEQUENCE.json")
-    disk_stages = {p.name for p in docs.glob("*.md") if re.match(r"^[0-9]+_.*\.md$", p.name)}
+    disk_stages = {p.relative_to(docs).as_posix() for p in docs.rglob("*.md")
+                   if re.match(r"^[0-9]+_.*\.md$", p.name)}
     if disk_stages != allnames:
         errors.append(f"stage file inventory differs: extra={sorted(disk_stages-allnames)} missing={sorted(allnames-disk_stages)}")
     # Only validate explicit Markdown link targets. Inline-code paths describe planned

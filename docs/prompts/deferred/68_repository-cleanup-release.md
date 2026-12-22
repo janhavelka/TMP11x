@@ -1,7 +1,7 @@
 # 68 — Clean up the repository and prepare the next release
 
-Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Package, CI and final review**. Type: **software**.
-Prerequisites: [36](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [54](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/54_audit-40-41.md), [70](70_hil-ready-timing.md), [64](64_hil-nonvolatile-bus.md), [65](65_audit-64.md), [44](44_final-independent-audit.md), [79](79_hil-reversible.md).
+Apply [COMMON.md](../COMMON.md) and root [AGENTS.md](../../../AGENTS.md). Phase: **Package, CI and final review**. Type: **software**.
+Prerequisites: [36](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [54](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/54_audit-40-41.md), [70](70_hil-ready-timing.md), [64](64_hil-nonvolatile-bus.md), [65](65_audit-64.md), [44](../44_final-independent-audit.md), [79](79_hil-reversible.md).
 Produces: `clean-release`.
 Consumes: `p4-build-record`, `volatile-hil-record`, `audit-40-41`, `ready-timing-hil-record`, `nonvolatile-hil-record`, `audit-64`, `final-audit`, `reversible-chip-evidence`.
 
@@ -59,7 +59,7 @@ report and its residual obligations first.
   CHIP_SCOPE, CLI_CONTRACT, FULL_COVERAGE, EVIDENCE and VERIFICATION) moves into
   permanent documents under `docs/`, merged into an existing guide where one
   fits. Preserve the driver, fixture and application responsibility matrix
-  and protected API, CLI and test paths from [CHIP_SCOPE](CHIP_SCOPE.md)
+  and protected API, CLI and test paths from [CHIP_SCOPE](../CHIP_SCOPE.md)
   in the architecture and owner guides. Verify them against stage 78 and
   reference them in permanent project guidance before removal.
   Draft the new root `AGENTS.md`: keep the CI, Git, scope, hygiene and
@@ -126,8 +126,8 @@ without the owner's OK.
 
 ## Documentation and delegation
 
-Follow [COMMON.md](COMMON.md), [VERIFICATION.md](VERIFICATION.md) and
-[DELEGATION.md](DELEGATION.md) until they are removed. Delegate disjoint
+Follow [COMMON.md](../COMMON.md), [VERIFICATION.md](../VERIFICATION.md) and
+[DELEGATION.md](../DELEGATION.md) until they are removed. Delegate disjoint
 documentation rewrites and the read-only review; the lead owns the removal,
 `AGENTS.md`, the release files and all Git changes.
 

@@ -1,7 +1,7 @@
 # 64 — Qualify adoption, EEPROM programming and bus-wide commands on hardware
 
-Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md), [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md), [73](73_chip-test-routes.md).
+Apply [COMMON.md](../COMMON.md) and root [AGENTS.md](../../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
+Prerequisites: [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/61_cli-runner-full-features.md), [63](https://github.com/janhavelka/TMP11x/blob/2ca7a78ebc9e7c13f5f3ef69a141ab384b603cc8/docs/prompts/63_audit-59-61.md), [73](../73_chip-test-routes.md).
 Produces: `nonvolatile-hil-record`.
 Consumes: `volatile-hil-record`, `cli-full-features`, `hil-runner-v2`, `eeprom-programming`, `bus-commands`, `audit-59-61`, `chip-test-routes`.
 
@@ -26,9 +26,9 @@ until supported.
 
 ## Complete implementation work
 
-- Recheck the [stage 73](73_chip-test-routes.md) route and image
+- Recheck the [stage 73](../73_chip-test-routes.md) route and image
   evidence against the current tree, including any later scope changes.
-  Apply the [review and CI gate](HANDOFFS.md#physical-retests) before access.
+  Apply the [review and CI gate](../HANDOFFS.md#physical-retests) before access.
   Name each campaign's stock runner entry point from 61, 67 or 73. A campaign
   without one is NOT RUN; do not use a hand-written bench driver.
 - Before any volatile change, after a documented reload under its own grant,
@@ -69,7 +69,7 @@ until supported.
   as cleanup, with the cycle reserved. Otherwise
   record them NOT RUN and keep the stage 56 uncertainty, including the
   refusal of continuous-start defaults.
-- Run [locked scratch](../testing.md#locked-scratch-campaign) alone
+- Run [locked scratch](../../testing.md#locked-scratch-campaign) alone
   on a dedicated admitted image. Require exclusive `observe`, `volatile`
   and `traceability-loss` scope binding the stable physical unit, exact
   index and raw value. Preserve the preimage before dispatch. Confirm
@@ -136,8 +136,8 @@ follow-up stage.
 
 ## Documentation and delegation
 
-Follow [COMMON.md](COMMON.md), [VERIFICATION.md](VERIFICATION.md) and
-[DELEGATION.md](DELEGATION.md).
+Follow [COMMON.md](../COMMON.md), [VERIFICATION.md](../VERIFICATION.md) and
+[DELEGATION.md](../DELEGATION.md).
 
 ## Checkpoint and report
 

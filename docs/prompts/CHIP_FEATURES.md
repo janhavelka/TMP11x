@@ -23,8 +23,8 @@ start scope reduction or run final cleanup. Stop after the stage 75 handoff.
 ```
 
 A physical run needs a separate request and the original fixture permissions.
-Use [40](40_hil-readonly.md), [64](64_hil-nonvolatile-bus.md),
-[70](70_hil-ready-timing.md) and [79](79_hil-reversible.md) for their
+Use [40](deferred/40_hil-readonly.md), [64](deferred/64_hil-nonvolatile-bus.md),
+[70](deferred/70_hil-ready-timing.md) and [79](deferred/79_hil-reversible.md) for their
 respective remaining measurements.
 Report what can be tested locally even when hardware is unavailable.
 The [scope reduction set](SCOPE_REDUCTION.md) consumes the baseline.

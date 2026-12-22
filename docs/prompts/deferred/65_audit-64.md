@@ -1,6 +1,6 @@
 # 65 — Audit nonvolatile and bus-wide physical evidence (prompt 64)
 
-Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
+Apply [COMMON.md](../COMMON.md) and root [AGENTS.md](../../../AGENTS.md). Phase: **Independent review**. Type: **audit**.
 Prerequisites: [64](64_hil-nonvolatile-bus.md).
 Produces: `audit-64`.
 Consumes: `nonvolatile-hil-record`.
@@ -46,7 +46,7 @@ with the specific missing evidence.
 
 ## Documentation and delegation
 
-Use [DELEGATION.md](DELEGATION.md) for disjoint, read-only reviewer briefs.
+Use [DELEGATION.md](../DELEGATION.md) for disjoint, read-only reviewer briefs.
 The lead reconciles findings, makes scoped fixes, and owns all Git changes.
 
 ## Checkpoint and report

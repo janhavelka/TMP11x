@@ -2,7 +2,7 @@
 
 ## Phase a — Brief and baseline, 2026-12-01
 
-Both ESP32-S2 and ESP32-S3 have a local v5.5.5 toolchain. Phase b can implement and link an observation app and a minimal component consumer. The SDK's synchronous path still needs a finite elapsed-time bound and proof that interrupt-driven receive work has finished on every return. A link or a host test alone cannot close either gate. [Stage requirements](../prompts/35_idf-examples.md).
+Both ESP32-S2 and ESP32-S3 have a local v5.5.5 toolchain. Phase b can implement and link an observation app and a minimal component consumer. The SDK's synchronous path still needs a finite elapsed-time bound and proof that interrupt-driven receive work has finished on every return. A link or a host test alone cannot close either gate. [Stage requirements](../prompts/deferred/35_idf-examples.md).
 
 **Entry revision.** `main` and `origin/main` resolve to `26c3c91ef95d97fc890c265c349b5d16cd48a127`. The diff from parent `7952d5c1d595e3f97922847dd26e5101b9761438` matches the subject and three paths in `commit_20261201-132704.json` (progress, report index and prompt 34 report). The wrapper recorded the commit at 13:34:01 and upstream equality at 13:34:07 Prague time. Its earlier `local-checks/20261201-132704-acceptance-88140/receipt.json` covered the parent, including native configure/build and 31/31 tests. The four linked images on that parent are Arduino images. The tracked tree was clean at intake. The existing untracked `.claude/settings.local.json` belongs to the owner.
 

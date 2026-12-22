@@ -108,7 +108,7 @@ class PromptsetCheckerTests(unittest.TestCase):
         self.assertTrue(any("broken link" in s for s in validate(self.root)))
 
     def test_prose_dependency_mismatch(self):
-        path = self.root / "docs/prompts/65_audit-64.md"
+        path = self.root / "docs/prompts/deferred/65_audit-64.md"
         path.write_text(path.read_text(encoding="utf-8").replace(
             "Prerequisites: [64](64_hil-nonvolatile-bus.md).", "Prerequisites: None."), encoding="utf-8")
         self.assertTrue(any("prose prerequisites differ" in s for s in validate(self.root)))
@@ -328,11 +328,34 @@ class PromptsetCheckerTests(unittest.TestCase):
             if item["id"] == 34:
                 item["agentcore_deferred"] = " "
         path.write_text(json.dumps(info), encoding="utf-8")
-        (self.root / "docs/prompts/35_idf-examples.md").unlink()
+        (self.root / "docs/prompts/deferred/35_idf-examples.md").unlink()
         errors = validate(self.root)
         for stage in (1, 34):
             self.assertIn(f"prompt {stage}: deferral requires an open stage and a reason", errors)
         self.assertTrue(any("missing stage file" in s for s in errors))
+
+    def test_deferred_queue_cannot_fall_back_to_numbered_files(self):
+        guard = self.root / "docs/prompts/deferred/SEQUENCE.json"
+        guard.unlink()
+        self.assertTrue(any("invalid deferred/SEQUENCE.json" in e for e in validate(self.root)))
+        guard.write_text('{"prompts":[{"file":"65_audit-64.md"}]}', encoding="utf-8")
+        self.assertTrue(any("standalone queue empty" in e for e in validate(self.root)))
+
+    def test_deferred_paths_and_inventory(self):
+        docs = self.root / "docs/prompts"
+        manifest = docs / "SEQUENCE.json"
+        plan = json.loads(manifest.read_text(encoding="utf-8"))
+        for item in plan["prompts"]:
+            if item["id"] == 34:
+                item["file"] = "34_arduino-examples.md"
+            if item["id"] == 44:
+                item["file"] = "deferred/44_final-independent-audit.md"
+        manifest.write_text(json.dumps(plan), encoding="utf-8")
+        (docs / "deferred/80_unlisted.md").touch()
+        errors = validate(self.root)
+        for stage in (34, 44):
+            self.assertTrue(any(f"invalid prompt id or filename: {stage} " in e for e in errors))
+        self.assertTrue(any("deferred/80_unlisted.md" in e for e in errors))
 
     def test_retired_commit_is_specific_to_the_stage(self):
         path = self.root / "docs/prompts/SEQUENCE.json"

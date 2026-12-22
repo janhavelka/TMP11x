@@ -15,12 +15,10 @@ bounded invocation instead. Both sets share one manifest and the
 [library boundary](CHIP_SCOPE.md). Missing measurements stay open
 even if the software review passes.
 
-AgentCore skips entries with `archived: true`. For an open stage,
-`agentcore_deferred` records the missing input. The prompt stays in the
-checkout and all stage checks still apply. Once the input is available,
-remove both fields from that entry, update the queue expectation in
-`scripts/test_check_promptset.py` and run the promptset checks. A queue
-change grants no permission to operate hardware or publish a release.
+The [deferred folder](deferred/README.md) holds open prompts awaiting
+fixtures, evidence or owner approval. AgentCore skips these entries
+because they have `archived: true`. Their `agentcore_deferred` field
+records the missing input. All stage checks still apply.
 
 The manifest keeps all stage IDs and dependencies. Completed entries have
 both `retired: true` and `archived: true` so AgentCore skips them. Each
@@ -98,15 +96,15 @@ the completed reviews of the extension and the READY timing experiment.
 | 32 | [Complete independent multi-model device register simulators](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/32_variant-model-fixtures.md) | 13, 17, 18, 21, 23, 24, 29, 30, 31 | software |
 | 33 | [Close independent native correctness and source-consumer gates](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/33_native-suite.md) | 16, 17, 18, 21, 22, 23, 24, 25, 26, 27, 28, 29, 30, 31, 32 | software |
 | 51 | [Audit cooperative operations and native qualification (prompts 28–33)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/51_audit-28-33.md) | 28, 29, 30, 31, 32, 33 | audit |
-| 34 | [Implement Arduino/PlatformIO adapters and reusable example](34_arduino-examples.md) | 27, 30, 33, 51 | software |
-| 35 | [Implement native ESP-IDF examples and framework adapter](35_idf-examples.md) | 27, 30, 33, 51 | software |
+| 34 | [Implement Arduino/PlatformIO adapters and reusable example](deferred/34_arduino-examples.md) | 27, 30, 33, 51 | software |
+| 35 | [Implement native ESP-IDF examples and framework adapter](deferred/35_idf-examples.md) | 27, 30, 33, 51 | software |
 | 36 | [Qualify clean ESP32-P4 integration and shared-bus consumer](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md) | 33, 35 | software |
 | 52 | [Audit firmware adapters and P4 integration (prompts 34–36)](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/52_audit-34-36.md) | 34, 35 | audit |
 | 37 | [Create one shared bounded diagnostic CLI engine](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/37_cli-baseline.md) | 27, 28, 30, 33, 51 | software |
 | 38 | [Add full safe configuration, job and diagnostic CLI routes](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/38_cli-device-operations.md) | 22, 23, 24, 25, 26, 28, 29, 30, 31, 37 | software |
 | 39 | [Implement correlated Python HIL runner and finite campaigns](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/39_python-hil-runner.md) | 37, 38 | software |
 | 53 | [Audit CLI and HIL runner (prompts 37–39)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/53_audit-37-39.md) | 37, 38, 39 | audit |
-| 40 | [Qualify read-only TMP11x hardware identity and measurement](40_hil-readonly.md) | 39, 53 | physical |
+| 40 | [Qualify read-only TMP11x hardware identity and measurement](deferred/40_hil-readonly.md) | 39, 53 | physical |
 | 42 | [Finish packaged consumers, public Doxygen and user documentation](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/42_package-docs.md) | 33, 34, 35, 38, 39, 52, 53 | software |
 | 55 | [Audit package and documentation (prompt 42)](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/55_audit-42.md) | 42 | audit |
 | 43 | [Run one dedicated remote CI integration checkpoint](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/43_ci-checkpoint.md) | 33, 35, 42, 55 | ci |
@@ -115,7 +113,7 @@ the completed reviews of the extension and the READY timing experiment.
 | 41 | [Qualify volatile settings, recovery and finite hardware soak](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md) | 31, 39, 40, 66, 67 | physical |
 | 54 | [Audit physical qualification evidence (prompts 40–41)](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/54_audit-40-41.md) | 40, 41 | audit |
 | 69 | [Add a firmware-timed DATA_READY trace and model-specific timing verdicts](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/69_firmware-ready-trace.md) | 67, 38 | software |
-| 70 | [Qualify conversion timing and DATA_READY loss with the firmware trace](70_hil-ready-timing.md) | 69, 41 | physical |
+| 70 | [Qualify conversion timing and DATA_READY loss with the firmware trace](deferred/70_hil-ready-timing.md) | 69, 41 | physical |
 | 56 | [Extend the silicon policy and API contract to every chip feature](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/56_full-feature-contract.md) | 5, 7, 8, 9, 43 | software |
 | 57 | [Implement verify-only adoption of an already configured sensor](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/57_verify-only-adoption.md) | 56, 19, 25, 27, 29, 32 | software |
 | 58 | [Improve owner-loop integration for shared-bus consumers](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/58_owner-loop-integration.md) | 57, 28, 31, 42 | software |
@@ -132,11 +130,11 @@ the completed reviews of the extension and the READY timing experiment.
 | 76 | [Classify responsibilities and identify justified reductions](76_scope-inventory.md) | 75 | software |
 | 77 | [Remove proven policy leakage and keep chip test tools usable](77_reduce-library-scope.md) | 76 | software |
 | 78 | [Independently verify the reduced library and feature parity](78_audit-library-scope.md) | 77 | audit |
-| 79 | [Qualify remaining reversible chip tests on authorized fixtures](79_hil-reversible.md) | 40, 41, 73 | physical |
-| 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](64_hil-nonvolatile-bus.md) | 41, 61, 63, 73 | physical |
-| 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](65_audit-64.md) | 64 | audit |
+| 79 | [Qualify remaining reversible chip tests on authorized fixtures](deferred/79_hil-reversible.md) | 40, 41, 73 | physical |
+| 64 | [Qualify adoption, EEPROM programming and bus-wide commands on hardware](deferred/64_hil-nonvolatile-bus.md) | 41, 61, 63, 73 | physical |
+| 65 | [Audit nonvolatile and bus-wide physical evidence (prompt 64)](deferred/65_audit-64.md) | 64 | audit |
 | 44 | [Perform independent silicon/API/safety/consumer closure](44_final-independent-audit.md) | 31, 32, 33, 38, 39, 42, 55, 62, 63, 67, 69, 75, 78 | audit |
-| 68 | [Clean up the repository and prepare the next release](68_repository-cleanup-release.md) | 36, 41, 54, 70, 64, 65, 44, 79 | software |
+| 68 | [Clean up the repository and prepare the next release](deferred/68_repository-cleanup-release.md) | 36, 41, 54, 70, 64, 65, 44, 79 | software |
 
 ## Completion policy
 

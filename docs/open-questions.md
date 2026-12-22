@@ -14,7 +14,7 @@ claims and [live verification of an interrupted restoration](hil/2026-12-10-lika
   supply, averaging, reference instrument and uncertainty. Temperature
   plausibility on the bench cannot establish product accuracy.
 - For another board or part, record the route, ADD0 strap and bus ownership
-  before [read-only qualification](prompts/40_hil-readonly.md). Plan
+  before [read-only qualification](prompts/deferred/40_hil-readonly.md). Plan
   volatile trials and restoration separately. EEPROM programming and
   bus-wide operations require [their own grants and evidence](eeprom-and-reset-policy.md).
 

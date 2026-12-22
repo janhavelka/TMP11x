@@ -13,7 +13,7 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
   baseline. Stage 76 alone is the read-only inventory of code.
 - For both, run A then B and stop after 78. AgentCore's complete queue
   additionally includes 44. Neither choice authorizes HIL or release work.
-  [Reversible measurements](79_hil-reversible.md) are separately deferred.
+  [Reversible measurements](deferred/79_hil-reversible.md) are separately deferred.
 
 ## Run one stage
 
@@ -54,7 +54,7 @@ CI results, physical evidence, limitations and the synchronized commit.
 - Follow [COMMON](COMMON.md#blocked-tasks-and-the-final-verdict) for original
   grants, per-action permissions and CI checkpoints. Never infer authority
   from an earlier report, port enumeration, firmware image or compatible ID.
-- [Stage 68](68_repository-cleanup-release.md) requires an explicit owner
+- [Stage 68](deferred/68_repository-cleanup-release.md) requires an explicit owner
   request and all other stages COMPLETE or CLOSED. Only the owner can close
   unperformed work. Removing the promptset and tagging a release need
   separate approval.

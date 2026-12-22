@@ -5,7 +5,7 @@ for the CLI builds, host tests and outstanding timing evidence.
 
 ## Phase a — Brief and baseline
 
-**PARTIAL, 2026-12-01.** The inputs for implementation are present. Both board profiles have local toolchains. The two full firmware links and the proof that a Wire callback finishes within its caller's budget remain open. [Stage requirements](../prompts/34_arduino-examples.md), [handoffs](../prompts/HANDOFFS.md).
+**PARTIAL, 2026-12-01.** The inputs for implementation are present. Both board profiles have local toolchains. The two full firmware links and the proof that a Wire callback finishes within its caller's budget remain open. [Stage requirements](../prompts/deferred/34_arduino-examples.md), [handoffs](../prompts/HANDOFFS.md).
 
 At dispatch, `main` and `origin/main` both resolved to `198ce25158bf3793e6e768328abe86dd910b64bb`. The diff from parent `411a99ca8281ed59b30be8e138c0e207dc517cc4` matches `commit_20261201-115435.json` in subject (“Close cooperative operations and native qualification audit”) and all three paths. It closes row 51 in PROGRESS, adds its report-index entry and appends acceptance to the [stage 51 report](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_51.md). In the external `local-checks/` directory, `20261201-115435-acceptance-54704/receipt.json` records four passes including 30 Release tests on the parent. The separate `20261201-120020-docs-68904/receipt.json` records four passing checks for the documentation edits. The wrapper logged the commit at 12:00:22 Prague, upstream equality at 12:00:26 and completion of 51 at 12:00:27. The tracked tree was clean. The owner's untracked `.claude/settings.local.json` was present.
 

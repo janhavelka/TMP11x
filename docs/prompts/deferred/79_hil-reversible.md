@@ -1,23 +1,23 @@
 # 79 — Qualify remaining reversible chip tests on authorized fixtures
 
-Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
-Prerequisites: [40](40_hil-readonly.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [73](73_chip-test-routes.md).
+Apply [COMMON.md](../COMMON.md) and root [AGENTS.md](../../../AGENTS.md). Phase: **Physical fixture qualification**. Type: **physical**.
+Prerequisites: [40](40_hil-readonly.md), [41](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md), [73](../73_chip-test-routes.md).
 Produces: `reversible-chip-evidence`.
 Consumes: `readonly-hil-record`, `volatile-hil-record`, `chip-test-map`, `chip-test-routes`.
 
 ## Objective and boundaries
 
-Own the remaining reversible measurements from the [chip map](71_chip-test-map.md).
+Own the remaining reversible measurements from the [chip map](../71_chip-test-map.md).
 Keep 41 retired. Run only explicitly requested, authorized cases. This stage
 stays outside both software promptsets. It requires the [read-only gate](40_hil-readonly.md)
 on the actual fixture and cannot authorize itself through an earlier result.
 
 ## Source audit
 
-Check the exact part, TI pages, [prior measurements](../hil/2026-12-21-likal-coils-u2-com3/README.md),
+Check the exact part, TI pages, [prior measurements](../../hil/2026-12-21-likal-coils-u2-com3/README.md),
 stage 73 recipe, current image and runner, independent instrument needs and
-open restoration records. Apply the [physical handoff](HANDOFFS.md#physical-retests)
-and [COMMON](COMMON.md#blocked-tasks-and-the-final-verdict) before touching
+open restoration records. Apply the [physical handoff](../HANDOFFS.md#physical-retests)
+and [COMMON](../COMMON.md#blocked-tasks-and-the-final-verdict) before touching
 a port. Keep permissions specific to unit, model, route, peers, flags,
 uploads, exclusive volatile actions, restoration and any external stimulus.
 
@@ -60,7 +60,7 @@ Do not promote other units, grades, timings or simulated results.
 
 ## Documentation and delegation
 
-Follow [VERIFICATION](VERIFICATION.md) and [DELEGATION](DELEGATION.md).
+Follow [VERIFICATION](../VERIFICATION.md) and [DELEGATION](../DELEGATION.md).
 A single lead controls hardware. Reviewers check evidence offline.
 Update the matrix and fixture records with hashes and retrieval paths.
 
