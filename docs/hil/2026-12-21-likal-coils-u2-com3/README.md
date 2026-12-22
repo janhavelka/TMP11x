@@ -1,4 +1,4 @@
-# Likal_coils U2 on COM3, 21 December 2026
+# Likal_coils U2 on COM3, 21–22 December 2026
 
 The TMP117 passed read-only checks and six reversible tests on all four
 images. Arduino at 400 kHz passed all four averaging measurements. Native
@@ -101,6 +101,34 @@ do not establish the true conversion phase. The sparse all-poll windows
 leave the overlap window unidentified. Earlier
 [wait-then-poll tests](../2026-12-07-likal-coils-u2-com3/README.md)
 also read TEMP and used different schedules.
+
+## Eight-hour watch and controller restoration
+
+[Run 220319](220319-67b56e1cfa4c/manifest.json) passed on ESP-IDF at
+400 kHz. From 23:03:19 to 07:03:50 Prague time, the runner requested
+28,801 TEMP readings at a nominal 1 s interval in 300-sample windows.
+All samples returned OK. The first and last device timestamps were
+28,830.598 seconds apart. Intervals ranged from 1,001 to 1,024 ms.
+
+| Temperature metric | Degrees Celsius |
+| --- | ---: |
+| Minimum | 22.8672 |
+| Mean | 23.3860 |
+| Maximum | 23.9141 |
+| Largest adjacent step | 0.0234 |
+
+All 97 windows passed. The final unsaturated counters showed 28,819
+pointer writes and reads including 18 observation reads, zero data writes
+and zero mux writes. Each temperature came from the register with freshness
+unknown. This test checks communication and sample continuity. It cannot
+count conversions or measure absolute accuracy.
+
+After the watch, the [full original image](controller/restore.log) was
+restored and [verified against the backup](controller/verify-after.log)
+before reset. esptool exited 1 on watchdog disconnect after the digest
+matched. COM3 reappeared with the original USB serial. The restored
+application was not exercised. The private backup stays in the external
+archive as `as-found.bin`.
 
 ## Scope limits
 
