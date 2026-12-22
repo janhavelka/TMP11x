@@ -5,8 +5,11 @@
 tests and 11 focused Debug tests passed locally. [Stage 73](https://github.com/janhavelka/TMP11x/blob/efc2c93d7e374715e096249751cdb623d669e75d/docs/reports/prompt_73.md) closed
 the five CLI, runner and image gaps. All 90 Release tests passed.
 The [inventory](../accepted-images.json) includes 25 reviewed v2
-applications. The [ordered gaps](../feature-coverage.md#ordered-gaps)
-now start with standalone consumer verification.
+applications. [Stage 74](prompt_74.md) closed the standalone consumer
+gap. The [three clients](../testing.md#protected-consumers), 90 host tests
+and [nine target links](../firmware-cli-handoff.md#consumer-link-baseline)
+passed locally. The [remaining gaps](../feature-coverage.md#ordered-gaps)
+cover policy review and physical qualification.
 
 The [development history](../development-history.md#retired-stages) preserves
 completed stage reports and [design reviews](../development-history.md#prompt-reviews).
