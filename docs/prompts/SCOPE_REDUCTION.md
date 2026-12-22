@@ -10,19 +10,17 @@ both sets. No fixture or product firmware is required.
 | Stage | Task | Exit evidence |
 |---|---|---|
 | [76](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/prompts/76_scope-inventory.md) | Inventory complete | [No justified cuts, protected callers and evidence](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md) |
-| [77](77_reduce-library-scope.md) | Apply justified compatible cuts | Focused tests and before/after evidence, or a verified no-change outcome |
+| [77](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/prompts/77_reduce-library-scope.md) | Verification complete | [No cuts, matched payloads and passing tests](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md) |
 | [78](78_audit-library-scope.md) | Independent comparison | Feature parity, retained safeguards and ownership verdict |
 
 ## Run only this set
 
 ```text
-Execute TMP11x promptset B in docs/prompts/SCOPE_REDUCTION.md, stages 77
-through 78 only. Verify the stage 75 comparison set and the stage 76
-inventory. The current change list is empty.
-Apply START_HERE and COMMON at each stage. Preserve all chip features,
-public compatibility, safety evidence, CLI, examples and tests. Reduce
-only demonstrated application policy or unnecessary duplication. Report
-a no-change result if warranted. Stop at 78 without release cleanup.
+Execute TMP11x promptset B in docs/prompts/SCOPE_REDUCTION.md, stage 78
+only. Apply START_HERE and COMMON. Independently compare the stage 76
+inventory and the verified no-change outcome in 77 with the stage 75
+baseline. Check chip features, public compatibility, safety evidence,
+CLI, examples and tests. Stop at 78 without release cleanup.
 ```
 
 If the baseline is missing, identify the missing inputs and report the

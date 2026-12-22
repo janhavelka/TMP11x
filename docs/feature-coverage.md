@@ -581,7 +581,7 @@ timing images and separate evidence for every model.
 
 ### Stage 77 verification
 
-The [no-change report](reports/prompt_77.md) retains all twelve decisions
+The [no-change report](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md) retains all twelve decisions
 from stage 76. The 282 dispositions, 71 signatures, 73 dispatch entries,
 24 golden files and 90 registered tests match the comparison set.
 All host tests, seven external runs and the separate paired test passed.

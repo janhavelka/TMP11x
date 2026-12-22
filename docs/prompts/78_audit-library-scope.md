@@ -1,7 +1,7 @@
 # 78 — Independently verify the reduced library and feature parity
 
 Apply [COMMON.md](COMMON.md) and root [AGENTS.md](../../AGENTS.md). Phase: **Library scope reduction**. Type: **audit**.
-Prerequisites: [77](77_reduce-library-scope.md).
+Prerequisites: [77](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/prompts/77_reduce-library-scope.md).
 Produces: `scope-audit`.
 Consumes: `scope-inventory`, `scope-reduction`, `chip-feature-audit`, `firmware-consumer-proof`.
 

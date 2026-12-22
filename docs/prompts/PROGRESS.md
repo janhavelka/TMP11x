@@ -1,11 +1,11 @@
 # TMP11x implementation progress
 
 **Next eligible stage** — [78, independent scope audit](78_audit-library-scope.md).
-The [manifest](SEQUENCE.json) lists 68 retired stages, one completed checkpoint and ten open stages.
+The [manifest](SEQUENCE.json) lists 69 retired stages and ten open ones.
 [Scope review](SCOPE_REDUCTION.md) precedes 44. Physical gates remain open.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**Latest software checkpoint** — [Stage 77](../reports/prompt_77.md) is COMPLETE.
+**Latest software checkpoint** — [Stage 77](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md) is COMPLETE.
 All twelve [inventory decisions](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md#ordered-decisions-for-77)
 stood. [Verification](../feature-coverage.md#stage-77-verification) matched
 the stage 75 payloads, symbols, commands and tests. All 90 host tests,
@@ -36,7 +36,6 @@ for retired prompts, reports and reviews.
 | [35](deferred/35_idf-examples.md) | Native ESP-IDF adapter and observation example | PARTIAL — [phase-d acceptance](../reports/prompt_35.md#phase-d-acceptance). All 32 native tests and five S2/S3 links passed at `f0b5cc8`. Hard callback timing and post-fault quiescence remain NOT RUN. The owner declined a logic analyzer on 2026-12-07. Review repeated zero session values at ordinary IDF boot under [item 12](../feature-coverage.md#ordered-gaps). |
 | [40](deferred/40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
 | [70](deferred/70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | PARTIAL — [COM3 captures](../hil/2026-12-21-likal-coils-u2-com3/README.md) include all four profiles. The primary IDF qualification exceeded the read limit. Reconcile remaining analysis and retests in 70. COM18 remains held. |
-| [77](77_reduce-library-scope.md) | Conditional reduction | COMPLETE — [No cuts](../reports/prompt_77.md). The stage 75 comparison set is intact. |
 | [78](78_audit-library-scope.md) | Independent scope audit | NOT_STARTED — compare with 75. |
 | [79](deferred/79_hil-reversible.md) | Outstanding reversible hardware tests | NOT_STARTED — needs a qualified fixture, stock routes and exclusive action grants. |
 | [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | NOT_STARTED; each campaign needs an owner grant naming the action, unit and reload path; routed and multi-responder campaigns need runner support. |

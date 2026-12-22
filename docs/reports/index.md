@@ -1,6 +1,6 @@
 # Qualification reports
 
-[Stage 77](prompt_77.md) verified the no-change outcome. All 90 host
+[Stage 77](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md) verified the no-change outcome. All 90 host
 tests, seven external consumer runs and the separate paired test passed.
 Both archive payloads, installed symbols and executable sizes matched
 [stage 75](../feature-coverage.md#stage-75-comparison). Stage 78 owns
