@@ -80,6 +80,27 @@ internal memory. Some code still runs from flash. Native IDF also uses
 when changing profiles. No warm-up transfer is added. Every poll still
 measures the complete diagnostic read against the original limits.
 
+The [hosted run](https://github.com/janhavelka/TMP11x/actions/runs/51346516306)
+for `4f5cd368687f5c40b5bd30e718f9d51f59ad846e` passed all eight jobs.
+Four additional [protocol 2 receipts](accepted-images.json) cover only
+these S3 profiles at 0x4B. The previous 25 v2 and 52 v1 records remain
+unchanged. Check each `flash-set.json` SHA-256 below before upload.
+The archive is `../_archive/TMP11x-timing-4f5cd36/BACKEND/esp32s3/PROFILE/`.
+
+| Profile | Arduino | Native IDF |
+|---|---|---|
+| `address`, 100 kHz | `cac057c24ca39ba2a7dd6a334b86317997d0baca4939840be57ec5ae41436b95` | `b9f62048242418d025575cca270fa2beefcd1d20546abe9d957279f03705003c` |
+| `bench`, 400 kHz | `724ad14194cfba82f341c62072994327c10c622876666ffa985519b7d1811959` | `58501b4bcb80f045726526cdc9c2436c63ca68c338128224eb6a083b62bda247` |
+
+Both archive digests matched GitHub. All four BINs contained the
+corresponding ELF digest and matched the linked vectors, trace and
+regular instruction RAM bytes. Diagnostic, register transport, master
+and HAL symbols landed in `.iram0.trace`, including Wire on Arduino.
+This section starts at `0x40374404` (20,619 bytes) on Arduino and
+`0x40378404` (16,751 bytes) on IDF. Use the
+[separate physical plan](hil/2026-12-23-likal-coils-u2-com3/timing-plan.md)
+for these images.
+
 ## Reviewed v2 applications
 
 Start with the [offline recipes](testing.md#offline-chip-recipes).

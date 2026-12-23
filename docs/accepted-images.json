@@ -1252,5 +1252,77 @@
       "trigger-only",
       "addressed-reset"
     ]
+  },
+  {
+    "source": "4f5cd368687f5c40b5bd30e718f9d51f59ad846e",
+    "target": "esp32s3",
+    "protocol": 2,
+    "elf_sha256": "c036236f8c996a4502ba47da28697760e7547fe68c59076160281b29c485430a",
+    "bin_sha256": "24353618e59ba438625f77bbad68b1d579d943a6a477f2f64c3cd1017ae97da2",
+    "backend": "Arduino",
+    "profile": "address",
+    "bus_hz": 100000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle",
+      "trace",
+      "trigger-only",
+      "addressed-reset"
+    ]
+  },
+  {
+    "source": "4f5cd368687f5c40b5bd30e718f9d51f59ad846e",
+    "target": "esp32s3",
+    "protocol": 2,
+    "elf_sha256": "8e5c84abca6c19d0767ba7b7b275a9b76f762b02d0184e8f24342983edcdfe60",
+    "bin_sha256": "b785cddc78cd355d3304ba74656644005834c37b55f83f7e33a5f6aafbde3e76",
+    "backend": "Arduino",
+    "profile": "bench",
+    "bus_hz": 400000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle",
+      "trace",
+      "trigger-only",
+      "addressed-reset"
+    ]
+  },
+  {
+    "source": "4f5cd368687f5c40b5bd30e718f9d51f59ad846e",
+    "target": "esp32s3",
+    "protocol": 2,
+    "elf_sha256": "1f225f9021803d952e7788f624443ce5f1c47e292421d50017d99ad169e193f1",
+    "bin_sha256": "372a02b7879712bd129bd3a78840b75fc562d82225a834639f7e24bb62045c0f",
+    "backend": "IDF",
+    "profile": "address",
+    "bus_hz": 100000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle",
+      "trace",
+      "trigger-only",
+      "addressed-reset"
+    ]
+  },
+  {
+    "source": "4f5cd368687f5c40b5bd30e718f9d51f59ad846e",
+    "target": "esp32s3",
+    "protocol": 2,
+    "elf_sha256": "7fd5ea303465bb2c438d3c442383f827aaa02c6e2a53487df7a01bc75965d06c",
+    "bin_sha256": "f8e529bff628c7043161e4b3b3cbb5e5a60606941e6ff7f0f83fd368b5daf89a",
+    "backend": "IDF",
+    "profile": "bench",
+    "bus_hz": 400000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle",
+      "trace",
+      "trigger-only",
+      "addressed-reset"
+    ]
   }
 ]
