@@ -1,4 +1,4 @@
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP116N addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *ad03c25b
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP116N addr=72 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 *81b25ddc
 R2 session=37 seq=2 req=1 cmd=unique-id type=row index=0 model=TMP116N addr=72 id=4374 reg=DEVICE_ID ptr=15 raw=4374 at=100 group=TMP116 compatible=1 revision=null *424fbcb0
 R2 session=37 seq=3 req=1 cmd=unique-id type=row index=1 model=TMP116N addr=72 id=4374 reg=EEPROM_UL ptr=4 raw=0 at=100 unlocked=0 busy=0 *94e5f78c
 R2 session=37 seq=4 req=1 cmd=unique-id type=row index=2 model=TMP116N addr=72 id=4374 reg=SHADOW shadow=1 ptr=5 raw=4369 at=100 *bccd5c0d

@@ -34,17 +34,17 @@ def frame(body):
 
 
 V2_BOOT = (b"R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null "
-           b"protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12\n")
+           b"protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 *83330d89\n")
 V2_JOIN = (b"R2 session=37 seq=2 req=94 cmd=version type=end index=0 model=TMP117 addr=72 id=null "
-           b"status=OK detail=0 rows=0 protocol=2 library=1.0.0 firmware=host-fixture build=scripted "
-           b"target=native last_req=1 *67dcee66\n")
+           b"status=OK detail=0 rows=0 protocol=2 library=1.1.0 firmware=host-fixture build=scripted "
+           b"target=native last_req=1 *36688315\n")
 V2_XFER = (b"R2 session=37 seq=3 req=2 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null "
            b"status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *fa5177a0\n")
 
 
 class FixturePipeTests(unittest.IsolatedAsyncioTestCase):
     def test_exercise_rejects_unlisted_commands_before_launch(self):
-        fixed = ["runner", "--fixture", "unused", "--library", "1.0.0"]
+        fixed = ["runner", "--fixture", "unused", "--library", "1.1.0"]
         for request in ("exercise jobs", "--protocol 2 exercise", "--protocol 2 exercise jobs mode",
                         "--protocol 2 exercise scratch-write", "--protocol 2 exercise program",
                         "--protocol 2 --model TMP119M exercise checks", "--protocol 2 --oneshot 5 exercise watch",
@@ -315,7 +315,7 @@ class RecordingWriter:
 
 class CorrelationTests(unittest.IsolatedAsyncioTestCase):
     header, version, xfer = golden("observation.golden").splitlines(keepends=True)[:3]
-    target = ExpectedTarget("1.0.0", "host-fixture", "scripted", "native", "TMP117", 72)
+    target = ExpectedTarget("1.1.0", "host-fixture", "scripted", "native", "TMP117", 72)
 
     def stream(self, data, *, eof=True, protocol=1, **kwargs):
         reader = asyncio.StreamReader(limit=1023)

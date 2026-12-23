@@ -9,7 +9,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_hil_owner import DIRECT, ROOT, UNIT, Owner, budget, frame, hil, program, runner
+from test_hil_owner import LIBRARY, DIRECT, ROOT, UNIT, Owner, budget, frame, hil, program, runner
 
 
 class Boot(unittest.TestCase):
@@ -24,7 +24,7 @@ class Boot(unittest.TestCase):
         scope = dict(DIRECT, **changes)
         self.source.write_bytes(json.dumps(scope).encode())
         output = self.root / scope["model"]
-        argv = ["program-fixture", "--executable", str(EXE), "--library", "1.0.0",
+        argv = ["program-fixture", "--executable", str(EXE), "--library", LIBRARY,
                 "--output", str(output), "--grant", str(self.source), "--confirm-nonvolatile",
                 "--acknowledge-traceability-loss", "--provision-log", "--restart-before-reload",
                 "--restore-after-reload"]

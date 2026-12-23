@@ -286,7 +286,7 @@ profile when eligible. A failed transfer supplies no complete ID for a compariso
 ### Stage 57 adoption, trigger and reset contract
 
 Synchronous `adopt(const SensorSettings&)` and the cooperative
-`startAdopt()` job are available after v1.0.0, along with synchronous
+`startAdopt()` job are available in 1.1.0, along with synchronous
 `triggerOneShot()` and `resetUnverified()`.
 Use `adopt(candidate, evidence)` to replace an `AdoptionEvidence` record
 on each attempt. Optional fields distinguish completed reads from missing
@@ -938,9 +938,8 @@ cannot establish that the same device is present.
    the unsafe condition. A guarded operation stops with `EEPROM_UNSAFE`.
    Ordinary recovery, shutdown, addressed reset and a
    later diagnostic zero cannot clear it. The owner must establish a documented
-   reload through a power cycle or an eligible segment reset, which v1.0.0
-   does not provide, invalidate live
-   state and renew per-target startup, ownership and lock evidence.
+   reload through a power cycle or an eligible [segment reset](#stage-59-bus-operations).
+   Invalidate live state and renew per-target startup, ownership and lock evidence.
    With EUN clear and BUSY bit 14 set, only a timed path may pace successful
    `0x04` rereads within remaining work/deadline. An untimed try returns
    `MEASUREMENT_NOT_READY` after that one callback.

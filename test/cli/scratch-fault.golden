@@ -1,4 +1,4 @@
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP116N addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *ad03c25b
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP116N addr=72 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 *81b25ddc
 R2 session=37 seq=2 req=1 cmd=scratch-write type=end index=0 model=TMP116N addr=72 id=null status=INVALID_PARAM detail=0 rows=0 *730860e7
 R2 session=37 seq=3 req=2 cmd=xfer type=end index=0 model=TMP116N addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *fd07617f
 R2 session=37 seq=4 req=3 cmd=scratch-write type=row index=0 model=TMP116N addr=72 id=4374 reg=DEVICE_ID ptr=15 raw=4374 at=103 group=TMP116 compatible=1 revision=null *a38c4756

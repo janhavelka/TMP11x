@@ -1,4 +1,4 @@
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 *83330d89
 R2 session=37 seq=2 req=1 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *97d6d0f6
 R2 session=37 seq=3 req=2 cmd=power-on-image type=row index=0 model=TMP117 addr=72 id=279 ptr=15 reg=DEVICE_ID raw=279 counts=null at=5 cleared=0 trust=UNKNOWN generation=0 startup_proven=0 *aec69259
 R2 session=37 seq=4 req=2 cmd=power-on-image type=row index=1 model=TMP117 addr=72 id=279 ptr=4 reg=EEPROM_UL raw=0 counts=null at=10 cleared=0 trust=UNKNOWN generation=0 startup_proven=1 *5a6b6758

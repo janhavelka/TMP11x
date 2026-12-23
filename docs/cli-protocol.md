@@ -171,9 +171,10 @@ Synchronous begin, recover, reset, setting and one-shot replies include `write_a
 Protocol-v1 EEPROM routes observe volatile shadows. The
 [v1.0.0 release](https://github.com/janhavelka/TMP11x/tree/v1.0.0)
 has no commissioning, raw write, general-call reset or alert-response
-route. Later [v2 builds](firmware-cli-handoff.md#reviewed-v2-applications)
-also report `library=1.0.0`. Use the exact image and its route classes
-to determine which operations are available.
+route. The [reviewed v2 images](firmware-cli-handoff.md#reviewed-v2-applications)
+also report `library=1.0.0`. New builds linked against 1.1.0 report
+`library=1.1.0`. Use the exact image and its route classes to determine
+which operations are available.
 
 The runner's opt-in cycle trial restores the original cycle through the
 guarded settings API and verifies the stable profile, including any

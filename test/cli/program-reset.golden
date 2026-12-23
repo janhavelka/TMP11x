@@ -1,4 +1,4 @@
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=75 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 program_blocked=0 physical_unit=native-unit.1 log_generation=1 log_state=CLEAN *ec7cdace
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=75 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 program_blocked=0 physical_unit=native-unit.1 log_generation=1 log_state=CLEAN *db58e697
 R2 session=37 seq=2 req=1 cmd=caps type=end index=0 model=TMP117 addr=75 id=null status=OK detail=0 rows=0 offset=1 addressed_reset=1 eeprom_words=3 trace=1 clock_us=1 retained_temp=0 program=1 program_reset=1 *a7161c69
 R2 session=37 seq=3 req=2 cmd=job type=end index=0 model=TMP117 addr=75 id=null status=OK detail=0 rows=0 auto=0 *61fd4357
 R2 session=37 seq=4 req=3 cmd=job type=end index=0 model=TMP117 addr=75 id=null status=INVALID_CONFIG detail=0 rows=0 reason=Need_fresh_power-on_image *8bc10519

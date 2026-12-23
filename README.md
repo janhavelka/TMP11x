@@ -5,12 +5,10 @@ TMP117M, TMP117N and TMP119 temperature sensors. The application owns the
 I²C bus, clock and scheduling. The core has no framework dependency,
 background tasks or dynamic allocation.
 
-[v1.0.0](https://github.com/janhavelka/TMP11x/tree/v1.0.0) is the
-**latest release**. This README describes `main`, which also reports
-`1.0.0`. Pin the tag for the released API or a commit for
-[unreleased features](CHANGELOG.md#unreleased).
-Rebuild the library and application together when moving to `main` because
-public structures have grown.
+This guide covers **TMP11x 1.1.0**. See the [release notes](CHANGELOG.md#110)
+for changes since [v1.0.0](https://github.com/janhavelka/TMP11x/tree/v1.0.0).
+When upgrading, rebuild the library and application together because
+public structures have grown. New I²C callbacks are optional.
 
 ## Try it without hardware
 
@@ -117,7 +115,7 @@ retries only `MEASUREMENT_NOT_READY`. The caller supplies the wait and a
 single deadline. The helper reserves time for up to three I²C callbacks
 per check and leaves the bus free while waiting.
 
-Blocking reads manage their own waits. For active jobs on `main`, use
+Blocking reads manage their own waits. For active jobs, use
 `getOperationSnapshot().nextPollAtMs` and call `poll()` to advance the job.
 
 See the [driver examples](https://github.com/janhavelka/TMP11x/blob/main/docs/usage.md), [API contracts](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md)
@@ -126,7 +124,7 @@ and [troubleshooting guide](https://github.com/janhavelka/TMP11x/blob/main/docs/
 ### Enable optional operations deliberately
 
 Ordinary initialization, recovery and diagnostics never program EEPROM
-or send bus-wide commands. On `main`, [commissioning](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
+or send bus-wide commands. [Commissioning](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
 and [segment operations](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-59-bus-operations)
 require separate callbacks and explicit authorization. Programming a data
 word can permanently erase factory traceability. A one-shot CONFIG
@@ -150,7 +148,8 @@ Physical use requires independent review, CI and specific fixture authority.
 
 ## Hardware results
 
-On one confirmed TMP117AIDRVR at `0x4B` on ESP32-S3, Arduino and native
+These measurements used earlier firmware builds. On one confirmed
+TMP117AIDRVR at `0x4B` on ESP32-S3, Arduino and native
 ESP-IDF passed [warm adoption, retained TEMP and volatile trials](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-22-likal-coils-u2-com3/stress.md).
 An [Arduino 12-hour watch](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-23-likal-coils-u2-com3/README.md)
 completed 432,001 TEMP reads. Multiple reads can return the same conversion.

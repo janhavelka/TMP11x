@@ -16,7 +16,7 @@ from unittest.mock import patch
 
 import test_hil_owner as native
 from test_hil_owner import ROOT, UNIT, budget, frame, hil
-from test_hil_program import SCOPE
+from test_hil_program import LIBRARY, SCOPE
 from test_hil_serial import grant
 from test_check_firmware_image import fixture_program, PROGRAM_ROUTES
 from check_fixture_flash import describe
@@ -91,7 +91,7 @@ class SerialFixture(unittest.TestCase):
         self.args = SimpleNamespace(**self.scope, mode="program-boot", baud=115200, timeout=5,
                                     grant=self.source, grant_interpretation=None, confirm_nonvolatile=True,
                                     acknowledge_traceability_loss=True, bus_hz=100000, trial_cycle=None,
-                                    poll_ready=False, ledger=self.path, checkpoint=self.pin, library="1.0.0",
+                                    poll_ready=False, ledger=self.path, checkpoint=self.pin, library=LIBRARY,
                                     firmware=self.row["source"], build=self.row["elf_sha256"], target="esp32s3",
                                     image=image, flash_sha256=hil.digest(self.manifest))
         self.clean = dict(protected=True, model="TMP117", prior=dict.fromkeys(budget.LOCATIONS, 0), visits=[],
@@ -140,7 +140,7 @@ class SerialFixture(unittest.TestCase):
         self.opens = 0
         self.port = Port(challenge)
         fields = dict(session=37, seq=1, req=0, cmd="null", type="session", index=0, model="TMP117", addr=75,
-                      id="null", protocol=2, library="1.0.0", firmware=self.row["source"], build=self.row["elf_sha256"],
+                      id="null", protocol=2, library=LIBRARY, firmware=self.row["source"], build=self.row["elf_sha256"],
                       target="esp32s3", last_req=0, program_blocked=0, physical_unit=UNIT, log_generation=1, log_state="CLEAN")
         fields.update(changes)
         self.port.reply = frame("R2 " + " ".join(f"{key}={value}" for key, value in fields.items()))

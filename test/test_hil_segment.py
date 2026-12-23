@@ -17,6 +17,7 @@ import hil_tmp11x_runner as runner
 import hil_tmp11x_segment as segment
 import hil_tmp11x_serial as hil
 
+LIBRARY = json.loads((ROOT / "library.json").read_bytes())["version"]
 RESET, SCAN = hil.SEGMENT_ACTIONS
 
 
@@ -26,7 +27,7 @@ def encoded(value):
 
 def selection(action, capacity=None, model="TMP117"):
     argv = ["segment-fixture", "--model", model, "--grant", "-", "--executable", str(EXE),
-            "--library", "1.0.0", "--segment-action", action, "--participants", "72,72,73", "--confirm-" + action]
+            "--library", LIBRARY, "--segment-action", action, "--participants", "72,72,73", "--confirm-" + action]
     scope = dict(fixture="host-fixture", port="pipe", address=72, route="direct", peers="73", model=model,
                  exclusive="yes", campaigns="observe," + action, participants="72,72,73")
     if capacity is not None:

@@ -2,7 +2,7 @@
 
 ## Host suite
 
-To inspect one synthetic reply, run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library 1.0.0 --model TMP117 eeprom` with the expected linked library version. The runner prints the ordered rows and terminal as JSON, labels the source as a compiled fixture and reports physical testing as NOT RUN. A failed command or interrupted exchange exits nonzero.
+To inspect one synthetic reply, run `python -B tools/hil_tmp11x_runner.py --fixture <fixture-executable> --library 1.1.0 --model TMP117 eeprom` with the expected linked library version. The runner prints the ordered rows and terminal as JSON, labels the source as a compiled fixture and reports physical testing as NOT RUN. A failed command or interrupted exchange exits nonzero.
 
 Use `job init` in place of `eeprom` to exercise admission, manual polling and result retrieval on the disposable fixture's live clock. For cancellation, use `--cancel-after-steps 1 job init`. The JSON retains the admission, final step or cancellation, operation record and retrieval terminal. The exit code is zero only for a successfully retrieved OK operation. A rejected admission leaves the operation and retrieval fields null.
 
@@ -145,8 +145,8 @@ Start with the [host build](#host-suite). These commands talk only to
 compiled fakes. Drop `.exe` where appropriate.
 
 ```sh
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture.exe --library 1.0.0 --model TMP117 --protocol 2 observe
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture.exe --library 1.0.0 --model TMP116N --protocol 2 exercise checks
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture.exe --library 1.1.0 --model TMP117 --protocol 2 observe
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture.exe --library 1.1.0 --model TMP116N --protocol 2 exercise checks
 ctest --test-dir build/host -C Release -R "^hil_runner_(exercise_TMP117|marker)$" --no-tests=error --output-on-failure
 ```
 
@@ -372,7 +372,7 @@ factory traceability word until reload. Rehearse on the disposable host
 fixture or inspect the plan offline. The dedicated executable takes `--protocol 2 --scratch-word INDEX` directly. Its fake arms one selected word and refuses all other data writes.
 
 ```text
-python -B tools/hil_tmp11x_runner.py --fixture <tmp11x_cli_dedicated_fixture> --library 1.0.0 --protocol 2 scratch-write 3 42330 acknowledge-traceability-loss
+python -B tools/hil_tmp11x_runner.py --fixture <tmp11x_cli_dedicated_fixture> --library 1.1.0 --protocol 2 scratch-write 3 42330 acknowledge-traceability-loss
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --scratch-write 3 42330 acknowledge-traceability-loss
 ```
 
@@ -417,7 +417,7 @@ capacity=3
 ```
 
 ```text
-python -B tools/hil_tmp11x_runner.py segment-fixture --executable <tmp11x_cli_segment_fixture> --library 1.0.0 --model TMP117 --grant - --participants 72,72,73 --segment-action alert-response --capacity 3 --confirm-alert-response
+python -B tools/hil_tmp11x_runner.py segment-fixture --executable <tmp11x_cli_segment_fixture> --library 1.1.0 --model TMP117 --grant - --participants 72,72,73 --segment-action alert-response --capacity 3 --confirm-alert-response
 ```
 
 The first chip and its alias share address 72. The peer uses 73.
@@ -944,7 +944,7 @@ Reviewed prose must also bind the boolean `provision_log` to true.
 Pass the grant on stdin. Use a new output directory.
 
 ```text
-python -B tools/hil_tmp11x_runner.py program-fixture --executable <tmp11x_cli_direct_program_fixture> --library 1.0.0 --output build/direct-example --grant - --physical-unit native-unit.1 --model TMP117 --program-words 2:1200,8:42330 --restore-words 2:0,8:17476 --cycle-budget 2:2,8:2 --reload power-cycle --confirm-nonvolatile --acknowledge-traceability-loss --provision-log
+python -B tools/hil_tmp11x_runner.py program-fixture --executable <tmp11x_cli_direct_program_fixture> --library 1.1.0 --output build/direct-example --grant - --physical-unit native-unit.1 --model TMP117 --program-words 2:1200,8:42330 --restore-words 2:0,8:17476 --cycle-budget 2:2,8:2 --reload power-cycle --confirm-nonvolatile --acknowledge-traceability-loss --provision-log
 ```
 
 Check `simulated-ledger.json` for generation 3, PENDING, both charges
@@ -1001,7 +1001,7 @@ reload=power-cycle
 ```
 
 ```text
-python -B tools/hil_tmp11x_runner.py program-fixture --executable <tmp11x_cli_program_fixture> --library 1.0.0 --output build/program-example --grant - --physical-unit fake1 --model TMP117 --program-words 2:1200,8:42330 --restore-words 2:0,8:17476 --cycle-budget 2:2,8:2 --reload power-cycle --confirm-nonvolatile --acknowledge-traceability-loss
+python -B tools/hil_tmp11x_runner.py program-fixture --executable <tmp11x_cli_program_fixture> --library 1.1.0 --output build/program-example --grant - --physical-unit fake1 --model TMP117 --program-words 2:1200,8:42330 --restore-words 2:0,8:17476 --cycle-budget 2:2,8:2 --reload power-cycle --confirm-nonvolatile --acknowledge-traceability-loss
 ```
 
 Use the [budget fields](#programming-budget) and a 100000 Hz bus for
@@ -1263,17 +1263,17 @@ job under a new request.
 
 ```sh
 ctest --test-dir build/host -C Release -R "^(cli_parser_cpp|cli_operations_cpp|cli_golden|hil_runner_fixture)$" --output-on-failure --no-tests=error
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 xfer
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 unique-id
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 adopt continuous 0 1 0 0 alert low threshold unmanaged
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 job adopt continuous 0 1 0 0 alert low threshold unmanaged
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 --retained-temp adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 xfer
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 unique-id
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 job adopt continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 --retained-temp adopt continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --retained-temp --adopt continuous 0 1 0 0 alert low threshold unmanaged
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 --trigger-only quiescent adopt shutdown 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 --trigger-only quiescent adopt shutdown 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --trigger-only quiescent --adopt shutdown 0 1 0 0 alert low threshold unmanaged
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 reset-unverified
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 reset-unverified
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --reset-unverified
-python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.0.0 --protocol 2 power-on-image witnessed-reload same-target stable-power exclusive no-writes --compare-defaults 7 continuous 0 1 0 0 alert low threshold unmanaged
+python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 power-on-image witnessed-reload same-target stable-power exclusive no-writes --compare-defaults 7 continuous 0 1 0 0 alert low threshold unmanaged
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --power-on-image witnessed-reload same-target stable-power exclusive no-writes
 python -B tools/hil_tmp11x_runner.py dry-run --model TMP117 --adopt continuous 0 1 0 0 alert low threshold unmanaged
 ```

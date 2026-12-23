@@ -1,4 +1,4 @@
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 *83330d89
 R2 session=37 seq=2 req=1 cmd=caps type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 offset=1 addressed_reset=1 eeprom_words=3 trace=1 clock_us=1 retained_temp=0 general_call_reset=0 alert_response=1 *7c74c1a0
 R2 session=37 seq=3 req=2 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 auto=0 *2cda38c0
 R2 session=37 seq=4 req=3 cmd=alert-response type=end index=0 model=TMP117 addr=72 id=null status=INVALID_PARAM detail=0 rows=0 *56e9565e

@@ -1,6 +1,6 @@
 # TMP11x documentation
 
-[Install the library and read a temperature](../README.md) · [C++ examples](usage.md) · [Changes since v1.0.0](../CHANGELOG.md#unreleased)
+[Install the library and read a temperature](../README.md) · [C++ examples](usage.md) · [1.1.0 release notes](../CHANGELOG.md#110) · [Release checklist](release-checklist.md)
 
 ## Integrate the driver
 

@@ -1,5 +1,6 @@
 """Exercise the dedicated executable over pipes. No serial port or fixture grant."""
 
+import json
 from pathlib import Path
 import subprocess
 import sys
@@ -7,13 +8,15 @@ import unittest
 
 from test_golden import trial
 
-sys.path.insert(0, str(Path(__file__).resolve().parents[2] / "tools"))
+ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / "tools"))
 from hil_tmp11x_protocol import MODELS, ProtocolError
 from hil_tmp11x_runner import compiled_fixture
 from hil_tmp11x_scratch import run_scratch
 
 
 DEDICATED, ORDINARY = sys.argv[1:]
+LIBRARY = json.loads((ROOT / "library.json").read_bytes())["version"]
 ACK = "acknowledge-traceability-loss"
 
 
@@ -33,7 +36,7 @@ class ScratchTests(unittest.IsolatedAsyncioTestCase):
                 self.assertEqual(marker in binary, exe == DEDICATED)
 
     async def issue(self, model="TMP117", index=3, raw=42330, *, short_at=None, scope=lambda: True, save=None):
-        async with compiled_fixture(DEDICATED, model, "1.0.0", protocol=2, scratch_word=index,
+        async with compiled_fixture(DEDICATED, model, LIBRARY, protocol=2, scratch_word=index,
                                     short_at=short_at) as session:
             await session.connect()
             return await run_scratch(session, [str(index), str(raw), ACK], bus_hz=100000, address_mask=1,

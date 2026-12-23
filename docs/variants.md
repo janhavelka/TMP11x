@@ -139,7 +139,7 @@ evidence. Ordinary operations expose read-only data shadows. The commissioning
 contract specifies a pointer-indexed protection mask of `0x01E0` for TMP116/N
 and `0x0160` for TMP117/M/N and TMP119, a programming session for every model
 and stored CONFIG mask `0x07FC`. Only capable models can select managed OFFSET.
-General call and ARA are bus capabilities. The development core supports
+General call and ARA are bus capabilities. TMP11x 1.1.0 supports
 [opt-in segment reset and alert response](api-contracts.md#stage-59-bus-operations)
 across all six models, including TMP116/N.
 [Locked scratch](api-contracts.md#locked-scratch) uses the same one-based

@@ -1,4 +1,4 @@
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 *83330d89
 R2 session=37 seq=2 req=1 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 auto=0 *189ca472
 R2 session=37 seq=3 req=2 cmd=job type=end index=0 model=TMP117 addr=72 id=null status=INVALID_PARAM detail=0 rows=0 reason=Traceability_consent_differs_from_selected_data *d8f27e78
 R2 session=37 seq=4 req=3 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *8d5e4992
@@ -43,7 +43,7 @@ R2 session=37 seq=42 req=35 cmd=job type=end index=6 model=TMP117 addr=72 id=279
 R2 session=37 seq=43 req=36 cmd=xfer type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 pointer_writes=10 data_writes=4 reads=10 retained_reads=0 mux_writes=0 saturated=0 *7c4d913e
 R2 session=37 seq=44 req=37 cmd=program-idle type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 token=1 idle_verified=1 *d8f1f868
 R2 session=37 seq=45 req=38 cmd=fixture-restart type=end index=0 model=TMP117 addr=72 id=279 status=OK detail=0 rows=0 token=1 result_req=35 complete=1 *3d6f4003
-R2 session=38 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 restore_status=OK restart_req=38 result_req=35 eeprom_unsafe=1 *656407c3
+R2 session=38 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 restore_status=OK restart_req=38 result_req=35 eeprom_unsafe=1 *f84e6dca
 R2 session=38 seq=2 req=1 cmd=xfer type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 pointer_writes=0 data_writes=0 reads=0 retained_reads=0 mux_writes=0 saturated=0 *037f9977
 R2 session=38 seq=3 req=2 cmd=fixture-power-cycle type=end index=0 model=TMP117 addr=72 id=null status=EEPROM_UNSAFE detail=0 rows=0 token=38 reason=Need_fresh_idle_proof *5616853c
 R2 session=38 seq=4 req=3 cmd=program-idle type=end index=0 model=TMP117 addr=72 id=null status=TOKEN_MISMATCH detail=0 rows=0 reason=Wrong_programming_token *a28e343d

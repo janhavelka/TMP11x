@@ -741,7 +741,7 @@ entries to the accepted image inventory and establish no bench results.
 | Application | Target | Application BIN bytes | Evidence |
 | --- | --- | ---: | --- |
 | Arduino package, GitHub `96634524` | S3 | 284016 | PASS, TMP11x 0.1.0, downloaded successfully |
-| Arduino package, current PlatformIO archive | S3 | 284016 | PASS, TMP11x 1.0.0, all 51 library files matched |
+| Arduino package, 1.0.0 PlatformIO archive | S3 | 284016 | PASS, TMP11x 1.0.0, all 51 library files matched |
 | IDF minimal | S2 | 131824 | PASS, Version only |
 | IDF basic | S2 | 285648 | PASS, v2 CLI and native transport |
 | IDF minimal | S3 | 161360 | PASS, Version only |

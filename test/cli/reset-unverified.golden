@@ -1,5 +1,5 @@
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 *baff3d12
-R2 session=37 seq=2 req=1 cmd=version type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=1 *b5fd40ba
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=72 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 *83330d89
+R2 session=37 seq=2 req=1 cmd=version type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=1 *794b4319
 R2 session=37 seq=3 req=2 cmd=bus type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 bus_hz=100000 authorized_mask=1 *fb42e29e
 R2 session=37 seq=4 req=3 cmd=caps type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 offset=1 addressed_reset=1 eeprom_words=3 trace=1 clock_us=1 retained_temp=0 *8e768c76
 R2 session=37 seq=5 req=4 cmd=health type=end index=0 model=TMP117 addr=72 id=null status=OK detail=0 rows=0 state=0 initialized=0 online=0 successes=0 failures=0 streak=0 success_at=null error_at=null last_error=OK last_detail=0 *26e47385

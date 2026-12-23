@@ -132,7 +132,7 @@ class Direct(SerialSetup):
             data = body.encode()
             records.append(data + b" *" + checksum(data) + b"\n")
 
-        emit(0, "version", f"protocol=2 library=1.0.0 firmware={self.firmware} build={self.elf} target=esp32s3 last_req={watermark}")
+        emit(0, "version", f"protocol=2 library=1.1.0 firmware={self.firmware} build={self.elf} target=esp32s3 last_req={watermark}")
         emit(1, "bus", "bus_hz=100000 authorized_mask=8")
         emit(2, "jobs", "state=FREE token=null kind=null read_kind=null op_status=null")
         emit(3, "bind")

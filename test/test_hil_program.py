@@ -21,6 +21,7 @@ import hil_tmp11x_runner as runner
 import hil_tmp11x_serial as hil
 
 
+LIBRARY = json.loads((ROOT / "library.json").read_bytes())["version"]
 SCOPE = dict(fixture="host-fixture", port="pipe", address="0x48", route="direct", peers="none",
              model="TMP117", exclusive="yes", physical_unit="fake1", reload="power-cycle",
              campaigns="observe,nonvolatile,traceability-loss,power-cycle",
@@ -60,7 +61,7 @@ class ProgramFixture(unittest.TestCase):
         self.ledger = self.output / "simulated-ledger.json"
         scope = {**SCOPE, **changes}
         self.source.write_bytes(json.dumps(scope).encode())
-        self.argv = ["program-fixture", "--executable", str(EXE), "--library", "1.0.0",
+        self.argv = ["program-fixture", "--executable", str(EXE), "--library", LIBRARY,
                      "--output", str(self.output), "--grant", str(self.source), "--confirm-nonvolatile"]
         if consent:
             self.argv.append("--acknowledge-traceability-loss")

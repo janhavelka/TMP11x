@@ -241,8 +241,8 @@ until the owner has taken the external corrective action above.
 ## Commissioning and power-on defaults
 
 The [image capture and comparison API](api-contracts.md#power-on-image)
-and [locked scratch](api-contracts.md#locked-scratch) are available after
-v1.0.0. [`startProgram` and `programPowerOnDefaults`](api-contracts.md#commissioning-job-evidence)
+and [locked scratch](api-contracts.md#locked-scratch) are available in
+1.1.0. [`startProgram` and `programPowerOnDefaults`](api-contracts.md#commissioning-job-evidence)
 share the commissioning job. The owner arranges a witnessed reload and
 calls `verifyProgrammingReload` to check each possibly programmed word.
 The ledger enforces `locked-scratch`, `session-unlock`

@@ -1,6 +1,6 @@
 B2 42 native-unit.1 TMP117 75 100000 *ef82c0f5
 A2 42 native-unit.1 TMP117 75 100000 37 provision 1 CLEAN *96af1f59
-R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=75 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 program_blocked=0 physical_unit=native-unit.1 log_generation=1 log_state=CLEAN *ec7cdace
+R2 session=37 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=75 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 program_blocked=0 physical_unit=native-unit.1 log_generation=1 log_state=CLEAN *db58e697
 B2 43 native-unit.1 TMP117 75 100000 *e504aa04
 A2 43 native-unit.1 TMP117 75 100000 38 open 3 PENDING 37 1 11 63 *2a8ce690
-R2 session=38 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=75 id=null protocol=2 library=1.0.0 firmware=host-fixture build=scripted target=native last_req=0 restore_status=OK result_req=63 eeprom_unsafe=1 program_blocked=0 physical_unit=native-unit.1 log_generation=3 log_state=PENDING *16e490ae
+R2 session=38 seq=1 req=0 cmd=null type=session index=0 model=TMP117 addr=75 id=null protocol=2 library=1.1.0 firmware=host-fixture build=scripted target=native last_req=0 restore_status=OK result_req=63 eeprom_unsafe=1 program_blocked=0 physical_unit=native-unit.1 log_generation=3 log_state=PENDING *db9f7ec7

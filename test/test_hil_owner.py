@@ -12,7 +12,7 @@ import tempfile
 import unittest
 from unittest.mock import patch
 
-from test_hil_program import SCOPE, ROOT
+from test_hil_program import LIBRARY, SCOPE, ROOT
 import hil_tmp11x_budget as budget
 import hil_tmp11x_program as program
 import hil_tmp11x_runner as runner
@@ -57,7 +57,7 @@ class DirectOwner(unittest.TestCase):
         self.path = output / "simulated-ledger.json"
         scope = dict(DIRECT, **changes)
         self.source.write_bytes(json.dumps(scope).encode())
-        argv = ["program-fixture", "--executable", str(EXE), "--library", "1.0.0",
+        argv = ["program-fixture", "--executable", str(EXE), "--library", LIBRARY,
                 "--output", str(output), "--grant", str(self.source), "--confirm-nonvolatile",
                 "--acknowledge-traceability-loss", "--provision-log"]
         for key in ("model", "physical_unit", *budget.PROGRAM_FIELDS):

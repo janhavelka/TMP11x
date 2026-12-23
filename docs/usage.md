@@ -1,7 +1,7 @@
 # Using the TMP11x driver
 
 Start with the [installation and first sample](../README.md). These examples
-use the API on `main`. See the [changelog](../CHANGELOG.md) for availability
+use the 1.1.0 API. See the [changelog](../CHANGELOG.md) for availability
 in tagged releases.
 
 | Task | Where to start |

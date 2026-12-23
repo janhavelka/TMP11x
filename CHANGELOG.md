@@ -1,12 +1,19 @@
 # Changelog
 
-## Unreleased
+## 1.1.0
 
-These changes are on `main`. The [v1.0.0 tag](https://github.com/janhavelka/TMP11x/tree/v1.0.0)
-and current package metadata both report `1.0.0`. Rebuild the library
-and application together because public structures have grown. New I²C
-callbacks default to disabled. Ordinary initialization, recovery, settings
-and diagnostics still perform no EEPROM programming or bus-wide operations.
+### Upgrading from 1.0.0
+
+The existing C++ calls remain available. **Rebuild the library and all
+consumers together.** `Config`, the device object and result structures
+have grown. Check exhaustive switches for new enum values and update
+any exact CMake version pin. New I²C callbacks default to disabled.
+Ordinary initialization, recovery, settings and diagnostics still perform
+no EEPROM programming or bus-wide operations.
+
+Use protocol 2 with the new board consoles. Older firmware needs its
+original protocol, library version and image receipt. The physical
+observations below come from those specific earlier builds.
 
 ### Driver and integration
 

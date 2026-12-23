@@ -495,7 +495,7 @@ can span many short transactions. [Exact-part timing rows and prose](device-beha
 ## Owner scheduling and write evidence
 
 The following scheduling and transport rules apply to the
-[unreleased API](../CHANGELOG.md#unreleased).
+[1.1.0 API](../CHANGELOG.md#110).
 The conversion estimates come from the electrical
 and mode tables (SBOS740A pp.5,13–14,27, SNOSD82D pp.6,14–15,28,
 SNIS236 pp.7,16–17,35).
