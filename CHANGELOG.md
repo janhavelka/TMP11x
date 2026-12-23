@@ -2,70 +2,63 @@
 
 ## Unreleased
 
-These changes are on `main`. The latest tagged release is
-[1.0.0](https://github.com/janhavelka/TMP11x/tree/v1.0.0).
-Rebuild the library and application together because public structures
-have grown. Existing bindings leave the new transport callbacks disabled.
-Ordinary initialization, recovery, settings and diagnostics still issue
-no EEPROM programming or bus-wide commands.
+These changes are on `main`. The [v1.0.0 tag](https://github.com/janhavelka/TMP11x/tree/v1.0.0)
+and current package metadata both report `1.0.0`. Rebuild the library
+and application together because public structures have grown. New I²C
+callbacks default to disabled. Ordinary initialization, recovery, settings
+and diagnostics still perform no EEPROM programming or bus-wide operations.
 
 ### Driver and integration
 
-- Initialization, configuration, recovery and adoption on a retained
-  binding now stop at DEVICE_ID if a compatible revision changes.
-  Addressed reset stops verification at that same check. Inspect
-  the new raw ID and confirm the route before further writes.
-- The native example now supplies simulated I²C callbacks and checks
-  stored and fresh measurements on every model. Separate clients exercise
-  public calls and two routed devices against the extracted package and
-  the relocated CMake installation. The installed API is unchanged.
-
-- Expanded native tests across all six models for address and identity
-  rejection, interrupted configuration and acquisition, reset deadlines,
-  GPIO failures and EEPROM snapshots across power loss. Clarified the
-  existing timing and evidence contracts. The driver API is unchanged.
-- `adopt()` and `startAdopt()` verify a live profile without data writes.
-  Only a complete match installs the profile. A failed or cancelled check
-  retains partial observations and any evidence of consumed flags.
+- `adopt()` and `startAdopt()` verify a powered sensor's live settings
+  without data writes. Only a complete match installs the profile.
+  Failed or cancelled checks retain partial observations and flag evidence.
 - `triggerOneShot()` issues a single conversion from verified shutdown.
   Check `ConfigurationObservation::triggerReady` on a later CONFIG read.
-  Timed continuous reads now schedule the first poll from the estimated
-  conversion time after mode entry. Fresh samples still require DATA_READY.
-- `resetUnverified()` can issue an addressed reset from a bound, uninitialized
-  TMP117, TMP117M, TMP117N or TMP119 with unknown configuration trust.
-  A changed revision stops preflight. Success confirms acknowledgement only.
-  Use the `ResetEvidence` overload to inspect partial reads and issuance.
-- Cooperative owners can use `operationActive()`, `resultPending()` and
-  `OperationSnapshot::nextPollAtMs` to skip jobs waiting on a timer.
-  Settings snapshots expose startup, EEPROM and READY evidence.
-- Write callbacks can return `I2C_NOT_STARTED` only with proof that the
+  Timed fresh reads use the active conversion estimate after continuous
+  mode entry. Fresh samples still require DATA_READY.
+- `operationActive()`, `resultPending()` and
+  `OperationSnapshot::nextPollAtMs` let an owner schedule cooperative jobs
+  and collect results. Settings snapshots expose startup, EEPROM and READY
+  evidence.
+- `resetUnverified()` can issue an addressed reset on a bound, uninitialized
+  TMP117 variant or TMP119 with unknown configuration trust. Success
+  confirms acknowledgement only. The `ResetEvidence` overload records
+  partial reads and issuance.
+- On a retained binding, initialization, configuration, recovery, adoption
+  and addressed reset verification now stop at DEVICE_ID if a compatible
+  revision changes. Confirm the route before further writes.
+- Write callbacks can report `I2C_NOT_STARTED` only with proof that the
   target transaction never began. A refused first settings write preserves
-  the previous target and trust. Job results distinguish refusal from the
-  last physical transfer.
+  the previous target and trust.
+- The [native example](examples/native_consumer/main.cpp) exercises all
+  six models on a simulated bus. Its [`readNextFresh()` helper](examples/native_consumer/read_temperature.h)
+  waits one nominal period, then retries only `MEASUREMENT_NOT_READY`
+  after 5 ms within a single deadline. This policy lives in the example.
+  Separate clients check the public API and shared-bus ownership against
+  the extracted package and relocated CMake installation.
 
 ### EEPROM and power-on defaults
 
 - `readPowerOnImage()` captures nine words after a witnessed reload.
   `comparePowerOnDefaults()` checks selected settings without further I²C.
-  A qualified image lets programming skip matching words. A one-shot
-  CONFIG contradicts an unchanged reload. It invalidates comparison
-  and prevents an issued CONFIG from releasing a programming hold.
-- `writeEepromScratch()` uses the separate `i2cScratchWrite` callback to
-  change one locked shadow until reload. It preserves the original words
-  and costs no programming cycle. Both scratch and persistent data writes
-  require explicit acknowledgement of possible traceability loss.
+  A qualified image permits skipping matching words. A one-shot CONFIG
+  contradicts the reload and invalidates comparison.
+- `writeEepromScratch()` uses `i2cScratchWrite` to change one locked shadow
+  until reload without spending a programming cycle. Scratch and persistent
+  data writes require acknowledgement of possible traceability loss.
 - `startProgram()` and `programPowerOnDefaults()` use `i2cSessionWrite` to
-  program selected defaults. A `ProgramRequest` can also select
-  data words. Stored CONFIG requires shutdown.
-  Partial THERM updates check the merged limits against a qualified image.
+  program selected defaults or data words. Stored CONFIG requires shutdown.
+  Partial THERM updates check merged limits against a qualified image.
   Without one, the owner must check omitted values. A busy final guard
   forces another shutdown verification before unlock.
-- After a possible unlock, retain the result and verify each issued word
-  after a witnessed reload. Use `verifyProgrammingIdle()` when needed and
-  honor `powerCycleRequired`. A matching readback cannot erase an ambiguous
-  write or refund its cycle. After a controller restart,
+- Retain the result after a possible unlock, honor `powerCycleRequired`
+  and use `verifyProgrammingIdle()` when needed. After a witnessed reload,
+  `verifyProgrammingReload()` checks issued words. A one-shot CONFIG cannot
+  release a hold when CONFIG was issued. After a controller restart,
   `restoreProgrammingSession()` accepts complete history for verification
-  only. Inconsistent history keeps the device blocked.
+  only. Interrupted writes never resume. Matching readback does not
+  refund a possible programming cycle.
   [Commissioning and recovery](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
 
 ### Optional bus operations
@@ -74,63 +67,56 @@ no EEPROM programming or bus-wide commands.
   under exclusive ownership. Call `invalidateRetainedPointer()` on every
   route change. A failed receive preserves the cached sample and loses
   pointer and readiness evidence.
-- `scanAlertResponses()` retains raw responses and the reason a bounded
+- `scanAlertResponses()` records raw responses and the reason a bounded
   SMBus scan stopped. Only an identified address NACK at `0x0C` with zero
-  bytes completes the scan successfully. Set `Config::receiveScope` to
-  restrict which frames the optional `i2cReceive` callback may receive.
-- `generalCallReset()` uses `i2cGeneralCall` and invalidates every listed
-  instance after any attempted broadcast. An aggregate ACK cannot prove
-  an individual reload. A foreign unlock requires timed idle verification
-  across aliases before broadcast. A pending power-cycle requirement
-  blocks the reset even after BUSY clears.
+  bytes completes the scan successfully. `Config::receiveScope` restricts
+  the frames accepted by the optional `i2cReceive` callback.
+- `generalCallReset()` uses `i2cGeneralCall` and invalidates listed instances
+  after an attempted broadcast. An aggregate ACK cannot prove individual
+  reload. A foreign unlock requires idle verification across aliases and
+  a pending power-cycle requirement blocks reset even after BUSY clears.
 
 ### Firmware, CLI and hardware test runner
 
-- S3 consoles stop parsing on possible RX overflow. Native IDF rejects
-  a zero session draw before opening I²C. Volatile trials block replay
-  on changed EEPROM evidence or unexplained settings after reboot.
-
-- The runner retains the physical unit label across restoration checks
-  and fixture moves. READY soaks reject late first indications and
-  handle a clock wrap between CONFIG and TEMP.
-- Added v2 typed profile checks, event consumption, retained pointer
-  invalidation and a passive job wait hint. The stock runner exercises
-  all six models on compiled pipes, checks dry-run limits and supports
-  explicit BOM binding on a fresh v2 boot. The separate witnessed THIGH
-  reset trial verifies restoration and retains a hold on uncertainty.
-- New Arduino and ESP-IDF S2/S3 CLI builds use protocol 2. The native
-  fixture defaults to v1 and accepts `--protocol 2`. New commands include
-  `unique-id`, adoption, power-on capture and comparison, `trigger-only`
-  and `reset-unverified`. Serial addressed resets require an explicit
-  `addressed-reset` grant alongside exclusive observation and volatile access.
-- Separate S3 profiles at `0x4B` and 100 kHz enable retained TEMP,
-  scratch, general-call reset, SMBus alert response or programming.
-  The runner checks each image against its declared build and routes.
+- Arduino and native ESP-IDF S2/S3 consoles use protocol 2. The host
+  fixture defaults to v1 and accepts `--protocol 2`. New commands cover
+  identity words, adoption, power-on checks, profile diagnostics, events,
+  job wait hints, retained TEMP, trigger-only and unverified reset.
+- The runner checks image identity and routes, supports explicit BOM
+  binding on a fresh v2 boot and exercises all six models on host fixtures.
+  The Windows host fixture uses anonymous pipes.
   The [accepted inventory](https://github.com/janhavelka/TMP11x/blob/main/docs/accepted-images.json)
-  now includes 25 v2 applications alongside the 52 v1 records. Physical
-  use still requires review, CI and an appropriate fixture grant.
-- Scratch writes require a matching `--physical-unit` and a dedicated
-  image without retained TEMP, PROGRAM or bus-wide capabilities. Bus-wide
-  actions each need their own confirmation and participant list. The
-  runner rejects contradictory idle job records and stale binding evidence.
-- `program-budget`, `program-fixture` and `segment-fixture` support offline
-  checks. The per-unit ledger reserves programming and restoration before
-  dispatch. The runner stops polling if the device reports a premature
-  unlock. Lost replies keep both charges. If a complete readback after
-  reload shows a mismatch, the runner records the ID and shadows and
-  blocks restoration.
-- S3 PROGRAM requires enrollment, an exclusive owner, a verified flash
-  layout and independent reload evidence. `program-dispatch` runs the
-  paired jobs. General-call reload requires the `program-reset` profile
-  and a separate grant. `program-finish` can verify a saved power-cycle
-  result only. Interrupted writes never resume.
+  includes 29 v2 applications and 52 historical v1 builds. Physical tests
+  still require review, CI and a specific fixture grant.
+- Separate S3 profiles at `0x4B` and 100 kHz enable retained TEMP, scratch,
+  general-call reset, SMBus alert response or programming. The PROGRAM
+  runner requires enrollment, a per-unit ledger, a verified flash layout
+  and independent reload evidence. General-call reload requires the
+  `program-reset` profile and a separate grant. The ledger reserves
+  programming and restoration before dispatch. Lost replies keep both
+  charges.
   [Operator requirements](https://github.com/janhavelka/TMP11x/blob/main/docs/testing.md#program-operator-commands)
-- The Arduino example rejects a pre-owned controller or mismatched clock,
-  reserves USB and flash pins, and checks bus state before and after each
-  transfer. An unsafe sample disables both addresses until reboot. Wire
-  accounts for lock and staging time and identifies the boot in snapshots.
-  The observation helper reports possible flag loss on failed reads.
-- The Windows runner uses anonymous pipes for the compiled CLI fixture.
+- Addressed resets require an explicit serial grant. Reversible trials
+  preserve the physical unit label across fixture moves and stop replay
+  on changed EEPROM evidence or unexplained settings after reboot.
+  READY soaks check the first indication and handle clock wrap.
+- The Arduino example checks bus ownership, clock and pins. S3 consoles
+  stop parsing on possible RX overflow. Native IDF rejects zero session
+  IDs before opening I²C. The [four S3 timing builds](https://github.com/janhavelka/TMP11x/blob/main/docs/firmware-cli-handoff.md#s3-timing-builds)
+  move selected diagnostic and I²C code into internal RAM, start trace
+  timing after admission formatting and pace IDF USB replies by capacity.
+
+### Hardware evidence on one TMP117AIDRVR
+
+- Arduino and native ESP-IDF on ESP32-S3 passed [warm adoption, retained
+  TEMP and addressed reset trials](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-22-likal-coils-u2-com3/stress.md).
+  After an initial cadence failure, a [12-hour Arduino watch](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-23-likal-coils-u2-com3/README.md)
+  completed 432,001 stored TEMP reads. These can repeat a conversion.
+- In the [timing retest](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-23-likal-coils-u2-com3/timing.md),
+  both IDF AVG 1 console cases passed. All 204 traces met their schedule
+  limits. Eighteen had no feasible timing fit. All 24 guarded and 12
+  passive sweep repetitions at 5 ms resolved, with some inferred missing
+  indications. These results apply to the tested images and fixture.
 
 ## 1.0.0 — 2026-12-11
 

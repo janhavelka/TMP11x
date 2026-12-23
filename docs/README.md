@@ -9,7 +9,7 @@
 | Select the fitted part, wire the board and check accuracy conditions | [Models and grades](variants.md) · [Board integration](board-integration.md) |
 | Supply the I²C callbacks and clock, initialize or adopt a profile | [API contracts](api-contracts.md) · [Architecture](architecture.md) |
 | Choose a conversion mode, interpret DATA_READY or configure ALERT | [Device behavior](device-behavior.md) · [Usage examples](usage.md#read-a-new-conversion) |
-| Schedule cooperative jobs and handle cancellation | [Owner operations](owner-operations.md) |
+| Wait for a new sample and handle timeouts | [Caller-paced reads](usage.md#pace-a-continuous-read) · [Cooperative jobs and cancellation](owner-operations.md) |
 | Check power-on defaults or plan a separately authorized operation | [EEPROM and reset policy](eeprom-and-reset-policy.md) |
 | Investigate a repeated sample, a busy job or a dirty profile | [Troubleshooting](troubleshooting.md) |
 
@@ -25,8 +25,11 @@
   version checks, [API reference generation](testing.md#public-api-reference)
   and hardware test procedures.
 - Review [feature coverage](feature-coverage.md), [fixture limits](board-integration.md#fixture-evidence)
-  and the [COM3](hil/2026-12-10-likal-coils-u2-com3/README.md)
-  and [COM18](hil/2026-12-10-likal-coils-com18/README.md) records.
+  and measurements on COM3. The [feature trials](hil/2026-12-22-likal-coils-u2-com3/stress.md),
+  [12-hour watch](hil/2026-12-23-likal-coils-u2-com3/README.md) and
+  [timing retest](hil/2026-12-23-likal-coils-u2-com3/timing.md) record
+  separate results. Keep [COM18](hil/2026-12-10-likal-coils-com18/README.md)
+  separate until its exact part is confirmed.
 
 ## Development and evidence
 

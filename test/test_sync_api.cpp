@@ -545,6 +545,55 @@ void cacheAgeAndLifetime(Model model) {
   emptyCache(f);
 }
 
+void pacedFreshRead(Model model) {
+  Fixture f{model};
+  f.config.settings.cycle = Cycle::CODE_0;  // 15.5 ms nominal, AVG 1.
+  f.config.i2cTimeoutMs = 2;
+  f.begin();
+  f.clock.advance = false;
+  f.clock.tick = 0xFFFFFFF0u;
+  Sample sample;
+  CHECK(f.device.readLatest(sample).ok());
+  f.bus.trace.clear();
+  unsigned waits = 0;
+  const auto wait = [&](std::uint32_t ms) {
+    CHECK(ms == (waits ? 5u : 16u));
+    CHECK(f.bus.trace.size() == waits * 2);
+    f.clock.tick += ms;
+    if (++waits == 3) CHECK(f.chip.addContinuousConversion(320));
+  };
+  CHECK(tmp11x_example::readNextFresh(f.device, f.config, 40, wait, sample).ok());
+  CHECK(waits == 3 && sample.freshConversion && sample.counts == 320 + (f.hasOffset ? 0x1234 : 0));
+  CHECK(sample.timestampValid && sample.observedAtMs == 10);
+  CHECK(f.bus.trace.size() == 7);
+  for (std::size_t i = 0; i < f.bus.trace.size(); ++i) {
+    const auto& frame = f.bus.trace[i];
+    CHECK(frame.combinedRead && frame.tx[0] == (i == 6 ? 0 : (i % 2 ? 1 : 4)));
+  }
+
+  const auto saved = sample;
+  f.bus.trace.clear();
+  waits = 0;
+  // Two checks fit. There is no room for a third check or another wait.
+  CHECK(tmp11x_example::readNextFresh(f.device, f.config, 30, wait, sample).is(Err::OPERATION_TIMEOUT));
+  CHECK(waits == 2 && f.bus.trace.size() == 4);
+  sameSample(sample, saved);
+  checkCached(f, saved);
+
+  f.bus.trace.clear();
+  const auto late = [&](std::uint32_t) { f.clock.tick += 40; };
+  CHECK(tmp11x_example::readNextFresh(f.device, f.config, 40, late, sample).is(Err::OPERATION_TIMEOUT));
+  const auto stalled = [](std::uint32_t) {};
+  CHECK(tmp11x_example::readNextFresh(f.device, f.config, 40, stalled, sample).is(Err::WORK_LIMIT));
+  CHECK(tmp11x_example::readNextFresh(f.device, f.config, 0, wait, sample).is(Err::INVALID_PARAM));
+  CHECK(f.bus.trace.empty());
+  waits = 0;
+  f.bus.script.push_back({Status::Error(Err::I2C_NACK_ADDR, "guard refused")});
+  CHECK(tmp11x_example::readNextFresh(f.device, f.config, 40, wait, sample).is(Err::I2C_NACK_ADDR));
+  CHECK(waits == 1 && f.bus.trace.size() == 1);
+  sameSample(sample, saved);
+}
+
 void historicalFreshSample(Model model) {
   Fixture f{model};
   if (f.hasOffset) f.config.settings.managedOffsetCounts = -64;
@@ -626,6 +675,7 @@ int main() {
     retainedJobBoundary(model);
     fullProfileRecovery(model);
     cacheAgeAndLifetime(model);
+    pacedFreshRead(model);
     historicalFreshSample(model);
   }
 }

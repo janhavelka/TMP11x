@@ -1484,11 +1484,15 @@ On Windows with MinGW, add `-G "MinGW Makefiles"` and use the executable's
 offset, inspects a new device's health and exercises the missing-bus-hook
 path for every BOM selection. It then supplies callbacks and a floor clock
 to the [measurement function](../examples/native_consumer/read_temperature.h).
-It checks the four profile writes, a stored −1 °C sample, an injected fresh
-25 °C conversion, the retained HIGH event and detach. Success prints the
+It checks four profile writes, a stored −1 °C sample, and a fresh 25 °C
+conversion after a simulated 1 s wait and 5 ms retry. It then verifies
+the retained HIGH event and detaches. Success prints the
 linked version after a header comparison.
 `sync_api_cpp` runs that path with the register fixture, including the
 returned word, Celsius value, acquisition kind and callback trace.
+The paced case checks a 15.5 ms period rounded up to 16 ms, two 5 ms
+waits across clock wrap, a deadline with insufficient transfer budget,
+a late wake, a stalled clock and an address NACK without retry.
 The [stage 33 verification plan](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_33.md#verification-plan)
 includes the isolated source build, the expected stdout and a separate link
 of that six-model fixture to the exported library.

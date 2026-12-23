@@ -129,6 +129,13 @@ means poll now. An engaged optional gives the earliest useful service tick
 in the bound epoch. A snapshot taken after that tick still shows the same
 hint until service. In particular, zero is a valid wake tick.
 
+A synchronous `tryReadFresh` has no job slot or `nextPollAtMs`.
+The [native example](usage.md#pace-a-continuous-read) waits one nominal
+period after a TEMP read, then allows a 5 ms wait after each
+`MEASUREMENT_NOT_READY` while the deadline permits. Active jobs already
+pace their own register checks. Calling `poll` every 5 ms cannot make
+an operation run before its hint.
+
 The [shared-bus consumer](../examples/shared_bus/Consumer.h) schedules
 five-second jobs and checks each device within half a wrap. Under that
 bound, `uint32_t(now - wake) <= INT32_MAX` means the wake tick is due.

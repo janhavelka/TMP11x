@@ -30,8 +30,9 @@ with your callbacks. The driver never owns the controller or starts a task.
    copy the binding, replace its settings with `sensor.desiredSettings()`,
    edit the desired fields and call `configure(candidate)`.
 3. In verified continuous mode, `tryReadFresh(sample)` returns
-   `MEASUREMENT_NOT_READY` while waiting. The owner chooses when to try
-   again. On success check `sample.freshConversion`, `sample.configTrust`
+   `MEASUREMENT_NOT_READY` while waiting. The [example](#pace-a-continuous-read)
+   waits one nominal period, then retries every 5 ms within a 2.5 s
+   budget. On success check `sample.freshConversion`, `sample.configTrust`
    and `sample.timestampValid` before using the value or its time.
    The example checks a stored −1 °C followed by a fresh 25 °C above a
    24 °C limit. `takeAlertEvents(events)` recovers the HIGH event consumed
@@ -211,38 +212,53 @@ ALERT level alone cannot identify a completed shot. After a warm restart,
 shutdown readback alone cannot rule out a previous shot. If one might
 still be running, use the managed one-shot path above.
 
+### Pace a continuous read
+
+The [native caller](../examples/native_consumer/read_temperature.h)
+uses `readNextFresh` after a TEMP read has acknowledged READY. With a
+verified continuous profile and exclusive access, it asks
+`getConversionTiming` for the current cycle and averaging period.
+It rounds `nominalPeriodUs` up to milliseconds before the first
+`tryReadFresh`. With the default profile that wait is 1,000 ms.
+
+- Wait **5 ms after each `MEASUREMENT_NOT_READY`**. Release the bus while
+  waiting. A slow callback or scheduler adds to the observed interval.
+  Stop on success or any other status. No settings are replayed.
+- Use one deadline for all attempts. The example allows 2,500 ms and
+  reserves three `i2cTimeoutMs` grants for each try (EEPROM_UL, CONFIG
+  and TEMP). Select a budget that fits your period, clock and transport.
+  A 4 s or slower profile needs more time. The owner supplies a bounded
+  wait in the same clock domain. The [simulation](../examples/native_consumer/main.cpp)
+  advances that clock and injects a conversion after the first check.
+- Only a timely success replaces the example's output. A late transfer
+  can still consume flags and update the driver's cache. For a driver
+  deadline that limits each callback to the remaining time, use
+  `readFreshBlocking` or a [cooperative read](#run-configuration-and-measurement-jobs-across-owner-turns).
+  Those paths keep their own pacing. Honor `nextPollAtMs` on an active
+  job and collect its result before using synchronous calls.
+
 ### Missed DATA_READY indications
 
-DATA_READY is one flag. It is set when a conversion updates TEMP, and every
-CONFIG or TEMP read clears it. TI does not specify a read that coincides with
-the set. On one TMP117AIDRVR, the time between observed READY flags sometimes
-spanned two or three nominal cycles. The gaps were more frequent with
-denser CONFIG polling. A fit to the data suggests a read near the end of a
-conversion can hide a READY indication. It estimates windows of 24 µs at
-400 kHz and 112 µs at 100 kHz. Conversion count and the internal clear edge
-were unobserved. The computed row below assumes uniformly distributed poll phase.
+DATA_READY is a single flag. CONFIG and TEMP reads acknowledge it.
+One observed READY can follow several conversions. A read close to a
+conversion boundary may miss an indication. TI leaves coincident
+read and set behavior unspecified.
 
-| Polling around the end of a conversion | 400 kHz | 100 kHz |
-| --- | --- | --- |
-| One CONFIG poll per nominal cycle, as continuous fresh reads do (computed) | about 2 in 100,000 conversions | about 1 in 9,000 |
-| A poll every 47 ms (measured: 8 h and 1 h soaks) | 0.04% | 0.25% |
-| Back-to-back polls about 3 ms apart (measured) | 0.9% | 3.5% |
+On [one TMP117 on COM3](hil/2026-12-23-likal-coils-u2-com3/timing.md),
+5 ms CONFIG polling gave usable timing in all 24 fast repetitions
+(CONV 0, AVG 1) and all 12 one-second repetitions (CONV 4, AVG 8).
+Both Arduino and ESP-IDF were tested at 100 and 400 kHz. Even at 5 ms,
+some fits imply missed indications. Of 204 traces at all selected
+intervals, 18 had no feasible timing fit. The 5 ms choice is an
+application example. It cannot guarantee a conversion count.
 
-- A lost indication delays the next observed readiness by about one cycle.
-  `tryReadFresh` returns `MEASUREMENT_NOT_READY` until then, and
-  `readFreshBlocking` keeps polling. Allow an extra cycle in its deadline, or
-  retry after `MEASUREMENT_NOT_READY` or `OPERATION_TIMEOUT`.
-- READY counts cannot establish how many conversions occurred during a gap.
-- To keep losses rare, poll sparsely. Avoid back-to-back CONFIG polls across
-  the expected end of a conversion. Prefer 400 kHz, whose window is about a
-  quarter of the 100 kHz one.
-- `readOneShotBlocking` polls only after the maximum conversion time, so its
-  polls follow the set.
-- With DATA_READY routed to ALERT, a TEMP read after the pin asserts follows
-  the set as well. This is an inference because the fixture's ALERT pin
-  was unwired.
-
-[Fixture measurement and analysis](hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion).
+The [earlier soaks](hil/2026-12-07-likal-coils-u2-com3/README.md)
+waited before polling and also read TEMP. Their estimated loss windows
+depend on assumptions about phase. The later CONFIG traces cannot
+identify a physical loss window. Budget extra time if a missed indication
+is tolerable. For a cooperative owner, service the next due step without
+adding diagnostic CONFIG reads. The DATA_READY pin route requires wiring
+ALERT and checking polarity. That pin was unwired on COM3.
 
 ## Set conversion timing
 
