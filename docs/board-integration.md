@@ -632,7 +632,12 @@ The other five BOM selections, physical ALERT level, P4 hardware, hard
 adapter time bounds and controller quiescence after faults remain unqualified.
 The [December 21 captures](hil/2026-12-21-likal-coils-u2-com3/README.md)
 and [COM3 v2 trials](hil/2026-12-22-likal-coils-u2-com3/README.md)
-exercised the firmware trace. Timing remains inconclusive. Both stacks
+exercised the firmware trace. Their timing results remain inconclusive.
+On the [December 23 timing builds](hil/2026-12-23-likal-coils-u2-com3/timing.md)
+both stacks at 100 and 400 kHz passed the 5 ms diagnostic sweep on both
+tested profiles. Faster polling sometimes left too few READY indications
+for the timing model. For regular use, schedule a bounded fresh read
+using the readiness hint. Both stacks
 passed warm adoption, pointer-free TEMP receive and the [comparator
 reset trial](hil/2026-12-22-likal-coils-u2-com3/stress.md#addressed-resets)
 on COM3. After an initial cadence failure, the [12-hour watch](hil/2026-12-23-likal-coils-u2-com3/README.md)

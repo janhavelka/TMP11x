@@ -1,0 +1,119 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261223-timing\\2026-12-23-likal-coils-u2-com3\\140912-cb2d831ec8d1",
+  "artifact_location": ".",
+  "external": {
+    "trace-0-0.json": {
+      "bytes": 68632,
+      "sha256": "e872413721965395bfc57028eeb5677ea66d540d73874ec29020e75ff1d10357"
+    },
+    "trace-0-1.json": {
+      "bytes": 68808,
+      "sha256": "6abc59da3f8481fd380a8d8b02570fce43a77b9b621e6788716207174e1c0062"
+    },
+    "trace-0-10.json": {
+      "bytes": 68972,
+      "sha256": "1187e4d602bb3399dbf906a863e43acfac4a4c7dadc18df6384383fee055811e"
+    },
+    "trace-0-11.json": {
+      "bytes": 69529,
+      "sha256": "4016728448becd1a9e9ffd14d0e7f6363f42dbbad627d00445cd9a50b75318b8"
+    },
+    "trace-0-12.json": {
+      "bytes": 69056,
+      "sha256": "b67712f03712dad9d4ec28770c483c00b6859117b19813942402a8167c0e025f"
+    },
+    "trace-0-13.json": {
+      "bytes": 69057,
+      "sha256": "02eee4ff6cf2e55391a20f99de557a6c35907f396caf7beeb2ec518a13583485"
+    },
+    "trace-0-14.json": {
+      "bytes": 69527,
+      "sha256": "21a3239a5a13d18f8f3f85e2db2abe9fb6733f89be31f61c0f424da0c8b1a848"
+    },
+    "trace-0-15.json": {
+      "bytes": 69060,
+      "sha256": "fbf004197abe974eb75b9526235153f9d46b2de4e17ec105b627ee362702f1fd"
+    },
+    "trace-0-16.json": {
+      "bytes": 69677,
+      "sha256": "1da64ea49f63db98747891d4e3671c348bcc3130525918566fb306eabdee5ff7"
+    },
+    "trace-0-17.json": {
+      "bytes": 69052,
+      "sha256": "80df8d9e9f27ab2e4708dc7efbe9c8a8a02c4518fc3c47b3473bc6936df4a032"
+    },
+    "trace-0-18.json": {
+      "bytes": 69059,
+      "sha256": "d13deb08e10104302260de605e7850d01b3fa1669a3a21f706f51a84398484fc"
+    },
+    "trace-0-19.json": {
+      "bytes": 69528,
+      "sha256": "52a8838378da597a0dd8dc375dd938e5574df4c150df724c97469009dee906f4"
+    },
+    "trace-0-2.json": {
+      "bytes": 68752,
+      "sha256": "73ef601c264a8e780e54e55c0ced59762370de783c2e4f958889c218235b2bcf"
+    },
+    "trace-0-20.json": {
+      "bytes": 69059,
+      "sha256": "58528626665d2366d8e274a126d08af368cfa188c3b7f0358065b47025b45030"
+    },
+    "trace-0-3.json": {
+      "bytes": 68765,
+      "sha256": "6668f46d7e1488383f2137e4c6d782f67c3c6c536d97a72e4c7e4146324b312c"
+    },
+    "trace-0-4.json": {
+      "bytes": 69403,
+      "sha256": "e813fde41c1eb7dc360499c9c0171763ebf5a1f0cbfa45b7cf181d8b234f5b7a"
+    },
+    "trace-0-5.json": {
+      "bytes": 68943,
+      "sha256": "715c6c53d04971fa8e46b1f7ebdace8556d8df03fe7c54dc7daec1b63b2d4b92"
+    },
+    "trace-0-6.json": {
+      "bytes": 68423,
+      "sha256": "ca22a195072fdf82e2f5714702661b2d6b53226de66c8584b7e08c8a0c26275b"
+    },
+    "trace-0-7.json": {
+      "bytes": 68946,
+      "sha256": "883b670e359fcc7df344b18e9f0a2fb44ae25dd389e42e35ae0f639cccf3d68e"
+    },
+    "trace-0-8.json": {
+      "bytes": 68935,
+      "sha256": "49f00ad8761eba27918d20a89af7de87b156519c09c660339caf10a541ee2357"
+    },
+    "trace-0-9.json": {
+      "bytes": 68317,
+      "sha256": "538740200915cbf12a40d38eb215c407b2b389d08e6d120e3209745bac0d7af2"
+    },
+    "transcript.jsonl": {
+      "bytes": 3511292,
+      "sha256": "d55e59fc6353aa46e0c2c967caa25e4b29e824c28634b03de0fd4e9ea7cac623"
+    }
+  },
+  "sha256": {
+    "baseline-trace-0-0.json": "c7026bfac73270d4d311802bfff8bf2965912bc94f0ce3a4cb16893a576cce37",
+    "baseline-trace-0-1.json": "047cd93fdc8b39a32c7b15b18022747137d1cc06d5498b98be7c38de61ef33e7",
+    "baseline-trace-0-10.json": "9b76a83b70d3c359c76761e7a8260ee6ab92f9d315ce6bfffab8132078d30683",
+    "baseline-trace-0-11.json": "e0cb782af30a8634c9cff2628382b23e45ac0009f9522856a4516f1623b76823",
+    "baseline-trace-0-12.json": "2e1a181746cc4bd5bd5c65dc58c2306f1bb403b8a33bb1dbebe6302777cf6db4",
+    "baseline-trace-0-13.json": "569cf0242a5ca0f547eaf89d6686531cfdc790032187d8dcbc00096b88cba707",
+    "baseline-trace-0-14.json": "c7f5f6c3e8ddb3944c8b7d90f22868061cc8da5d4c817cc654c3dc064b368705",
+    "baseline-trace-0-15.json": "4a27ec791cd7834ff6d8e52417e2689cb9c94619dcfcf18c8da77cb9420d76cb",
+    "baseline-trace-0-16.json": "e51ee3b93318b93ddb3c1d13f4791261d7e1f2b02a3c9d3499f04aa41866df5a",
+    "baseline-trace-0-17.json": "2e94d18a8d00d936970f63104dad7400e9ca8315abbf11db8a31b4d8832a841f",
+    "baseline-trace-0-18.json": "405be51cffd5d17561dceb24679a7cf5b4db50b14f9a290b2b3f88636d6157f2",
+    "baseline-trace-0-19.json": "538815f3815b22a0716efc37f9d5d758f5ac7591899abe2933d38dd90d2b0026",
+    "baseline-trace-0-2.json": "26ef7c07f0966d3a2f55d57f94742488aa53c4f2c57dd717ca33d94905784082",
+    "baseline-trace-0-20.json": "0e92e37d2dcc67de5afd194e78f872c1a1dc0e35daeb812721d4db657af875e2",
+    "baseline-trace-0-3.json": "f1353989735b12b0c4c8514e5e8ef0264ccfafe24ee939151da82ffd41ce6e47",
+    "baseline-trace-0-4.json": "859664056fc6ef29ce4a32a78cfa1369e7a39a5705352f31c0e7e5434441cd21",
+    "baseline-trace-0-5.json": "786b21804eccf2afb6d266fb9e6ac0b30f06b34732b7eeacf45b37530973c557",
+    "baseline-trace-0-6.json": "bc070f62c119e313647d1a3d86ca010bb489da88a6e5f3654dcfc1abce0db1af",
+    "baseline-trace-0-7.json": "a9c87a1f6a8612553ce05d70645d4848ac46f0b32889344ab5cb170c4200fff4",
+    "baseline-trace-0-8.json": "1584ca6fabe5ceca51ec1cd14d80b3a47f8b0e5c8c1a813ca679fcc6958082e1",
+    "baseline-trace-0-9.json": "fa023b54f99ae8aa5217bd0d6d795d95e541c4c58605ffc383599fb1419c47db",
+    "restoration.json": "34171fc25a5649f294eb4450ab503e3f0169b95e8eb90dc83627793300445be3",
+    "summary.json": "08b3e5708c0a09883f1267cfa03695b008aadace0ce60c6a5929861f9970ea7d"
+  }
+}

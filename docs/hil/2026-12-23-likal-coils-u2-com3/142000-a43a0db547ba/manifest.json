@@ -1,0 +1,93 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261223-timing\\2026-12-23-likal-coils-u2-com3\\142000-a43a0db547ba",
+  "artifact_location": ".",
+  "external": {
+    "trace-0-0.json": {
+      "bytes": 32584,
+      "sha256": "3e1b4ca2e42900566f09940ffd07e3e66271f31dc55c9e3e302d6164db4822d4"
+    },
+    "trace-0-1.json": {
+      "bytes": 32544,
+      "sha256": "84f8d0d1d784b8c0f830843244802d1f6b56479cdfe6c0223d44fb14158891f4"
+    },
+    "trace-0-2.json": {
+      "bytes": 32659,
+      "sha256": "35835cff0691a18de1f351920f3e2eb78e3964c4866f6b5879c780a9af360a23"
+    },
+    "trace-0-3.json": {
+      "bytes": 32544,
+      "sha256": "00384b7e3e01f76959c66b26633227197274617f1628d84619f1a173b1c186cb"
+    },
+    "trace-1-0.json": {
+      "bytes": 32649,
+      "sha256": "4d82f5d2c98b5bcb1c3ef69d6d761143b73ee91f2ee252dcdc76c1e654378858"
+    },
+    "trace-1-1.json": {
+      "bytes": 32540,
+      "sha256": "a374d29dfef5d2a6ea5309a6ba73d2138a6b5f8657b894a5a754ba847d50eb14"
+    },
+    "trace-1-2.json": {
+      "bytes": 32020,
+      "sha256": "489b3eed9f4c13b705fef6be5e51c69521a2edfbfbd4265fe2e14c67d59845e2"
+    },
+    "trace-1-3.json": {
+      "bytes": 32697,
+      "sha256": "ca8d4767e07e065de9b8285d840c4a61d21e2dfa5f50f06a9c326e38c1a0c9ed"
+    },
+    "trace-2-0.json": {
+      "bytes": 32645,
+      "sha256": "90a034b8958196d6df6fb767f996127b23cfb242babf9ac70ff0c3f7814ef822"
+    },
+    "trace-2-1.json": {
+      "bytes": 32534,
+      "sha256": "1c3de9ea3808acefe6feaee0db1aafc6da48184b3a480e8aa854154e0c6c7a8d"
+    },
+    "trace-2-2.json": {
+      "bytes": 32702,
+      "sha256": "968c915c5d3277fdd504688438a3fea51b9d050fdb02f96ee41ac6e8e8130394"
+    },
+    "trace-2-3.json": {
+      "bytes": 32588,
+      "sha256": "62b4bc5f3b35b02a3f1e452a67ae347904dde5098106fc0a3543f57ea9eed5d8"
+    },
+    "trace-3-0.json": {
+      "bytes": 32683,
+      "sha256": "626b5e5aec6ed053bdcdec4a7f2c762a67eca62e1bef1f8aa607dbb2c135ce92"
+    },
+    "trace-3-1.json": {
+      "bytes": 33209,
+      "sha256": "f5aaa31b4a297331bdc5e155d05a3a3f1e8ab281028860c4ce6bb42b719d0ad2"
+    },
+    "trace-3-2.json": {
+      "bytes": 32576,
+      "sha256": "8e47ebfeb795648f57a60cf91f819cdeeef4223e602d1183213d563108d9ed25"
+    },
+    "trace-3-3.json": {
+      "bytes": 32578,
+      "sha256": "9e435de3fccf103f40b2b8bf2d2e03c33736dff35b16f8d54d920891e120e46b"
+    },
+    "trace-4-0.json": {
+      "bytes": 32248,
+      "sha256": "c4302bb20f1529a53eddc73c15575634a980fdf366fbda0ac8f6d124c6370d0a"
+    },
+    "trace-4-1.json": {
+      "bytes": 32612,
+      "sha256": "832cf23149d01726a071efe5383d3a25202715133390c9e58ff8ba05234f6eb1"
+    },
+    "trace-4-2.json": {
+      "bytes": 32726,
+      "sha256": "42c035ea6176440463ca8013723e60219562795783286a66adaf90f8df213246"
+    },
+    "trace-4-3.json": {
+      "bytes": 33246,
+      "sha256": "52586ca717d09560f82a9bc87dc2db6c18d0cb5d2a52c2fa7fdfd6c826ffa630"
+    },
+    "transcript.jsonl": {
+      "bytes": 1199182,
+      "sha256": "46ae621f894328b58ecbf7b291c714592397a68628f1a1ac68b0f38fe259ac91"
+    }
+  },
+  "sha256": {
+    "summary.json": "2edbe7884d15537043daf9bd35f72e2114edf142d480657951e9621bc274a84c"
+  }
+}

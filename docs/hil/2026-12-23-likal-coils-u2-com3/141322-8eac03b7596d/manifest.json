@@ -1,0 +1,19 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261223-timing\\2026-12-23-likal-coils-u2-com3\\141322-8eac03b7596d",
+  "artifact_location": ".",
+  "external": {
+    "trace-avg-1.json": {
+      "bytes": 176384,
+      "sha256": "1381d845af2686b671ec98ab253ef4a95cef945b0ab40f367e934a63482f6bcd"
+    },
+    "transcript.jsonl": {
+      "bytes": 476977,
+      "sha256": "b743e1830e6f602a0e6afd53b471570d8e5a00c170dfe6714a1e0bccc97c3017"
+    }
+  },
+  "sha256": {
+    "baseline-avg.json": "9ead51ef51afabf323b0861c4976ff6145fff65cc1406494530067932f3b2604",
+    "restoration.json": "822ea26d5b6dd1070cbfcc30ace13a177bc4b8fe5e434f503cd640a7483cf15a",
+    "summary.json": "5718c1248b6d10e594ee9bda06d0a3325138af3eb5983827e5426a1c638e55e9"
+  }
+}

@@ -6,6 +6,9 @@ samples returned OK on one boot. Device timestamps span **12 h 00 min
 apart. The [first attempt](../2026-12-22-likal-coils-u2-com3/stress.md#first-long-watch)
 failed on one short interval. No data from it counts toward this run.
 
+The [later timing retest](timing.md) measured conversion cadence
+on four updated images. Its results are separate from this watch.
+
 ## Results
 
 [Plan](plan.md) · [Raw file digests](002801-88a92a2ddc1c/manifest.json) ·
