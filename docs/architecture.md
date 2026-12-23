@@ -15,8 +15,10 @@ eligible job per turn and owns the mux cache outside the driver.
 The Arduino, native IDF basic and host consoles use the same command table and
 processor under `examples/common/`. The board supplies the binding template,
 authorized addresses, counters, boot session and image identity. A firmware
-owner turn feeds buffered input, services the driver and drains a bounded
-output chunk. The driver retains each job result across console backpressure.
+owner turn feeds buffered input, services the driver once and drains a
+bounded amount of output. The [S3 USB owner](firmware-cli-handoff.md#s3-timing-builds)
+can send several packets in one turn. The driver retains each job result
+across console backpressure.
 A finite watch owns its schedule and consumes only its own one-shot result.
 [CLI protocol](cli-protocol.md)
 
@@ -40,12 +42,15 @@ component. [Native observation app](../examples/esp_idf/basic/main/main.cpp),
 Implementation belongs in `src/`. Each public header must compile on its
 own as standard C++17. Installed consumers need only the public headers and
 library. Keep SDK handles, GPIO setup, FreeRTOS, heap allocation, logging,
-tasks, sleeps, retry loops and bus recovery outside the core. The Arduino
-and ESP-IDF examples have separate adapters and one CLI in `examples/common/`.
-Native IDF builds directly against the portable library. Keep examples out of
-the library target. The source archive can carry standalone examples alongside
-the library. Test doubles, host scripts and vendor PDFs stay in the development
-checkout. [Native testing](testing.md), [toolchain and package plan](toolchain-and-package-plan.md).
+tasks, sleeps, retry loops and bus recovery outside the core.
+
+The [PlatformIO archive](../library.json) includes the portable library,
+build metadata, license, README, changelog and one
+[native consumer](../examples/native_consumer). The example builds separately.
+Use the development checkout for the MCU applications, test doubles, host
+scripts and vendor references. The [package checker](../tools/check_package.py)
+compares the archive with an independent file list. See the
+[consumer checks](testing.md#protected-consumers).
 
 The [image checker and serial runner](firmware-cli-handoff.md#protocol-2-receipts)
 share the build profile table and BIN validation. V2 admission requires a

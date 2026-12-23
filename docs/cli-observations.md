@@ -21,13 +21,26 @@ These commands issue zero I²C callbacks, including before initialization.
 | Command | Terminal fields and interpretation |
 | --- | --- |
 | `help`, `version`, `model`, `addr` | Help lists operational routes. Version uses application metadata and the linked library version. Model and address use the current binding in the envelope. A missing ID stays null until an explicit read supplies it. |
-| `caps` | `offset`, `addressed_reset`, `eeprom_words` come from the selected BOM model. `trace=1` means the board supplies a microsecond clock, its resolution and a bus rate for `trace-ready`, described in the CLI protocol guide. `clock_us` is that resolution, or 0 without a clock. V2 adds `retained_temp` for the binding's two-byte receive capability. Dedicated v2 builds also report `scratch_write` for the separate locked shadow callback. An invalid selection returns the driver's failure. |
+| `caps` | `offset`, `addressed_reset` and `eeprom_words` come from the selected BOM model. An invalid selection returns the driver's failure. `trace=1` means the board supplies a microsecond clock, its resolution and a bus rate for `trace-ready`. `clock_us` is that resolution, or 0 without a clock. V2 adds `retained_temp` for a binding that supports pointer-free TEMP reads. See the profile-specific fields below. |
 | `bus` | `bus_hz` is the application's declared bus frequency, or null when unspecified. Bit *n* in `authorized_mask` corresponds to discovery candidate 0x48 + *n*. |
-| `xfer` | `pointer_writes`, `data_writes`, `reads` and `mux_writes` count adapter attempts since this boot, including failures. V2 reports combined reads in `reads` and counts two-byte receives separately in `retained_reads`. `saturated=1` indicates a counter has reached its limit. A missing counter provider returns UNSUPPORTED. Only explicitly authorized mux-route attempts belong in `mux_writes`. These software counters include health-neutral reads. Electrical traffic requires separate evidence. |
+| `xfer` | `pointer_writes`, `data_writes`, `reads` and `mux_writes` count adapter attempts since this boot, including failures and health-neutral reads. V2 counts combined reads in `reads` and pointer-free TEMP receives in `retained_reads`. Only authorized mux-route attempts belong in `mux_writes`. `saturated=1` indicates a counter has reached its limit. A missing counter provider returns UNSUPPORTED. Electrical traffic requires separate evidence. |
 | `health` | `state` codes 0–3 mean UNINIT, READY, DEGRADED and OFFLINE. `initialized` and `online` reflect managed driver state. `successes`, `failures`, `streak` count tracked physical callbacks. `success_at` and `error_at` are nullable completion ticks. `last_error` and `last_detail` preserve the latest tracked error across a later success. |
 | `settings` | Reports the bound desired profile. `mode` is continuous/shutdown (0/1), `cycle` is CONV code 0–7, and `avg_code` is 0–3 for 1, 8, 32 or 64 samples. `alert_mode` is alert/therm (0/1), `polarity` is active-low/high (0/1), and `pin` is threshold/data-ready (0/1). `low_counts`, `high_counts` and nullable `managed_offset` are signed words. An unmanaged offset leaves calibration with its existing owner. |
-| `jobs` | `state` is FREE, ACTIVE or RESULT_PENDING. `token` is the driver's nonzero serial within this boot and device instance. `kind` is INITIALIZE, CONFIGURE, RECOVER or READ. V2 also supports ADOPT. `read_kind` is LATEST, CONTINUOUS_FRESH or ONE_SHOT for READ. Unoccupied or inapplicable fields are null. `op_status` is null until a result is pending. Repeated queries neither service an elapsed deadline nor take a result. The request's own status describes inspection. |
+| `jobs` | `state` is FREE, ACTIVE or RESULT_PENDING. `token` is the driver's nonzero serial within this boot and device instance. `kind` is INITIALIZE, CONFIGURE, RECOVER or READ. V2 adds ADOPT and, on programming builds, PROGRAM. `read_kind` is LATEST, CONTINUOUS_FRESH or ONE_SHOT for READ. Unoccupied or inapplicable fields are null. `op_status` is null until a result is pending. Inspection leaves the slot intact. The owner can separately service automatic jobs during the same turn. |
+| `wait-hint` (v2) | The `jobs` fields plus `next_poll_ms`, an absolute tick on the owner's wrapping millisecond clock. A null value with ACTIVE means service is due now. |
 | `latest` | Reads the driver's last published sample. `valid=0 raw=null at=null` accompanies MEASUREMENT_NOT_READY for an empty cache. A valid sample includes the sample fields below and `age_ms`, the elapsed time since capture, or null without clock evidence. Age is meaningful within one 32-bit wrap and clock epoch. |
+
+V2 reports additional fields according to the linked profile. Check the
+live `caps` values before using a route. A capability alone grants no
+authority to issue a command.
+
+- Locked scratch uses `scratch_write`. Programming builds report `program`.
+  The direct S3 reset variant also reports `program_reset`. A blocked
+  programming session disables these programming capabilities.
+- Segment builds report `general_call_reset` and `alert_response`. Their
+  `xfer` replies and those of the direct S3 programming reset variant
+  count `general_calls` and `alert_responses` separately from addressed
+  data writes and reads.
 
 `settings` also reports whole-profile `trust` (UNKNOWN, DIRTY or VERIFIED),
 last verified `generation` and nullable `verified_at`. An unbound request

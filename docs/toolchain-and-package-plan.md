@@ -1,9 +1,12 @@
 # Toolchain, package and prompt workflow plan
 
-Audited 2026-11-15 during repository preparation; findings revalidated 2026-11-17
-against input `171dbf58251e8606d3b643aa1ceddcc7e921c906`. These are selected build
-patterns and an installed-tool inventory, not TMP11x firmware or hardware
-qualification. The repository had no driver, build definition or CI workflow
+This is the **original preparation record**. For current commands, use
+the [host suite](testing.md#host-suite), [package and consumer checks](testing.md#protected-consumers)
+and [firmware builds](firmware-cli-handoff.md).
+
+The tool and package inventory dates to 2026-11-15. It was rechecked on
+2026-11-17 against `171dbf58251e8606d3b643aa1ceddcc7e921c906`.
+The repository had no driver, build definition or CI workflow
 at the start of this audit (`6c5e4496d5c896af689228d4bee4382a53c20626`).
 
 ## Source revisions and access

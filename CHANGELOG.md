@@ -84,7 +84,9 @@ and diagnostics still perform no EEPROM programming or bus-wide operations.
   job wait hints, retained TEMP, trigger-only and unverified reset.
 - The runner checks image identity and routes, supports explicit BOM
   binding on a fresh v2 boot and exercises all six models on host fixtures.
-  The Windows host fixture uses anonymous pipes.
+  Restore dry runs list the actual preflight commands. Each host fixture
+  reports options for its compiled profile. The Windows host fixture uses
+  anonymous pipes.
   The [accepted inventory](https://github.com/janhavelka/TMP11x/blob/main/docs/accepted-images.json)
   includes 29 v2 applications and 52 historical v1 builds. Physical tests
   still require review, CI and a specific fixture grant.

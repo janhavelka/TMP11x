@@ -32,10 +32,17 @@ these differences with the ID mask/value and revision layout, EEPROM
 word pointers/count, offset support and addressed reset support. Use shared
 operations where register behavior matches and apply each gate to every
 access path. Offset management is opt-in so applications can preserve
-existing calibration. Reset is an explicit operation. v1.0.0 does not
-provide general-call reset. [SBOS740A pp.20, 24, 26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=24),
+existing calibration. Addressed reset is an explicit operation.
+[SBOS740A pp.20, 24, 26](reference/source/TMP116-Digital-Temperature-Sensor-Datasheet-SBOS740A.pdf#page=24),
 [SNOSD82D pp.21, 25, 28](reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=25),
 [SNIS236 pp.23, 32, 35](reference/source/TMP119-Digital-Temperature-Sensor-Datasheet-SNIS236.pdf#page=32).
+
+The [addressed reset](eeprom-and-reset-policy.md#addressed-reset-and-recovery)
+column concerns only CONFIG bit 1. The separate
+[`generalCallReset`](api-contracts.md#stage-59-bus-operations) operation
+can affect every responding device on the segment, including TMP116/N.
+It requires an explicit transport hook and a participant list. This API
+was added after the [v1.0.0 release](https://github.com/janhavelka/TMP11x/tree/v1.0.0).
 
 ### TMP119M scope
 

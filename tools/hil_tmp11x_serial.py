@@ -37,8 +37,7 @@ import hil_tmp11x_restoration as restoration
 
 ROOT = Path(__file__).resolve().parents[1]
 HANDOFF = ROOT / "docs" / "firmware-cli-handoff.md"
-FIXTURE_FIELDS = ("fixture", "port", "model", "address", "route", "peers")
-GRANT_FIELDS = (*FIXTURE_FIELDS, "campaigns")
+GRANT_FIELDS = (*restoration.UNIT_FIELDS, "campaigns")
 SEGMENT_ACTIONS = tuple(SEGMENT_PROFILES.values())
 SCOPE_FIELDS = {*GRANT_FIELDS, "exclusive", "scratch_write", "physical_unit", *cycles.PROGRAM_FIELDS,
                 "participants", "capacity"}
@@ -1152,7 +1151,7 @@ def parser(*, budget_only=False, program_fixture=False, segment_fixture=False):
         return p
     p.add_argument("--baud", type=int)
     p.add_argument("--package")
-    p.add_argument("--supply", help="measured supply including units")
+    p.add_argument("--supply", help="supply with units, labeled measured or nominal, or unknown")
     p.add_argument("--add0", help="ADD0 wiring")
     p.add_argument("--alert", help="ALERT wiring")
     p.add_argument("--library", help="expected linked library version")
@@ -1306,7 +1305,7 @@ def execute(args):
         print(json.dumps(evidence))
         return 0 if evidence["ok"] else 1
     if args.mode == "program-budget":
-        required = (*FIXTURE_FIELDS, "grant", "physical_unit", "bus_hz")
+        required = (*restoration.UNIT_FIELDS, "grant", "physical_unit", "bus_hz")
         if not all(getattr(args, name) for name in required) or args.bus_hz <= 0:
             raise Blocked("budget preview requires the grant, physical unit, full fixture scope and positive bus Hz")
         review = grant_bytes(args.grant_interpretation, label="grant interpretation") if args.grant_interpretation else None
@@ -1452,7 +1451,10 @@ def execute(args):
                 or args.reboot_recovery or args.poll_ready or args.expect_absent or args.soak_oneshot is not None
                 or args.soak_ready is not None or args.soak_watch is not None):
             raise Blocked("--restore-baseline selects exactly one SHA-256 and runs alone")
-        plan.update(commands=["version (bootstrap)", "bus", "identity", "guard", "dump", "settings", "health", "xfer"],
+        # Show the common preflight. Any subsequent setters depend on the held state.
+        plan.update(commands=["version (bootstrap)", "bus", "identity",
+                              "version", "bus", "xfer", "identity", "xfer",
+                              "dump", "settings", "health", "xfer"],
                     restore_baseline=args.restore_baseline,
                     restoration_scope="match boot, unit, counters and last verified state; restore only the original "
                                       "suite's fields through guarded setters; verify full preimage before closing")

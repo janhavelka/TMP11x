@@ -242,7 +242,11 @@ transitions. `--campaign reset` still tests comparator routing.
 
 ### Physical case handoff
 
-Every entry below is **NOT RUN** on hardware in this checkpoint.
+The original software checkpoint ran these cases offline. Later COM3
+sessions exercised [warm adoption and retained TEMP](hil/2026-12-22-likal-coils-u2-com3/README.md#results)
+and [both addressed reset routes](hil/2026-12-22-likal-coils-u2-com3/stress.md#addressed-resets).
+Cold adoption, stored defaults and the other [untested cases](hil/2026-12-22-likal-coils-u2-com3/stress.md#unperformed-cases)
+still need separate evidence.
 Start with the [offline recipes](#offline-chip-recipes). The
 [physical retest gate](prompts/HANDOFFS.md#physical-retests) and the
 owner's original grant apply independently of image admission. Record
@@ -589,7 +593,7 @@ Expect rejection before receipt creation.
 
 ### Native PROGRAM general-call reload
 
-Run `ctest --test-dir build/p61/host -C Release -R '^cli_program_reset_(cpp|golden)$' --output-on-failure --no-tests=error`
+Run `ctest --test-dir build/host -C Release -R '^cli_program_reset_(cpp|golden)$' --output-on-failure --no-tests=error`
 after a Release build in that directory. The [replay](../test/cli/test_program_reset.py)
 launches `tmp11x_cli_program_reset_fixture` with the
 [direct test](#direct-program-test) options and
@@ -619,7 +623,7 @@ have separate receipt and flash checks. None of these tests opens a port.
 
 ### Protected PROGRAM reset rehearsal
 
-Run `python -B test/test_hil_program_reset.py build/p61/host/tmp11x_cli_program_reset_fixture.exe -v`
+Run `python -B test/test_hil_program_reset.py build/host/tmp11x_cli_program_reset_fixture.exe -v`
 after building the native reset target on Windows. The [test](../test/test_hil_program_reset.py)
 selects `--reset-pair 1` on the native process to rearm the fake for
 restoration. It replays the compiled Q2/R2 exchange on a port double.
@@ -805,8 +809,8 @@ run the following commands. The tests substitute the port, grant,
 witness, protected records, inventory and evidence archive.
 
 ```powershell
-python -B test/test_hil_program_cli.py build/p61/host/tmp11x_cli_direct_program_fixture.exe -v
-python -B test/test_hil_program_reset_cli.py build/p61/host/tmp11x_cli_program_reset_fixture.exe -v
+python -B test/test_hil_program_cli.py build/host/tmp11x_cli_direct_program_fixture.exe -v
+python -B test/test_hil_program_reset_cli.py build/host/tmp11x_cli_program_reset_fixture.exe -v
 ```
 
 Use `program-dispatch` for one complete pair on a fresh CLEAN boot.
@@ -1499,6 +1503,12 @@ of that six-model fixture to the exported library.
 
 ## Hosted software checkpoint
 
+Use the [CI history](https://github.com/janhavelka/TMP11x/actions/workflows/ci.yml)
+to check a specific revision. The [S3 timing firmware](https://github.com/janhavelka/TMP11x/actions/runs/51346516306)
+and [its receipt integration](https://github.com/janhavelka/TMP11x/actions/runs/51348481837)
+passed all eight jobs. The [timing retest](hil/2026-12-23-likal-coils-u2-com3/timing.md)
+identifies the exact images and runner used on COM3.
+
 [CI for `b62529f`](https://github.com/janhavelka/TMP11x/actions/runs/51073050637)
 passed all eight jobs. GCC 13 with fatal UBSan and Clang 18 each passed
 the same 90 tests, seven selected by name and 83 in the remaining group.
@@ -1770,7 +1780,9 @@ retains the hold across output-directory changes. To resume an attributable
 same-boot repair, the exclusive reviewed interpretation must name
 `volatile-restore` and the exact `--restore-baseline SHA256`. The runner
 checks the device, route, write counters and last verified state before
-using the original trial's typed setters. If a later run already restored
+using the original trial's typed setters. The dry run lists the common
+preflight commands through the snapshot's final `xfer`. The held state
+determines any later setters. If a later run already restored
 the unit, `--restore-witness SHA256` binds that published summary to fresh
 readback on a boot with zero writes. Both paths require the complete
 original profile to match before recording a close.

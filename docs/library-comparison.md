@@ -1,9 +1,9 @@
 # Sibling library comparison
 
-Reviewed on 2026-11-15 for repository preparation and prompt 1. This is an
-implementation and registered-test audit, not a test-run report or a frozen
-TMP11x API. Exact TMP11x signatures remain owned by prompt 8. TI sources, not
-these libraries, determine register behavior.
+This historical comparison covers sibling implementations and registered
+tests reviewed on 2026-11-15. See the [public headers](../include/TMP11x)
+and [API contracts](api-contracts.md) for current signatures. The
+[pinned TI documents](reference/README.md) govern register behavior.
 
 ## Revisions and access
 

@@ -1,6 +1,14 @@
 # TMP11x diagnostic protocol
 
-The host fixture and the Arduino and native ESP-IDF consoles run the same C++17 command processor. On connection the owner supplies a boot identifier, image metadata and a bus-silently bound device. The processor emits a session header and waits for input. The first sensor transfer requires an explicit command. The firmware handoff identifies the linked backend profiles. [Firmware images](firmware-cli-handoff.md) [Observation fields](cli-observations.md) · [Host tests](testing.md)
+The host fixture and the Arduino and native ESP-IDF consoles run the same
+C++17 command processor. At startup the owner supplies a boot identifier
+and image metadata. A successful observation setup binds the device
+without I²C traffic. If setup leaves the console unbound, inspect `bus`
+before selecting a route. The processor emits a session header once per
+boot. On reconnect use the [version bootstrap](#request-framing).
+The first sensor transfer requires an explicit command.
+
+[Firmware images](firmware-cli-handoff.md) · [Observation fields](cli-observations.md) · [Host tests](testing.md)
 
 ## Runner protocol selection
 
@@ -58,11 +66,6 @@ The equivalent v1 bootstrap and session 42 requests follow.
 
 ```text
 Q1 0 1 version *2eb86a90
-```
-
-For example, the following two lines are complete requests for session 42. The first inspects attempt counters, the second explicitly reads TEMP.
-
-```text
 Q1 42 1 xfer *47abf8a5
 Q1 42 2 read *383390c7
 ```
@@ -74,15 +77,15 @@ reply framing. Its commands, effects and page fields are specified below.
 
 Each output line begins at column zero and ends with ` *CHECKSUM\n`. The limit is 1,024 bytes including LF. There is no echo, prompt, color or unsolicited periodic output. Fields are space-separated `key=value` pairs. Keys are unique within a record. Values are printable ASCII tokens. A literal `null` marks unavailable evidence. A valid zero tick, zero ID word or false flag has its own numeric value.
 
-The common envelope has the following order. A v2 image uses `R2` and
-reports `protocol=2` in the corresponding records.
+Both versions use the same envelope order. The prefix identifies the version.
 
 ```text
 R1 session=S seq=K req=R cmd=C type=T index=I model=M addr=A id=D
+R2 session=S seq=K req=R cmd=C type=T index=I model=M addr=A id=D
 ```
 
 - `seq` counts emitted records from 1 within the boot. `req` echoes the request. Session headers and uncorrelated framing errors use 0. `cmd` is the canonical command, or null for a header, framing error or unknown command. `model` is the selected BOM model, `addr` its decimal seven-bit address and `id` the last complete observed ID or null. Reading these fields never probes the sensor.
-- `type=session` announces the boot. It and the terminal response to `version` carry `protocol=1 library=... firmware=... build=... target=... last_req=...`. The library value comes from the linked core. The application supplies the firmware source revision and build/image identity (up to 96 bytes each) and target (up to 64 bytes). Each uses printable non-space ASCII excluding `=` and `*`. Missing or unrepresentable application metadata is null. A matching library version alone does not identify a firmware image.
+- `type=session` announces the boot. It and the terminal response to `version` carry `protocol`, `library`, `firmware`, `build`, `target` and `last_req`. Require `protocol=1` for `R1` and `protocol=2` for `R2`. The library value comes from the linked core. The application supplies the firmware source revision and build/image identity (up to 96 bytes each) and target (up to 64 bytes). Each uses printable non-space ASCII excluding `=` and `*`. Missing or unrepresentable application metadata is null. A matching library version alone does not identify a firmware image.
 - `type=row` carries a command-specific observation. `index` starts at zero. `type=end` is the **terminal request result**. Its index and `rows` equal the number of preceding rows for this request. It includes `status` (the symbolic driver error name), signed `detail`, then command fields. Failed multiword commands may have useful preceding rows. Accept success only after all indexed rows and the matching complete OK terminal. A request has at most ten buffered rows.
 - `type=error` reports an uncorrelated framing or transport failure in `reason`, with index zero. Reasons are `invalid_byte`, `line_too_long`, `rx_loss`, `unterminated`, `envelope`, `checksum`, `session`, `request_order`, `invalid_write_count` and `output_loss`. A detected field overflow after command execution produces a correlated WORK_LIMIT terminal with `reason=output_loss`. Failure to deliver evidence leaves the request unresolved.
 - A successful `job start` request terminal carries the accepted `token` and `kind`. It acknowledges admission only. A `job result TOKEN` request delivering a retained result emits a distinct `type=operation` record with its index, `token`, `kind`, `op_status`, `write_possible`, `last_physical_status` (or null) and any captured sample/observation fields. The following request terminal counts that record. Its status describes retrieval. Only `op_status` gives the operation outcome. A `jobs` snapshot, a poll in progress and an admission acknowledgement cannot deliver an operation result. A token denotes the issuing device and serial within this boot.
@@ -165,7 +168,16 @@ A continuous-fresh operation record includes `ready_at_admission`. A successful 
 
 Synchronous begin, recover, reset, setting and one-shot replies include `write_attempts` when the adapter supplies unsaturated counters across the driver call. The count includes failed attempts. Missing or saturated evidence yields null. The cycle trial compares this count with the change in since-boot counters, including when a command returns a logical failure.
 
-Protocol-v1 EEPROM routes observe volatile shadows. v1.0.0 provides no commissioning or bus-command route: there is no EEPROM programming, raw write, general-call reset or alert-response route. The runner's opt-in cycle trial restores the original cycle through the guarded settings API and verifies the stable profile, including any unmanaged offset. [Trial and restoration](testing.md#serial-acquisition-and-dry-run) · [Lifecycle and campaign contract](prompts/CLI_CONTRACT.md)
+Protocol-v1 EEPROM routes observe volatile shadows. The
+[v1.0.0 release](https://github.com/janhavelka/TMP11x/tree/v1.0.0)
+has no commissioning, raw write, general-call reset or alert-response
+route. Later [v2 builds](firmware-cli-handoff.md#reviewed-v2-applications)
+also report `library=1.0.0`. Use the exact image and its route classes
+to determine which operations are available.
+
+The runner's opt-in cycle trial restores the original cycle through the
+guarded settings API and verifies the stable profile, including any
+unmanaged offset. [Trial and restoration](testing.md#serial-acquisition-and-dry-run) · [Lifecycle and campaign contract](prompts/CLI_CONTRACT.md)
 
 ### Unverified addressed reset
 

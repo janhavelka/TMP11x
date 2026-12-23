@@ -1,14 +1,26 @@
 # Firmware CLI handoff
 
-The ESP32-S2 and ESP32-S3 basic applications use protocol 2 and share the parser, command table, job/watch scheduler and reply formatter with the native host fixture. Arduino uses Wire and USB CDC. Native IDF uses the synchronous I2C master driver and the chip-specific USB console. Default images start with a bus-silent TMP117 binding at 0x48. Other profiles enable 0x49 as a second address or bind at 0x4B. An explicit command starts sensor traffic. [Protocol](cli-protocol.md) and [board connections](board-integration.md#arduino-observation-example).
+The ESP32-S2 and ESP32-S3 observation applications use protocol 2 and
+share the parser, command table, job and watch scheduler and reply
+formatter with the native host fixture. Arduino uses Wire and native
+ESP-IDF uses the synchronous I²C master driver. Both use USB CDC on S2
+and USB Serial/JTAG on S3. Default images bind a TMP117 at `0x48`
+without bus traffic. Other profiles add `0x49` or bind at `0x4B`.
+An explicit command starts sensor traffic. See the [protocol](cli-protocol.md)
+and [board connections](board-integration.md#arduino-observation-example).
 
 ## Matching an image
 
 The [runner](cli-protocol.md#runner-protocol-selection) selects the wire
 version from the accepted image before sending the first request. The
-accepted inventory retains v1 and adds [reviewed v2 builds](#reviewed-v2-applications).
-New board builds
-and the [compiled host fixture](testing.md#run-the-compiled-cli-fixture)
+[inventory](accepted-images.json) retains the v1 records and two v2 sets.
+For S3 `address` and `bench`, match the source and both digests before
+selecting the manifest for [`4f5cd36`](#s3-timing-builds) or
+[`b62529f`](#reviewed-v2-applications). These builds share profile names
+and rates. Keep the bootloader, partition table and application together
+with their original flash set.
+
+New board builds and the [compiled host fixture](testing.md#run-the-compiled-cli-fixture)
 with `--protocol 2` support [`unique-id`](cli-observations.md#raw-unique-id-words),
 [verify-only adoption](cli-protocol.md#verify-only-adoption) and
 [witnessed power-on capture](cli-protocol.md#witnessed-power-on-capture).
@@ -664,8 +676,9 @@ SHA-256 is `945c1d895de3c2689cd91bc0aa60cf3fefe555b792d859665d235a579922fb74`.
 The application BIN SHA-256 is `de140fd39ef63183a647ed055840f63ae1f909b954e745309daa6ae8998e725d`.
 `tools/check_firmware_image.py --cli` verified the target, source stamp
 and embedded ELF digest. The inventory admits this BIN on its original
-direct 100 kHz profile with mask 8. Stage 41 can select it using the
-standard serial runner and a directly verified grant. [Stage 40 physical record](reports/prompt_40.md#physical-session-2026-12-05)
+direct 100 kHz profile with mask 8. The command below records the old
+build. Use the [current board guide](board-integration.md#native-esp-idf-observation-example)
+for a new build and match the resulting image to its own receipt. [Stage 40 physical record](reports/prompt_40.md#physical-session-2026-12-05)
 
 ```powershell
 $out = Join-Path $PWD 'build/p40/basic-esp32s3-4b'
@@ -869,9 +882,11 @@ map and source stamp. [Stage 67 report](https://github.com/janhavelka/TMP11x/blo
 
 The push run for `d104df5c18831a90094e581f376ba1ff88ac5a18` added the native IDF S3
 `address` and `bench` profiles for direct 0x4B heads. Its seven S3 receipts were
-imported with the checker. A CI IDF artifact holds the application only; flash it at
-0x10000 with the ESP-IDF 5.5.5 bootloader at 0x0 and the default partition table at
-0x8000 from a local build of the same example, such as the stage 40 build.
+imported with the checker. That run's IDF artifacts contained only the
+application at `0x10000`. The historical layout called for an ESP-IDF 5.5.5
+bootloader at `0x0` and a default partition table at `0x8000` from a local
+build of the same example, such as the stage 40 build. Current S3 fixture
+images have [complete flash sets](#matching-an-image).
 
 | Hosted profile | Bus | Mask | ELF SHA-256 | BIN SHA-256 |
 | --- | --- | --- | --- | --- |

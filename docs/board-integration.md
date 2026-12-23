@@ -496,14 +496,23 @@ one pointer and one read, even when the SDK cannot identify the failed phase.
 Compare counts within the printed boot session while saturation is clear.
 
 Build from the checkout root with ESP-IDF v5.5.5. On the managed Windows
-installation this builds the S3 image. Substitute `esp32s2` in both paths and
-the target argument for S2, or select `examples/esp_idf/minimal` and a fresh
+installation this builds the basic S3 image. For S2, replace `esp32s3`
+in the output directory and target argument. Alternatively select
+`examples/esp_idf/minimal` and a fresh
 output directory for the component-only consumer.
 
 ```powershell
-$out = Join-Path $PWD 'build/p35/basic-esp32s3'
+$out = Join-Path $PWD 'build/idf/basic-esp32s3'
 C:/esp/idf.cmd 5.5.5 -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 build
 ```
+
+For a local S3 [timing build](firmware-cli-handoff.md#s3-timing-builds),
+use a fresh output directory and set `-D TMP11X_ADDRESS=0x4B` and
+`-D TMP11X_CLI_PROFILE=address` at 100 kHz. For 400 kHz use
+`-D TMP11X_CLI_PROFILE=bench -D TMP11X_SCL_HZ=400000` with the same
+address. The profile selects the linker script and SDK defaults.
+Changing only the bus frequency leaves the basic build settings in place.
+Local builds need their own receipts and qualification.
 
 Default SCL is 100 kHz. Set `TMP11X_SCL_HZ` to an integer frequency in Hz.
 The sensor supports 1–400 kHz. The S2 example uses
@@ -628,8 +637,20 @@ Both units restored the baseline in each endurance iteration. A separate
 [interrupted COM18 run](hil/2026-12-10-likal-coils-com18/README.md#reset-command-defect)
 still requires live restoration verification.
 
-The other five BOM selections, physical ALERT level, P4 hardware, hard
-adapter time bounds and controller quiescence after faults remain unqualified.
+On COM3, both stacks passed [warm adoption and pointer-free TEMP
+receive](hil/2026-12-22-likal-coils-u2-com3/README.md#results).
+The [addressed reset trials](hil/2026-12-22-likal-coils-u2-com3/stress.md#addressed-resets)
+verified comparator mismatch detection, recovery and restoration at both
+rates. Only Arduino at 400 kHz exercised `reset-unverified`. That trial
+confirmed acknowledgement. A separate read-only check after controller
+restart matched the original live settings. Neither result establishes
+the stored defaults or the time needed to reload them.
+
+After an [initial cadence failure](hil/2026-12-22-likal-coils-u2-com3/stress.md#first-long-watch),
+the independent [12-hour watch](hil/2026-12-23-likal-coils-u2-com3/README.md)
+returned 432,001 successful TEMP reads on Arduino at 400 kHz. A TEMP
+watch can repeat the last conversion.
+
 The [December 21 captures](hil/2026-12-21-likal-coils-u2-com3/README.md)
 and [COM3 v2 trials](hil/2026-12-22-likal-coils-u2-com3/README.md)
 exercised the firmware trace. Their timing results remain inconclusive.
@@ -637,12 +658,15 @@ On the [December 23 timing builds](hil/2026-12-23-likal-coils-u2-com3/timing.md)
 both stacks at 100 and 400 kHz passed the 5 ms diagnostic sweep on both
 tested profiles. Faster polling sometimes left too few READY indications
 for the timing model. For regular use, schedule a bounded fresh read
-using the readiness hint. Both stacks
-passed warm adoption, pointer-free TEMP receive and the [comparator
-reset trial](hil/2026-12-22-likal-coils-u2-com3/stress.md#addressed-resets)
-on COM3. After an initial cadence failure, the [12-hour watch](hil/2026-12-23-likal-coils-u2-com3/README.md)
-passed on Arduino at 400 kHz. A TEMP watch can repeat the last conversion.
-EEPROM programming, scratch writes and bus-wide operations remain unqualified.
+using the readiness hint.
+
+The [unperformed COM3 cases](hil/2026-12-22-likal-coils-u2-com3/stress.md#unperformed-cases)
+include trigger-only operation, witnessed power-on image capture,
+EEPROM programming, scratch writes and bus-wide operations. The
+continuous baseline supplied no independent shutdown witness, and an
+MCU restart left the sensor powered. The other five BOM selections,
+physical ALERT level, P4 hardware, hard adapter time bounds and
+controller quiescence after faults remain unqualified.
 
 For a board accuracy claim, identify the exact ordering code and package,
 pad attachment, supply, averaging and cadence from the tables above. Record

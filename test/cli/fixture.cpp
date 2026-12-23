@@ -29,6 +29,28 @@
 
 namespace {
 
+int usage() {
+#if TMP11X_CLI_PROGRAM_RESET
+  constexpr auto options = "--protocol 2 --clock fixed --program-mask MASK --segment-action general-call-reset "
+                           "--participants 75 --exclusive 1 [--first-use 1] [--reset-pair 1]";
+#elif TMP11X_CLI_DIRECT_PROGRAM
+  constexpr auto options = "--protocol 2 --clock fixed --program-mask MASK [--first-use 1] [--bench 1]";
+#elif TMP11X_CLI_PROGRAM
+  constexpr auto options = "--protocol 2 --program-mask MASK [--program-pair 1] [--session N]";
+#elif TMP11X_CLI_SEGMENT
+  constexpr auto options = "--protocol 2 --segment-action general-call-reset|alert-response [--session N]";
+#elif TMP11X_CLI_SCRATCH
+  constexpr auto options = "--protocol 2 --scratch-word N [--session N]";
+#else
+  constexpr auto options = "[--session N] [--protocol 1|2] [--boot-default 1] [--retained-temp 1] "
+                           "[--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] "
+                           "[--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] "
+                           "[--reset-image defaults] [--absent 1]";
+#endif
+  std::fprintf(stderr, "Fixture options: %s [--model MODEL]\n", options);
+  return 2;
+}
+
 template<class T>
 bool positiveDecimal(std::string_view text, T& value) {
   const auto end = text.data() + text.size();
@@ -196,86 +218,80 @@ int main(int argc, char** argv) {
   unsigned scratchWord = 0;
 #endif
   for (int i = 1; i < argc; i += 2) {
-    const std::string_view key = argv[i];
+    if (i + 1 >= argc) return usage();
+    const std::string_view key = argv[i], value = argv[i + 1];
 #if TMP11X_CLI_PROGRAM
-    if (key == "--program-mask" && !programMask && i + 1 < argc && positiveDecimal(argv[i + 1], programMask)) continue;
+    if (key == "--program-mask" && !programMask && positiveDecimal(value, programMask)) continue;
 #if TMP11X_CLI_DIRECT_PROGRAM
 #if TMP11X_CLI_PROGRAM_RESET
-    if (i + 1 >= argc) return 2;
-    const std::string_view value = argv[i + 1];
     if (key == "--segment-action" && !reset && value == "general-call-reset") { reset = true; continue; }
     if (key == "--participants" && !listed && value == tmp11x_cli::participants) { listed = true; continue; }
     if (key == "--exclusive" && !exclusive && value == "1") { exclusive = true; continue; }
     if (key == "--reset-pair" && !pair && value == "1") { pair = true; continue; }
 #endif
-    if (i + 1 < argc && std::string_view(argv[i + 1]) == "1") {
+    if (value == "1") {
       if (key == "--first-use" && !firstUse) { firstUse = true; continue; }
       if (key == "--bench" && !bench) { bench = true; continue; }
     }
 #endif
-    if (TMP11X_CLI_PROGRAM_FIXTURE && key == "--program-pair" && !pair && i + 1 < argc &&
-        std::string_view(argv[i + 1]) == "1") {
+    if (TMP11X_CLI_PROGRAM_FIXTURE && key == "--program-pair" && !pair && value == "1") {
       pair = true;
       continue;
     }
 #elif TMP11X_CLI_SEGMENT
-    if (key == "--segment-action" && segmentAction.empty() && i + 1 < argc) {
-      segmentAction = argv[i + 1];
-      if (segmentAction != "general-call-reset" && segmentAction != "alert-response") return 2;
+    if (key == "--segment-action" && segmentAction.empty()) {
+      segmentAction = value;
+      if (segmentAction != "general-call-reset" && segmentAction != "alert-response") return usage();
       continue;
     }
 #elif TMP11X_CLI_SCRATCH
-    if (key == "--scratch-word" && !scratchWord && i + 1 < argc && positiveDecimal(argv[i + 1], scratchWord)) continue;
+    if (key == "--scratch-word" && !scratchWord && positiveDecimal(value, scratchWord)) continue;
 #endif
-    if (key == "--protocol" && protocol.empty() && i + 1 < argc) {
-      protocol = argv[i + 1];
+    if (key == "--protocol" && protocol.empty()) {
+      protocol = value;
       if (protocol == "1" || protocol == "2") continue;
     }
-    if (key == "--boot-default" && !bootDefault && i + 1 < argc && std::string_view(argv[i + 1]) == "1") {
+    if (key == "--boot-default" && !bootDefault && value == "1") {
       bootDefault = true;
       continue;
     }
-    if ((key == "--image-revision" || key == "--image-elf") && i + 1 < argc) {
+    if (key == "--image-revision" || key == "--image-elf") {
       if (key == "--image-revision") imageRevision = argv[i + 1];
       else imageElf = argv[i + 1];
       continue;
     }
-    if (key == "--clock" && i + 1 < argc && std::string_view(argv[i + 1]) == "fixed") {
+    if (key == "--clock" && value == "fixed") {
       live = false;
       continue;
     }
-    if (key == "--stimulus" && i + 1 < argc &&
-        (std::string_view(argv[i + 1]) == "continuous" || std::string_view(argv[i + 1]) == "shutdown")) {
-      stimulus = argv[i + 1];
+    if (key == "--stimulus" && (value == "continuous" || value == "shutdown")) {
+      stimulus = value;
       continue;
     }
-    if (i + 1 >= argc ||
-        !((key == "--session" && positiveDecimal(argv[i + 1], session)) ||
-          (key == "--retained-temp" && std::string_view(argv[i + 1]) == "1" && (retainedTemp = true)) ||
-          (key == "--short-at" && positiveDecimal(argv[i + 1], shortAt)) ||
-          (key == "--absent" && positiveDecimal(argv[i + 1], absent)) ||
-          (key == "--stimulus-period-us" && positiveDecimal(argv[i + 1], periodUs)) ||
-          (key == "--profile" && std::string_view(argv[i + 1]) == "closure" && (closureProfile = true)) ||
-          (key == "--reset-image" && std::string_view(argv[i + 1]) == "defaults" && (defaultsOnReset = true)) ||
-          (key == "--model" && selectModel(argv[i + 1], model)))) {
-      std::fputs("usage: tmp11x_cli_fixture [--session N] [--protocol 1|2] [--model MODEL] [--boot-default 1] [--retained-temp 1] [--short-at READ_NUMBER] [--clock fixed] [--stimulus continuous|shutdown] [--stimulus-period-us US] [--profile closure --image-revision SHA --image-elf SHA256] [--reset-image defaults] [--absent 1]\n", stderr);
-      return 2;
-    }
+    if (key == "--session" && positiveDecimal(value, session)) continue;
+    if (key == "--short-at" && positiveDecimal(value, shortAt)) continue;
+    if (key == "--absent" && positiveDecimal(value, absent)) continue;
+    if (key == "--stimulus-period-us" && positiveDecimal(value, periodUs)) continue;
+    if (key == "--model" && selectModel(value, model)) continue;
+    if (key == "--retained-temp" && value == "1") retainedTemp = true;
+    else if (key == "--profile" && value == "closure") closureProfile = true;
+    else if (key == "--reset-image" && value == "defaults") defaultsOnReset = true;
+    else return usage();
   }
-  if (retainedTemp && protocol != "2") return 2;
-  if (bootDefault && (protocol != "2" || TMP11X_CLI_PROGRAM || TMP11X_CLI_HAS_SEGMENT)) return 2;
+  if (retainedTemp && protocol != "2") return usage();
+  if (bootDefault && (protocol != "2" || TMP11X_CLI_PROGRAM || TMP11X_CLI_HAS_SEGMENT)) return usage();
 #if TMP11X_CLI_PROGRAM
-  if (protocol != "2" || retainedTemp || closureProfile || !programMask || !stimulus.empty() || defaultsOnReset) return 2;
+  if (protocol != "2" || retainedTemp || closureProfile || !programMask || !stimulus.empty() || defaultsOnReset) return usage();
 #elif TMP11X_CLI_SEGMENT
   if (protocol != "2" || segmentAction.empty() || retainedTemp || closureProfile || !stimulus.empty() ||
-      defaultsOnReset || absent || shortAt) return 2;
+      defaultsOnReset || absent || shortAt) return usage();
 #elif TMP11X_CLI_SCRATCH
-  if (protocol != "2" || retainedTemp || closureProfile || !scratchWord) return 2;
+  if (protocol != "2" || retainedTemp || closureProfile || !scratchWord) return usage();
 #endif
 #if TMP11X_CLI_DIRECT_PROGRAM
-  if (session || live || absent) return 2;
+  if (session || live || absent) return usage();
 #if TMP11X_CLI_PROGRAM_RESET
-  if (bench || !reset || !listed || !exclusive) return 2;
+  if (bench || !reset || !listed || !exclusive) return usage();
 #endif
 #ifdef _WIN32
   // Only the pipe branch of receive() can avoid a blocking CRT console read.

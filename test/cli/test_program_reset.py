@@ -11,6 +11,14 @@ from hil_tmp11x_protocol import ReplyDecoder
 
 
 def main(executable, *others):
+    direct, program, segment, scratch, ordinary = others
+    for binary, required in ((executable, b"--participants"), (direct, b"--program-mask"),
+                             (program, b"--program-mask"), (segment, b"--segment-action"),
+                             (scratch, b"--scratch-word"), (ordinary, b"--retained-temp")):
+        bad = subprocess.run([binary, "--unknown", "1"], input=b"", capture_output=True, timeout=5)
+        assert bad.returncode == 2 and not bad.stdout and required in bad.stderr, binary
+        if binary in (executable, direct):
+            assert b"--session" not in bad.stderr and b"--protocol 2" in bad.stderr
     for other in others:
         binary = Path(other).read_bytes()
         for marker in (b"program-reset", b"witnessed-general-call"):

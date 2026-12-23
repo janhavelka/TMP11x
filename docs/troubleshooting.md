@@ -63,7 +63,16 @@ boundary, use `readOneShotBlocking()` or the managed one-shot job.
 
 `read` observes stored TEMP. The same code can result from several consecutive conversions. TEMP reads acknowledge DATA_READY. CONFIG reads also acknowledge HIGH and LOW in alert mode. A short transfer can consume evidence even when no complete word reaches the application. Check the retained alert and sample snapshots before issuing another live diagnostic. An initial `0x8000` needs conversion evidence before it can be interpreted as a fresh measurement.
 
-For continuous acquisition, initialize a continuous profile, then use `read --fresh` or the public `tryReadFresh()`. On `MEASUREMENT_NOT_READY`, allow another conversion block and service the sensor from its single owner. In shutdown, request an explicit one-shot. Give the operation time for its guarded shutdown baseline, trigger, averaging block and readback. A timeout can leave the trigger's hardware effect pending. Inspect the result before starting another operation.
+In verified continuous mode, `read --fresh` or `tryReadFresh()` checks
+once. After a TEMP read, the [native caller](https://github.com/janhavelka/TMP11x/blob/main/docs/usage.md#pace-a-continuous-read)
+waits a nominal period and spaces further attempts by 5 ms, only on
+`MEASUREMENT_NOT_READY`. Include time for another block and bus transfers
+in the deadline. If the deadline expires, check the selected CONV and AVG,
+other readers and the clock. A shorter interval can still miss READY.
+
+In shutdown, request an explicit one-shot. Allow time for the guarded
+shutdown baseline, trigger, averaging and readback. A timeout can leave
+a conversion active. Inspect the result before starting another operation.
 
 ## A settings change fails
 

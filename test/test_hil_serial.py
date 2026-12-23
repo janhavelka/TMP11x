@@ -1029,6 +1029,21 @@ class SerialTests(SerialSetup):
             with self.assertRaises(ValueError):
                 hil.restoration.verify_witness(archive, sha, {**record, **changed})
 
+    def test_restore_dry_run_lists_real_preflight_commands(self):
+        prefix = ["version (bootstrap)", "bus", "identity",
+                  "version", "bus", "xfer", "identity", "xfer",
+                  "dump", "settings", "health", "xfer"]
+        base = ["dry-run", "--protocol", "2", "--model", "TMP117", "--address", "0x4B",
+                "--restore-baseline", "a" * 64]
+        with patch.object(hil, "open_port") as opened:
+            for extra in ([], ["--restore-witness", "b" * 64]):
+                with contextlib.redirect_stdout(io.StringIO()) as out:
+                    self.assertEqual(hil.main(base + extra), 0)
+                plan = json.loads(out.getvalue())
+                self.assertEqual(plan["commands"], prefix)
+                self.assertEqual(plan["physical"], "NOT RUN")
+            opened.assert_not_called()
+
     def test_explicit_restoration_publishes_close_next_to_held_preimage(self):
         baseline = {"hardware": {}, "desired": {}, "initialized": 0, "trust": "UNKNOWN"}
         unit = {name: getattr(self.args, name) for name in hil.restoration.UNIT_FIELDS}
@@ -1508,7 +1523,8 @@ class SerialTests(SerialSetup):
     def test_live_bus_rate_mismatch_stops_at_admission(self):
         # The firmware reports 100 kHz; the run declared and admitted the 400 kHz image.
         port, summary, run = self.observation_replay(bus_hz=400000, poll_ready=True)
-        with patch.object(hil.secrets, "randbelow", return_value=54),                 self.assertRaisesRegex(hil.ProtocolError, "declared bus speed"):
+        with patch.object(hil.secrets, "randbelow", return_value=54), \
+                self.assertRaisesRegex(hil.ProtocolError, "declared bus speed"):
             asyncio.run(run)
         self.assertEqual([row.split()[3] for row in port.frames.splitlines()], [b"version", b"bus"])
 
@@ -1516,7 +1532,9 @@ class SerialTests(SerialSetup):
         def withdrawn():
             raise hil.Blocked("original fixture authorization changed during this session")
         _, summary, run = self.observation_replay(poll_ready=True, verify_scope=withdrawn)
-        with patch.object(hil.secrets, "randbelow", return_value=54),                 patch("hil_tmp11x_runner.ObservationSession.run_polling_campaign") as polling,                 self.assertRaisesRegex(hil.Blocked, "changed during this session"):
+        with patch.object(hil.secrets, "randbelow", return_value=54), \
+                patch("hil_tmp11x_runner.ObservationSession.run_polling_campaign") as polling, \
+                self.assertRaisesRegex(hil.Blocked, "changed during this session"):
             asyncio.run(run)
         polling.assert_not_called()
         self.assertEqual(summary["suites"], {"observe": "PASS"})

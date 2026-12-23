@@ -43,7 +43,8 @@ for model counts, [public paths](#public-operations-and-dispatch),
   operations use [separate S3 profiles](firmware-cli-handoff.md#protocol-2-receipts).
   P4 denotes the native shared-bus consumer. The [accepted inventory](accepted-images.json)
   retains all v1 records and selects 25 [hosted v2 links](firmware-cli-handoff.md#reviewed-v2-applications)
-  from `b62529f`. A link alone cannot authorize hardware access.
+  from `b62529f` plus four [timing builds](firmware-cli-handoff.md#s3-timing-builds)
+  from `4f5cd36`. A link alone cannot authorize hardware access.
 - **Physical evidence.** The [read-only session](reports/prompt_40.md#per-model-rows)
   and [Arduino](hil/2026-12-08-likal-coils-u2-com3/README.md) and
   [ESP-IDF](hil/2026-12-09-likal-coils-u2-com3/README.md) volatile trials
@@ -51,6 +52,10 @@ for model counts, [public paths](#public-operations-and-dispatch),
   exact part is unknown. See [fixture limits](board-integration.md#fixture-evidence)
   for inconclusive timing, the open restoration check and untested hardware.
   The [COM3 v2](hil/2026-12-22-likal-coils-u2-com3/README.md) runs add warm adoption and retained TEMP.
+  The [12-hour watch](hil/2026-12-23-likal-coils-u2-com3/README.md)
+  checked stored TEMP reads. The [timing retest](hil/2026-12-23-likal-coils-u2-com3/timing.md)
+  checked READY cadence on separate images. All 5 ms sweep repetitions
+  resolved. Across all intervals, 18 of 204 traces had no feasible fit.
   No physical result here qualifies another model or accuracy grade.
 
 ### Driver and runner evidence
@@ -505,8 +510,11 @@ profile selects 4A. Both board entry points start as TMP117. Changing
 `--model` alone cannot rebind the board. The default runner checks the
 existing selection. [Explicit binding](testing.md#serial-acquisition-and-dry-run)
 on a fresh v2 boot checks zero transfers before and after the change.
-The inventory retains 48 v1 observe/volatile rows and four with trace
-and adds 25 reviewed v2 applications. Physical access still needs the
+The [inventory](accepted-images.json) retains 48 v1 observation and
+volatile profiles and four v1 trace builds. Its 29 v2 entries include
+the [four S3 timing builds](firmware-cli-handoff.md#s3-timing-builds).
+Match the source and hashes even when the profile name is the same.
+Physical access still needs the
 conditions above. Run the [finite recipes](testing.md#offline-chip-recipes)
 in separate fixture processes. For the six-model cases use
 `hil_runner_exercise_TMP116`, `hil_runner_exercise_TMP116N`,
