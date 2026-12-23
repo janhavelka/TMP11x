@@ -435,6 +435,7 @@ void Cli::completeLine() {
   request_ = id;
   nextRow_ = 0;
   command_ = "null";
+  const bool hadTrace = trace_.token != 0;
   reply_.reset();
   reply_.status = TMP11x::Status::Error(TMP11x::Err::INVALID_PARAM, "Unknown command or invalid arguments");
   for (const auto& route : routes) {
@@ -547,6 +548,9 @@ void Cli::completeLine() {
 #endif
   responseIdentity_ = device_.identityInfo();
   nextRecord();
+  // Commit a new trace when its admission record is ready. Formatting
+  // can consume much of slot zero. Transmission still shares the deadline.
+  if (!hadTrace && trace_.token) trace_.origin = platform_.nowUs(platform_.user);
 }
 
 void Cli::nextRecord() {

@@ -214,7 +214,10 @@ extern "C" void app_main() {
   }
   static tmp11x_cli::Cli cli(sensor, platform);
   tmp11x_cli::CliConsole console;
-  while (console.turn(cli, usb)) {
+  // The S3 has a 512-byte TX ring. Pacing every 64-byte packet by a
+  // tick leaves too few CONFIG polls to bracket single conversions.
+  constexpr unsigned packets = chip == demo::timing::Chip::s3 ? 4 : 1;
+  while (console.turn<packets>(cli, usb)) {
     const auto wait = cli.traceWaitUs();
     if (!wait) vTaskDelay(1);
     else if (*wait) {

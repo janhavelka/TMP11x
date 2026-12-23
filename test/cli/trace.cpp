@@ -12,6 +12,42 @@ void checkStatus(Harness& h, const std::string& command, const char* status) {
   }
 }
 
+void admissionClock() {
+  struct Clock {
+    tmp11x_cli::Cli* cli{};
+    unsigned calls{};
+    std::uint32_t now{};
+  } clock;
+  Harness h(Model::TMP117, [&](Fixture& f) {
+    auto platform = f.platform(37);
+    platform.user = &clock;
+    platform.counters = nullptr;
+    platform.nowUs = [](void* user) {
+      auto& c = *static_cast<Clock*>(user);
+      if (!c.calls++) CHECK(c.cli && c.cli->pending());
+      return c.now;
+    };
+    return platform;
+  });
+  clock.cli = &h.cli;
+  const auto frame = request(++h.next, "trace-ready 3 1000 5000");
+  CHECK(h.cli.feed(reinterpret_cast<const std::uint8_t*>(frame.data()), frame.size()) == frame.size());
+  CHECK(clock.calls == 1 && h.f.counts.reads == 0);
+  clock.now = 200;
+  h.cli.service();
+  CHECK(h.f.counts.reads == 1 && h.cli.traceWaitUs() == 800);
+  h.drain();
+  // A bootstrap can reuse the trace request ID but cannot restart its clock.
+  clock.now = 400;
+  h.send(request(1, "version", 0));
+  CHECK(h.cli.traceWaitUs() == 600);
+  clock.now = 5000;
+  h.cli.service();
+  CHECK(h.f.counts.reads == 1);
+  const auto result = h.run("trace-page 1 0");
+  CHECK(field(result, "capture_status", "OPERATION_TIMEOUT") && field(result, "start_us", "200"));
+}
+
 void completeTrace(Model model) {
   Harness h(model);
   h.f.tick = 0;
@@ -179,6 +215,7 @@ void coincidentSetAndWideFields(Model model) {
 }  // namespace
 
 int main() {
+  admissionClock();
   for (auto model : {Model::TMP116, Model::TMP116N, Model::TMP117, Model::TMP117M, Model::TMP117N, Model::TMP119}) {
     completeTrace(model);
     contentionAndStop(model);

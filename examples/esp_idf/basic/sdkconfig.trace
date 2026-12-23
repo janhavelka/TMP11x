@@ -1,0 +1,4 @@
+# Keep the CLI and adapter work within the sub-millisecond trace slots.
+CONFIG_COMPILER_OPTIMIZATION_SIZE=y
+CONFIG_ESP_DEFAULT_CPU_FREQ_MHZ_240=y
+CONFIG_ESP32S3_INSTRUCTION_CACHE_32KB=y

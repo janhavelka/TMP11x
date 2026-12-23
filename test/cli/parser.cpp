@@ -64,6 +64,46 @@ void framingFailures() {
   CHECK(field(h.drain(), "type", "error") && h.f.counts.reads == 1);
 }
 
+void boundedConsoleOutput() {
+  struct Port {
+    std::string input, output;
+    std::size_t room = 64, calls = 0;
+    std::size_t readBytes(std::uint8_t* bytes, std::size_t count) {
+      count = input.copy(reinterpret_cast<char*>(bytes), count);
+      input.erase(0, count);
+      return count;
+    }
+    std::size_t writeBytes(const char* bytes, std::size_t count) {
+      CHECK(count <= 64);
+      ++calls;
+      if (room > 64) return SIZE_MAX;
+      const auto n = std::min(room, count);
+      output.append(bytes, n);
+      return n;
+    }
+  } port;
+  Harness h, reference;
+  tmp11x_cli::CliConsole console;
+  port.input = request(1, "config");
+  CHECK(console.turn<4>(h.cli, port));
+  CHECK(port.calls == 4 && port.output.size() == 256 && h.cli.pending());
+  port.room = 0;
+  CHECK(console.turn<4>(h.cli, port) && port.calls == 5 && port.output.size() == 256);
+  port.room = 7;
+  CHECK(console.turn<4>(h.cli, port) && port.calls == 6 && port.output.size() == 263);
+  port.room = 64;
+  CHECK(console.turn<4>(h.cli, port) && !h.cli.pending());
+  CHECK(port.output == reference.run("config") && h.f.counts.reads == 1);
+
+  // Keep the first trace poll and a single packet on the admission turn.
+  port.input = request(2, "trace-ready 5 1000 8000");
+  port.calls = 0;
+  CHECK(console.turn<4>(h.cli, port) && port.calls == 1 && h.f.counts.reads == 2);
+  port.room = SIZE_MAX;
+  CHECK(!console.turn<4>(h.cli, port) && !console.turn<4>(h.cli, port));
+  CHECK(port.calls == 2 && h.f.counts.dataWrites == 0);
+}
+
 void stalledConsoleKeepsMalformedSuffix() {
   Harness h;
   const auto help = request(1, "help");
@@ -439,6 +479,7 @@ void sessionBootstrap() {
 int main() {
   fragmentationAndBackpressure();
   framingFailures();
+  boundedConsoleOutput();
   stalledConsoleKeepsMalformedSuffix();
   saturatedUsbQueueRetiresStream();
   exactCapacity();

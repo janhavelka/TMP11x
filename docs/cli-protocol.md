@@ -780,8 +780,11 @@ deadline. Admission takes no bus action. Its request number becomes
 `trace_req` within this boot. The capture can progress before that reply
 drains.
 
-The first slot starts at admission. Slot `k` starts at elapsed
-`k * INTERVAL_US`. On each due owner turn, firmware services the current
+The first slot starts at admission, when the complete admission reply
+is ready to send. Transmission shares the running deadline. A stalled
+writer or another request cannot reset that clock. Earlier firmware
+through `b62529f` also charged reply formatting to slot zero.
+Slot `k` starts at elapsed `k * INTERVAL_US`. On each due owner turn, firmware services the current
 slot once and counts skipped slots. A start after the current slot boundary
 increments `late_starts`. Relative unsigned microsecond differences survive
 clock wrap within the bounded acquisition. Dispatch stops at

@@ -1692,8 +1692,13 @@ count aliases, missed indications and schedule-quality limits. A 13.2 ms
 per-conversion estimate gives different verdicts on TMP116 and TMP117.
 The [wire contract](cli-protocol.md#firmware-timed-ready-trace) describes the
 read-to-clear effects, session clock, window selection and page validation.
-These suites are host-fixture evidence. The firmware trace has not yet run
-on hardware.
+These suites are host-fixture evidence. See [December 21](hil/2026-12-21-likal-coils-u2-com3/README.md)
+and [December 22](hil/2026-12-22-likal-coils-u2-com3/stress.md#timing-results)
+for COM3 measurements. The read-duration ceiling applies to every poll,
+including poll zero. Only the period fit discards the first READY.
+At CONV 0 and AVG 1 the fit also requires maximum separation plus two
+clock quanta strictly below 9,750 µs. A 10 ms sweep can characterize
+spacing, but cannot resolve that cadence under this rule.
 
 Use the same model, address, bus, target, firmware revision, ELF digest,
 request timeout and trace options in the dry run and the acquisition. This

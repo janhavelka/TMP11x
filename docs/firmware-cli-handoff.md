@@ -62,6 +62,24 @@ the exclusive PROGRAM console have separate receive paths.
 
 Both USB paths retain the suffix of partially accepted input and output and service cooperative jobs while output stalls. A successful endpoint write counts bytes queued locally. Sequence, checksum and terminal record checks detect missing or damaged replies on the host. The hardware-specific USB read APIs expose byte counts. Upstream endpoint loss visibility and electrical timing require fixture evidence.
 
+## S3 timing builds
+
+The S3 native IDF observation owner can drain up to four 64-byte USB
+packets after one service step. It yields on short or stalled writes
+and uses one packet during trace acquisition. This reduces the tick
+waits per CONFIG reply while keeping the same transfer budget and
+retaining partial replies. S2 and PROGRAM keep their previous policies.
+
+Both S3 `address` and `bench` builds use the [trace linker script](../examples/esp32/trace-iram.ld)
+to place the I²C master, HAL and selected diagnostic code in instruction
+RAM. Check the linked map and application segments for `.iram0.trace`
+between the vectors and regular instruction RAM code. This uses shared
+internal memory. Some code still runs from flash. Native IDF also uses
+[fixture settings](../examples/esp_idf/basic/sdkconfig.trace) for 240 MHz,
+32 KiB instruction cache and size optimization. Use a fresh build directory
+when changing profiles. No warm-up transfer is added. Every poll still
+measures the complete diagnostic read against the original limits.
+
 ## Reviewed v2 applications
 
 Start with the [offline recipes](testing.md#offline-chip-recipes).

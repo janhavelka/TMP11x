@@ -17,6 +17,11 @@ idf_component_register(SRCS "main.cpp" "${cli_dir}/Tmp11xCli.cpp"
                 vfs esp_vfs_console esp_partition spi_flash hal)
 
 option(TMP11X_SECOND_SENSOR "Allow a second TMP117 at address 0x49" OFF)
+if(CONFIG_IDF_TARGET_ESP32S3 AND TMP11X_CLI_PROFILE MATCHES "^(address|bench)$")
+  set(trace_script "${library_root}/examples/esp32/trace-iram.ld")
+  target_link_options(${COMPONENT_LIB} INTERFACE "LINKER:-T,${trace_script}")
+  set_property(TARGET ${COMPONENT_LIB} APPEND PROPERTY INTERFACE_LINK_DEPENDS "${trace_script}")
+endif()
 if(NOT TMP11X_CLI_PROFILE MATCHES "^(basic|two-address|address|bench|retained|dedicated|broadcast|ara|program|program-reset)$")
   message(FATAL_ERROR "Unknown TMP11X_CLI_PROFILE for the observation app")
 endif()

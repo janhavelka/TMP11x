@@ -29,7 +29,6 @@ Status Cli::startTrace(std::uint32_t polls, std::uint32_t interval, std::uint32_
   trace_.windowStride = std::max<std::uint32_t>(8, 1 + (polls - 1) / 4);
   trace_.outcome = Err::IN_PROGRESS;
   if (platform_.counters) trace_.before = platform_.counters(platform_.user);
-  trace_.origin = platform_.nowUs(platform_.user);
   reply_.terminal.number("trace_req", request_);
   reply_.terminal.add("capture_status", errorName(trace_.outcome));
   reply_.terminal.number("route_may_clear", command::dataReady | command::highFlag | command::lowFlag);

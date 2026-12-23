@@ -20,8 +20,9 @@ class CliConsole {
   /// Zero progress is normal backpressure. A count beyond the offered
   /// packet (including SIZE_MAX on transport failure) retires this stream.
   /// On false, stop servicing this session and retain any pending history.
-  template<class Port>
+  template<unsigned packets = 1, class Port>
   bool turn(Cli& cli, Port& port) {
+    static_assert(packets >= 1 && packets <= 4);
     if (failed_) return false;
     if (offset_ == size_ && !cli.pending()) {
       size_ = port.readBytes(input_, sizeof(input_));
@@ -34,12 +35,20 @@ class CliConsole {
     offset_ += cli.feed(input_ + offset_, size_ - offset_);
     cli.service();
     struct Sink { Port& port; bool& failed; } sink{port, failed_};
-    cli.drain(&sink, [](void* user, const std::uint8_t* bytes, std::size_t count) {
+    auto write = [](void* user, const std::uint8_t* bytes, std::size_t count) {
       auto& out = *static_cast<Sink*>(user);
       const std::size_t n = out.port.writeBytes(reinterpret_cast<const char*>(bytes), count);
       out.failed = n > count;
       return out.failed ? std::size_t{0} : n;
-    });
+    };
+    // Let a tick-paced USB owner fill more of its TX ring without adding
+    // service steps. Yield on a short packet, backpressure or a live trace.
+    for (unsigned i = 0; i < packets; ++i) {
+      if (cli.drain(&sink, write) < 64 || !cli.pending()) break;
+      if constexpr (packets > 1) {
+        if (cli.traceWaitUs()) break;
+      }
+    }
     return !failed_;
   }
 

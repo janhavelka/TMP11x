@@ -6,6 +6,11 @@ from pathlib import Path
 Import("env")  # PlatformIO/SCons build environment.
 
 root = Path(env.subst("$PROJECT_DIR"))
+timing_profiles = {"-DTMP11X_CLI_PROFILE=address", "-DTMP11X_CLI_PROFILE=bench"}
+if env.subst("$PIOENV") == "esp32s3fixture" and timing_profiles.intersection(env.subst("$SRC_BUILD_FLAGS").split()):
+    env.Append(LINKFLAGS=["-Wl,-T,examples/esp32/trace-iram.ld"])
+    env.Depends("$BUILD_DIR/firmware.elf", "$PROJECT_DIR/examples/esp32/trace-iram.ld")
+
 try:
     def git(*args):
         return subprocess.check_output(
