@@ -1,0 +1,19 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261222-stress\\2026-12-22-likal-coils-u2-com3\\170952-90aa3d8c157f",
+  "artifact_location": ".",
+  "external": {
+    "trace-avg-1.json": {
+      "bytes": 174321,
+      "sha256": "2da695af38def0e4140a4840756790a4185933bcbb6832335e4d800ab8a456ef"
+    },
+    "transcript.jsonl": {
+      "bytes": 340693,
+      "sha256": "238783840d7a4ea70c9a1b24b2a4be491b707b6686f193da72693af6b511ebb0"
+    }
+  },
+  "sha256": {
+    "baseline-avg.json": "cec09b03c3a8b84ad8f52bf66be77cec84b1777e4aea911b70f4adc84aec7217",
+    "restoration.json": "b3c57f26f88e4c0db93f4e7a75f0be8a3b7d86d5aa349d4ef77995123f49ff47",
+    "summary.json": "48ab3411c357649916c1dbd75af62b13f3a032aa587182f06ccf1a6d2f3d61fb"
+  }
+}

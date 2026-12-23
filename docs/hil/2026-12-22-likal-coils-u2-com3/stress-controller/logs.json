@@ -1,0 +1,249 @@
+{
+  "location": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261222-stress\\controller-logs",
+  "originals": {
+    "backup.log": {
+      "sha256": "d8ae167300a8255707faa24bc8bff4be14bed305cf11956193007e579b440947",
+      "bytes": 28386
+    },
+    "identify.log": {
+      "sha256": "a606793ab89a78e3333c3c11cd0588542a596aaf45bee8d576274dd2d99b92ea",
+      "bytes": 497
+    },
+    "long-bootafterissue-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na100-boot0-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na100-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na100-boot2-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na100-boot3-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na100-boot4-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na100-boot5-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na100-flash.json": {
+      "sha256": "096fc9cbbca705f913fc395f254f9a030e8f350d9a2231f75024e96877fd41ef",
+      "bytes": 1486
+    },
+    "na100-flash.log": {
+      "sha256": "503b2c888ade01378c87432f9b73f902ccd9bba608d1f55a47c386709539b7c8",
+      "bytes": 2262
+    },
+    "na400-boot0-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot10-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot11-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot12-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot13-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot14-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot15-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot16-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot2-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot3-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot4-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot5-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot6-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot7-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot8-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-boot9-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-bootbind-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "na400-flash.json": {
+      "sha256": "10996656cf2af7b98e81016198a3d09f59d8ff46fdc6e6c0f6d9ffb671e86fb4",
+      "bytes": 1476
+    },
+    "na400-flash.log": {
+      "sha256": "c47c13ce18ca5e32d5a507e1362ab2115505ff22dca0f282ece2a591d0b82ed1",
+      "bytes": 2262
+    },
+    "naret-flash.json": {
+      "sha256": "09552080bb676ebea94d6a5062e76e310b330a826db05fbe75268173b148fcfd",
+      "bytes": 1514
+    },
+    "naret-flash.log": {
+      "sha256": "c84ae2c00e903d9c9c3e6f308455b78fac75a56c618040bb3de55a35ff01a5c2",
+      "bytes": 2262
+    },
+    "ni100-boot0-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni100-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni100-boot2-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni100-boot3-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni100-boot4-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni100-boot5-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni100-boot6-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni100-bootbind-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni100-flash.json": {
+      "sha256": "b469b4e1c5a63b6fc2f65cd8b76f60f97b688435d6a3851107feb81861bda834",
+      "bytes": 1384
+    },
+    "ni100-flash.log": {
+      "sha256": "1bb3a9814e5da84568dc3273ed4153f7552276ce98be7fd1ca5f9b38072c5cfe",
+      "bytes": 1894
+    },
+    "ni400-boot0-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-boot1-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-boot2-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-boot3-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-boot4-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-boot5-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-boot6-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-boot7-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-bootbind-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "ni400-flash.json": {
+      "sha256": "99835ef7f9038cd4c38fd1ef6ea1b7eb17a7d8aa9da6f3a5f718bc56af9cbc7b",
+      "bytes": 1376
+    },
+    "ni400-flash.log": {
+      "sha256": "f9f92d528d9c0dbb39474fdc898eb8864f9285e32fa388174bce4d2a861846cd",
+      "bytes": 1894
+    },
+    "niret-flash.json": {
+      "sha256": "1c14f89b857bc956f1c9e095f102e811c8a469b877d41c8ce34754db4fa9cc35",
+      "bytes": 1411
+    },
+    "niret-flash.log": {
+      "sha256": "7cf3ad9405985d2bbeded6b3baded9641d3772cc0c815fb76ad5e6782b4c8c3b",
+      "bytes": 1894
+    },
+    "ra100-bootbind-reboot.log": {
+      "sha256": "ca1cf4d62791282fc2db873fcb1fc5fa52a29581c25a8f82ba66214bad7d2e71",
+      "bytes": 817
+    },
+    "restore.log": {
+      "sha256": "24ab09cd446f1aa5f30f18578667462ea558002ab8e5c37d1821c57d4046fd1c",
+      "bytes": 1078
+    },
+    "verify-after.log": {
+      "sha256": "630cf752807ed8eeae03a9e19faf9b9b3c75ca86c6182fd558fe680410888779",
+      "bytes": 1004
+    },
+    "verify-before.log": {
+      "sha256": "dcacb1b5acce57c17815c4f2033521f232b64cf8e0b8f230e95cb41524a5adea",
+      "bytes": 568
+    },
+    "before.json": {
+      "sha256": "d32b9e34217e627e809553e66ea0356f65770acd977d236de9aa3b733d7d7b8c",
+      "bytes": 133
+    }
+  }
+}

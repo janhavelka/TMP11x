@@ -1,0 +1,7 @@
+{
+  "when": "2026-12-23T00:24:18.537403+00:00",
+  "clock_ns": 1212542515000000,
+  "stage": "exception",
+  "pid": 25788,
+  "reason": "AssertionError()"
+}

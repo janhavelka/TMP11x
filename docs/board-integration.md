@@ -633,8 +633,11 @@ adapter time bounds and controller quiescence after faults remain unqualified.
 The [December 21 captures](hil/2026-12-21-likal-coils-u2-com3/README.md)
 and [COM3 v2 trials](hil/2026-12-22-likal-coils-u2-com3/README.md)
 exercised the firmware trace. Timing remains inconclusive. Both stacks
-passed warm adoption and pointer-free TEMP receive on COM3. The tests
-leave EEPROM programming, scratch writes and bus-wide operations unqualified.
+passed warm adoption, pointer-free TEMP receive and the [comparator
+reset trial](hil/2026-12-22-likal-coils-u2-com3/stress.md#addressed-resets)
+on COM3. After an initial cadence failure, the [12-hour watch](hil/2026-12-23-likal-coils-u2-com3/README.md)
+passed on Arduino at 400 kHz. A TEMP watch can repeat the last conversion.
+EEPROM programming, scratch writes and bus-wide operations remain unqualified.
 
 For a board accuracy claim, identify the exact ordering code and package,
 pad attachment, supply, averaging and cadence from the tables above. Record

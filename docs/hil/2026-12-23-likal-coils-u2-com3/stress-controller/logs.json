@@ -1,0 +1,37 @@
+{
+  "location": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261223-stress\\controller-logs",
+  "originals": {
+    "backup.log": {
+      "sha256": "d8ae167300a8255707faa24bc8bff4be14bed305cf11956193007e579b440947",
+      "bytes": 28386
+    },
+    "identify.log": {
+      "sha256": "a606793ab89a78e3333c3c11cd0588542a596aaf45bee8d576274dd2d99b92ea",
+      "bytes": 497
+    },
+    "na400-flash.json": {
+      "sha256": "10996656cf2af7b98e81016198a3d09f59d8ff46fdc6e6c0f6d9ffb671e86fb4",
+      "bytes": 1476
+    },
+    "na400-flash.log": {
+      "sha256": "c68c82f55f3de42a16fe604811c785ad71049567661d6ae73d715411a7194045",
+      "bytes": 2262
+    },
+    "restore.log": {
+      "sha256": "54a37deb25a5b9f8f5ea20de059d2e292485f187e6c4c91cf6a9eea93d5ee842",
+      "bytes": 1078
+    },
+    "verify-after.log": {
+      "sha256": "1629f44a64bfdead99fce28dd8c6d6df2b224c4d53ae5856becc81f917d501f9",
+      "bytes": 1004
+    },
+    "verify-before.log": {
+      "sha256": "454de17adc70efc62efd02ab79fcd2e731c635a1241e04b86094a6e3b37583bc",
+      "bytes": 568
+    },
+    "before.json": {
+      "sha256": "d32b9e34217e627e809553e66ea0356f65770acd977d236de9aa3b733d7d7b8c",
+      "bytes": 133
+    }
+  }
+}

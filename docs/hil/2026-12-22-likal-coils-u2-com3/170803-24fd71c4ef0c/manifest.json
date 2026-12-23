@@ -1,0 +1,13 @@
+{
+  "acquisition_directory": "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-COM3-20261222-stress\\2026-12-22-likal-coils-u2-com3\\170803-24fd71c4ef0c",
+  "artifact_location": ".",
+  "external": {
+    "transcript.jsonl": {
+      "bytes": 1011,
+      "sha256": "95a9671be77bc39d7708c94dc63b2d0af09dfd228d0b0cc3d3a05869ee458906"
+    }
+  },
+  "sha256": {
+    "summary.json": "93247e209a7bd12b487b30a1f6a6bcbaf8452b9ba5a0da9fff5513312110e856"
+  }
+}

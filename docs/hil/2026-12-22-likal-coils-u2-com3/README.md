@@ -1,5 +1,9 @@
 # COM3 follow-up on 22 December 2026
 
+Later owner-requested [feature and reset trials](stress.md) and the
+[12-hour run](../2026-12-23-likal-coils-u2-com3/README.md) have separate records.
+The results below cover the original 53 invocations only.
+
 **Reversible functions PASS · timing INCONCLUSIVE · sensor and controller restoration PASS.**
 A single owner-confirmed TMP117AIDRVR at 0x4B on Likal_coils U2.
 See the [original fixture record](../../reports/prompt_40.md#physical-session-2026-12-05)

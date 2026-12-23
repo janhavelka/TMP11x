@@ -54,7 +54,7 @@ for retired prompts, reports and reviews.
 | [40](deferred/40_hil-readonly.md) | Read-only hardware qualification | PARTIAL — One owner-confirmed TMP117 (TMP117AIDRVR, ID `0x0117`) at `0x4B` passed identity, CONFIG, TEMP, DATA_READY read-to-clear and EEPROM-shadow observations with zero data writes. TMP116/N, TMP117M/N, TMP119 and alert latches NOT RUN. [Physical record](../reports/prompt_40.md#physical-session-2026-12-05) |
 | [70](deferred/70_hil-ready-timing.md) | Trace-based timing and DATA_READY loss on hardware | PARTIAL — [COM3 captures](../hil/2026-12-21-likal-coils-u2-com3/README.md) include all four profiles. The primary IDF qualification exceeded the read limit. Reconcile remaining analysis and retests in 70. COM18 remains held. |
 | [79](deferred/79_hil-reversible.md) | Outstanding reversible hardware tests | PARTIAL — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) includes four reversible profiles, repeats and reboot. Pin, coherence, controlled offset tests and additional models need suitable fixtures. |
-| [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | PARTIAL — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) includes warm adoption and retained TEMP. Cold adoption, trigger-only, resets, scratch, programming and bus-wide cases remain [NOT RUN](../hil/2026-12-22-likal-coils-u2-com3/README.md#unperformed-cases). |
+| [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | PARTIAL — [COM3](../hil/2026-12-22-likal-coils-u2-com3/stress.md) passed warm adoption, retained TEMP, comparator reset and issuance only. Cold adoption, trigger-only, THIGH marker, scratch, programming and bus-wide cases remain [NOT RUN](../hil/2026-12-22-likal-coils-u2-com3/stress.md#unperformed-cases). |
 | [65](deferred/65_audit-64.md) | Audit prompt 64 | NOT_STARTED — awaits the stage 64 record and separate audit. |
 | [68](deferred/68_repository-cleanup-release.md) | Repository cleanup and release preparation | NOT_STARTED — The early 1.0.0 release left full cleanup open. Start only at the owner's request once every other stage is COMPLETE or CLOSED. Removal and tagging each need separate approval. |
 
@@ -63,6 +63,13 @@ for retired prompts, reports and reviews.
 Only an original grant under [COMMON](COMMON.md#blocked-tasks-and-the-final-verdict)
 authorizes physical work. These records document previous runs.
 
+- **December 22–23, COM3** — [Follow-up trials](../hil/2026-12-22-likal-coils-u2-com3/stress.md)
+  covered all eight CONV codes on Arduino, two addressed reset routes
+  and 31 verified reversible restorations. Timing remains inconclusive.
+  The first long watch failed on a 98 ms window boundary. A separate
+  [12-hour watch](../hil/2026-12-23-likal-coils-u2-com3/README.md) passed
+  with 432,001 TEMP reads and zero data writes. Both attempts restored and
+  verified the original controller image. EEPROM shadows checked read-only.
 - **December 22, protocol 2** — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) on TMP117 DRV.
   Arduino and ESP-IDF at 100 and 400 kHz passed read-only and reversible
   checks. Eight short soaks collected 1,118 samples. The initial post-adoption

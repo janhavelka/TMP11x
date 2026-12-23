@@ -1,0 +1,50 @@
+{
+  "command": [
+    "C:/esp/v5.5.5/tools/python_env/idf5.5_py3.12_env/Scripts/python.exe",
+    "-B",
+    "-m",
+    "esptool",
+    "--chip",
+    "esp32s3",
+    "-p",
+    "COM3",
+    "-b",
+    "460800",
+    "--after",
+    "watchdog_reset",
+    "write_flash",
+    "--flash_mode",
+    "keep",
+    "--flash_freq",
+    "keep",
+    "--flash_size",
+    "keep",
+    "0x0",
+    "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-44-b62529f\\Arduino\\esp32s3\\bench\\bootloader.bin",
+    "0x8000",
+    "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-44-b62529f\\Arduino\\esp32s3\\bench\\partitions.bin",
+    "0xe000",
+    "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-44-b62529f\\Arduino\\esp32s3\\bench\\boot_app0.bin",
+    "0x10000",
+    "C:\\Users\\Honza\\Documents\\Projects\\_archive\\TMP11x-44-b62529f\\Arduino\\esp32s3\\bench\\firmware.bin"
+  ],
+  "manifest": "af59b234f8004dcd5d697627b82efdf95974726a8167747d74fe527ff99e5809",
+  "application": {
+    "source": "b62529f080cd0f4656db17c29209ba3ba8eea0d5",
+    "target": "esp32s3",
+    "protocol": 2,
+    "elf_sha256": "f03263e792243286f7a1b2dd2c656163e6b9a48ab2bc08a287b66d8b8a095090",
+    "bin_sha256": "ccaf66c8551cbbf5118792d6a425f06f2ddc0d64444a0fc883c2b51687fd2ca6",
+    "backend": "Arduino",
+    "profile": "bench",
+    "bus_hz": 400000,
+    "address_mask": 8,
+    "route_classes": [
+      "observe",
+      "volatile-cycle",
+      "trace",
+      "trigger-only",
+      "addressed-reset"
+    ]
+  }
+}
