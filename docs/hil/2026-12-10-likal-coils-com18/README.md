@@ -83,6 +83,14 @@ readback matched the power-on profile.
 
 ## Reset-command defect
 
+**Historical runner defect, low severity after correction.** On 26 December,
+the [interrupted run](093250-bef95f806322/summary.json) still recorded
+blocked restoration. The [helper](restore-093538/summary.json) and
+[later run](093959-abe0d7eaf616/summary.json) both recorded passes.
+These records support a remaining verification hold on the original run.
+They do not establish an ongoing sensor fault or the present device state.
+No new physical operation was performed during this review.
+
 The reset command is `esptool --chip esp32s3 -p COM18 --before default_reset
 --after watchdog_reset read_mac`. Its watchdog reset works, but the ESP32-S3
 USB-Serial/JTAG port then disappears and pySerial fails to reconfigure it
