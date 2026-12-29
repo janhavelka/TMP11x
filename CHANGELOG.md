@@ -7,7 +7,28 @@ TMP11x uses [Semantic Versioning](https://semver.org/spec/v2.0.0.html).
 
 ## [Unreleased]
 
-## [1.1.0]
+### Fixed
+
+- On Windows, the host runner now starts compiled fixtures given by
+  relative paths with forward slashes.
+- Comparator and THIGH marker trials block recovery writes when reset
+  replies, transfer counts, readback or retained settings disagree.
+  The comparator trial checks the session's initial register values.
+  It cannot establish stored power-on defaults.
+- Direct segment commands require a successful identity read with
+  consistent status detail before dispatch.
+- READY trace decoding rejects conflicting copies of a poll, impossible
+  timing bounds and inconsistent overflow counts. A genuine overflow
+  still leaves the capture inconclusive.
+
+See the [audit results](https://github.com/janhavelka/TMP11x/blob/main/docs/reports/audit-corrections.md#independent-recheck)
+for the host regressions and outstanding hardware checks.
+
+<a id="110"></a>
+
+## [1.1.0] - 2026-12-24
+
+[Published release](https://github.com/janhavelka/TMP11x/releases/tag/v1.1.0)
 
 **Upgrading from 1.0.0** — Rebuild the library and all consumers together.
 Existing C++ calls remain available, but `Config`, the device object and

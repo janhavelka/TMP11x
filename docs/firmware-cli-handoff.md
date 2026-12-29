@@ -276,13 +276,14 @@ python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revis
 To admit a new image, take the source SHA, target, backend and profile directly
 from the reviewed link job. Keep the matching ELF and map beside the BIN.
 Supply `--backend Arduino` or `--backend IDF` and the job's `--profile` on
-import. Both backends share S3 bus settings for a given profile. The v2
-`address`, `retained`, `dedicated`, `broadcast` and `ara` jobs share the same target, mask and rate
-within a backend. Copying selectors from the receipt defeats the independent
-check. The example below imports a v1 IDF S3 `address` build.
+import. The S3 `address`, `retained`, `dedicated`, `broadcast`, `ara`,
+`program` and `program-reset` jobs share the same target, mask and rate
+on v2. Copying selectors from the receipt defeats the independent check.
+The example below imports a v1 IDF S3 `address` build into a local
+review file. Use a fresh file under `build/` for each review.
 
 ```text
-python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --from-receipt <image-receipt.json> --record docs/accepted-images.json
+python -B tools/check_firmware_image.py <app.bin> --cli --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --from-receipt <image-receipt.json> --record build/reviewed-v1.json
 ```
 
 The [checker](../tools/check_firmware_image.py) verifies the selected job,
@@ -292,8 +293,9 @@ and [IDF builds](../scripts/ci_idf.py). Four earlier S2 boundary builds used
 mask 1 and the [74fb5da S3 address build](#arduino-s3-400-khz-bench-image-at-74fb5da)
 used 400 kHz. Only their exact ELF hashes qualify for those settings.
 Import also checks the linked files, clean source stamp, target, embedded ELF
-identity, CLI markers and BIN trailer before appending. Review the inventory
-diff. Reimporting an identical record is safe.
+identity, CLI markers and BIN trailer before appending. Review the resulting
+record and the matching flash set before any change to the accepted
+inventory. Reimporting an identical record is safe.
 
 ### Protocol 2 receipts
 
@@ -328,7 +330,7 @@ import the receipt with the following commands.
 
 ```text
 python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --address-mask 8 --bus-hz 100000 --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --record <build-directory>/image-receipt.json
-python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --from-receipt <image-receipt.json> --record docs/accepted-images.json
+python -B tools/check_firmware_image.py <app.bin> --cli --protocol 2 --target esp32s3 --revision <full-source-sha> --backend IDF --profile address --route-class observe --route-class volatile-cycle --route-class trace --route-class trigger-only --route-class addressed-reset --from-receipt <image-receipt.json> --record build/reviewed-v2.json
 ```
 
 For either retained TEMP job, use `--profile retained` and **add**
@@ -659,7 +661,12 @@ All seven protocol-v1 profiles linked from clean source at `64115f5702c74998560d
 | IDF | esp32s3, 100 kHz | 1 | `012e242f40c845a3010c7bd02ad76fae8ddeef344439a4cc8432398dafa22ff2` | `2ab47ed453730df1915967b55f652727b9c8a07e232b8fb896af41be7fb94d9e` |
 | IDF | esp32s3, 100 kHz | 3 | `f5f387777b741c0d67f12fe2bb093b1147723ff1ba89d0d970dc1b7f18853005` | `ee6e491b86d1d341cc38ff478b0340ac8e40b3942b96c8e106e76cd94fd0c770` |
 
-Arduino application artifacts are `build/p55-64115f5/{default,edges}/build/{esp32s2dev,esp32s3dev}/firmware.{elf,bin}`. Native artifacts are `build/p55-64115f5/basic-<target>-<second>/tmp11x_observation.{elf,bin}`, where `second` is 0 or 1. The inventory is `build/p55-64115f5/images.json`. All seven BINs passed chip ID, source stamp and embedded ELF digest checks. Each ELF contains the shared parser, job service, result retrieval and its backend entry points. Both S2 Arduino entry objects call the TinyUSB CDC FIFO directly. Both stage 42 inventories remain in `build/p42-e336b2b/`. Earlier image inventories remain at `build/p53/images.json` for `cab6b38` and in `build/p38d/` for stage 38. [Stage 53 acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_53.md#phase-d-acceptance) and [stage 38 acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_38.md#phase-d-acceptance).
+All seven BINs passed chip ID, source stamp and embedded ELF digest checks.
+Each ELF contained the shared parser, job service, result retrieval and its
+backend entry points. Both S2 Arduino entry objects called the TinyUSB CDC
+FIFO directly. The [accepted inventory](accepted-images.json) identifies the
+images. Earlier checks are in [stage 53 acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_53.md#phase-d-acceptance)
+and [stage 38 acceptance](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_38.md#phase-d-acceptance).
 
 A separate console test drove three framed requests through the actual shared firmware pump using the host device fixture. With TX stalled, the boot header remained queued and the sensor saw zero transfers. After job admission the owner serviced the deadline under a second output stall. Three-byte writes then delivered the requests and terminals in order, preserving an input suffix across frames.
 
@@ -699,20 +706,13 @@ On 2026-12-07 the Arduino S3 CLI was linked from clean source
 mask 8. Its receipt was imported into the inventory. The application ELF
 SHA-256 is `a7e5a38f562bcbd9cd29a7f4678466bed5fd9bd7da73850ce8aa3295434924df`.
 The application BIN SHA-256 is `d70c19e886939707bc5f928c4d0e528b3d79a389d6034e45f09ee43c4350e89f`.
-It passed the read-only campaign on the stage 40 head.
-[Session record](hil/2026-12-07-likal-coils-u2-com3/README.md)
-
-```powershell
-$env:PLATFORMIO_BUILD_DIR = "$PWD\build\hil1207\arduino-s3-4b"
-$env:PLATFORMIO_BUILD_SRC_FLAGS = '-DTMP11X_SCL_HZ=100000 -DTMP11X_ADDRESS=0x4B -DTMP11X_SECOND_SENSOR=0'
-scripts\pio.cmd run -e esp32s3dev
-```
-
-The `esp32s3dev` environment targets `esp32-s3-devkitc-1` (8 MB flash,
-`default_8MB.csv`). On a 4 MB module the bootloader rejects that partition
-table and resets in a loop. Flash the application unchanged and write a
-4 MB table at 0x8000, for example Arduino's `tools/partitions/default.csv`
-converted with `gen_esp32part.py --flash-size 4MB`.
+It passed the read-only campaign on the stage 40 head after the
+[partition table correction](hil/2026-12-07-likal-coils-u2-com3/README.md#arduino-image-on-a-4-mb-board).
+The `esp32s3dev` build's 8 MB table caused a boot loop on that 4 MB board.
+The operator replaced the table at `0x8000` and kept the application BIN.
+Current Arduino S3 `address` and `bench` jobs use the 4 MB
+[`esp32s3fixture` environment](../platformio.ini). Keep each
+[verified flash set](#reviewed-v2-applications) intact.
 
 ## Arduino S3 400 kHz bench image at 74fb5da
 
@@ -724,8 +724,8 @@ application ELF SHA-256 is
 `4de308a511779fc65fcb8d7d75681c405c714ccf0396229354b1d29af15f4f1b`. The
 application BIN SHA-256 is
 `75f1c20087a42afe4d260bc4ed0d106ddce4241a9cc025629a99e84c5a21db32`.
-Build it with the commands above, using a separate `PLATFORMIO_BUILD_DIR`
-and `-DTMP11X_SCL_HZ=400000`, then flash the 4 MB table as above.
+For a new 400 kHz build use the [S3 `bench` profile](#s3-timing-builds)
+and verify its own receipt and flash set.
 
 ## Stage 42 package consumer
 
@@ -780,16 +780,18 @@ The P4 ON profile uses the 14 verified TMP1x2 blobs from `0791429f8fce1170e2082f
 | Direct TMP117 | esp32p4 | No | `33fa29a95aec728bab6b94a8ccf4a10f965baa3143cbd202ce0d418cbedcd4ca` | `d1f032b9e44d0f94dc0899a8658543097300ed2ab0fafd8b525a8e196db55bad` |
 | Routed TMP117 and TMP102 | esp32p4 | Yes | `4611508f521671d2cc4eceef548f0ce94c9aae7c9456aeadbf5a30e0928cc0c7` | `80a198771bfd4b9bca2441abc49c6eeef135e1ca1e056642c23f7f20b78dc0cd` |
 
-Artifacts and build logs are under `build/p55-64115f5/`. Minimal application artifacts are `minimal-<target>/tmp11x_minimal.{elf,bin}`. P4 application artifacts are `p4-<profile>/tmp11x_p4_shared_bus.{elf,bin}`, where `<profile>` is `default`, `OFF` or `ON`. The inventory is `build/p55-64115f5/compatibility-images.json`. Earlier records remain under `build/p38/`. [Stage 55 verification](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance).
+The [stage 55 verification](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_55.md#phase-d-acceptance)
+records the original build paths. Current [ESP-IDF jobs](../scripts/ci_idf.py)
+write their artifacts under `build/ci-idf/`.
 
 ## Stage 43 integration
 
-The hosted workflow builds the seven CLI and five compatibility profiles.
-After stage 40 it also links a native IDF S2 CLI profile at `0x4B`, and the
-Arduino S2 boundary profile selects `0x4B`, so both address options compile.
-For each application it checks the chip ID, embedded source revision and ELF
-digest against the linked files, and logs both ELF and BIN hashes. The CLI
-images also carry the observation, job-admission and write-attempt fields.
+The original hosted workflow built seven CLI and five compatibility profiles.
+After stage 40 it added a native IDF S2 CLI profile at `0x4B` and selected
+`0x4B` for the Arduino S2 boundary profile. See the [current job matrix](#protocol-2-receipts).
+For each application it checked the chip ID, embedded source revision and ELF
+digest against the linked files, and logged both ELF and BIN hashes. The CLI
+images also carried the observation, job-admission and write-attempt fields.
 During workflow preparation the local checker matched all 12 published
 pairs above. Fresh local S2 minimal, S2 CLI and Arduino S3 boundary links
 carry source revision `00a1e7a7468f61dbb251d586a1df04cc2f50c74b`.
@@ -920,17 +922,20 @@ keeps its 48 earlier rows and adds these four receipts in table order.
 | IDF | `bench`, 400 kHz | `10c17015ae24a8dfe8a94d16eb930087932cead9cb6d1baeef24985fdd6c40f8` | `fa2722ada43209aa1f7f7d776110f53c7bc81255751a263af5a3bebd7a3676c2` |
 
 All four builds predate release 1.0.0. For a live session with one of
-these images use `--library 0.1.0`, the full build revision above for
-`--firmware` and that row's ELF SHA-256 for `--build`. The
+these images use `--library 0.1.0` and the full build revision above for
+`--firmware`. Match the table's application BIN digest to `bin_sha256`
+in the [inventory](accepted-images.json) and pass that record's
+`elf_sha256` to `--build`. The
 [host rehearsal](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_69.md#archive-import-and-host-rehearsal)
 verified the IDF `bench` BIN and emulated its source and ELF identity
 over pipes. The host executable reported its own linked version, 1.0.0.
 
-GitHub lists the Arduino ZIP SHA-256 as `f9a4f43ffdfcae9947a05b8e46ff7ca6aca7fc8047d68d2e4cf27199d372b520`
-and the IDF ZIP SHA-256 as `2bc48d3eef4c65ed1166921338eb1d1d0620290370e8ca37b085c621cdc5c012`. Both expire
-on 2026-12-17 at approximately 21:06–21:08 UTC.
-[Arduino artifact 16454359616](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/artifacts/16454359616) and
-[IDF artifact 16455153822](https://github.com/janhavelka/TMP11x/actions/runs/48647021973/artifacts/16455153822)
+The GitHub artifacts had a 2026-12-17 expiry. Use the archived sets
+below. The recorded ZIP SHA-256 values were
+`f9a4f43ffdfcae9947a05b8e46ff7ca6aca7fc8047d68d2e4cf27199d372b520`
+for Arduino artifact 16454359616 and
+`2bc48d3eef4c65ed1166921338eb1d1d0620290370e8ca37b085c621cdc5c012`
+for IDF artifact 16455153822.
 
 | Backend | Bootloader | Partition table | Boot selection | Application |
 | --- | --- | --- | --- | --- |
@@ -944,9 +949,9 @@ Each profile's `flash-set.json` records the build SHA, bus rate, addresses,
 flash offsets and the size and SHA-256 of every file, including the ELF, map
 and application receipt. The CI log prints the manifest digest.
 
-The durable archive root is
+The original host recorded its archive at
 `C:\Users\Honza\agent-loop-logs\TMP11x\firmware\stage69\47de01bbf27e56115a9bc16c66d6ec6cc711f695\`.
-It contains `Arduino\address`, `Arduino\bench`, `IDF\address` and
+The archive layout uses `Arduino\address`, `Arduino\bench`, `IDF\address` and
 `IDF\bench`. Keep each directory intact. Before use, rerun the checker
 on that directory and compare its printed manifest digest to the table.
 Inventory commit `94eae959d8346ff883f9e986661e191eb630b832` added the four

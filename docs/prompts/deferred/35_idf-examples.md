@@ -9,6 +9,11 @@ Consumes: `tooling-plan`, `board-guide`, `version-tools`, `sync-api`, `measureme
 
 Prove the portable driver is usable with native ESP-IDF without Arduino shims or sensor-specific bus ownership.
 
+Resume from the [adapter checks](../../reports/prompt_35.md#phase-d-acceptance).
+The shared console and firmware links are in place. Hard callback latency
+and controller quiescence after faults still need finite bounds and
+synchronized measurements. Check the first P4 bus clear separately.
+
 ## Source audit
 
 Inspect TMP1x2 `examples/esp_idf/basic` CMake/PlatformIO, modern ESP-IDF `driver/i2c_master.h`, OPT4001 or LDC161x native transport examples, and read-only current SDK APIs. Record pinned IDF version before adapting callbacks.
@@ -24,7 +29,8 @@ Inspect TMP1x2 `examples/esp_idf/basic` CMake/PlatformIO, modern ESP-IDF `driver
 - Set and record the example's `CONFIG_FREERTOS_HZ` (1000 Hz is the selected example default). Apply the computable tick/budget policy below using the actual SDK conversion. Reject insufficient budgets before sensor I2C, without rounding beyond the caller's deadline. A two-tick floor or 1000 Hz scheduler alone does not prove terminal cleanup or a hard wall-time bound.
 - Document the pinned SDK's own timeout recovery/bus-clear behavior. It is adapter/backend behavior, not a TMP11x retry, and must fit the application bus-ownership contract. If the SDK cannot satisfy terminal borrowed-buffer lifetime or the declared deadline bound, report that adapter gate BLOCKED rather than weaken the core contract.
 - Count all adapter attempts from boot, separating pointer-only writes, sensor data writes, reads and any mux traffic; provide a bus-silent snapshot for `xfer`. Include health-neutral diagnostics and mark counter saturation/continuity loss.
-- If this stage resumes after stage 38, attach the final shared CLI, rebuild and update `docs/firmware-cli-handoff.md` with the new image; do not leave integration ownerless after a late SDK installation.
+- Rebuild affected targets with the current shared CLI and update the
+  [firmware handoff](../../firmware-cli-handoff.md) for any new images.
 
 - Validate the application-owned device clock against 1–400 kHz and document the chip's 20–40 ms held-line/no-clock timeout separately from IDF software deadlines. Verify explicit pointer, repeated START and terminal ACK/NACK/STOP via backend evidence; no sensor clock-stretch feature is assumed.
 - Extend stage 4's `docs/board-integration.md` independently with IDF setup: ADD0 straps, exact package/supply/temp constraints, external pullups, 100 nF decoupling, open-drain active-high ALERT and thermal/strain conditions. This guide does not require an Arduino build. Internal MCU pullups or a successful link alone do not qualify electrical timing or accuracy.

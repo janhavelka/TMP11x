@@ -148,8 +148,9 @@ backends and records full-link results or missing gates in the firmware
 handoff. These are conditional source/build integrations, not mandatory SDK
 dependencies for host CLI/runner development. Stages 42/43 refresh affected
 links if later changes invalidate the recorded images.
-If stage 34/35 resumes after stage 38, the resumed backend owner integrates the
-current shared CLI and updates `docs/firmware-cli-handoff.md` and its link record.
+For changes in 34 or 35, the backend owner rebuilds with the current
+shared CLI and updates the [firmware handoff](../firmware-cli-handoff.md)
+and link record.
 
 Stage 40 has an **OR** gate: one actual current Arduino or IDF image containing
 the completed stage 37/38 protocol/routes, plus runner compatibility and an

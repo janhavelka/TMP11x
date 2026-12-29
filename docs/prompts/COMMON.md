@@ -50,10 +50,8 @@ firmware. A request for one promptset stops at its own last stage.
 - Build usable behavior, validation, failure/cancellation handling, focused
   tests, documentation/Doxygen and affected CLI/tool changes together. Do not
   leave production placeholders that return invented success.
-- Update CLI/tool integrations in the same stage once those consumers exist.
-  Before their producer stage, record a named forward owner and test existing
-  policy/core seams instead; do not require future CLI/raw/job implementations
-  to close an earlier stage. HANDOFFS identifies those integration boundaries.
+- Update affected CLI and tool integrations in the same stage. Check
+  [HANDOFFS](HANDOFFS.md) for consumers and required evidence.
 - Preserve bus and instance ownership. A bus callback completes one physical
   bounded transfer. No I2C outside the owner, no locks held during conversion
   waits, no hidden retry. Bus-wide commands and EEPROM unlock/program occur
@@ -75,7 +73,7 @@ firmware. A request for one promptset stops at its own last stage.
   simulator rule. Full profile trust/recovery includes limits and supported
   offset as well as stable CONFIG fields.
 - Use meaningful public Doxygen and readable source comments. Keep README,
-  CHANGELOG (once created), feature matrix, architecture, example guides and
+  CHANGELOG, feature matrix, architecture, example guides and
   tests current. Research stages need not update README/CHANGELOG/user guides;
   they create or update their named evidence artifacts, including stage 5's
   ledger validator and regression tests. Follow each stage's explicit outputs.
@@ -107,12 +105,11 @@ reference verifier; reference tooling changes also require
 `python scripts/test_check_references.py`. Do not run implementation-dependent
 commands before the relevant sources exist. Native simulator results do not prove
 hardware or ESP-IDF linking; no hardware is *not* a software failure.
-Once stage 5 creates `tools/check_register_ledger.py`, run it for changed ledger
-facts/policies and their consumers; run its regressions with
-`python tools/test_check_register_ledger.py`. Stage 10 registers both in the
-host entrypoint named in `docs/testing.md`. Once stage 10 establishes that host test
-entrypoint, register each later suite there, including CLI/runner tests from
-37–39. An earlier stage's PASS does not cover subsequently introduced tests.
+For changes to ledger facts, policies or their consumers, run
+`python -B tools/check_register_ledger.py` and
+`python -B tools/test_check_register_ledger.py`. Both checks are registered
+in the [host suite](../testing.md#host-suite). Register new tests in the
+same CMake entry point and verify discovery.
 
 Update `docs/reports/prompt_N.md` with: input revisions and selected source
 pages, exact work, accepted/rejected sibling patterns, tests/commands/results,
@@ -176,9 +173,7 @@ Pure inventory or documentation changes use local verification.
 Stages 61, 63 and 68 verify their exact final commit in CI, and stage
 44 reruns the stage 43 procedure after any later CI-covered fix.
 This overrides the generic major-change dispatch rule during this sequence.
-Stage 10 creates local test scaffolding; stage 43 creates the initial workflow
-and runs the comprehensive checkpoint. Preserve any automatic triggers and
-required protection already present; automatic runs are not forbidden. If
-stage 44 changes CI-covered inputs, execute the stage 43 checkpoint procedure
-for the resulting SHA within stage 44 and record its terminal result or BLOCKED
-before closing the final report. An older green SHA does not cover later edits.
+Stage 43 established the workflow and comprehensive checkpoint. Preserve
+automatic triggers and required protections. Record the terminal result
+for the exact commit or report the check as BLOCKED. An older green SHA
+does not cover later edits.

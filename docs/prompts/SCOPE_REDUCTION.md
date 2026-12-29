@@ -1,11 +1,8 @@
 # Promptset B — Keep the library focused on TMP11x
 
-This separate set answers whether the repository contains procedures
-better owned by upper-level firmware. Run it against the reviewed
-[feature baseline](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md). Use [CHIP_SCOPE](CHIP_SCOPE.md)
-for decisions, [SEQUENCE](SEQUENCE.json) for order and [HANDOFFS](HANDOFFS.md)
-for inputs. Use the same [progress](PROGRESS.md) and report IDs across
-both sets. No fixture or product firmware is required.
+Stages 76–78 checked whether upper-level firmware should own any of the
+library's procedures. The reviewers compared the [feature baseline](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md)
+with the [driver and application responsibilities](CHIP_SCOPE.md).
 
 | Stage | Task | Exit evidence |
 |---|---|---|
@@ -22,5 +19,5 @@ for the verified scope. The audit grants no permission to operate a board,
 remove public routes, weaken a guard or edit consumer repositories.
 
 The [final audit](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) reviewed the
-[manual COM3 checks](START_HERE.md#manual-com3-hil-before-stage-44).
+[manual COM3 checks](START_HERE.md#supervised-com3-checks).
 Physical evidence remains separate from the software verdict.

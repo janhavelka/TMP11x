@@ -1,5 +1,11 @@
 # 40 — Read-only hardware qualification
 
+The commands, grant and firmware identities below belong to their dated
+sessions. For another run, check [current coverage](../prompts/PROGRESS.md#open-work),
+[image selection](../firmware-cli-handoff.md#matching-an-image) and
+[runner requirements](../testing.md#serial-acquisition-and-dry-run).
+The earlier grant supplies no authority for a new session.
+
 **PARTIAL · read-only physical PASS on one TMP117 · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The owner confirmed the fitted part is a TMP117, ordered as TMP117AIDRVR. [Model confirmation](#model-confirmation) The TMP116/N, TMP117M/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted. On 2026-12-07 the stock runner repeated the read-only campaign with read-only polling on the same head and passed with both the native IDF and the Arduino image. [Rerun](#stock-runner-rerun-2026-12-07)
 
 ## Physical session 2026-12-05

@@ -15,6 +15,11 @@ and an authorized fixture. A pre-CLI example build does not satisfy this gate.
 
 Run register-write-free physical observations only on a known authorized sensor fixture; otherwise deliver a complete executable qualification recipe and preserve BLOCKED/NOT RUN status. Reads are not side-effect-free: CONFIG and TEMP can acknowledge status flags.
 
+Start with the [existing TMP117 observations](../../reports/prompt_40.md#physical-session-2026-12-05)
+and [open coverage](../PROGRESS.md#open-work). Keep the second unit separate
+until its exact part is confirmed. Neither a compatible ID nor an earlier
+observation authorizes access.
+
 ## Source audit
 
 Recheck exact actual PCB/BOM chip marking, board power/pullups/ADD0/ALERT/wiring, firmware image identity, TI specifications and the vetted runner. Read recent hardware/bench facts; do not assume that all TMP11x parts are physically available.

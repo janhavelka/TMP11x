@@ -1,6 +1,6 @@
 # Remaining audit corrections
 
-29 December 2026 · [Input 40493232c7801830aeb6c0608d6dec23bf453bc8](https://github.com/janhavelka/TMP11x/tree/40493232c7801830aeb6c0608d6dec23bf453bc8) · [Maintenance prompt](../prompts/AUDIT_CORRECTIONS.md)
+29 December 2026 · [Input 40493232c7801830aeb6c0608d6dec23bf453bc8](https://github.com/janhavelka/TMP11x/tree/40493232c7801830aeb6c0608d6dec23bf453bc8) · [Archived maintenance prompt](https://github.com/janhavelka/TMP11x/blob/83880bd63483acb53add5f6b94b62a5f54b040f1/docs/prompts/AUDIT_CORRECTIONS.md)
 
 The [host runner fixes](https://github.com/janhavelka/TMP11x/commit/c5bb38adfb1f4f4b31ce6d906d681a671a307b97)
 let Windows start relative fixture paths written with forward slashes.
@@ -185,10 +185,16 @@ to empty fits, exhausted searches, unresolved count aliases or other builds.
 
 ## Verification record
 
+These are historical reproductions. Use a separate copy of the
+[audit snapshot](https://github.com/janhavelka/TMP11x/tree/83880bd63483acb53add5f6b94b62a5f54b040f1)
+with the archived inputs and Git history. The saved evidence scripts
+read the original prompt and compare the files at that revision. Keep
+retired files out of the active checkout.
+
 Windows, MinGW GCC 15.2.0, Ninja 1.13.2, CMake/CTest 4.2.1, Python
 3.12.10, Doxygen 1.15.0 and Git 2.52.0.windows.1. From the repository
 root with the selected Python first on PATH, the following reproduce the
-build, checks and failures. The three filters are extracted verbatim from
+build, checks and failures. The three filters below are copied verbatim from
 the maintenance prompt. The extra suite covers affected negative paths.
 
 ```powershell
@@ -200,7 +206,11 @@ python -B scripts/test_check_promptset.py PromptsetCheckerTests.test_actual_prom
 cmake -S . -B build/host -G Ninja -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release "-DPython3_EXECUTABLE=$py"
 cmake --build build/host --config Release --parallel 4
 cmake -E chdir build/host ctest -N -C Release
-$filters = Get-Content docs/prompts/AUDIT_CORRECTIONS.md | Where-Object { $_ -like "cmake * -R *" } | ForEach-Object { $_.Split("'")[1] }
+$filters = @(
+    '^(averaging_blocks|alert_comparator|apply|acquisition|register_transport|configuration_jobs|measurement_jobs|programming|reset|unverified_reset|reset_outcomes|general_call|alert_response)_cpp$'
+    '^(arduino_adapter_cpp|idf_adapter_cpp|shared_bus_cpp|cli_operations_cpp|cli_trace_cpp|version_sync|package_consumers)$'
+    '^(hil_runner_(segment|serial_segment|serial|campaigns|trace_sweep|marker|trial|program_serial|fixture)|firmware_image_regressions)$'
+)
 foreach ($filter in $filters) {
     cmake -E chdir build/host ctest -C Release --output-on-failure --no-tests=error -R $filter
 }

@@ -1,7 +1,7 @@
 # Qualification reports
 
-[Audit corrections](audit-corrections.md) records the host runner fixes,
-regression checks and remaining evidence for all twelve open decisions.
+The [audit corrections](audit-corrections.md) and [independent recheck](audit-corrections.md#independent-recheck)
+cover the host runner fixes, regression checks and [twelve open decisions](audit-corrections.md#open-items).
 
 [Audit findings on main](audit-triage.md) separates remaining evidence
 gaps from corrected defects and unsupported claims. See the individual
@@ -20,7 +20,7 @@ All twelve decisions stand. The [matrix](../feature-coverage.md#stage-78-audit)
 and [owner guide](../owner-operations.md#clock-and-work-by-api) now
 distinguish synchronous state from job state and tracked attempts from
 sensor dispatch. All 90 tests passed locally and on both hosted compilers.
-The [manual COM3 checks](../prompts/START_HERE.md#manual-com3-hil-before-stage-44)
+The [manual COM3 checks](../prompts/START_HERE.md#supervised-com3-checks)
 remain separate from the software verdict.
 
 [Stage 77](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md) verified the no-change outcome. All 90 host
@@ -30,14 +30,14 @@ Both archive payloads, installed symbols and executable sizes matched
 
 [Stage 76](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md) completed the responsibility inventory.
 All 90 local tests and seven external consumer runs passed. The review
-found no justified cuts and recorded an [IDF boot availability issue](../feature-coverage.md#ordered-gaps)
-for stage 35.
+found no justified cuts. Stage 44 fixed the [IDF boot issue](../feature-coverage.md#ordered-gaps)
+by rejecting a zero session ID before opening I²C.
 
 [Stage 75](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md) completed the independent [chip feature audit](../feature-coverage.md#stage-75-comparison).
 [All eight jobs](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
-passed at `675d8cb`. GCC and Clang each ran 90 tests. The reviewed
-[firmware selection](../firmware-cli-handoff.md#reviewed-v2-applications)
-replaces the earlier v2 builds. Hardware qualification remains partial.
+passed at `675d8cb`. GCC and Clang each ran 90 tests. Stage 44
+[replaced the stage 75 images](../firmware-cli-handoff.md#reviewed-v2-applications)
+after changes to one-shot evidence and S3 receive handling.
 
 [Stage 71](https://github.com/janhavelka/TMP11x/blob/ccaa39c41259f5e4effa11ee4afdb8d9b09e0a00/docs/reports/prompt_71.md) completed the [six-model inventory](../feature-coverage.md#chip-test-map).
 [Stage 72](https://github.com/janhavelka/TMP11x/blob/b883632071db564214ac59a13de13f16d13b831c/docs/reports/prompt_72.md) closed its four native test gaps. All 83 Release
@@ -47,15 +47,12 @@ The [inventory](../accepted-images.json) now includes the 25 reviewed
 v2 applications from the final audit and [four subsequent timing builds](../firmware-cli-handoff.md#s3-timing-builds). [Stage 74](https://github.com/janhavelka/TMP11x/blob/d53594fab672f879976bb0db12a18c3f7fbe2a37/docs/reports/prompt_74.md) closed the standalone consumer
 gap. The [three clients](../testing.md#protected-consumers), 90 host tests
 and [nine target links](../firmware-cli-handoff.md#consumer-link-baseline)
-passed locally. The [remaining gaps](../feature-coverage.md#ordered-gaps)
-cover policy review and physical qualification.
+passed locally. [Items 12–16](../feature-coverage.md#ordered-gaps)
+cover the remaining adapter, silicon and physical qualification work.
 
 The [development history](../development-history.md#retired-stages) preserves
 completed stage reports and [design reviews](../development-history.md#prompt-reviews).
 See [progress](../prompts/PROGRESS.md) for all unfinished stages.
-
-The [chip promptset review](chip-promptset-review.md) records independent
-findings on feature coverage, scope reduction and execution order.
 
 | Scope | Status | Evidence | Remaining gate |
 |---|---|---|---|

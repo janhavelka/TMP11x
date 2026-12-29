@@ -2,7 +2,7 @@
   "version": 2,
   "scope": "Standalone C++17 TMP11x chip driver, examples and test tools for TMP116/TMP116N, TMP117/TMP117M/TMP117N and TMP119. Product policy stays with the caller.",
   "execution_order": "Read prompts in array order among eligible stages. IDs are stable identifiers. Blocked physical or SDK evidence remains open; proceed with independent work.",
-  "state": "Release 1.0.0 shipped 2026-12-11. AgentCore skips archived entries. Retired prompts and reports use the entry’s retired_commit when present, otherwise the manifest default.",
+  "state": "AgentCore skips archived entries. Retired prompts and reports use the entry’s retired_commit when present, otherwise the manifest default. Deferred entries retain their outstanding requirements.",
   "prompts": [
     {
       "id": 1,

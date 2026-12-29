@@ -83,10 +83,11 @@ actual callback count and allows alternate device states after a failed
 transfer. The command table and fake use TMP11x register facts.
 [Transport tests](../test/test_register_transport.cpp), [stage 12 evidence](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/prompt_12.md).
 
-## Selected future reuse
+## Design precedents
 
-These are decisions for later stages, not claims that the corresponding
-TMP11x files already exist.
+These decisions guided the implementation. For current behavior and
+coverage see the [architecture](architecture.md), [host tests](testing.md#host-suite)
+and [firmware builds](firmware-cli-handoff.md).
 
 | Source | Decision | Required adaptation and evidence |
 |---|---|---|
@@ -98,7 +99,7 @@ TMP11x files already exist.
 | ADS1115 owner example and dirty-state tests | Adapt concept | Application owns lock, repeated START, controller timeout and recovery attempts. Keep platform APIs out of portable core. |
 | TCA9548A ownership/route guidance | Adopt integration boundary | Application serializes route selection through STOP and sensor transfer. No mux dependency or bus recovery code inside TMP11x. |
 | MB85RC retained-result and ambiguous-write tests | Adapt concept | Preserve observable possible hardware effect and result consumption. Do not import memory chunks, caller-buffer lifetime model or writable storage API. |
-| CLI/HIL tooling | Select in the firmware and runner stages | Inspect current files, license and real registrations. Preserve independent executable checks and use TMP11x-specific behavior. |
+| CLI/HIL tooling | Use TMP11x-specific commands and evidence | The [shared CLI](../examples/common) and [host runner](../tools/hil_tmp11x_runner.py) exercise the [compiled fixture](testing.md#run-the-compiled-cli-fixture) over pipes. |
 
 Stage 42 adapted the HTML parser and local link/anchor checks in
 [tools/check_doxygen.py](../tools/check_doxygen.py) from TMP1x2

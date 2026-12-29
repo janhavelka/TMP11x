@@ -20,4 +20,4 @@ Use [40](deferred/40_hil-readonly.md), [64](deferred/64_hil-nonvolatile-bus.md),
 [70](deferred/70_hil-ready-timing.md) and [79](deferred/79_hil-reversible.md) for their
 respective remaining measurements.
 Report what can be tested locally even when hardware is unavailable.
-The [scope reduction set](SCOPE_REDUCTION.md) consumes the baseline.
+The [scope review](SCOPE_REDUCTION.md) retained the baseline.

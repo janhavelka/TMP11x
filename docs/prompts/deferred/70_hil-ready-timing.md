@@ -9,9 +9,14 @@ Consumes: `ready-trace`, `volatile-hil-record`, `hil-runner-campaigns`, `hil-run
 
 First reconcile the [December 21 COM3 run](../../hil/2026-12-21-likal-coils-u2-com3/README.md)
 with this stage, including the failed boot-counter precheck, the unqualified
-primary schedule and remaining analysis. Retain the frozen limits. Identify
-the read-duration cause before planning another primary acquisition. Do
-not reuse a past grant or count a watch sample as proof of freshness.
+primary schedule and remaining analysis. Retain the frozen limits. Compare
+the [December 23 follow-up](../../hil/2026-12-23-likal-coils-u2-com3/timing.md)
+separately. All 204 schedules met their limits on four later images.
+Of those, 116 met the derived timing criterion, 70 resolved only cadence
+and 18 had no feasible fit. The changes were measured together and cannot
+isolate the cause of the earlier read duration. Identify that cause before
+planning another primary acquisition. Do not reuse a past grant or count a
+watch sample as proof of freshness.
 
 Use the stage 69 trace on the fixtures stage 41 qualified to answer two
 questions. First, the block cadence at AVG 1 that stage 41 left INCONCLUSIVE

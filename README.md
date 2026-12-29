@@ -5,10 +5,12 @@ TMP117M, TMP117N and TMP119 temperature sensors. The application owns the
 I²C bus, clock and scheduling. The core has no framework dependency,
 background tasks or dynamic allocation.
 
-This guide covers **TMP11x 1.1.0**. See the [release notes](CHANGELOG.md#110)
-for changes since [v1.0.0](https://github.com/janhavelka/TMP11x/tree/v1.0.0).
-When upgrading, rebuild the library and application together because
-public structures have grown. New I²C callbacks are optional.
+**[Latest release · 1.1.0](https://github.com/janhavelka/TMP11x/releases/tag/v1.1.0)**
+adds adoption of a running sensor, retained TEMP reads and optional
+commissioning and bus operations. When upgrading from 1.0.0, rebuild the
+library and application together because public structures have grown.
+The [changelog](CHANGELOG.md#unreleased) lists subsequent host runner
+fixes separately. The library version alone does not identify those fixes.
 
 ## Try it without hardware
 
@@ -36,7 +38,7 @@ device ID and revision cannot identify the part or its accuracy grade.
 | TMP116, TMP116N | EEPROM data | Unsupported |
 | TMP117, TMP117M, TMP117N, TMP119 | Temperature offset | Supported |
 
-Use `TMP11x::getCapabilities()` to check a model without bus access.
+Use `TMP11x::getCapabilities(model, capabilities)` to check a model without bus access.
 TMP114 and TMP118 are outside this family. See the [model guide](https://github.com/janhavelka/TMP11x/blob/main/docs/variants.md)
 and [address straps and board requirements](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md).
 
@@ -85,8 +87,9 @@ TMP11x::Status firstReading(TMP11x::TMP11x& sensor, TMP11x::Config board,
 }
 ```
 
-`begin(board)` applies and verifies volatile settings. Call it once at
-startup with stable power and exclusive access. It uses
+`begin(board)` writes and verifies the volatile profile in `board.settings`.
+Review the limits, averaging and alert routing before calling it. Call it
+once at startup with stable power and exclusive access. It uses
 `board.operationTimeoutMs`. The separate read budget must cover conversion,
 clock rounding and transfers. Allow another cycle for a missed indication.
 Use `sample.celsius` only on success. A failed read preserves the previous
@@ -95,7 +98,7 @@ output. For later measurements, reuse the initialized sensor.
 | Goal | Operation |
 | --- | --- |
 | Check identity without changing settings | [`bind()` then `readIdentity()`](https://github.com/janhavelka/TMP11x/blob/main/docs/usage.md#read-the-device-id) |
-| Resume after a controller restart with the sensor still powered | [`bind()` then `adopt()`](https://github.com/janhavelka/TMP11x/blob/main/docs/usage.md#initialize-and-read-a-temperature) on `main` verifies the live profile without data writes |
+| Resume after a controller restart with the sensor still powered | [`bind()` then `adopt()`](https://github.com/janhavelka/TMP11x/blob/main/docs/usage.md#initialize-and-read-a-temperature) verifies the expected profile without data writes |
 | Read the stored value without waiting | [`readLatest()`](https://github.com/janhavelka/TMP11x/blob/main/docs/usage.md#inspect-the-last-sample) reports `freshConversion == false` |
 | Inspect the last successful acquisition without I²C | `getLastSample()` preserves the evidence from that acquisition |
 | Require a new conversion | [`tryReadFresh()` or `readFreshBlocking()`](https://github.com/janhavelka/TMP11x/blob/main/docs/usage.md#read-a-new-conversion) in continuous mode, `readOneShotBlocking()` in verified shutdown |
@@ -124,12 +127,19 @@ and [troubleshooting guide](https://github.com/janhavelka/TMP11x/blob/main/docs/
 ### Enable optional operations deliberately
 
 Ordinary initialization, recovery and diagnostics never program EEPROM
-or send bus-wide commands. [Commissioning](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults)
-and [segment operations](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-59-bus-operations)
-require separate callbacks and explicit authorization. Programming a data
-word can permanently erase factory traceability. A one-shot CONFIG
-contradicts a witnessed reload. Keep the programming record until the
-same unit passes a new reload check.
+or send bus-wide commands. Leave optional callbacks unset unless the
+application owns the corresponding operation.
+
+| Operation | Callback and safeguards |
+| --- | --- |
+| Repeat a retained TEMP read | `i2cReceive` with TEMP access. Keep exclusive ownership of the register pointer and invalidate it on route changes. |
+| Change one locked EEPROM shadow | `i2cScratchWrite`. Preserve the original value and acknowledge that the scratch value can hide factory traceability until reload. |
+| [Program defaults or data](https://github.com/janhavelka/TMP11x/blob/main/docs/eeprom-and-reset-policy.md#commissioning-and-power-on-defaults) | `i2cSessionWrite`. Budget programming cycles and retain the record through verification after an independently witnessed reload on the same unit. Programming a data word can permanently erase factory traceability. |
+| [Reset a segment or scan SMBus alert responses](https://github.com/janhavelka/TMP11x/blob/main/docs/api-contracts.md#stage-59-bus-operations) | `i2cGeneralCall` for reset or `i2cReceive` with alert response access for a scan. Account for all participants and authorize each operation separately. |
+
+Set `Config::receiveScope` to match the frames your callback supports.
+For programming verification, a one-shot CONFIG readback contradicts a
+witnessed reload. Keep the programming record until a new check succeeds.
 
 ## Examples and verification
 
@@ -155,13 +165,16 @@ An [Arduino 12-hour watch](https://github.com/janhavelka/TMP11x/blob/main/docs/h
 completed 432,001 TEMP reads. Multiple reads can return the same conversion.
 
 On the [four timing builds](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-23-likal-coils-u2-com3/timing.md)
-at 100 and 400 kHz, all 5 ms diagnostic sweep repetitions resolved.
-Some READY indications were still missed under the timing model, and
-18 of 204 captures had no feasible fit. The tests do not establish a
-loss-free polling interval.
+at 100 and 400 kHz, all 204 captures met their scheduling limits.
+116 met the derived TMP117 timing criterion, 70 resolved only the cycle
+cadence and 18 had no feasible fit. All 5 ms diagnostic sweep repetitions
+resolved, with some inferred missing READY indications. The tests do not
+establish a loss-free polling interval.
 
-The second unit's exact part remains unconfirmed and its restoration
-check remains open. See [fixture limits](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#fixture-evidence)
+The second unit's exact part remains unconfirmed. Its
+[restoration hold](https://github.com/janhavelka/TMP11x/blob/main/docs/hil/2026-12-10-likal-coils-com18/README.md#reset-command-defect)
+still requires authorized live verification on a boot with zero data writes.
+See [fixture limits](https://github.com/janhavelka/TMP11x/blob/main/docs/board-integration.md#fixture-evidence)
 and [feature coverage](https://github.com/janhavelka/TMP11x/blob/main/docs/feature-coverage.md) for untested hardware and operations.
 
 The [documentation index](https://github.com/janhavelka/TMP11x/blob/main/docs/README.md) links to the engineering guides,

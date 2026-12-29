@@ -5,7 +5,9 @@ November and December 2026. Each stage had a prompt stating its scope and
 exit criteria. Each also had a report in `docs/reports/` recording the
 sources checked, tests run, independent reviews and acceptance. Audit stages
 reviewed groups of implementation stages before later work depended on them.
-[Release 1.0.0](../CHANGELOG.md) shipped on 2026-12-11.
+[Release 1.0.0](https://github.com/janhavelka/TMP11x/releases/tag/v1.0.0) shipped on
+2026-12-11 and [1.1.0](https://github.com/janhavelka/TMP11x/releases/tag/v1.1.0)
+on 2026-12-24. The [changelog](../CHANGELOG.md) separates subsequent changes.
 
 | Phase | Stages | Result |
 | --- | --- | --- |
@@ -121,17 +123,22 @@ passed all eight jobs. The open fixture obligations remain in
 | [75](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/prompts/75_audit-chip-features.md) | Audit chip feature completeness and test fidelity | [report](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md) | COMPLETE — [Protected comparison](feature-coverage.md#stage-75-comparison) covers all six models. [All eight jobs passed](https://github.com/janhavelka/TMP11x/actions/runs/51045224765) at `675d8cb`, including 90 tests per host compiler and 30 target images. [Physical gates](feature-coverage.md#ordered-gaps) remain open. |
 | [76](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/prompts/76_scope-inventory.md) | Classify responsibilities and identify justified reductions | [report](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md) | COMPLETE — No cuts proposed. All 90 host tests, seven external runs and the separate paired test passed. [Item 12](feature-coverage.md#ordered-gaps) retains the ordinary IDF boot issue. |
 | [77](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/prompts/77_reduce-library-scope.md) | Remove proven policy leakage and keep chip test tools usable | [report](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md) | COMPLETE — Retained all twelve candidates. Both package payloads matched stage 75. All 90 host tests, seven external runs and the separate paired test passed. |
-| [78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/prompts/78_audit-library-scope.md) | Independently verify the reduced library and feature parity | [report](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md) | COMPLETE — Scope and feature parity passed. Corrected work limits, accounting and recovery guidance. See the [manual COM3 handoff](prompts/START_HERE.md#manual-com3-hil-before-stage-44) before 44. |
+| [78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/prompts/78_audit-library-scope.md) | Independently verify the reduced library and feature parity | [report](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md) | COMPLETE — Scope and feature parity passed. Corrected work limits, accounting and recovery guidance. The [manual COM3 checks](hil/2026-12-22-likal-coils-u2-com3/README.md) ran separately. |
 | [44](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/prompts/44_final-independent-audit.md) | Perform independent silicon/API/safety/consumer closure | [report](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) | COMPLETE — Corrected reload, restoration and adapter guards. Both hosted suites passed 90/90. One TMP117 DRV passed reversible checks. Retain the [physical gates](prompts/PROGRESS.md#open-work). |
 
 ## Prompt reviews
 
-Two completed design reviews remain available at the last revision that
-contained them. The open fixture questions carry forward in
+The completed reviews remain available at their recorded revisions.
+The open fixture questions carry forward in
 [progress](prompts/PROGRESS.md).
 
 - The [full-feature extension review and December 7 response](https://github.com/janhavelka/TMP11x/blob/bd5d16c6332775d7107d46c09bad83be310d7975/docs/prompts/audit-full-feature-extension.md#response--2026-12-07) cover commissioning, conversion evidence, image admission and cycle accounting.
 - The [December 10 review of stages 69 and 70](https://github.com/janhavelka/TMP11x/blob/bd5d16c6332775d7107d46c09bad83be310d7975/docs/reports/audit-prompts-69-70.md) explains the timing experiment and the limits of host polling.
+- The [December 22 promptset review](https://github.com/janhavelka/TMP11x/blob/83880bd63483acb53add5f6b94b62a5f54b040f1/docs/reports/chip-promptset-review.md)
+  established the scope and evidence requirements for stages 71–79.
+- The December 29 [standalone maintenance prompt](https://github.com/janhavelka/TMP11x/blob/83880bd63483acb53add5f6b94b62a5f54b040f1/docs/prompts/AUDIT_CORRECTIONS.md)
+  led to the [runner fixes and independent recheck](reports/audit-corrections.md).
+  The review retained all twelve [open evidence questions](reports/audit-corrections.md#open-items).
 
 ## Preparation records
 
@@ -161,8 +168,10 @@ document named.
   only. [Feature qualification](feature-coverage.md)
 - **ALERT pin.** The fixture's ALERT pin is not wired. Pin level and
   electrical routing are NOT RUN. [Testing](testing.md)
-- **MOD during a one-shot.** No CLI route reads MOD while a shot is
-  running. [Testing](testing.md)
+- **MOD during a one-shot.** The mode campaign checks MOD after a
+  completed shot. A [trigger-only trial](cli-protocol.md#trigger-only-one-shot)
+  on hardware still needs independent timing to show that a CONFIG read
+  fell inside the conversion.
 - **Power loss and reconnect.** The fixture has no power control. MCU
   reboot recovery with the sensor powered did pass.
 - **AddressSanitizer.** Not run. MinGW lacks the runtime. CI runs GCC with

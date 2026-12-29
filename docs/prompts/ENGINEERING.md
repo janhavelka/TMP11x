@@ -234,8 +234,8 @@ Invalidation may occur before power restoration because it supplies no timestamp
 Accepted bind, end/unbind and any driver-issued or reported reset clear old
 origin/proof. Stage 25 clears it before the reset attempt, honors the separate
 2-ms reset wait and then establishes a new post-reset FIRST_ACK origin/proof
-before later writes. Stage 19 owns public invalidation; before it exists,
-stage 18 tests use fresh bind/private state seams, not a placeholder API.
+before later writes. Use the public invalidation operation when the
+owner can no longer establish continuity.
 
 Under exclusive ownership, acquire a new 0x04 guard before comparing
 an adoption candidate, writing any register (apply/recover, limits,

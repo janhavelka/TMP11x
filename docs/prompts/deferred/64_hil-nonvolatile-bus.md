@@ -15,6 +15,13 @@ only under an owner grant that names it for the exact unit, fixture, bus
 participants and reload path, and use each grant only for its named action.
 Without such a grant the campaign is NOT RUN.
 
+The [December 22 COM3 trials](../../hil/2026-12-22-likal-coils-u2-com3/stress.md)
+covered warm adoption, retained TEMP, comparator reset and reset issuance.
+Check the [unperformed cases](../../hil/2026-12-22-likal-coils-u2-com3/stress.md#unperformed-cases)
+and [new runner checks](../../reports/audit-corrections.md#independent-recheck)
+before planning additional work. Historical comparator results cannot
+establish a witnessed THIGH reload.
+
 ## Source audit
 
 Read the stage 56 unknowns, the stage 40 and 41 fixture records, the stage

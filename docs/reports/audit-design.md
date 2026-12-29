@@ -357,7 +357,7 @@ The following rows review each identifiable claim in the summary.
 | General loss rate unknown | Open | A denominator, phase sampling and model assumptions matter. Later timings do not establish an independent skip bound or universal rate. |
 | Per-build timing and memory margins | Open | Schedule observations cover the recorded builds. RAM, service delays and period variation cannot be generalized to every image or board. |
 
-The [December 22 planning review](chip-promptset-review.md) contains five
+The [December 22 planning review](https://github.com/janhavelka/TMP11x/blob/83880bd63483acb53add5f6b94b62a5f54b040f1/docs/reports/chip-promptset-review.md) contains five
 rows, with the following separate decisions.
 
 | Claim | Verdict | Deciding check |

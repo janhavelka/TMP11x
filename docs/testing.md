@@ -1550,7 +1550,11 @@ the source SHA and both file hashes. Each target's job retains its ELF, BIN and
 map files for seven days. To repeat the native firmware job from the repository
 root, activate ESP-IDF 5.5.5 and run `python scripts/ci_idf.py <target> <full-source-sha>`
 with that environment's Python. Valid targets are `esp32s2`, `esp32s3` and
-`esp32p4`. The P4 paired profile fetches the pinned TMP1x2 source.
+`esp32p4`. Before repeating the S3 job, preserve earlier evidence and
+start with fresh `build/ci-idf/esp32s3-program` and
+`build/ci-idf/esp32s3-program-reset` paths. The script refuses an
+existing directory for either profile. The P4 paired profile fetches
+the pinned TMP1x2 source.
 Physical serial acquisition requires the separate fixture procedure above.
 
 After pushing checkpoint inputs, use the following commands with the resulting
@@ -1581,8 +1585,9 @@ The checker runs the version check and generates fresh HTML and XML in an
 isolated directory under `build/`. It verifies the eight public headers and
 the [observation](cli-observations.md) and [troubleshooting](troubleshooting.md)
 guides. It checks the generated links, assets, public member anchors and
-descriptions, including enum values. Local verification and remote CI use
-Doxygen 1.13.2.
+descriptions, including enum values. CI pins Doxygen 1.13.2.
+Check the local version with `doxygen --version` and record it with
+the results.
 
 To keep a browsable copy, run `doxygen Doxyfile` at the repository root
 with the `build/` directory present, then open `build/doxygen/html/index.html`.

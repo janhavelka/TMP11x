@@ -4,11 +4,18 @@
 The [manifest](SEQUENCE.json) lists 71 retired stages and eight deferred stages.
 Stage 68 requires an explicit owner request after every other stage is COMPLETE or CLOSED.
 
-**December 23 follow-up** — S3 [timing firmware](../firmware-cli-handoff.md#s3-timing-builds)
-reduced first-read latency and IDF console delays. The local suite
-passed 90/90. All eight jobs passed on the
-[firmware](https://github.com/janhavelka/TMP11x/actions/runs/51346516306)
-and [receipt update](https://github.com/janhavelka/TMP11x/actions/runs/51348481837).
+**December 29 maintenance.** The [offline audit and recheck](../reports/audit-corrections.md)
+corrected Windows fixture paths, reset and restoration checks, direct segment
+admission and READY trace validation. [All eight jobs passed](https://github.com/janhavelka/TMP11x/actions/runs/52517036391)
+on `83880bd`. The [twelve open questions](../reports/audit-corrections.md#open-items)
+still require vendor or physical evidence. No hardware ran in this audit.
+
+**December 24 release.** [1.1.0](https://github.com/janhavelka/TMP11x/releases/tag/v1.1.0)
+followed the December 23 [timing tests](../hil/2026-12-23-likal-coils-u2-com3/timing.md).
+The [inventory](../accepted-images.json) holds 29 protocol 2 applications
+and 52 protocol 1 records. Use the [changelog](../../CHANGELOG.md) for
+later changes and [physical retest rules](HANDOFFS.md#physical-retests)
+for any new run.
 
 **Last numbered checkpoint** — [Stage 44](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) fixed
 one-shot evidence, EEPROM shadow checks during restoration, S3 receive
@@ -19,37 +26,9 @@ Both hosted compilers and the local suite passed 90/90.
 The [matrix](../feature-coverage.md#stage-44-audit) and [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md)
 keep model and timing limits explicit.
 
-[Stage 78](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6cb2be67439881156d24816379ea/docs/reports/prompt_78.md) is COMPLETE.
-Scope and feature parity passed. The audit corrected the [owner work
-table](../owner-operations.md#clock-and-work-by-api) and matrix. All 90
-host tests passed locally and under both compilers in the [eight-job input
-run](https://github.com/janhavelka/TMP11x/actions/runs/51054228161) on `8beb2b1`.
-Both frameworks have reviewed v2 S3 `address` and `bench` sets for
-100 and 400 kHz. All twelve ordinary dry runs passed admission.
-No hardware ran in 78.
-
-[Stage 77](https://github.com/janhavelka/TMP11x/blob/adab89e2d510238b909ab39976a57a203f871179/docs/reports/prompt_77.md) is COMPLETE.
-All twelve [inventory decisions](https://github.com/janhavelka/TMP11x/blob/1089a05e606e870254d2ecd0676f3dad80596b63/docs/reports/prompt_76.md#ordered-decisions-for-77)
-stood. [Verification](../feature-coverage.md#stage-77-verification) matched
-the stage 75 payloads, symbols, commands and tests. All 90 host tests,
-seven external runs and the separate paired test passed locally.
-[Item 12](../feature-coverage.md#ordered-gaps) includes the separate IDF
-zero-session retry finding for 35. The driver and packaged files are unchanged.
-
-**Reviewed firmware baseline** — [Stage 75](https://github.com/janhavelka/TMP11x/blob/c18980bf1330201ea0c98463a15afd19a1280146/docs/reports/prompt_75.md) is COMPLETE.
-The [comparison set](../feature-coverage.md#stage-75-comparison) protects
-all six models, 71 device signatures, 73 dispatch entries and 90 tests.
-The audit corrected target continuity, restoration holds, soak timing
-and Clang compatibility. [All eight jobs passed](https://github.com/janhavelka/TMP11x/actions/runs/51045224765)
-on `675d8cb`. Each host compiler ran 90 tests. The 30 firmware links
-include 25 [reviewed v2 applications](../firmware-cli-handoff.md#reviewed-v2-applications)
-and 16 S3 flash sets. The selected builds replace the earlier v2 set.
-Preserve all 52 v1 records and [physical restrictions](HANDOFFS.md#physical-retests).
-
-The [changelog](../../CHANGELOG.md) distinguishes the December 11 release
-from subsequent changes on `main`. See [feature coverage](../feature-coverage.md)
-for model-specific support and [development history](../development-history.md)
-for retired prompts, reports and reviews.
+The [development history](../development-history.md) links the retired
+stages. The [report index](../reports/index.md) summarizes the feature
+and scope audits and their remaining evidence requirements.
 
 ## Open work
 
@@ -62,7 +41,7 @@ for retired prompts, reports and reviews.
 | [79](deferred/79_hil-reversible.md) | Outstanding reversible hardware tests | PARTIAL — [COM3 evidence](../hil/2026-12-22-likal-coils-u2-com3/README.md) includes four reversible profiles, repeats and reboot. Pin, coherence, controlled offset tests and additional models need suitable fixtures. |
 | [64](deferred/64_hil-nonvolatile-bus.md) | Physical adoption, EEPROM programming and bus-wide qualification | PARTIAL — [COM3](../hil/2026-12-22-likal-coils-u2-com3/stress.md) passed warm adoption, retained TEMP, comparator reset and issuance only. Cold adoption, trigger-only, THIGH marker, scratch, programming and bus-wide cases remain [NOT RUN](../hil/2026-12-22-likal-coils-u2-com3/stress.md#unperformed-cases). |
 | [65](deferred/65_audit-64.md) | Audit prompt 64 | NOT_STARTED — awaits the stage 64 record and separate audit. |
-| [68](deferred/68_repository-cleanup-release.md) | Repository cleanup and release preparation | NOT_STARTED — The early 1.0.0 release left full cleanup open. Start only at the owner's request once every other stage is COMPLETE or CLOSED. Removal and tagging each need separate approval. |
+| [68](deferred/68_repository-cleanup-release.md) | Repository cleanup and release preparation | NOT_STARTED — Releases 1.0.0 and 1.1.0 left final cleanup open. Start only at the owner's request once every other stage is COMPLETE or CLOSED. Removal and tagging each need separate approval. |
 
 ## Fixture evidence
 
@@ -90,7 +69,8 @@ authorizes physical work. These records document previous runs.
 - **COM3** — The owner confirmed a TMP117AIDRVR at `0x4B`.
   [Read-only campaigns](../reports/prompt_40.md#stock-runner-rerun-2026-12-07)
   ran on Arduino and ESP-IDF. [READY soaks](../hil/2026-12-07-likal-coils-u2-com3/README.md#read-only-soak-400-khz-main-and-100-khz)
-  at 400 and 100 kHz inferred missing indications of about 0.04% and 0.25%.
+  with median intervals of 47 and 48 ms before READY inferred 11/28,811
+  missing indications at 400 kHz and 9/3,609 at 100 kHz.
   The clear edge remains unknown. [Volatile tests](../hil/2026-12-08-likal-coils-u2-com3/README.md)
   included a 3,600-shot soak and verified restoration.
   [ESP-IDF](../hil/2026-12-09-likal-coils-u2-com3/README.md) repeated the campaigns.

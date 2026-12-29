@@ -35,7 +35,7 @@ of wires so only the selected sensor sees the request.
 | Fit unique ADD0 straps on the same segment when the board permits. | One bus, no route-switch transfers, and simple scheduling. | Needs a free address for each device. Fixed straps and existing peers can rule it out. |
 | Put devices with the same fixed address on separate channels of an existing or planned mux. | Keeps both devices individually addressable without changing their straps. | Needs mux hardware and verified route selection. The owner must include route-switch traffic in deadline and cancellation tests. |
 
-[Address straps](board-integration.md#pins-and-add0-straps) · [P4 shared-bus consumer](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/prompts/36_p4-consumer.md)
+[Address straps](board-integration.md#pins-and-add0-straps) · [P4 shared-bus consumer](board-integration.md#esp32-p4-shared-bus-example)
 
 ## How should the first product meet its temperature accuracy target?
 
@@ -102,7 +102,7 @@ If the product needs both threshold wake and fresh samples, reserve the pin
 for threshold wake and have that owner service conversion readiness over I²C
 at the required cadence.
 
-[Board wiring](board-integration.md#pins-and-add0-straps) · [Alert behavior](device-behavior.md) · [Physical alert evidence](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/prompts/41_hil-volatile-soak.md)
+[Board wiring](board-integration.md#pins-and-add0-straps) · [Alert behavior](device-behavior.md) · [Outstanding ALERT pin checks](feature-coverage.md#ordered-gaps)
 
 ## Who owns a temperature correction?
 

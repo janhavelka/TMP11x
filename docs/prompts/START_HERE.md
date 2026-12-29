@@ -5,7 +5,7 @@ and [progress](PROGRESS.md) before selecting work. The [stage index](README.md)
 follows the [manifest](SEQUENCE.json) in execution order.
 Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
 
-## Choose a promptset
+## Completed work
 
 - [A · Chip features](CHIP_FEATURES.md) established the reviewed
   per-model API, test, CLI and consumer baseline.
@@ -16,7 +16,9 @@ Use the [AgentCore queue](README.md#running-with-agentcore) for unattended work.
   Software and scope passed. [Deferred work](deferred/README.md) remains
   gated by measurements, audit evidence and owner decisions.
 
-## Manual COM3 HIL before stage 44
+<a id="manual-com3-hil-before-stage-44"></a>
+
+## Supervised COM3 checks
 
 The [December 22 run](../hil/2026-12-22-likal-coils-u2-com3/README.md)
 covered these checks in a separately authorized session. Retain the recipe
@@ -68,7 +70,7 @@ to clear a hold. Restore and verify the original controller image on every
 safe exit, including failed tests. Record any unresolved restoration.
 Save [evidence](VERIFICATION.md) under `docs/hil/<date>-<fixture>/` and
 link the results, missing cases and both restoration outcomes in
-[progress](PROGRESS.md) for [44](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/prompts/44_final-independent-audit.md).
+[progress](PROGRESS.md) and the applicable open stage report.
 
 ## Run one stage
 
@@ -82,22 +84,11 @@ and affected coverage. Commit and push verified work on the existing branch,
 check upstream synchronization and stop at this stage's handoff.
 ```
 
-To resume without a stage number, select the first eligible unfinished
-entry in manifest order. Confirm that the inputs in [HANDOFFS](HANDOFFS.md)
-exist and meet the requested evidence level. Reuse verified, unchanged
-work. Record missing inputs and keep blocked obligations visible.
-
-## Run the remaining sequence
-
-Use this instruction only for an explicit multi-stage request.
-
-```text
-Apply the single-stage procedure to each eligible unfinished stage in
-manifest order. Continue independent software work when a fixture or SDK
-is unavailable. Record exactly what remains blocked. Stop before stage 68.
-Report software coverage by model, native and firmware checks, package and
-CI results, physical evidence, limitations and the synchronized commit.
-```
+All unfinished stages are [deferred](deferred/README.md). Check each
+stage's missing input and the evidence required by [HANDOFFS](HANDOFFS.md).
+For an explicit multi-stage request, follow manifest order among eligible
+stages and stop before stage 68. Reuse verified, unchanged work and record
+any remaining gaps.
 
 ## Evidence and permissions
 

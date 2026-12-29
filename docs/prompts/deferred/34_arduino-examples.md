@@ -9,6 +9,11 @@ Consumes: `tooling-plan`, `board-guide`, `version-tools`, `sync-api`, `measureme
 
 Demonstrate a real, minimal, application-owned I2C integration of the portable driver with ESP32-S2/S3 while keeping board setup and console code outside production source.
 
+Resume from the [adapter checks](../../reports/prompt_34.md#checks-before-and-after-dispatch).
+The shared console and firmware links are in place. Hard callback latency
+and controller quiescence after faults still need finite bounds and
+[authorized measurements](../../testing.md#arduino-callback-qualification).
+
 ## Source audit
 
 Study TMP1x2 `examples/01_basic_bringup_cli/main.cpp` (including its inline Wire callbacks), `examples/common/BoardConfig.h`, `platformio.ini`, and `scripts/pio.cmd`; the audited TMP1x2 revision has no `examples/common/I2cTransport.h`. Inspect TCA9548A for an optional multiple-device I2C multiplexing boundary. Verify the pinned Arduino-ESP32 Wire implementation, not only its API names.
@@ -23,7 +28,8 @@ Study TMP1x2 `examples/01_basic_bringup_cli/main.cpp` (including its inline Wire
 - Supply application-owned firmware build identity (source revision or explicit unknown/dirty state, target, build identifier) and a per-boot session identity without sensor I2C. Library `Version.h` is a separate value. Stage 37 freezes the wire fields; stage 38 connects this metadata and the final CLI, then refreshes the linked image. This initial example image alone is not the later HIL firmware handoff.
 - Count every adapter transfer attempt from boot, including health-neutral diagnostics: pointer-only writes, sensor data writes, reads and separate mux/other-device transfers. Expose a passive snapshot for the stage 37 `xfer` command. Lost/saturated counter continuity must be explicit; library health counters alone cannot establish an observation session's write history.
 - Inspect the pinned Wire/IDF timeout implementation and actual RTOS tick rate. Apply the computable admission policy below; reject insufficient budgets before sensor I2C, without rounding beyond the caller's remaining time. Verify terminal cleanup and post-callback timing on failure. Record backend limits and SDK-owned bus-clear behavior separately from driver retries.
-- If this stage resumes after stage 38, attach the already completed CLI, rebuild the target and update `docs/firmware-cli-handoff.md`; stage 38 need not rerun merely to recover a previously unavailable SDK.
+- Rebuild affected targets with the current shared CLI and update the
+  [firmware handoff](../../firmware-cli-handoff.md) for any new images.
 
 - Enforce the example-owned bus configuration within 1–400 kHz; document hardware 20–40 ms line-held/no-clock timeout separately from Wire's timeout. Show actual ADD0 mapping, package pins, supply/logic compatibility, external SDA/ALERT pullups and 100 nF bypass; active-high ALERT remains open-drain.
 - Extend stage 4's `docs/board-integration.md` with actual Arduino setup, covering exact-grade accuracy conditions, self-heating from I2C/averaging, thermal coupling/settling and package-specific pad/strain guidance. Default example setup is not proof of calibrated accuracy. Preserve the TMP116 ALERT-to-ground wording conflict; do not ground a used ALERT signal.

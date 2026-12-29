@@ -255,7 +255,9 @@ DevKitC-1 use the connector labeled USB.
 
 From the repository root, build a target with `scripts/pio.cmd run -e esp32s2dev`
 or `scripts/pio.cmd run -e esp32s3dev`. Each command builds an image without
-accessing a fixture.
+accessing a fixture. The S3 development profile uses an 8 MB layout.
+For a 4 MB S3 sensor fixture, use the matching
+[fixture profile and complete flash set](firmware-cli-handoff.md#reviewed-v2-applications).
 
 | Example connection | Wiring for a 3.3 V TMP117 |
 | --- | --- |
@@ -509,13 +511,25 @@ $out = Join-Path $PWD 'build/idf/basic-esp32s3'
 & $idfPython "$env:IDF_PATH/tools/idf.py" -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 build
 ```
 
-For a local S3 [timing build](firmware-cli-handoff.md#s3-timing-builds),
-use a fresh output directory and set `-D TMP11X_ADDRESS=0x4B` and
-`-D TMP11X_CLI_PROFILE=address` at 100 kHz. For 400 kHz use
-`-D TMP11X_CLI_PROFILE=bench -D TMP11X_SCL_HZ=400000` with the same
-address. The profile selects the linker script and SDK defaults.
-Changing only the bus frequency leaves the basic build settings in place.
-Local builds need their own receipts and qualification.
+For a local S3 [timing build](firmware-cli-handoff.md#s3-timing-builds)
+on the 4 MB fixture, use a fresh output directory per profile. Include
+`sdkconfig.fixture` for the flash size, as in the [CI build](../scripts/ci_idf.py).
+The `address` and `bench` profiles add the trace linker script and
+`sdkconfig.trace`. Changing only the bus frequency leaves the basic
+build settings in place.
+
+```powershell
+$idfPython = Join-Path $env:IDF_PYTHON_ENV_PATH 'Scripts/python.exe'
+$project = (Resolve-Path examples/esp_idf/basic).Path.Replace('\', '/')
+$out = Join-Path $PWD 'build/idf/esp32s3-address'
+& $idfPython "$env:IDF_PATH/tools/idf.py" -C $project -B $out -D IDF_TARGET=esp32s3 `
+    -D "SDKCONFIG_DEFAULTS=$project/sdkconfig.defaults;$project/sdkconfig.fixture" `
+    -D TMP11X_CLI_PROFILE=address -D TMP11X_ADDRESS=0x4B -D TMP11X_SECOND_SENSOR=0 -D TMP11X_SCL_HZ=100000 build
+```
+
+For 400 kHz change the output directory to `build/idf/esp32s3-bench`,
+the profile to `bench` and `TMP11X_SCL_HZ` to `400000`. Local builds need
+their own receipts and qualification.
 
 Default SCL is 100 kHz. Set `TMP11X_SCL_HZ` to an integer frequency in Hz.
 The sensor supports 1–400 kHz. The S2 example uses
@@ -644,7 +658,9 @@ On COM3, both stacks passed [warm adoption and pointer-free TEMP
 receive](hil/2026-12-22-likal-coils-u2-com3/README.md#results).
 The [addressed reset trials](hil/2026-12-22-likal-coils-u2-com3/stress.md#addressed-resets)
 verified comparator mismatch detection, recovery and restoration at both
-rates. Only Arduino at 400 kHz exercised `reset-unverified`. That trial
+rates. These runs predate the [stricter runner checks](testing.md#stage-41-volatile-campaigns-and-finite-soaks).
+Their summaries lack the full reset reply and adjacent counters needed
+to repeat those checks. Only Arduino at 400 kHz exercised `reset-unverified`. That trial
 confirmed acknowledgement. A separate read-only check after controller
 restart matched the original live settings. Neither result establishes
 the stored defaults or the time needed to reload them.

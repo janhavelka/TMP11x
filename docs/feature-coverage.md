@@ -58,6 +58,13 @@ for model counts, [public paths](#public-operations-and-dispatch),
   resolved. Across all intervals, 18 of 204 traces had no feasible fit.
   No physical result here qualifies another model or accuracy grade.
 
+The [runner recheck](reports/audit-corrections.md#independent-recheck)
+found 14 historical comparator-reset summaries without the full reset
+reply and adjacent counters. Their original verdicts stand. Repeat the
+[comparator test](testing.md#stage-41-volatile-campaigns-and-finite-soaks)
+on an authorized fixture to verify the stricter checks. A stored THIGH
+claim also needs the [separate marker trial](testing.md#witnessed-thigh-marker).
+
 ### Driver and runner evidence
 
 [Stage 61](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_61.md#receipt-import) checked CLI receipt imports
@@ -606,8 +613,8 @@ The [independent audit](https://github.com/janhavelka/TMP11x/blob/a266b610c42d6c
 retentions and all 90 registered tests. The owner guide lists [clock and
 callback limits](owner-operations.md#clock-and-work-by-api). Count failed
 route selection separately from sensor dispatch when interpreting F18.
-All four ordinary S3 images have matching v2 receipts for the
-[manual COM3 checks](prompts/START_HERE.md#manual-com3-hil-before-stage-44).
+At this checkpoint all four ordinary S3 images had matching v2 receipts for the
+[manual COM3 checks](prompts/START_HERE.md#supervised-com3-checks).
 These offline results leave the physical columns unchanged.
 
 ### Stage 44 audit
@@ -617,11 +624,11 @@ The hosted fix and [receipt integration](https://github.com/janhavelka/TMP11x/ac
 each passed all eight jobs. Preserve the 75 comparison set and add these
 regressions for each applicable model.
 
-| Rows | New evidence at §b62529f§ |
+| Rows | New evidence at `b62529f` |
 |---|---|
-| **R05/F05/F11/F21/X01** | §programming_cpp§, §hil_runner_unit§, §hil_runner_marker§, §hil_runner_budget§ and §hil_runner_owner§ reject a transient one-shot as evidence of a stable shutdown image, including a possible hold release. Keep BUSY and late outcomes distinct. |
-| **R13–R15/F11/F18** | §hil_runner_trial§ and §hil_runner_campaigns§ reject changed EEPROM shadows before restoration, including failed setters and controller reboot. |
-| **F14/F18/F20** | §cli_parser_cpp§, §arduino_adapter_cpp§ and §idf_adapter_cpp§ cover saturation before dispatch and bounded session admission. |
+| **R05/F05/F11/F21/X01** | `programming_cpp`, `hil_runner_unit`, `hil_runner_marker`, `hil_runner_budget` and `hil_runner_owner` reject a transient one-shot as evidence of a stable shutdown image, including a possible hold release. Keep BUSY and late outcomes distinct. |
+| **R13–R15/F11/F18** | `hil_runner_trial` and `hil_runner_campaigns` reject changed EEPROM shadows before restoration, including failed setters and controller reboot. |
+| **F14/F18/F20** | `cli_parser_cpp`, `arduino_adapter_cpp` and `idf_adapter_cpp` cover saturation before dispatch and bounded session admission. |
 | **R01–R10/R12/R16/F03/F06/F09/F11/F14/F15/F18/F20/F21/X04** | [COM3 v2](hil/2026-12-22-likal-coils-u2-com3/README.md) on one TMP117 DRV. Both stacks exercised warm adoption, cycle, mode, limits, offset, recovery and jobs at both rates. Reboot recovery and retained receive ran at 100 kHz. Keep physical timing separate from passing settings and readbacks. |
 
 ## Reading the synchronous API routes

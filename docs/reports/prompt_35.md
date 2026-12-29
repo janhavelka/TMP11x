@@ -1,5 +1,10 @@
 # Prompt 35 — Native ESP-IDF examples and adapter
 
+**Current status — PARTIAL.** The [linked examples](#phase-d-acceptance)
+and [SDK analysis](#target-check) leave hard callback latency and controller
+quiescence after faults open. Use the [current ESP-IDF guide](../board-integration.md#native-esp-idf-observation-example)
+for build commands. Paths and versions below belong to their dated checkpoints.
+
 ## Phase a — Brief and baseline, 2026-12-01
 
 Both ESP32-S2 and ESP32-S3 have a local v5.5.5 toolchain. Phase b can implement and link an observation app and a minimal component consumer. The SDK's synchronous path still needs a finite elapsed-time bound and proof that interrupt-driven receive work has finished on every return. A link or a host test alone cannot close either gate. [Stage requirements](../prompts/deferred/35_idf-examples.md).

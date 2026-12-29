@@ -26,8 +26,10 @@ start the removal while any stage can still run.
 On 2026-12-11 the owner requested an early partial cleanup and the 1.0.0
 release. The stages an audit confirmed finished were retired: their manifest
 entries carry `retired: true`, and their prompts and reports stay at the
-`retired_commit` permalinks. This stage removes the rest later and prepares
-the next release.
+`retired_commit` permalinks. [Release 1.1.0](https://github.com/janhavelka/TMP11x/releases/tag/v1.1.0)
+followed on December 24 with the deferred work still open. Neither release
+closed the remaining stages. Start version planning from the current tag
+and package metadata.
 
 ## Source audit
 

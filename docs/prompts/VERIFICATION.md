@@ -81,33 +81,23 @@ At stage completion record PASS/FAIL/NOT RUN/BLOCKED for each affected layer,
 with commands, artifacts, version, identity. Unavailable hardware is NOT RUN,
 not PASS. A failure is never 'fixed' by skipping the test or weakening checks.
 
-Typical target commands **after the agent has implemented them**:
+Run from the checkout root with the [host toolchain](../testing.md#host-suite).
+CTest runs the registered ledger, version, package and Doxygen checks.
 
 ```sh
-python scripts/check_promptset.py
-python tools/check_register_ledger.py
-python tools/test_check_register_ledger.py
 cmake -S . -B build/host -DTMP11X_BUILD_TESTS=ON -DCMAKE_BUILD_TYPE=Release
-cmake --build build/host --config Release --parallel
+cmake --build build/host --config Release --parallel 4
+cmake -E chdir build/host ctest -N -C Release
 cmake -E chdir build/host ctest -C Release --output-on-failure
-python tools/check_version_sync.py
-python tools/check_package.py
-python tools/check_doxygen.py
 ```
 
 On Windows use `-G "MinGW Makefiles"` or an available compatible CMake
-generator. PlatformIO uses the adapted `scripts/pio.cmd`. Do not claim these
-implementation-dependent commands pass before their files and tests exist.
+generator. PlatformIO uses the adapted `scripts/pio.cmd`.
 The launcher honors `PLATFORMIO_CORE_DIR`, otherwise the default user directory,
 and fails if that selected Core is unavailable. Record the actual selected
-Core/SDK/compiler versions, and the independently pinned CI Core. Stage 42
-creates a Doxyfile scoped to public headers/user docs, excluding audit/prompt/
-vendor archives; record local and CI Doxygen versions.
+Core/SDK/compiler versions, the independently pinned CI Core and local
+and hosted Doxygen versions. See [HANDOFFS](HANDOFFS.md) for tool ownership.
 
-Tool producers are explicit in [HANDOFFS](HANDOFFS.md): stage 5 creates the
-register validator, stage 10 the version generator/checker and standard host
-test entrypoint, and stage 42 the package/Doxygen checkers. Stages 37–39 append
-CLI/golden/runner tests to the host entrypoint; stage 43 runs its current suite.
 A compatible HIL image must include the final stage 38 CLI integration and
 match the runner protocol/build identity; an older stage 34/35 build does not
 qualify merely because its library version matches.

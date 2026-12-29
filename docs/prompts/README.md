@@ -5,15 +5,11 @@ each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
 execution order. The [full index](#ordered-prompts) includes historical
 entries so dependencies and stage IDs remain valid.
 
-The standalone [audit corrections prompt](AUDIT_CORRECTIONS.md) covers
-software, documentation and offline verification for the [audit findings](../reports/audit-triage.md).
-Run it only when requested. It sits outside the numbered queue.
-
 ## Running with AgentCore
 
 The queue is empty. [Chip features](CHIP_FEATURES.md), [scope reduction](SCOPE_REDUCTION.md)
 and the [final review](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) are complete. Software and scope passed.
-Hardware qualification remains partial. The [manual COM3 checks](START_HERE.md#manual-com3-hil-before-stage-44)
+Hardware qualification remains partial. The [manual COM3 checks](START_HERE.md#supervised-com3-checks)
 have a [separate record](../hil/2026-12-22-likal-coils-u2-com3/README.md).
 Future measurements require their own live authorization or owner record.
 
@@ -143,9 +139,8 @@ the completed reviews of the extension and the READY timing experiment.
 If the required evidence is unavailable, record physical work as BLOCKED
 or NOT RUN and continue eligible software work. Firmware builds require
 the matching target toolchains. Stage 43 established the CI checkpoint.
-Stages 75 and 78 check changed inputs under [COMMON](COMMON.md).
-Stage 44 repeats the procedure for CI-covered fixes before closure and reconciles
-software and physical evidence.
+Stages 75, 78 and 44 completed their software reviews. Use the
+[checkpoint rules](COMMON.md#verify--checkpoint) for the deferred work.
 Stage 40 additionally requires one current fully linked observation image from
 a stage 34 **or** 35 backend after the final stage 38 CLI integration, matching
 the runner protocol/build identity, and an authorized fixture. It does not

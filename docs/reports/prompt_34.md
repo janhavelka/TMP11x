@@ -2,6 +2,10 @@
 
 **Current status — PARTIAL.** See the [latest review and verification](#checks-before-and-after-dispatch)
 for the CLI builds, host tests and outstanding timing evidence.
+Build paths and versions below belong to their dated checkpoints. Use
+the [Arduino guide](../board-integration.md#arduino-observation-example)
+and [current image selection](../firmware-cli-handoff.md#matching-an-image)
+for a new build.
 
 ## Phase a — Brief and baseline
 
@@ -187,7 +191,7 @@ the working tree on that base. No remote CI dispatch or polling for 34.
 Rechecked `tooling-plan`, `board-guide`, `version-tools`, `sync-api`,
 `measurement-jobs`, `native-qualification` and `audit-28-33` at the
 [paths and report permalinks above](#inputs-checked-at-this-revision).
-The active library version is 1.0.0. The synchronous diagnostics in
+The library version at this checkpoint was 1.0.0. The synchronous diagnostics in
 `src/Diagnostics.cpp` retain the bind-only path. The cooperative tests
 in `test/test_measurement_jobs.cpp` exercise another address during
 conversion. The [stage 52 correction](https://github.com/janhavelka/TMP11x/blob/2b075011b5fe0012608c101d3aef4f9c535bf880/docs/reports/prompt_52.md#phase-c--independent-review)
