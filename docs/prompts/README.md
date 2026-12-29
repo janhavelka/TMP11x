@@ -5,6 +5,10 @@ each needs. The `prompts` array in [SEQUENCE.json](SEQUENCE.json) defines
 execution order. The [full index](#ordered-prompts) includes historical
 entries so dependencies and stage IDs remain valid.
 
+The standalone [audit corrections prompt](AUDIT_CORRECTIONS.md) covers
+software, documentation and offline verification for the [audit findings](../reports/audit-triage.md).
+Run it only when requested. It sits outside the numbered queue.
+
 ## Running with AgentCore
 
 The queue is empty. [Chip features](CHIP_FEATURES.md), [scope reduction](SCOPE_REDUCTION.md)
