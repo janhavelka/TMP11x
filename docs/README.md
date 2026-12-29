@@ -33,6 +33,7 @@
 
 ## Development and evidence
 
+- [Audit findings and individual decisions](reports/audit-triage.md)
 - [Development history and archived prompts and reports](development-history.md)
 - [Execution guide](prompts/START_HERE.md), [ordered stage index](prompts/README.md)
   and [current progress](prompts/PROGRESS.md) for the remaining stages

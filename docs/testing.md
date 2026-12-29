@@ -22,6 +22,12 @@ The compiled fixture runner on Windows uses anonymous subprocess pipes
 with blocking reads and writes in worker threads. `hil_runner_unit` checks
 binary data, backpressure, overlong replies and unsuccessful child exit.
 This path needs no serial port or fixture grant.
+
+If PROGRAM tests report `use a single regular ledger file`, check whether
+a sync service has added a hard link to the simulated ledger under
+`build/`. Run those tests in a local Git checkout outside the synced
+folder. Keep the single-link checks enabled.
+
 The tests-on build compiles each header under `include/TMP11x/` in a
 separate C++17 translation unit using the library's public include directory.
 CTest gives the package consumer builds 600 seconds and other registered cases 120 seconds. With CTest 3.16,

@@ -1,5 +1,10 @@
 # Qualification reports
 
+[Audit findings on main](audit-triage.md) separates remaining evidence
+gaps from corrected defects and unsupported claims. See the individual
+[design](audit-design.md) and [implementation](audit-implementation.md)
+decisions and the [failed or blocked runs](audit-implementation.md#failed-and-blocked-physical-runs).
+
 [Stage 44](https://github.com/janhavelka/TMP11x/blob/c14965d6b41fed4253e732ba46c0980a2e19604a/docs/reports/prompt_44.md) completed the independent review.
 [Software](https://github.com/janhavelka/TMP11x/actions/runs/51073050637)
 and [scope](../feature-coverage.md#stage-44-audit) passed.
