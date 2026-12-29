@@ -155,7 +155,7 @@ class Trial:
         self.guard_at = int(observed["at"])
         return int(counters["data_writes"])
 
-    async def snapshot(self, *, after_shot=False):
+    async def snapshot(self):
         self.scope()
         if self.reset_settings:
             reads = self.session._last_counts["reads"]
@@ -168,7 +168,7 @@ class Trial:
                 if row.get("reg") in saved and row.get("raw") != saved[row["reg"]]:
                     raise ContinuityLost("EEPROM snapshot changed during trial")
         successful(dump)
-        profile = _profile(dump, self.session.expected.model, self.identity, after_shot or self.shot,
+        profile = _profile(dump, self.session.expected.model, self.identity, self.shot,
                            protocol=self.session.expected.protocol)
         settings = successful(await self.request("settings"))
         health = successful(await self.request("health"))

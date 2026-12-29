@@ -810,8 +810,7 @@ async def run_absent_campaign(session):
     return result
 
 
-PRIMARIES = {"mode": mode_campaign, "avg": avg_campaign, "limits": limits_campaign,
-             "offset": offset_campaign, "recover": recover_campaign, "jobs": jobs_campaign}
+PRIMARIES = {"mode": mode_campaign, "avg": avg_campaign, "offset": offset_campaign, "jobs": jobs_campaign}
 
 
 async def run_campaign(session, name, persist_baseline, verify_scope, *, qualified_id, qualified_bus,

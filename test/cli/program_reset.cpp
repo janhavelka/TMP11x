@@ -65,7 +65,8 @@ void admission() {
   static_assert(!board.validProgram() && !board.validFrames());
   using Profile = tmp11x_cli::ObservationProfile;
   constexpr Profile combined{"Arduino", "esp32s3", "program-reset", 8, 100000};
-  static_assert(combined.validProgram() && !combined.validFrames() && !combined.frames.sessionOnly());
+  static_assert(combined.validProgram() && !combined.validFrames());
+  static_assert(combined.frames.matchesProgram(true) && !combined.frames.matchesProgram(false));
   static_assert(std::string_view(combined.declaration) ==
                 "TMP11X-CLI:2:Arduino:esp32s3:program-reset:8:100000:addressed-reset,general-call-reset,"
                 "nonvolatile,observe,trace,traceability-loss,trigger-only,volatile-cycle");

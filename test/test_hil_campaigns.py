@@ -361,7 +361,7 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual([c for c in commands if c.startswith("mode")], ["mode shutdown"])
 
     def test_finite_watch_and_oneshot_soaks(self):
-        result, commands = asyncio.run(self.campaign(None, soak="watch"))
+        result, _ = asyncio.run(self.campaign(None, soak="watch"))
         self.assertTrue(result["ok"], result)
         self.assertEqual([w["samples"] for w in result["windows"]], [2, 2, 1])
         self.assertEqual({(w["data_writes"], w["reads"] - w["samples"]) for w in result["windows"]}, {(0, 0)})
@@ -450,7 +450,7 @@ class CampaignTests(unittest.TestCase):
         self.assertNotIn("mode continuous", commands)
 
     def test_failed_recover_is_restored_by_recovery(self):
-        result, commands = asyncio.run(self.campaign("recover", fault="invalidate_check"))
+        result, _ = asyncio.run(self.campaign("recover", fault="invalidate_check"))
         self.assertEqual((result["primary"], result["restoration"]), ("FAIL", "PASS"), result)
         self.assertEqual([step["command"] for step in result["restore_steps"]], ["recover"])
         self.assertTrue(result["restoration_readback"]["initialized"])
@@ -458,8 +458,7 @@ class CampaignTests(unittest.TestCase):
     def test_addressed_reset_compares_the_initial_registers(self):
         defaults = {"mode": 0, "cycle": 4, "avg_code": 1, "alert_mode": 0, "polarity": 0, "pin": 0,
                     "low_counts": -32768, "high_counts": 24576, "offset_counts": 0}
-        result, commands = asyncio.run(self.campaign("reset", reset_image="defaults",
-                                                     fixture={"reset_image": defaults}))
+        result, _ = asyncio.run(self.campaign("reset", reset_image="defaults", fixture={"reset_image": defaults}))
         self.assertRestored(result)
         reset = result["reset"]
         self.assertEqual((reset["write_attempts"], reset["initialized_after"], reset["hardware_after"]),

@@ -39,7 +39,8 @@ tmp11x_cli::Platform setup(Fixture& f) {
 void admission() {
   using Profile = tmp11x_cli::ObservationProfile;
   constexpr Profile direct{"Arduino", "esp32s3", "program", 8, 100000};
-  static_assert(direct.validProgram() && !direct.validFrames() && direct.frames.sessionOnly());
+  static_assert(direct.validProgram() && !direct.validFrames());
+  static_assert(direct.frames.matchesProgram(false) && !direct.frames.matchesProgram(true));
   static_assert(std::string_view(direct.declaration) ==
                 "TMP11X-CLI:2:Arduino:esp32s3:program:8:100000:addressed-reset,nonvolatile,observe,"
                 "trace,traceability-loss,trigger-only,volatile-cycle");

@@ -16,8 +16,6 @@ struct BusFrames {
     return sessionWrite && !scratchWrite && !retainedTemperature && generalCallReset == reset && !alertResponse;
   }
 
-  constexpr bool sessionOnly() const { return matchesProgram(false); }
-
   bool allowsWrite(WriteClass kind) const {
     return kind == WriteClass::ORDINARY || (kind == WriteClass::SCRATCH && scratchWrite) ||
            (kind == WriteClass::SESSION && sessionWrite);
