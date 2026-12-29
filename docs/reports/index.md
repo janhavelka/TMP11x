@@ -1,5 +1,8 @@
 # Qualification reports
 
+[Audit corrections](audit-corrections.md) records the host runner fixes,
+regression checks and remaining evidence for all twelve open decisions.
+
 [Audit findings on main](audit-triage.md) separates remaining evidence
 gaps from corrected defects and unsupported claims. See the individual
 [design](audit-design.md) and [implementation](audit-implementation.md)
