@@ -83,7 +83,7 @@ readback matched the power-on profile.
 
 ## Reset-command defect
 
-**Historical runner defect, low severity after correction.** On 26 December,
+**Historical runner defect, open verification hold.** On 26 December,
 the [interrupted run](093250-bef95f806322/summary.json) still recorded
 blocked restoration. The [helper](restore-093538/summary.json) and
 [later run](093959-abe0d7eaf616/summary.json) both recorded passes.
@@ -110,6 +110,7 @@ that boot. Runs 093856 and 093959 used that runner and recorded the same
 esptool exit 1 after a successful reset.
 
 The helper verified CYCLE 4 on the 100 kHz image. The original 400 kHz
-run 093250 still has restoration BLOCKED. The stock runner accepts 093959
-as a matching restoration witness and requires an authorized live readback
-on a boot with zero writes before releasing the hold. [Restoration procedure](../../testing.md#ready-trace-and-restoration-evidence)
+run 093250 still has restoration BLOCKED. The [runner](../../../tools/hil_tmp11x_restoration.py) accepts either
+[093856](093856-dc0fdb4a9d3b/summary.json) or [093959](093959-abe0d7eaf616/summary.json)
+as a matching restoration witness. Releasing the hold still requires
+an authorized live readback on a boot with zero writes. [Restoration procedure](../../testing.md#ready-trace-and-restoration-evidence)

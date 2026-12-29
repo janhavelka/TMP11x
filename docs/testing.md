@@ -25,14 +25,14 @@ This path needs no serial port or fixture grant.
 The tests-on build compiles each header under `include/TMP11x/` in a
 separate C++17 translation unit using the library's public include directory.
 CTest gives the package consumer builds 600 seconds and other registered cases 120 seconds. With CTest 3.16,
-omit `--no-tests=error` and check that discovery (`ctest -N`) lists the suites
+omit `--no-tests=error` and check that discovery (`cmake -E chdir build/host ctest -N`) lists the suites
 below before running them.
 
 To repeat the native fault checks from the [chip test map](feature-coverage.md#ordered-gaps),
 run these registered suites after building. The command needs no serial port.
 
 ```sh
-ctest --test-dir build/host -C Release --output-on-failure --no-tests=error -R "^(identity|binding|register_transport|diagnostics|configuration_jobs|measurement_jobs|acquisition|reset|alert_comparator|eeprom|job_lifecycle)_cpp$"
+cmake -E chdir build/host ctest -C Release --output-on-failure --no-tests=error -R "^(identity|binding|register_transport|diagnostics|configuration_jobs|measurement_jobs|acquisition|reset|alert_comparator|eeprom|job_lifecycle)_cpp$"
 ```
 
 The tests cover all six BOM selections. `configuration_jobs_cpp` interrupts
@@ -147,7 +147,7 @@ compiled fakes. Drop `.exe` where appropriate.
 ```sh
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture.exe --library 1.1.0 --model TMP117 --protocol 2 observe
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture.exe --library 1.1.0 --model TMP116N --protocol 2 exercise checks
-ctest --test-dir build/host -C Release -R "^hil_runner_(exercise_TMP117|marker)$" --no-tests=error --output-on-failure
+cmake -E chdir build/host ctest -C Release -R "^hil_runner_(exercise_TMP117|marker)$" --no-tests=error --output-on-failure
 ```
 
 Use the second command with one exact BOM and one recipe below.
@@ -593,7 +593,7 @@ Expect rejection before receipt creation.
 
 ### Native PROGRAM general-call reload
 
-Run `ctest --test-dir build/host -C Release -R '^cli_program_reset_(cpp|golden)$' --output-on-failure --no-tests=error`
+Run `cmake -E chdir build/host ctest -C Release -R '^cli_program_reset_(cpp|golden)$' --output-on-failure --no-tests=error`
 after a Release build in that directory. The [replay](../test/cli/test_program_reset.py)
 launches `tmp11x_cli_program_reset_fixture` with the
 [direct test](#direct-program-test) options and
@@ -801,8 +801,9 @@ remains open.
 ### PROGRAM operator commands
 
 The [runner](../tools/hil_tmp11x_runner.py) has two dedicated commands
-for an **already enrolled** S3 unit. The tracked inventory has no PROGRAM
-row, so both commands currently refuse physical admission. Exercise
+for an **already enrolled** S3 unit. The [inventory](accepted-images.json) lists
+v2 `program` and `program-reset` images for Arduino and IDF. Admission
+also requires a matching flash archive, unit records and explicit grant. Exercise
 the entry point offline with `hil_runner_program_cli` and
 `hil_runner_program_reset_cli`. On Windows after building both fixtures,
 run the following commands. The tests substitute the port, grant,
@@ -1262,7 +1263,7 @@ CONV 2 stimulus. It retains a short CONFIG read followed by a successful
 job under a new request.
 
 ```sh
-ctest --test-dir build/host -C Release -R "^(cli_parser_cpp|cli_operations_cpp|cli_golden|hil_runner_fixture)$" --output-on-failure --no-tests=error
+cmake -E chdir build/host ctest -C Release -R "^(cli_parser_cpp|cli_operations_cpp|cli_golden|hil_runner_fixture)$" --output-on-failure --no-tests=error
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 xfer
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 unique-id
 python -B tools/hil_tmp11x_runner.py --fixture build/host/tmp11x_cli_fixture --library 1.1.0 --protocol 2 adopt continuous 0 1 0 0 alert low threshold unmanaged

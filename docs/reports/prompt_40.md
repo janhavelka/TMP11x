@@ -1,6 +1,6 @@
 # 40 — Read-only hardware qualification
 
-**PARTIAL · read-only physical PASS on one TMP117 · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The owner confirmed the fitted part is a TMP117, ordered as TMP117AIDRVR. [Model confirmation](#model-confirmation) The TMP116/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted. On 2026-12-07 the stock runner repeated the read-only campaign with read-only polling on the same head and passed with both the native IDF and the Arduino image. [Rerun](#stock-runner-rerun-2026-12-07)
+**PARTIAL · read-only physical PASS on one TMP117 · 2026-12-05.** One Likal_coils sensor head answered at `0x4B` with DEVICE_ID `0x0117` and passed the complete read-only campaign. It reported identity, CONFIG, TEMP, DATA_READY read-to-clear, limits, offset and EEPROM shadows with zero sensor data writes. The owner confirmed the fitted part is a TMP117, ordered as TMP117AIDRVR. [Model confirmation](#model-confirmation) The TMP116/N, TMP117M/N and TMP119 rows, the alert-latch acknowledgement and all electrical, timing and accuracy checks remain NOT RUN. Stage 41 was not granted. On 2026-12-07 the stock runner repeated the read-only campaign with read-only polling on the same head and passed with both the native IDF and the Arduino image. [Rerun](#stock-runner-rerun-2026-12-07)
 
 ## Physical session 2026-12-05
 
@@ -22,7 +22,7 @@ The grant is a message-only grant in the user's visible message of this session.
 | --- | --- |
 | Controller | ESP32-S3 (QFN56) revision v0.2, 4 MB embedded flash, 2 MB PSRAM, MAC `1c:db:d4:80:dc:2c` as reported by esptool. COM3 is USB VID `303A` PID `1001`. |
 | Sensor head | Likal_coils Rod-QC curved flex sensor head, U2. Strap, bypass and ALERT details come from the grant. |
-| Part identity | TMP117, orderable TMP117AIDRVR (WSON-6 DRV, marking T117 per [SNOSD82D p.46](../reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=46)), confirmed by the owner. DEVICE_ID `0x0117`: TMP117 family, REV 0. The ID alone cannot separate TMP117, TMP117M and TMP117N. Package marking and lot were not read. |
+| Part identity | TMP117, orderable TMP117AIDRVR (WSON-6 DRV, marking T117 per [SNOSD82D p.46](../reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=46)), confirmed by the owner. DEVICE_ID `0x0117` matches the [TMP117-like group](../variants.md), REV 0. TMP117, TMP117M, TMP117N and TMP119 share this base ID. Package marking and lot were not read. |
 | Address | `0x4B`, ADD0 tied directly to SCL |
 | Supply and bypass | `+3V3_HEAD_SW` at 3.3 V, operator-confirmed and not measured. A single 1 µF C6. |
 | I²C | SDA GPIO8, SCL GPIO9, direct wiring, configured at 100 kHz. Pull-ups not inspected. No logic analyzer. The product uses a TCA9548A over about 150 mm harnesses at 400 kHz. That route was not tested. |
@@ -57,13 +57,13 @@ All files are in [`docs/hil/2026-12-05-likal-coils-u2-com3/`](../hil/2026-12-05-
 
 ### Results
 
-**Identity.** The probe's raw word was `0x0117`. A TMP112 has a two-bit pointer and would have returned another register, such as THIGH `0x5000`. The library's `identity` reported `group=TMP117_LIKE compatible=1 revision=0`, and `caps` reported offset, addressed reset and three shadows.
+**Identity.** The probe's raw word was `0x0117`. The library's `identity` reported `group=TMP117_LIKE compatible=1 revision=0`, and `caps` reported offset, addressed reset and three shadows.
 
 **Configuration.** CONFIG read `0x0220`, and `0x2220` while DATA_READY was set. This is MOD 00 (continuous), CONV 4, AVG 01 (8 samples), T/nA 0 (alert mode), POL 0 and DR/Alert 0. HIGH, LOW and EEPROM_Busy were 0. THIGH was `0x6000` (+192 °C), TLOW `0x8000` (−256 °C) and OFFSET `0x0000`. These match the TMP117 factory defaults, which give a 1 s cycle. [SNOSD82D pp. 25–28](../reference/source/TMP117-Digital-Temperature-Sensor-Datasheet-SNOSD82D.pdf#page=25)
 
 **Temperature.** In the passing run, all 11 individual TEMP reads and the dump's TEMP row returned `0x0C86` (25.047 °C). The earlier run's individual reads returned `0x0C88` or `0x0C89` (25.063–25.070 °C), and its dump returned `0x0C89`. The bound-only reads reported `source=REGISTER fresh=null trust=UNKNOWN startup_proven=0`. During polling each TEMP read followed a CONFIG read that showed DATA_READY by 15–18 ms. DATA_READY reasserted between samples even when successive TEMP words were equal. No reference thermometer was used.
 
-**DATA_READY and read-to-clear.** After waiting more than one cycle, CONFIG showed READY=1 and a second CONFIG 16 ms later showed READY=0. After another wait, a TEMP read was followed 15 ms later by a CONFIG read with READY=0. The CONFIG pair records the asserted flag followed by a clear flag. The TEMP sequence agrees with the specified clear-on-read behavior. READY immediately before TEMP was unobserved. Polling CONFIG every 125 ms for 10 s produced 9 READY indications spaced 915–1069 ms apart, and 10 in the earlier run. This agrees with the 1 s cycle within the poll granularity. HIGH and LOW never set under the factory limits, so alert-latch acknowledgement is NOT RUN.
+**DATA_READY and read-to-clear.** After waiting more than one cycle, CONFIG showed READY=1 and a second CONFIG 16 ms later showed READY=0. After another wait, a TEMP read was followed 15 ms later by a CONFIG read with READY=0. The CONFIG pair records the asserted flag followed by a clear flag. The TEMP sequence agrees with the specified clear-on-read behavior. READY immediately before TEMP was unobserved. The [bench script](../hil/2026-12-05-likal-coils-u2-com3/bench/stage40_bench.py) requested 125 ms sleeps. The [66 poll timestamps](../hil/2026-12-05-likal-coils-u2-com3/154646-202106fd601b/summary.json) were 135–168 ms apart (median 150 ms). Nine READY indications were spaced 915–1069 ms apart. The earlier run saw ten. This agrees with the 1 s cycle within the poll granularity. HIGH and LOW never set under the factory limits, so alert-latch acknowledgement is NOT RUN.
 
 **EEPROM shadows.** EEPROM_UL was `0x0000`: locked and not busy. EEPROM1 at `0x05` read `0xD02D`, EEPROM2 at `0x06` read `0x0F46` and EEPROM3 at `0x08` read `0x263D`. Both complete runs and both routes (`eeprom` and `dump`) returned the same words. They are arbitrary values with no serial-number or NIST interpretation.
 
@@ -75,8 +75,8 @@ On 2026-12-05, after the session, the owner stated in this conversation that
 the board carries a TMP117. FieldCore-node's head documentation at `a23d833a`
 lists U2 as TMP117AIDRVR with ADD0 to SCL at `0x4B`
 (`docs/guidelines/rodtester.md` line 116). The read ID `0x0117` agrees. The ID
-cannot distinguish TMP117M or TMP117N, so the grade rests on the owner's
-statement and the BOM, not on the device. The retained `bench/fixture.json`
+also matches TMP117M, TMP117N and TMP119. The owner's statement and
+the BOM identify the fitted part. The retained `bench/fixture.json`
 and run summaries keep the wording they had when captured.
 
 ### Per-model rows
@@ -94,7 +94,7 @@ and run summaries keep the wording they had when captured.
 
 - **Marking.** The U2 marking (T117 expected) and lot were not read.
 - **Alert latches.** Acknowledgement of HIGH/LOW needs a controlled limit change in stage 41.
-- **Writes and managed acquisition.** `begin`, settings, `read --fresh`, managed `latest`, one-shot and reset all need writes. Stage 41 owns the volatile part. Nonvolatile writes remain excluded.
+- **Writes and managed acquisition.** The read-only grant excluded `begin`, configuration writes, one-shot triggers and reset. `settings` and `latest` are passive queries. `read --fresh` requires a verified continuous profile and makes no data writes. This session stayed bound only. The later [v2 adoption route](../cli-protocol.md) was outside this campaign.
 - **Startup.** TEMP `0x8000` and POR BUSY need a power cycle, which was outside this grant.
 - **Bus and electrical.** 400 kHz was not run. The product's TCA9548A route and harness, measured VDD, pull-ups, SCL waveform, ACK/NACK and repeated START on the wire were not checked. Hard callback time and post-fault quiescence were not exercised because no fault occurred.
 - **Accuracy.** Accuracy, thermal settling, self-heating and TEMP byte coherence (F08) were not assessed. No reference thermometer was used.

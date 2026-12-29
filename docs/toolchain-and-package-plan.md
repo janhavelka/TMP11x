@@ -218,10 +218,12 @@ is evidence about that commit rather than a claim that the installation is clean
   Both S2/S3 `soc_caps.h` files enable `SOC_I2C_SUPPORT_HW_CLR_BUS`. Calls from
   lines 554, 602 and 686–688 reach that hardware-clear branch through
   `s_i2c_hw_fsm_reset(..., true)`. The caller's timeout does not cap this fixed
-  setting. Each reachable clear needs a tick term of
+  setting. The examples reserve a tick term of
   `(pdMS_TO_TICKS(50) + 1) * tickPeriod`, plus bounded setup/scheduling costs;
   include path multiplicity. At 1000/100 Hz the tick terms are 51/60 ms, not an
-  exact 50-ms wall-time bound. The error cleanup at line 1036 passes false and
+  exact 50-ms wall-time bound. The [target implementations](reports/prompt_35.md#target-check)
+  on S2 and S3 skip the generic polling loop. The reserve gives no
+  evidence of clear completion. The error cleanup at line 1036 passes false and
   must not itself be counted as a bus clear. See the
   [pinned official I2C source](https://github.com/espressif/esp-idf/blob/b774170ff46c393eeb5e495ea37936038d3f4f4f/components/esp_driver_i2c/i2c_master.c).
 - `FreeRTOS-Kernel/include/freertos/projdefs.h` line 46 multiplies TickType_t

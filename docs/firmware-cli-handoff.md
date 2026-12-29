@@ -447,7 +447,9 @@ Physical enumeration, resets and sustained transfer remain untested.
 Never include the native bench controls. The host-only
 `provision-log` permission grants no board or upload access.
 Do not select the simulator flag on a board.
-The tracked inventory contains no PROGRAM image. Ordinary serial
+The [reviewed v2 applications](#reviewed-v2-applications) include both
+PROGRAM profiles for Arduino and IDF. Only the dedicated
+[operator commands](testing.md#program-operator-commands) can use them. Ordinary serial
 campaigns refuse both profiles before port open even with a valid receipt.
 The [serial boot test](testing.md#serial-program-boot) uses a port double.
 It requires the independently selected digest of the complete

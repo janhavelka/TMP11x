@@ -59,14 +59,12 @@ Calculate it as the maximum over reachable backend paths of
 with finite source-derived counts and numerical/configured reserves. A normal
 tick wait contributes up to `t * P` before scheduling delay; the pinned strict-`>`
 NACK loop needs another tick. Do not hide missing evidence in an unnamed margin.
-On pinned v5.5.5 S2/S3, the hardware-clear recovery loop has a fixed 50-ms
-setting independent of the caller timeout. Account for
-`(pdMS_TO_TICKS(50) + 1) * P` per reachable clear, plus bounded setup/scheduling
-costs and the maximum call count on a path. The extra tick follows its strict
-`>` test; 50 ms is not an exact wall-time maximum. Recovery may run before a
-new transfer on a previously busy/timed-out bus or during error handling.
-Reject budgets that cannot cover the full reachable path, even when the normal
-register transaction would fit; a smaller SDK timeout does not clip this loop.
+For pinned v5.5.5 S2/S3, reserve `(pdMS_TO_TICKS(50) + 1) * P` per
+reachable hardware clear plus bounded setup and scheduling costs. This
+conservative allowance comes from the generic loop. The [target check](../../reports/prompt_35.md#target-check)
+skips that loop and provides no proof of clear completion. Account for
+recovery both before a transfer on a previously busy or timed-out bus
+and during error handling. Reject budgets that cannot cover the full path.
 Check admission before route activity and remaining time again after it. An
 exhausted budget returns a typed error without sensor I2C; any already completed
 mux write remains separately counted. Test 0/1/2 ticks, tick-phase edges,

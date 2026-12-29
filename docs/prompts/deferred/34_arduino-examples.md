@@ -60,12 +60,11 @@ the bound calculation as the maximum over reachable backend paths of
 The source audit must supply finite counts and numerical/configured reserves;
 normal tick waits contribute up to `t * P` before scheduling delay, while the
 pinned IDF strict-`>` NACK loop needs an additional tick. These are not unnamed
-"sufficient margin" constants. For the pinned v5.5.5 S2/S3 path, hardware bus
-clear uses a fixed 50-ms setting independent of the caller timeout. Each
-reachable clear contributes `(pdMS_TO_TICKS(50) + 1) * P` to the tick bound
-because its loop also tests strict `>`; add bounded setup/scheduling costs and
-count possible repeated clears. A short caller timeout does not shorten that
-recovery path. Verify whether the pinned Wire backend reaches this SDK path;
+"sufficient margin" constants. For the pinned v5.5.5 S2/S3 path, reserve
+`(pdMS_TO_TICKS(50) + 1) * P` per possible hardware clear plus bounded
+setup and scheduling costs. Count repeated clears. This conservative
+allowance comes from the generic loop. The [S2/S3 check](../../reports/prompt_34.md#clear-and-completion-evidence)
+skips that loop and provides no evidence of final pulse or STOP. Verify whether the pinned Wire backend reaches this SDK path;
 do not transfer its constants to a different implementation without source proof.
 Perform
 an initial admission check before route traffic and recheck remaining time after
