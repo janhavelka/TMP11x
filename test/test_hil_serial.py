@@ -352,6 +352,14 @@ class SerialTests(SerialSetup):
                 self.assertEqual(hil.main(["dry-run", "--model", "TMP116N", *options]), 2)
             opened.assert_not_called()
 
+    def test_comparator_plan_describes_the_live_comparison(self):
+        with contextlib.redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(hil.main(["dry-run", "--model", "TMP117", "--campaign", "reset"]), 0)
+        plan = " ".join(json.loads(out.getvalue())["campaigns"]["reset"])
+        self.assertIn("DIRTY trust to pass", plan)
+        self.assertIn("restore only with consistent evidence", plan)
+        self.assertNotIn("reload", plan)
+
     def test_addressed_reset_intersection(self):
         scope = {**FIELDS, "exclusive": "yes", "campaigns": "observe,volatile,addressed-reset"}
         prose = b"Exclusive volatile access to the direct TMP117 fixture. Observe and issue an addressed reset."

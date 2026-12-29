@@ -105,8 +105,9 @@ authorizes physical work. These records document previous runs.
   pending an authorized zero-write boot and live readback. Run `093338` stopped before writing.
 - **December 9–10** — [COM3](../hil/2026-12-10-likal-coils-u2-com3/README.md)
   and [COM18](../hil/2026-12-10-likal-coils-com18/README.md) each restored
-  the baseline in 20 endurance iterations. AVG 1 timing was inconclusive
-  throughout on COM3. COM18 had one inconclusive averaging result.
+  the baseline in 20 endurance iterations. COM3 had 20 inconclusive averaging
+  results. Only the last retains the detail identifying AVG 1. COM18 had
+  one inconclusive averaging result.
   The READY soaks, COM18 watch and COM3 one-shot soak each collected
   28,800 samples. The one-shot run lasted 9 h 11 min. Three MCU reboot
   trials passed with the sensor powered.

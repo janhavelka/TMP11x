@@ -247,10 +247,10 @@ void checkBoundary(const Fixture& f, std::uint16_t cc, std::uint16_t low) {
   }
 }
 
-enum class Change { CYCLE, AVERAGING, LIMIT, ROUTING };
+enum class Change { SAME_CYCLE, CYCLE, AVERAGING, LIMIT, ROUTING };
 
 void generationChanges() {
-  for (const auto change : {Change::CYCLE, Change::AVERAGING, Change::LIMIT, Change::ROUTING}) {
+  for (const auto change : {Change::SAME_CYCLE, Change::CYCLE, Change::AVERAGING, Change::LIMIT, Change::ROUTING}) {
     Fixture f;
     CHECK(f.device.begin(f.config).ok());
     f.chip.words[0] = 0x0600;
@@ -265,7 +265,9 @@ void generationChanges() {
     f.injectFinalFlags = true;
     auto cc = std::uint16_t{0x0220};
     auto low = std::uint16_t{0xFEC0};
-    if (change == Change::CYCLE) {
+    if (change == Change::SAME_CYCLE) {
+      CHECK(f.device.setCycle(Cycle::CODE_4).ok());
+    } else if (change == Change::CYCLE) {
       cc = 0x0320;
       CHECK(f.device.setCycle(Cycle::CODE_6).ok());
     } else if (change == Change::AVERAGING) {

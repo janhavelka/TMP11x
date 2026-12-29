@@ -128,6 +128,7 @@ void resetAndTwoAveragingBlocks(Model model) {
 
   // Stage 6 reset-and-two-averaging-blocks. Several constituent counts
   // exceed THIGH=8. The first completed mean of 7 remains inside the limits.
+  // Comparing at block end is inferred for TMP116/N and specified for TMP117/M/N and TMP119.
   checkLatest(0x8000);
   for (const std::int16_t counts : {0, 2, 4, 6, 8, 10, 12}) {
     CHECK(chip.addContinuousConversion(counts));
@@ -179,8 +180,6 @@ void resetAndTwoAveragingBlocks(Model model) {
 }  // namespace
 
 int main() {
-  // In the second case, block-end comparison is inferred for TMP116/N.
-  // TMP117/M/N and TMP119 explicitly include averaging in the comparison.
   for (const auto model : {Model::TMP116, Model::TMP116N, Model::TMP117,
                            Model::TMP117M, Model::TMP117N, Model::TMP119}) {
     allBlockLengths(model);

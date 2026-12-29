@@ -737,7 +737,7 @@ async def run_session(args, wire, summary, run, verify_scope, *, disposition=Non
 
     reset_image = None
     if result.ok:
-        # The bound-only observation precedes every write: the reset campaign's reload target.
+        # The comparator trial compares against these live values observed before any write.
         from hil_tmp11x_trial import _profile
         try:
             reset_image = _profile(result.registers, args.model, result.identity["raw"], protocol=expected.protocol)
@@ -1070,9 +1070,10 @@ CAMPAIGN_PLAN = {
                "restore limits and comparator in the order that keeps therm limits ordered"],
     "offset": ["capture the raw offset preimage or refuse", "apply a managed +1 C offset and check the TEMP shift",
                "restore the exact raw word through the guarded offset path, then release management"],
-    "reset": ["change polarity and pin routing so the reload is visible",
-              "typed addressed reset with one attributed write; registers must equal the session's first readout",
-              "initialization and trust cleared; recover, then restore the comparator"],
+    "reset": ["change polarity and pin routing, retaining those desired settings across reset",
+              "one attributed addressed reset write and readback matching the initial register values",
+              "require CONFIG_MISMATCH at CONFIG, initialization cleared and DIRTY trust to pass",
+              "restore only with consistent evidence, including a coherent retained-routing failure"],
     "reset-marker": ["capture stored THIGH on a fresh boot after a separately witnessed reload",
                      "verify the unchanged live profile, identity and counters, then persist the baseline",
                      "adopt without writing, then limits LOW MARKER (4 writes) and verify the changed THIGH",

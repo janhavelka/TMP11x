@@ -20,9 +20,11 @@ Without such a grant the campaign is NOT RUN.
 Read the stage 56 unknowns, the stage 40 and 41 fixture records, the stage
 61 runner entry points and the original grant. Identify every device on the
 segment and whether it reacts to general call; behind a mux record the
-selected channels. The runner admits only direct routes and the host fixture
-binds one target, so routed, mux and multi-responder campaigns stay NOT RUN
-until supported.
+selected channels. The [serial segment route](../../testing.md#direct-serial-segment)
+admits one direct ESP32-S3 target at 0x4B and 100 kHz with no peers.
+The [host rehearsal](../../testing.md#segment-rehearsal) models two devices
+and an alias. Physical routed, mux and multi-responder cases stay NOT RUN
+until a reviewed route, wiring, participant evidence and grants cover them.
 
 ## Complete implementation work
 
@@ -48,17 +50,22 @@ until supported.
   issuance and passive evidence only. No restoration or automatic retry.
   Resolve uncertainty independently before any further operation.
   For the verified comparator trial use `--campaign reset` on its own
-  qualified baseline. Verify the routing change, reload and restoration.
+  qualified baseline. Check the routing change, match to the initial
+  register values after reset, loss of trust and verified restoration.
+  The comparison alone establishes neither stored defaults nor relock.
 - For the THIGH-marker addressed reset trial, the standard comparator
   trial and issuance-only path cannot substitute. Require the dedicated
   offline-tested route or record NOT RUN. On the qualified route,
   write a THIGH marker distinct from the captured stored THIGH, reset, read
   back, then restore and verify the original live THIGH.
 - With a nonvolatile grant that states the per-location budget and names the
-  reload path: reserve both program and restore cycles before unlocking,
-  program, reload, verify by power-on image and adoption, restore the
-  original stored defaults and verify the restoration after a second
-  documented reload. For BUSY record the last-busy and first-clear
+  reload path, reserve both program and restore cycles before unlocking.
+  Keep the protected pair uninterrupted. After programming and again after
+  restoring the original stored defaults, require a witnessed reload and
+  locked power-on image readback with zero-write profile checks. The
+  protected stream cannot adopt. Record separate zero-write adoption
+  only with continuity to the same image, otherwise mark it NOT RUN.
+  For BUSY record the last-busy and first-clear
   timestamps and their resolution; a clear first poll after the 7 ms wait is
   only an upper bound.
 - The `0x0000` relock and the unlocked-CONFIG live-effect experiments have

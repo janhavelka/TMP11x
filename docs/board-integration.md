@@ -630,7 +630,7 @@ campaigns exercised read-only and volatile operations at 100 and 400 kHz.
 
 | ESP32-S3 fixture | Long runs | Limits |
 | --- | --- | --- |
-| [COM3](hil/2026-12-10-likal-coils-u2-com3/README.md) | 28,800 READY samples and 28,800 managed one-shots | AVG 1 timing was inconclusive in all 20 endurance iterations. |
+| [COM3](hil/2026-12-10-likal-coils-u2-com3/README.md) | 28,800 READY samples and 28,800 managed one-shots | All 20 averaging verdicts were inconclusive. Only the last iteration retains detail identifying AVG 1. |
 | [COM18](hil/2026-12-10-likal-coils-com18/README.md) | 28,800 READY samples and a 28,800-sample watch | Compatible ID, exact part unconfirmed. Averaging timing was inconclusive in iteration 7. |
 
 Both units restored the baseline in each endurance iteration. A separate
@@ -656,9 +656,10 @@ and [COM3 v2 trials](hil/2026-12-22-likal-coils-u2-com3/README.md)
 exercised the firmware trace. Their timing results remain inconclusive.
 On the [December 23 timing builds](hil/2026-12-23-likal-coils-u2-com3/timing.md)
 both stacks at 100 and 400 kHz passed the 5 ms diagnostic sweep on both
-tested profiles. Faster polling sometimes left too few READY indications
-for the timing model. For regular use, schedule a bounded fresh read
-using the readiness hint.
+tested profiles. All 18 empty fits had enough usable READY brackets.
+Sixteen exceeded the allowed missing-block count and two had incompatible
+period constraints under the model. For regular use, schedule a bounded
+fresh read using the readiness hint.
 
 The [unperformed COM3 cases](hil/2026-12-22-likal-coils-u2-com3/stress.md#unperformed-cases)
 include trigger-only operation, witnessed power-on image capture,

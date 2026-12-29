@@ -35,7 +35,7 @@ stay in `C:\Users\Honza\Documents\Projects\_archive\TMP11x-remaining-20261208\`.
 | [132049-6d94a4673e9e](132049-6d94a4673e9e/manifest.json) | Arduino `default` at empty 0x48 | `--expect-absent` | PASS |
 
 Each campaign run started from a fresh firmware boot and ended with the sensor
-bound-only at its power-on profile (CONFIG `0x0220`, THIGH `0x6000`, TLOW
+bound-only at its initial profile (CONFIG `0x0220`, THIGH `0x6000`, TLOW
 `0x8000`, OFFSET 0), verified by readback. Every data write was attributed to
 a typed command. The final flash log records verified writes of the Arduino
 `c563ed1` image and partition table, followed by reset-time serial exceptions.
@@ -50,12 +50,12 @@ committed in `66fa9cb`; their summaries record the runner file digests.
 | --- | --- | --- |
 | Polling | READY 1091 and 952 ms apart; CONFIG and TEMP read-to-clear PASS | 960 and 1096 ms; PASS |
 | Conversion time per conversion (AVG 1, 8, 32, 64) | 16.03–16.18, 15.77–15.85, 15.75–15.82, 15.68–15.84 ms | 15.97–16.15, 15.69–15.86, 15.70–15.89, 15.65–15.84 ms |
-| Abort at AVG 64 | Shutdown 538–564 ms into a 1009 ms block: no READY, TEMP unchanged; first block after resume 1025–1055 ms | Shutdown 538–571 ms; first block after resume 1027–1060 ms |
+| Abort at AVG 64 | Shutdown 538–564 ms into a 1009 ms block: no READY, TEMP unchanged; first READY after resume 1025–1055 ms | Shutdown 538–571 ms; first READY after resume 1027–1060 ms |
 | Mode and one-shot | Two writes per shot; MOD=11 after each | Same |
 | Limits, routing | Alert latch, acknowledgement, re-arm; LOW latch; therm hold and release; CONFIG `0x0228`, `0x0224`, `0x022C` | Same |
 | Offset | +128 counts managed: TEMP +126; exact word restored | +125 |
 | Invalidate, recover | Bus-silent invalidate; recover with four writes | Same |
-| Addressed reset | One write; power-on reload; `CONFIG_MISMATCH`, DIRTY; EEPROM_UL locked | Same |
+| Addressed reset | One write. Initial profile observed again with `CONFIG_MISMATCH`, DIRTY and EEPROM_UL locked. Stored defaults unverified. | Same |
 | Jobs | `read --fresh` after two tries; jobs `read`, `tryfresh` (no writes), `recover`, `configure`, `init` (four writes each), cancelled `tryfresh` (no transfer), one-shot job (two writes), watch stopped after two samples | Same |
 | READY soak, 600 samples | No unobserved indication; TEMP 21.59–21.73 °C | — |
 | One-shot soak, 600 at 1 s | Shots 1148–1195 ms apart, 1200 writes and 3000 reads, TEMP 21.70–21.86 °C | — |

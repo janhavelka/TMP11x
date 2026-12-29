@@ -107,7 +107,7 @@ void thermHysteresisAndShutdown(Model model) {
   f.config.settings.averaging = Averaging::SAMPLES_8;
   CHECK(f.device.begin(f.config).ok());
   const auto block = [&](std::int16_t counts, bool wasHigh, bool becomesHigh) {
-    // Every constituent can be over a threshold. Only the eighth changes the result.
+    // The fake compares at block end, an inference for TMP116/N.
     for (int i = 1; i < 8; ++i) {
       CHECK(f.chip.addContinuousConversion(counts));
       CHECK((f.chip.words[1] & 0xE000u) == (wasHigh ? 0x8000u : 0u));

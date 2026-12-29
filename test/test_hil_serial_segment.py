@@ -88,8 +88,15 @@ class Direct(SerialSetup):
                 selection.remove("--confirm-" + action)
                 for extra in ([], ["--confirm-" + other]):
                     self.assertEqual(hil.main(selection + extra), 2)
+                for flag, value in (("--peers", "73"), ("--address", "72"),
+                                    ("--bus-hz", "400000"), ("--target", "esp32s2")):
+                    self.assertEqual(hil.main(["dry-run", *argv[1:], flag, value]), 2)
+                    changed = argv.copy()
+                    changed[changed.index(flag) + 1] = value
+                    with self.subTest(action=action, flag=flag), contextlib.redirect_stdout(io.StringIO()) as out:
+                        self.assertEqual(hil.main(changed), 2)
+                        self.assertIn("direct segment requires", json.loads(out.getvalue())["reason"])
                 for extra in (["--trial-cycle", "0"], ["--repeat", "2"], ["--retained-temp"], ["--poll-ready"],
-                              ["--peers", "73"], ["--address", "72"], ["--bus-hz", "400000"], ["--target", "esp32s2"],
                               ["--reset-unverified"], ["--expect-absent"], ["--physical-unit", "unit"],
                               ["--scratch-write", "3", "0", "acknowledge-traceability-loss"]):
                     self.assertEqual(hil.main(["dry-run", *argv[1:], *extra]), 2, extra)
@@ -254,6 +261,8 @@ class Direct(SerialSetup):
         for change in ((2, " kind=null", " kind=PROGRAM"), (2, "read_kind=null", "read_kind=LATEST"),
                        (2, "op_status=null", "op_status=OK"),
                        (4, "retained_temp=0", "retained_temp=0 program_reset=1"),
+                       (6, "trust=UNKNOWN", "trust=VERIFIED"), (6, "raw=279", "raw=4375"),
+                       (6, "revision=0", "revision=1"), (6, "compatible=1", "compatible=0"),
                        (6, "generation=0", "generation=1"), (6, "startup_proven=0", "startup_proven=1")):
             for action in (SCAN, RESET):
                 with self.subTest(change=change, action=action):
@@ -262,7 +271,7 @@ class Direct(SerialSetup):
         for change in ((0, "esp32s3", "esp32s2"), (1, "authorized_mask=8", "authorized_mask=9"),
                        (2, "FREE", "ACTIVE"), (3, "id=null", "id=279"), (4, "alert_response=1", "alert_response=0"),
                        (4, "general_call_reset=0", "general_call_reset=1"), (5, "saturated=0", "saturated=1"),
-                       (5, "alert_responses=0", "alert_responses=4294967291"), (6, "compatible=1", "compatible=0"),
+                       (5, "alert_responses=0", "alert_responses=4294967291"),
                        (7, "reads=1", "reads=2"), (7, "alert_responses=0", "alert_responses=1"),
                        (8, "participants=75", "participants=72"), (8, "high=1", "high=0"),
                        (8, "ADDRESS_NACK", "INDETERMINATE"), (8, "callbacks=2", "callbacks=1"),

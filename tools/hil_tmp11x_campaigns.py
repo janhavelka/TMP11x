@@ -465,17 +465,17 @@ def _reset_precheck(model, reset_image):
         if model in TMP116_MODELS:
             raise NotRun("TMP116/N has no addressed soft reset")
         if reset_image is None or reset_image != baseline["hardware"]:
-            raise NotRun("the reload target is unknown: the session's first registers differ from the baseline")
+            raise NotRun("addressed reset requires initial register values matching the trial baseline")
     return check
 
 
 async def reset_campaign(trial, *, reset_image):
-    """Change the comparator routing, send the typed addressed reset and verify the power-on reload."""
+    """Compare the post-reset profile with the session's initial register values."""
     evidence = trial.result["reset"] = {}
     hardware = trial.baseline["hardware"]
     pol, pin = 1 - hardware["polarity"], 1 - hardware["pin"]
-    await trial.change("alert", "alert", ("low", "high")[pol], ("threshold", "ready")[pin],
-                       alert_mode=0, polarity=pol, pin=pin)
+    changed = await trial.change("alert", "alert", ("low", "high")[pol], ("threshold", "ready")[pin],
+                                 alert_mode=0, polarity=pol, pin=pin)
     before = await trial.guard()
     trial.mutation_attempted = True
     reply = await trial.request("reset")
@@ -484,23 +484,28 @@ async def reset_campaign(trial, *, reset_image):
         raise ContinuityLost("reset reply target changed")
     after = await trial.direct_counters(after_write=True)
     writes = int(after["data_writes"]) - before
-    if response.get("write_attempts") != str(writes) or writes != 1:
-        raise ContinuityLost("reset write attempts are not attributed to the reset command")
-    if response["status"] not in ("OK", "CONFIG_MISMATCH"):
+    evidence.update(reset_reply=response, counters_after=after)
+    if after["id"] != trial.identity or writes != 1:
+        raise ContinuityLost("unattributed reset write or changed identity")
+    expect(response, write_attempts=1, write_possible=1, route_may_clear=0xe000)
+    if response["status"] == "CONFIG_MISMATCH":
+        # Only CONFIG differs after the deliberate routing change.
+        expect(response, detail=1, profile_trust="DIRTY")
+    else:
         successful(reply)
+        expect(response, detail=0, profile_trust="UNKNOWN")
     readback = await trial.snapshot()
+    if readback["desired"] != changed["desired"]:
+        raise ContinuityLost("desired settings changed across reset")
     evidence.update(status=response["status"], write_attempts=writes, trust_after=response.get("profile_trust"),
                     initialized_after=readback["initialized"], hardware_after=readback["hardware"],
                     eeprom_ul=next(int(row["raw"]) for row in readback["dump"] if row["reg"] == "EEPROM_UL"))
+    if readback["initialized"] or readback["trust"] != response["profile_trust"]:
+        raise ContinuityLost("post-reset state contradicts the reset reply")
+    if (response["status"] == "OK") != (readback["hardware"] == changed["hardware"]):
+        raise ContinuityLost("reset status contradicts the readback of the changed profile")
     if readback["hardware"] != reset_image:
-        raise TrialFailure("registers after the addressed reset differ from the power-on image")
-    # The driver reports CONFIG_MISMATCH when the reloaded registers differ from the desired profile,
-    # which this campaign arranged on purpose.
-    if response["status"] != "CONFIG_MISMATCH":
-        raise TrialFailure("reset did not report the deliberate difference from the desired profile")
-    # The reloaded hardware differs from the desired routing, so the driver must report it as drift.
-    if readback["initialized"] or readback["trust"] != "DIRTY":
-        raise TrialFailure("the driver kept initialization or did not mark the reloaded profile as drift")
+        raise TrialFailure("addressed reset readback differs from the initial register values")
 
 
 def _profile_args(desired):

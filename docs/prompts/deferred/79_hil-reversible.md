@@ -37,8 +37,17 @@ uploads, exclusive volatile actions, restoration and any external stimulus.
   polarity, routing, latch, clear, re-arm and therm hysteresis with a wired
   pin and timestamped independent observations. A CONFIG flag alone cannot
   prove pin behavior. Record read order and acknowledged flags.
+  On TMP116/N, drive individual samples across a limit while the block mean
+  stays inside, then move the mean across it. Time the pin against conversion
+  and block boundaries. Test alert latches and therm HIGH separately through
+  shutdown and resume in the hysteresis band. Account for CONFIG and TEMP
+  reads that could consume evidence.
 - For F08 require controlled update alignment and an independent way to
-  distinguish coherent words. For R16 and F10 check allowed offset changes,
+  distinguish coherent words. Align a TEMP update between the two data bytes
+  with independently known old and new words differing in both bytes.
+  Record conversion and bus timing. Leave coherence unresolved if the
+  alignment or either complete word is unknown.
+  For R16 and F10 check allowed offset changes,
   saturation and comparator ordering only with a suitable controlled input.
   Never write offset on TMP116/N. Report ambiguous observations explicitly.
 - Keep addressed reset, scratch, programming, segment commands and the

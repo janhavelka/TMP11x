@@ -4,6 +4,7 @@ import asyncio
 import json
 from dataclasses import asdict
 from pathlib import Path
+import subprocess
 import sys
 
 ROOT = Path(__file__).resolve().parents[1]
@@ -231,8 +232,23 @@ async def adoption_trials(executable, library):
         assert (await session.run_job("adopt", 3000, *profile[:-1], "13107")).ok
 
 
+def relative_fixture_path(executable, library):
+    # Exercise the documented build/host/... spelling from outside the binary directory.
+    binary = Path(executable).resolve()
+    cwd = binary.parent.parent
+    result = subprocess.run(
+        [sys.executable, "-B", str(ROOT / "tools/hil_tmp11x_runner.py"),
+         "--fixture", binary.relative_to(cwd).as_posix(), "--library", library,
+         "--model", "TMP116N", "--protocol", "2", "observe"],
+        cwd=cwd, capture_output=True, timeout=15)
+    assert result.returncode == 0, result.stderr
+    final = json.loads(result.stdout)["final"]
+    assert final["reads"] == final["pointer_writes"] == "19" and final["data_writes"] == "0"
+
+
 async def main(executable):
     library = json.loads((ROOT / "library.json").read_text(encoding="utf-8"))["version"]
+    relative_fixture_path(executable, library)
     for model in sorted(MODELS):
         await asyncio.wait_for(exchange(executable, model, library), 15)
         await asyncio.wait_for(exchange(executable, model, library, protocol=2), 15)

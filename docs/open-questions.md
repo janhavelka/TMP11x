@@ -137,4 +137,18 @@ event. The owner retains that uncertainty. A successful bench retry would
 give one observation, while a broader change would need exact-part evidence
 about the clear edge. The same distinction applies to TEMP byte coherence,
 partial writes, startup busy behavior and addressed reset effects.
+
+- TMP116/N comparison at the end of an averaging block is inferred. Test
+  individual crossings, shutdown retention and the wired pin separately
+  [after read-only qualification](prompts/deferred/79_hil-reversible.md).
+  An aligned update with distinguishable words is needed for TEMP coherence.
+- A locked read after addressed reset cannot establish relock. Keep the
+  `0x0000` relock and live unlocked-CONFIG questions with
+  [stage 64](prompts/deferred/64_hil-nonvolatile-bus.md). A clear first BUSY
+  poll gives an upper bound only. Continuous-start programming stays refused.
+- READY fits depend on the assumed cadence and allowed missing blocks.
+  Independent conversion timing is needed to count actual losses or locate
+  a clear edge. Keep [stage 70](prompts/deferred/70_hil-ready-timing.md)
+  results separate by image and polling schedule.
+
 [Silicon evidence ledger](prompts/SILICON.md) · [Source conflicts](https://github.com/janhavelka/TMP11x/blob/ba20399fd9248d1f8575fa597333ddde7b90d630/docs/reports/feature-gap-audit.md#source-contradictions-and-unresolved-questions) · [Current progress](prompts/PROGRESS.md)

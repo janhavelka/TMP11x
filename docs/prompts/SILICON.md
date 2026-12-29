@@ -99,11 +99,12 @@ conversion count during a gap and behavior of other parts remain unverified.
 [Record](../hil/2026-12-07-likal-coils-u2-com3/README.md#cause-a-config-read-coinciding-with-the-end-of-conversion)
 Further fixture observations on that part (2026-12-08, 400 and 100 kHz):
 conversion time 15.6–16.2 ms per conversion at AVG 1–64; shutdown in the
-middle of an AVG 64 block published no READY and kept TEMP, and the next
-block after resume was a full one; CONFIG reads MOD=11 after a completed
-one-shot; therm HIGH survived the guarded limit write inside the hysteresis
-band; the addressed reset reloaded the power-on registers with EEPROM_UL
-locked. [Record](../hil/2026-12-08-likal-coils-u2-com3/README.md)
+middle of an AVG 64 block left TEMP unchanged with no READY observed.
+Timing after resume was consistent with a new full block. CONFIG read
+MOD=11 after a completed one-shot. Therm HIGH survived the guarded limit
+write inside the hysteresis band. After addressed reset the profile matched
+the initial register values and EEPROM_UL read locked and idle. Neither
+stored defaults nor a transition from unlocked to locked was established. [Record](../hil/2026-12-08-likal-coils-u2-com3/README.md)
 
 ## EEPROM and identity constraints
 

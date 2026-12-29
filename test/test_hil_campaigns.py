@@ -22,15 +22,15 @@ from hil_tmp11x_trace import ReadyRead, TraceLimits, TraceSummary, estimate_trac
 from hil_tmp11x_trace_capture import capture_trace
 
 LIBRARY = json.loads((ROOT / "library.json").read_text())["version"]
-MUTATIONS = {"begin", "end", "mode", "cycle", "avg", "limits", "alert", "offset", "oneshot", "recover", "watch"}
+MUTATIONS = {"begin", "end", "mode", "cycle", "avg", "limits", "alert", "offset", "oneshot", "recover", "reset", "watch"}
 FIXTURE_CRITERIA = {"min_c": -10.0, "max_c": 60.0, "max_step_c": 1.0}
 
 
 class CampaignTests(unittest.TestCase):
     async def campaign(self, name, *, model="TMP117", fault=None, begin=True, soak=None, setup=(), window=2,
-                       interval=100, fixture=None, reset_image=None, trace_cells=None):
+                       interval=100, fixture=None, reset_image=None, trace_cells=None, protocol=1, reset_fault=None):
         async with compiled_fixture(self.executable, model, LIBRARY, stimulus="continuous",
-                                    stimulus_period_us=15500, reset_image=reset_image) as session:
+                                    stimulus_period_us=15500, reset_image=reset_image, protocol=protocol) as session:
             await session.connect()
             if begin:
                 # Bring the fixture's power-on words and the desired profile into agreement.
@@ -75,7 +75,7 @@ class CampaignTests(unittest.TestCase):
                         raise ValueError("grant withdrawn")
 
                 async def capture(command, *args, **kwargs):
-                    nonlocal scope_ok
+                    nonlocal scope_ok, reset_fault
                     commands.append(" ".join((command, *args)))
                     if command in MUTATIONS - {"watch"}:
                         # Every possible write follows the durable baseline.
@@ -98,6 +98,10 @@ class CampaignTests(unittest.TestCase):
                         reply.terminal["initialized"] = "1"
                         return reply
                     reply = await original(command, *args, **kwargs)
+                    if reset_fault and command == reset_fault[0] and "reset" in commands:
+                        # Change only the first matching reply, leaving all later checks intact.
+                        reply.terminal.update(reset_fault[1])
+                        reset_fault = None
                     if fault == "extra_job_read" and command == "job" and args[0] == "result" \
                             and reply.rows[0].get("read_kind") == "ONE_SHOT":
                         self.assertEqual((await original("identity")).terminal["status"], "OK")
@@ -444,7 +448,7 @@ class CampaignTests(unittest.TestCase):
         self.assertEqual([step["command"] for step in result["restore_steps"]], ["recover"])
         self.assertTrue(result["restoration_readback"]["initialized"])
 
-    def test_addressed_reset_reloads_the_power_on_image(self):
+    def test_addressed_reset_compares_the_initial_registers(self):
         defaults = {"mode": 0, "cycle": 4, "avg_code": 1, "alert_mode": 0, "polarity": 0, "pin": 0,
                     "low_counts": -32768, "high_counts": 24576, "offset_counts": 0}
         result, commands = asyncio.run(self.campaign("reset", reset_image="defaults",
@@ -453,12 +457,41 @@ class CampaignTests(unittest.TestCase):
         reset = result["reset"]
         self.assertEqual((reset["write_attempts"], reset["initialized_after"], reset["hardware_after"]),
                          (1, 0, defaults))
-        self.assertEqual(reset["status"], "CONFIG_MISMATCH")
+        self.assertEqual((reset["status"], reset["trust_after"]), ("CONFIG_MISMATCH", "DIRTY"))
         self.assertEqual([step["command"] for step in result["restore_steps"]], ["recover", "alert alert low threshold"])
-        # Without a reload the registers keep the changed routing: a device failure.
+        v2, _ = asyncio.run(self.campaign("reset", protocol=2, reset_image="defaults",
+                                         fixture={"reset_image": defaults}))
+        self.assertRestored(v2)
+        for record in (reset, v2["reset"]):
+            self.assertEqual(record["counters_after"]["id"], record["reset_reply"]["id"])
+            self.assertEqual(record["reset_reply"]["write_possible"], "1")
+
+        def check_blocked(fault, image):
+            with self.subTest(fault=fault, image=image):
+                failed, trace = asyncio.run(self.campaign("reset", reset_image=image,
+                                                         fixture={"reset_image": defaults}, reset_fault=fault))
+                self.assertEqual((failed["primary"], failed["restoration"]), ("FAIL", "BLOCKED"))
+                self.assertTrue(failed["continuity_lost"])
+                following = trace[trace.index("reset") + 1:]
+                self.assertFalse(any(c.split()[0] in MUTATIONS for c in following))
+
+        for fault in (("xfer", {"id": "4375"}), ("reset", {"write_possible": "0"}),
+                      ("reset", {"write_attempts": "0"}), ("reset", {"route_may_clear": "0"}),
+                      ("reset", {"detail": "2"}), ("reset", {"status": "OK", "detail": "0"}),
+                      ("reset", {"profile_trust": "VERIFIED"}), ("settings", {"pin": "0", "polarity": "0"}),
+                      ("settings", {"trust": "VERIFIED"}), ("health", {"initialized": "1"})):
+            check_blocked(fault, "defaults")
+
+        # Retaining the changed routing fails the comparison. The first read
+        # does not establish which values were stored in EEPROM.
         result, _ = asyncio.run(self.campaign("reset", fixture={"reset_image": defaults}))
         self.assertEqual(result["primary"], "FAIL", result)
-        self.assertIn("power-on image", result["primary_error"])
+        self.assertEqual(result["restoration"], "PASS")
+        self.assertIn("initial register", result["primary_error"])
+        self.assertNotIn("power-on", result["primary_error"])
+        for fault in (("reset", {"profile_trust": "DIRTY"}), ("settings", {"trust": "DIRTY"}),
+                      ("health", {"initialized": "1"})):
+            check_blocked(fault, None)
         for model, image in (("TMP116N", defaults), ("TMP117", dict(defaults, cycle=5))):
             result, commands = asyncio.run(self.campaign("reset", model=model, fixture={"reset_image": image}))
             self.assertEqual(result["primary"], "NOT RUN", result)

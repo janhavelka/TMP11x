@@ -66,9 +66,9 @@ status, THIGH 0x6000, TLOW 0x8000 and OFFSET zero.
 - On Arduino, the stock averaging campaign gave the following bounds in
   milliseconds per conversion. With CONV 0 and no standby, the runner uses
   the TMP117 one-shot range of 13 to 17.5 ms as a derived comparison.
-  Both shutdown tests passed. No READY appeared after aborting AVG 64,
-  and the first block after resume took 961–1035 ms at 100 kHz and
-  964–1030 ms at 400 kHz.
+  Both shutdown tests passed. No READY was observed during shutdown.
+  The first READY after resume was consistent with a full AVG 64 block
+  at 961–1035 ms for 100 kHz and 964–1030 ms for 400 kHz.
 
 | Arduino kHz | AVG 1 | AVG 8 | AVG 32 | AVG 64 |
 | --- | --- | --- | --- | --- |

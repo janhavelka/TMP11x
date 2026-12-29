@@ -32,12 +32,12 @@ sample rows stay in
 | [013154-22c0ab55bd78](013154-22c0ab55bd78/manifest.json) | Arduino 400 kHz | watch soak 28800 × 1 s | PASS |
 | [093250-bef95f806322](093250-bef95f806322/manifest.json) | Arduino 400 kHz | reboot recovery | FAIL from a runner defect (below); CYCLE stayed changed |
 | [093338-faa39826b481](093338-faa39826b481/manifest.json) | Arduino 100 kHz | reboot recovery | BLOCKED before any write: the baseline still held the changed cycle |
-| [restore-093538](restore-093538/summary.json) | Arduino 100 kHz | guarded `begin`, then `end` | PASS: power-on profile restored |
+| [restore-093538](restore-093538/summary.json) | Arduino 100 kHz | guarded `begin`, then `end` | PASS: baseline profile restored |
 | [093856-dc0fdb4a9d3b](093856-dc0fdb4a9d3b/manifest.json) | Arduino 100 kHz | reboot recovery, fixed runner | PASS |
 | [093959-abe0d7eaf616](093959-abe0d7eaf616/manifest.json) | Arduino 400 kHz | reboot recovery, fixed runner | PASS |
 
 Every write was attributed to a typed command. Each run that wrote ended with
-the sensor bound-only at its power-on profile (CONFIG `0x0220`, THIGH
+the sensor bound-only at its initial profile (CONFIG `0x0220`, THIGH
 `0x6000`, TLOW `0x8000`, OFFSET 0), verified by readback; the soaks wrote
 nothing. The exception is run 093250, which left CYCLE 5 until the restore
 step; the blocked run 093338 found it there and wrote nothing.
@@ -49,7 +49,7 @@ The board was left with the Arduino `74fb5da` 400 kHz image
 | Campaign | Arduino 100 kHz (012034) | IDF 100 kHz (170420) |
 | --- | --- | --- |
 | Conversion time per conversion (AVG 1, 8, 32, 64) | 15.88–16.07, 15.69–15.85, 15.65–15.82, 15.64–15.81 ms | 15.89–16.22, 15.69–15.93, 15.71–15.91, 15.60–15.76 ms |
-| Abort at AVG 64 | Shutdown 520–539 ms into a 1006 ms block: no READY; first block after resume 976–1024 ms | Shutdown 534–567 ms into 1004 ms; 1005–1035 ms |
+| Abort at AVG 64 | Shutdown 520–539 ms into a 1006 ms block: no READY; first READY after resume 976–1024 ms | Shutdown 534–567 ms into 1004 ms; 1005–1035 ms |
 | Offset | +128 counts managed: TEMP +125 | +125 |
 | Mode, limits, recover, reset, jobs | PASS | PASS |
 
@@ -79,7 +79,7 @@ boot showed no write since boot, the original bus, the same ID and EEPROM
 words, and the instance bound-only with unknown trust and the default desired
 profile. CYCLE was still 5: the sensor keeps volatile settings across an MCU
 reset. `begin` then wrote four words, `end` returned to bound-only and the
-readback matched the power-on profile.
+readback matched the initial profile.
 
 ## Reset-command defect
 

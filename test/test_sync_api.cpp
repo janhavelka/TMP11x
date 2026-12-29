@@ -133,6 +133,8 @@ void immutableBinding(Model model) {
       [](Config& c, Fixture&) { c.i2cReceive = FakeTmp11xBus::receive; },
       [](Config& c, Fixture&) { c.receiveScope = ReceiveScope::ALERT_RESPONSE_ONLY; },
       [](Config& c, Fixture&) { c.i2cGeneralCall = FakeTmp11xBus::generalCall; },
+      [](Config& c, Fixture&) { c.i2cScratchWrite = FakeTmp11xBus::write; },
+      [](Config& c, Fixture&) { c.i2cSessionWrite = FakeTmp11xBus::write; },
       [](Config& c, Fixture&) { ++c.i2cTimeoutMs; },
       [](Config& c, Fixture&) { ++c.operationTimeoutMs; },
       [](Config& c, Fixture&) { c.nowMs = [](void* user) { return Clock::now(user); }; },

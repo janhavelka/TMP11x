@@ -32,7 +32,8 @@ within the original scope.
 
 Check each protocol 2 case against its own admitted image, permissions
 and stock route. Distinguish managed conversion from trigger-only issuance,
-and reset issuance from verified comparator and THIGH-marker reload trials.
+and reset issuance from comparator readback against the initial profile
+and the separate THIGH-marker trial.
 Check the witnessed power-on image separately from adoption. Do not infer
 a fresh conversion, reload or verified restoration from command success.
 Verify the locked scratch selection, stable unit, preimage and shadow

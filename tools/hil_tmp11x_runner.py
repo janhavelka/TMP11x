@@ -4,6 +4,7 @@ import argparse
 import asyncio
 import json
 import math
+import os
 import subprocess
 import sys
 from contextlib import asynccontextmanager
@@ -1062,6 +1063,9 @@ class _WindowsFixturePipes:
 @asynccontextmanager
 async def _fixture_streams(command):
     if sys.platform == "win32":
+        # CreateProcess can miss relative names such as build/host/fixture.exe.
+        # Keep an explicit .\ prefix and leave all fixture arguments unchanged.
+        command = [os.fsdecode(command[0]).replace("/", "\\"), *command[1:]]
         with subprocess.Popen(command, stdin=subprocess.PIPE, stdout=subprocess.PIPE) as child:
             pipes = _WindowsFixturePipes(child)
             pump = asyncio.create_task(pipes.pump())
