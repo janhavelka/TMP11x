@@ -9,6 +9,9 @@ counter, terminal or ownership evidence. Valid protocol 1 and 2 fixtures
 still pass. The review found no driver defect. All twelve evidence
 questions remain open.
 
+The [independent recheck](#independent-recheck) found further gaps in
+the host runner's reset, segment and READY evidence checks.
+
 ## Decision accounting
 
 After fetch, `main` matched `origin/main` in both directions. The initial
@@ -323,3 +326,110 @@ to restore a coherent retained-routing failure.
 The local handoff preserves the assignments, per-key
 evidence, source digests, reproductions and original and rerun logs in
 `%LOCALAPPDATA%\TMP11x\local-checks\20261229-corrections-4049323`.
+
+## Independent recheck
+
+The [recheck input](https://github.com/janhavelka/TMP11x/tree/7d060a3dc9267298bc4bd02f74b5188086898427)
+was clean and synchronized on `main`. Three parallel reviewers revisited
+the original decisions and [implementation diff](https://github.com/janhavelka/TMP11x/compare/4049323...7d060a3).
+The lead reproduced the failures against that input. Re-extraction by
+report, section and label matched the 412 assigned keys, their verdicts
+and their original evidence. The 19 supporting runs remain separate.
+This pass touched four design and four implementation rows. The other
+248 and 156 rows respectively retain the earlier evidence. No verdict
+changed. All twelve physical or vendor questions above remain open.
+The historical sibling commits were still absent locally. The read-only
+checks used clean TMP1x2 `04c73cd` and 24Cxx `c5e3f61`. The TMP1x2
+license blob matched this repository.
+
+| Source and verdict | Contradiction and correction | Evidence still needed |
+|---|---|---|
+| I135 · Narrow | After one reset write, 13 additional reply substitutions led to nine false passes and four failed comparisons followed by recovery. A changed desired pin or contradictory identity detail just before recovery also allowed writes. Both reset trials now require 7–255 reads and one write within the 256 dispatches in `OperationBudget`. The guards, ID and profile require at least seven reads in `Reset::run`. All 26 immediate contradictions and both later faults now block restoration. Coherent retained routing still fails comparison and permits restoration. The December 7 and stage 40 records now describe the December 5 profile as observed. | Stage 64 needs fresh replies, counts and independent reload evidence. The 14 historical summaries lack the full evidence for these checks. |
+| D365 · Narrow | The THIGH marker trial accepted contradictory health, affected mask, trust and generation replies. Both trials now check two snapshots against the retained target, verification masks and uninitialized health. The final identity guard rechecks startup, trust, generation and detail. `hil_runner_marker` keeps the hold open in all four cases. The final guard rejected recovery with five writes recorded and no recovery command sent. | Stage 64 needs the original THIGH and the distinct marker observed on a witnessed unit. |
+| D329 · Open | In `Direct.test_bad_evidence`, both direct actions dispatched after a compatible ID with OK and detail 4375. Both admitted adapters return zero detail on success. `run_direct` now requires it before dispatch. Both fake ports saw zero segment commands after correction. | Stage 64 still owns the physical segment checks above. |
+| D348 · Narrow | A 1250 µs maximum spacing with 450 µs reads and 1450 µs maximum separation passed decoding. In a completed OK trace of at least two polls, the largest separation must fall between the largest spacing plus the shortest and longest reads. A 900 µs read also cannot fit 1450 µs separation at fixed 1000 µs spacing unless it came first. `decode_trace` now rejects both contradictions. All 204 archived extrema satisfy these bounds. | Stage 70 still needs independent timing and read-duration bounds. |
+| D357 · Open | `trace_trial` exposed conflicting details on an overlapping poll, both clear masks on one read and impossible WORK_LIMIT counts. The decoder now compares full copies and checks every published READY against retained brackets, with the 97th indication recorded as the last read without a bracket. The 690-poll control passed. A real compiled-fixture overflow at 97 indications with 96 brackets stayed inconclusive. | Stage 70 needs independent conversion counts. Missing raw streams prevent full retrospective decoding. |
+| I133 · Narrow | [December 7](../hil/2026-12-07-likal-coils-u2-com3/README.md#config-reads-near-the-predicted-end-of-conversion) used one multiplier across two spacings. The fitted fractions give 6.53 at 47–48 ms and 4.01 at 3 ms. Corrected the comparison, removed the eight-hour prediction and documented the runner's 1,000-interval summary limit in [testing](../testing.md#serial-acquisition-and-dry-run). | The fixture owner needs independent counts and timing for causal claims. |
+| I79 · Narrow | The Windows recipes assumed local helpers and a 5.5.5 installation under `C:/esp`. Start in an activated ESP-IDF 5.5.5 PowerShell with Xtensa or RISC-V tools for the target. Ten Windows fixture commands and TMP116N protocol 2 passed on 1.1.0, with 19 reads and zero data writes for the latter. | No local MCU build or board test in this pass. |
+| I173 · Drop | The board guide denied PROGRAM access for the entire runner. `hil_tmp11x_runner.main` routes `program-dispatch` and `program-finish` separately. Clarified ordinary serial refusal and reconfirmed all four S3 receipts. | A fixture owner must still supply the archive, enrollment and grants. |
+
+### Independent challenges and reruns
+
+Two fresh reviewers challenged the draft against the input and the diff.
+The implementation review exposed gaps in the marker checks, the reset
+dispatch ceiling and the longest-read check. The evidence review separated
+the 13 immediate comparator faults from the two later ones and distinguished
+the two snapshots from the final identity guard. The lead reproduced the
+faults and corrected the runner, tests and report. On recheck, 255 reads
+allowed a valid comparison and restoration. At 256 reads, the runner sent
+no further mutation. Both reviewers found no remaining blocker.
+
+The [verification record](#verification-record) gives the tool versions,
+three repository checks, Ninja build, discovery, filters and isolated
+build commands used again here. The first three scripts below replay
+the input failures, the trace checks and the decision accounting. Use
+the original checklist in `build/audit-corrections/` and the recheck
+archive in its `recheck/` subdirectory. Run the two CTest lines with the
+isolated build environment above.
+
+```powershell
+$a = 'build/audit-corrections/recheck'
+python -B "$a/reproduce.py"
+python -B "$a/trace-final.py"
+python -B "$a/reconcile.py"
+python -B "$a/evidence.py"
+python -B "$a/history-recheck.py"
+python -B "$a/historical-comparator.py"
+python -B "$a/trace.py"
+python -B "$a/admission.py"
+python -B "$a/recipes.py"
+python -B test/test_hil_serial_segment.py Direct.test_bad_evidence
+python -B test/test_hil_campaigns.py .\build\host\tmp11x_cli_fixture.exe CampaignTests.test_addressed_reset_compares_the_initial_registers
+python -B test/test_hil_marker.py .\build\host\tmp11x_cli_fixture.exe ResetMarkerTests.test_ambiguity_prevents_dependent_writes ResetMarkerTests.test_marker_recovery_rechecks_generation_before_dispatch ResetMarkerTests.test_witnessed_reload_and_guarded_restoration
+python -B "$a/verify-report.py"
+git diff --check 7d060a3
+cmake -E chdir $build ctest -C Release --output-on-failure --no-tests=error -j 1 -R '^(hil_runner_program_serial|hil_runner_program_reset)$'
+cmake -E chdir $build ctest -C Release --output-on-failure --no-tests=error -R '^hil_runner_program_reset$'
+```
+
+- **Negative cases.** The input failed 15 comparator and four marker
+  cases, both direct segment cases and the trace regression. A first
+  trace fix still accepted the impossible longest read. All six trace
+  probes now reject the contradictions. The initial marker rerun
+  blocked the write but failed a new assertion that expected an empty
+  step list. The separate generation case now requires the failed
+  `recover` entry, zero dispatches after reset and an open hold.
+- **Native.** Discovery matched before and after at 90. The first
+  requested filters passed 13/13 and 7/7. The third passed 9/10 with
+  the new marker cases on the earlier runner, then 10/10 after the fix.
+  The isolated parallel run passed 88/90 with all 1,775 tracked inputs
+  verified, including the PDFs. It preceded the last reset and trace
+  edits covered by the final third filter. `hil_runner_program_serial`
+  and `hil_runner_program_reset` timed out at 120 seconds during
+  concurrent testing. In sequence the first passed in 55.01 seconds
+  and reset timed out again. Reset passed alone in 118.14 seconds
+  under the same limit. All 90 passed across runs. The small local
+  timing margin remains a reproducibility concern.
+- **Repository checks.** All 79 stages, 14 pinned PDF hashes and six
+  register maps passed. PowerShell stopped the first prompt regression
+  command on unittest progress written to stderr. Capturing the two
+  streams separately confirmed all three passed. Report links, row
+  keys and the index entry matched.
+- **Firmware and CI.** No core, adapter, firmware or build changes.
+  No local MCU link or image qualification. All eight jobs passed in
+  [CI for the runner changes](https://github.com/janhavelka/TMP11x/actions/runs/52514714836)
+  at [c63a74a](https://github.com/janhavelka/TMP11x/commit/c63a74a89369b667371ccb50871685e08e728dd1).
+  Both native jobs passed seven individual tests and the remaining 83.
+  PROGRAM reset took 14.65 seconds on Clang and 9.71 seconds on GCC.
+  The local handoff records the separate push workflow for the final report.
+- **Physical.** NOT RUN. All 744 local entries in 210 manifests matched.
+  The 641 external entries remain unavailable. The 65 December 5 gaps
+  still span 135–168 ms with median 150 ms. The December 21 primary
+  remains inconclusive at 799 µs against 500 µs with 0/20 admitted.
+  The separate December 23 recount retained 116 passes, 70 cadence-only
+  and 18 empty fits. COM18 still has one hold on 093250. Both restoration
+  witnesses matched. The separate 093338 run remains BLOCKED.
+
+The local handoff preserves the checklist, scripts, hashes, original
+failures, reruns and CI records in
+`%LOCALAPPDATA%\TMP11x\local-checks\20261229-reaudit-7d060a3`.
