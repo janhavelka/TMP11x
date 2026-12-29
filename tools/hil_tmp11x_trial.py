@@ -2,7 +2,7 @@
 
 import asyncio
 
-from hil_tmp11x_observations import check_config, check_identity, check_scan
+from hil_tmp11x_observations import check_config, check_identity, check_scan, expect
 from hil_tmp11x_protocol import ProtocolError, U32_MAX, integer
 from hil_tmp11x_restoration import shadows
 
@@ -87,6 +87,7 @@ class Trial:
         self.initialized = None
         self.mutation_attempted = False
         self.restoring = False
+        self.reset_settings = None
         # Set only after a campaign proves a completed owned shot; MOD=11 is accepted only then.
         self.shot = False
         self.guard_at = None
@@ -115,6 +116,18 @@ class Trial:
         self.expected_writes = writes
         return counters
 
+    def expect_after_reset(self, changed, affected):
+        """Check the retained target through the last identity guard before recovery."""
+        self.reset_settings = dict(changed["desired"], generation=changed["dump"][0]["generation"],
+                                   trust="DIRTY" if affected else "UNKNOWN", verified_fields=15,
+                                   affected=affected, dirty_reason=int(bool(affected)))
+        if self.reset_settings["managed_offset"] is None:
+            self.reset_settings["managed_offset"] = "null"
+
+    def check_reset_word(self, word):
+        expect(word, startup_proven=1, generation=self.reset_settings["generation"],
+               trust=self.reset_settings["trust"])
+
     async def guard(self):
         self.scope()
         version = successful(await self.request("version"))
@@ -129,6 +142,9 @@ class Trial:
             raise ContinuityLost("cached target ID changed")
         observed = successful(await self.request("identity"))
         check_identity(observed, version["id"], self.session.expected.model)
+        if self.reset_settings:
+            expect(observed, detail=0)
+            self.check_reset_word(observed)
         if observed["raw"] != self.identity:
             raise ContinuityLost("target ID changed")
         after = await self.direct_counters()
@@ -141,6 +157,8 @@ class Trial:
 
     async def snapshot(self, *, after_shot=False):
         self.scope()
+        if self.reset_settings:
+            reads = self.session._last_counts["reads"]
         dump = await self.request("dump")
         # Even a failed or busy scan can contradict continuity. Check every
         # returned EEPROM word before a profile error could trigger replay.
@@ -165,6 +183,13 @@ class Trial:
         offset = settings.get("managed_offset")
         desired["managed_offset"] = None if offset == "null" else integer(settings, "managed_offset", -32768, 32767)
         config = next(int(row["raw"]) for row in dump.rows if row["reg"] == "CONFIG")
+        if self.reset_settings:
+            if int(counters["reads"]) != reads + len(dump.rows):
+                raise ContinuityLost("counter evidence does not confirm the register dump")
+            expect(health, initialized=0, online=0)
+            expect(settings, **self.reset_settings)
+            for row in dump.rows:
+                self.check_reset_word(row)
         return {"hardware": profile, "desired": desired, "initialized": initialized,
                 "trust": settings.get("trust"), "mod_bits": (config >> 10) & 3, "dump": dump.rows}
 
@@ -198,6 +223,8 @@ class Trial:
             raise TrialFailure(f"{command} lacks verified completion")
         if response.get("write_possible") != str(int(wrote)) or (needs_write and not wrote):
             raise TrialFailure(f"{command} lacks consistent data-write evidence")
+        if command == "recover":
+            self.reset_settings = None
         return response
 
     def expected(self, changes):
@@ -281,6 +308,8 @@ class Trial:
         base_hw, base_ds = self.baseline["hardware"], self.baseline["desired"]
         await self.guard()
         current = await self.snapshot()
+        if self.reset_settings and current["hardware"] != self.result["trial_readback"]["hardware"]:
+            raise ContinuityLost("profile changed before restoration")
         changed = set()
         for part, base in (("hardware", base_hw), ("desired", base_ds)):
             changed |= {"offset" if key in ("offset_counts", "managed_offset") else key

@@ -176,6 +176,16 @@ class ResetMarkerTests(unittest.TestCase):
                             next(row for row in reply.rows if row["ptr"] == "5")["raw"] = "9"
                         if fault == "bad-final" and "end" in calls:
                             next(row for row in reply.rows if row["reg"] == "THIGH").update(raw="0", counts="0")
+                    if "reset" in calls and command in ("health", "settings", "identity"):
+                        occurrence = calls[calls.index("reset"):].count(command)
+                        if fault == "online" and command == "health" and occurrence == 1:
+                            reply.terminal["online"] = "1"
+                        if fault == "affected" and command == "settings" and occurrence == 1:
+                            reply.terminal["affected"] = "1"
+                        if fault == "trust" and command == "settings" and occurrence == 2:
+                            reply.terminal["trust"] = "VERIFIED"
+                        if fault == "generation" and command == "identity" and occurrence == 2:
+                            reply.terminal["generation"] = "999"
                     return reply
 
                 session._request = capture
@@ -227,7 +237,7 @@ class ResetMarkerTests(unittest.TestCase):
 
     def test_ambiguity_prevents_dependent_writes(self):
         for fault in ("withdrawn", "extra-write", "ambiguous", "lost", "no-reload", "wrong-id",
-                      "misattributed", "wrong-field", "shadow"):
+                      "misattributed", "wrong-field", "shadow", "online", "affected", "trust"):
             with self.subTest(fault=fault):
                 result, actions, record, _ = asyncio.run(self.marker(fault=fault))
                 self.assertEqual((result["primary"], result["restoration"], record["status"]),
@@ -237,6 +247,13 @@ class ResetMarkerTests(unittest.TestCase):
                 self.assertEqual(result["restore_steps"], [])
                 if fault == "no-reload":
                     self.assertIn("did not return the witnessed profile", result["primary_error"])
+
+    def test_marker_recovery_rechecks_generation_before_dispatch(self):
+        result, actions, record, writes = asyncio.run(self.marker(fault="generation"))
+        self.assertEqual((result["primary"], result["restoration"], record["status"]), ("PASS", "BLOCKED", "OPEN"))
+        self.assertEqual((actions[-1], writes), ("reset", 5))
+        self.assertTrue(result["continuity_lost"])
+        self.assertEqual(result["restore_steps"], [{"command": "recover", "status": "FAIL"}])
 
     def test_interrupted_profile_readbacks_and_final_drift_keep_hold(self):
         # Compiled short reads at THIGH during marker verification, reset,

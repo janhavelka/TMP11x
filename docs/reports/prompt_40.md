@@ -117,7 +117,7 @@ standard observation and `--poll-ready` with zero sensor data writes.
 | [`115205-196461388600`](../hil/2026-12-07-likal-coils-u2-com3/115205-196461388600/manifest.json) | Arduino, `c563ed1`, profile `address`, mask 8 | FAIL before any sensor request. The 8 MB partition table of the devkitc-1 build made the 4 MB board boot-loop. |
 | [`115308-da9d2490df43`](../hil/2026-12-07-likal-coils-u2-com3/115308-da9d2490df43/manifest.json) | Same Arduino BIN, 4 MB partition table at 0x8000 | PASS. TEMP 22.94 °C. READY spacing 1066 and 1067 ms. The console carried only protocol records. |
 
-Identity, the power-on profile and the EEPROM_UL state matched the
+Identity, the observed profile and the EEPROM_UL state matched the
 2026-12-05 session. The Arduino BIN was added to the
 [image inventory](../accepted-images.json) through the documented receipt
 import. [Session record](../hil/2026-12-07-likal-coils-u2-com3/README.md)

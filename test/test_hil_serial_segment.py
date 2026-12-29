@@ -261,7 +261,8 @@ class Direct(SerialSetup):
         for change in ((2, " kind=null", " kind=PROGRAM"), (2, "read_kind=null", "read_kind=LATEST"),
                        (2, "op_status=null", "op_status=OK"),
                        (4, "retained_temp=0", "retained_temp=0 program_reset=1"),
-                       (6, "trust=UNKNOWN", "trust=VERIFIED"), (6, "raw=279", "raw=4375"),
+                       (6, "detail=0", "detail=4375"), (6, "trust=UNKNOWN", "trust=VERIFIED"),
+                       (6, "raw=279", "raw=4375"),
                        (6, "revision=0", "revision=1"), (6, "compatible=1", "compatible=0"),
                        (6, "generation=0", "generation=1"), (6, "startup_proven=0", "startup_proven=1")):
             for action in (SCAN, RESET):

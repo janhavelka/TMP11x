@@ -469,6 +469,29 @@ def _reset_precheck(model, reset_image):
     return check
 
 
+async def _verified_reset(trial, evidence):
+    """Require the addressed reset write and its completed verification before any replay."""
+    before = await trial.guard()
+    reads = trial.session._last_counts["reads"]
+    trial.mutation_attempted = True
+    response = evidence["reset_reply"] = (await trial.request("reset")).terminal
+    if response["id"] != trial.identity:
+        raise ContinuityLost("reset reply target changed")
+    after = evidence["counters_after"] = await trial.direct_counters(after_write=True)
+    writes = int(after["data_writes"]) - before
+    evidence.update(status=response["status"], write_attempts=writes)
+    if after["id"] != trial.identity or writes != 1:
+        raise ContinuityLost("unattributed reset write or changed identity")
+    expect(response, write_attempts=1, write_possible=1, route_may_clear=0xe000)
+    if response["status"] not in ("CONFIG_MISMATCH", "OK"):
+        raise ContinuityLost("reset verification did not complete: " + response["status"])
+    # Guard, then ID and guard after the wait, then four profile words.
+    # BUSY can add reads. One of the 256 dispatches is the reset write.
+    if not 7 <= int(after["reads"]) - reads <= 255:
+        raise ContinuityLost("reset read count outside the verification budget")
+    return response
+
+
 async def reset_campaign(trial, *, reset_image):
     """Compare the post-reset profile with the session's initial register values."""
     evidence = trial.result["reset"] = {}
@@ -476,32 +499,17 @@ async def reset_campaign(trial, *, reset_image):
     pol, pin = 1 - hardware["polarity"], 1 - hardware["pin"]
     changed = await trial.change("alert", "alert", ("low", "high")[pol], ("threshold", "ready")[pin],
                                  alert_mode=0, polarity=pol, pin=pin)
-    before = await trial.guard()
-    trial.mutation_attempted = True
-    reply = await trial.request("reset")
-    response = reply.terminal
-    if response["id"] != trial.identity:
-        raise ContinuityLost("reset reply target changed")
-    after = await trial.direct_counters(after_write=True)
-    writes = int(after["data_writes"]) - before
-    evidence.update(reset_reply=response, counters_after=after)
-    if after["id"] != trial.identity or writes != 1:
-        raise ContinuityLost("unattributed reset write or changed identity")
-    expect(response, write_attempts=1, write_possible=1, route_may_clear=0xe000)
-    if response["status"] == "CONFIG_MISMATCH":
-        # Only CONFIG differs after the deliberate routing change.
-        expect(response, detail=1, profile_trust="DIRTY")
-    else:
-        successful(reply)
-        expect(response, detail=0, profile_trust="UNKNOWN")
-    readback = await trial.snapshot()
-    if readback["desired"] != changed["desired"]:
-        raise ContinuityLost("desired settings changed across reset")
-    evidence.update(status=response["status"], write_attempts=writes, trust_after=response.get("profile_trust"),
-                    initialized_after=readback["initialized"], hardware_after=readback["hardware"],
+    try:
+        response = await _verified_reset(trial, evidence)
+        # Only CONFIG can differ after the deliberate routing change.
+        mismatch = response["status"] == "CONFIG_MISMATCH"
+        trial.expect_after_reset(changed, affected=1 if mismatch else 0)
+        expect(response, detail=1 if mismatch else 0, profile_trust=trial.reset_settings["trust"])
+        readback = trial.result["trial_readback"] = await trial.snapshot()
+    except TrialFailure as error:
+        raise ContinuityLost(f"incomplete reset evidence: {error}") from error
+    evidence.update(trust_after=readback["trust"], initialized_after=readback["initialized"], hardware_after=readback["hardware"],
                     eeprom_ul=next(int(row["raw"]) for row in readback["dump"] if row["reg"] == "EEPROM_UL"))
-    if readback["initialized"] or readback["trust"] != response["profile_trust"]:
-        raise ContinuityLost("post-reset state contradicts the reset reply")
     if (response["status"] == "OK") != (readback["hardware"] == changed["hardware"]):
         raise ContinuityLost("reset status contradicts the readback of the changed profile")
     if readback["hardware"] != reset_image:
@@ -601,35 +609,19 @@ class MarkerTrial(Trial):
         marker = evidence["marker_counts"]
         low = self.baseline["hardware"]["low_counts"]
         self.result["trial_readback"] = await self.apply("limits", str(low), str(marker), high=marker)
-        before = await self.guard()
-        reads = self.session._last_counts["reads"]
-        reply = await self.request("reset")
-        end = reply.terminal
-        after = await self.direct_counters(after_write=True)
-        writes = int(after["data_writes"]) - before
-        evidence.update(status=end["status"], write_attempts=writes, reset_reply=end, counters_after=after)
-        if writes != 1 or after["id"] != self.identity or end["id"] != self.identity:
-            raise ContinuityLost("unattributed reset write or changed identity")
-        expect(end, write_possible=1, write_attempts=1, route_may_clear=0xe000)
-        if end["status"] not in ("CONFIG_MISMATCH", "OK"):
-            successful(reply)
-        # Guard, then ID and guard after the reset wait, then the four profile words.
-        if int(after["reads"]) - reads < 7:
-            raise ContinuityLost("reset omitted required guard or profile reads")
-        observed = evidence["readback"] = await self.checked_snapshot()
+        end = await _verified_reset(self, evidence)
+        self.expect_after_reset(self.result["trial_readback"], affected=4)
+        observed = evidence["readback"] = await self.snapshot()
         if observed["hardware"] != self.baseline["hardware"]:
             raise TrialFailure("reset did not return the witnessed profile and original THIGH")
         expect(end, status="CONFIG_MISMATCH", detail=2, profile_trust="DIRTY")
-        if (observed["initialized"] or observed["trust"] != "DIRTY"
-                or observed["desired"] != self.result["trial_readback"]["desired"]):
-            raise TrialFailure("reset did not retain the marker as uninitialized, dirty desired settings")
-        expect(await self.observe("settings"), affected=4, verified_fields=15, dirty_reason=1)
+        expect(await self.observe("settings"), **self.reset_settings)
 
     async def restore(self):
         self.restoring = True
         await self.guard()
         evidence = self.result["reset_marker"]
-        if state(await self.checked_snapshot()) != state(evidence["readback"]):
+        if state(await self.snapshot()) != state(evidence["readback"]):
             raise ContinuityLost("profile changed before restoration")
         # Verified reset retained the marker as the desired target. Recovery
         # explicitly replays it once before the guarded setter can restore THIGH.

@@ -427,7 +427,9 @@ builds enable session writes alone among optional frames. The separate
 reload. Verify exclusive wiring and sole participation independently.
 Both profiles exclude ARA, retained TEMP and scratch writes.
 Follow the [firmware gates](firmware-cli-handoff.md#protocol-2-receipts).
-The runner refuses these builds before serial access.
+Ordinary `serial` refuses these builds before opening a port. The
+[PROGRAM commands](testing.md#program-operator-commands) require a
+matching flash archive and a separate grant for the enrolled unit.
 
 | Field | Frame and ownership |
 | --- | --- |
@@ -495,15 +497,16 @@ Attempts include failed and health-neutral reads. Each combined call counts
 one pointer and one read, even when the SDK cannot identify the failed phase.
 Compare counts within the printed boot session while saturation is clear.
 
-Build from the checkout root with ESP-IDF v5.5.5. On the managed Windows
-installation this builds the basic S3 image. For S2, replace `esp32s3`
+Open the ESP-IDF 5.5.5 PowerShell environment with the Xtensa tools
+installed. Build the basic S3 image from the checkout root. For S2, replace `esp32s3`
 in the output directory and target argument. Alternatively select
 `examples/esp_idf/minimal` and a fresh
 output directory for the component-only consumer.
 
 ```powershell
+$idfPython = Join-Path $env:IDF_PYTHON_ENV_PATH 'Scripts/python.exe'
 $out = Join-Path $PWD 'build/idf/basic-esp32s3'
-C:/esp/idf.cmd 5.5.5 -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 build
+& $idfPython "$env:IDF_PATH/tools/idf.py" -C examples/esp_idf/basic -B $out -D "SDKCONFIG=$out/sdkconfig" -D IDF_TARGET=esp32s3 build
 ```
 
 For a local S3 [timing build](firmware-cli-handoff.md#s3-timing-builds),
@@ -540,15 +543,15 @@ image prints a setup message before opening the bus. Once configured, it runs
 device. Each driver may change CONFIG and temperature limits. Use this example
 on devices whose volatile settings the application owns.
 
-From the checkout root in PowerShell, activate native ESP-IDF 5.5.5. The first
-command after activation opens the project settings. Under **TMP11x shared bus**,
+Open the ESP-IDF 5.5.5 PowerShell environment with the P4 RISC-V tools
+installed. From the checkout root, run the commands below to open the
+project settings and build the example. Under **TMP11x shared bus**,
 enter the HP port, SDA and SCL GPIOs, the TMP117 ADD0 address and its route.
 Use GPIOs the board exposes for open-drain input/output. Leave the second
 address at zero for a single TMP117, or supply another TMP117's address and
 route. The optional TMP102 build requires its own confirmed address and route.
 
 ```powershell
-. C:/esp/activate.ps1 5.5.5
 $idfPython = Join-Path $env:IDF_PYTHON_ENV_PATH 'Scripts/python.exe'
 $out = Join-Path $PWD 'build/p4-local'
 & $idfPython "$env:IDF_PATH/tools/idf.py" -C examples/esp_idf/p4 -B $out -D IDF_TARGET=esp32p4 menuconfig

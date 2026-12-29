@@ -80,6 +80,7 @@ def decode_trace(status, pages, rows):
               for key in ("reads", "pointer_writes", "data_writes", "mux_writes")}
     counts["saturated"] = any(count is None for count in counts.values())
     known = {}
+    details = {}
     ready = []
     windows = []
 
@@ -95,12 +96,15 @@ def decode_trace(status, pages, rows):
         if read_status not in READ_STATUSES or (read_status != "OK" and row.get("raw") != "null"):
             raise ProtocolError("invalid trace read outcome")
         detail = integer(row, "read_detail", -(1 << 31), (1 << 31) - 1)
+        # A READY predecessor has no detail. All full copies of a poll do.
+        if details.setdefault(index, detail) != detail:
+            raise ProtocolError("conflicting physical trace read detail")
         raw = integer(row, "raw", 0, 65535) if read_status == "OK" else None
         if raw is not None:
             mask = 0x2000 if raw & 0x10 else 0xe000
-            if value(row, "cleared") != mask:
+            if "possible_cleared" in row or value(row, "cleared") != mask:
                 raise ProtocolError("incorrect CONFIG clear mask in trace")
-        elif value(row, "possible_cleared") != 0xe000:
+        elif "cleared" in row or value(row, "possible_cleared") != 0xe000:
             raise ProtocolError("failed CONFIG read lacks its possible clear mask")
         if read_status != "OK" and (index != polls - 1 or read_status != status):
             raise ProtocolError("failed CONFIG read did not end capture")
@@ -133,14 +137,27 @@ def decode_trace(status, pages, rows):
     observed_indices = [r.index for r in ready]
     if observed_indices != sorted(set(observed_indices)):
         raise ProtocolError("duplicate or unordered READY read")
-    if status == "OK" and (summary.indications != nready or polls != requested
-                           or any(bool(raw & 0x2000) != (idx in observed_indices)
-                                  for idx, (_, _, raw, _) in known.items())):
-        raise ProtocolError("successful trace has truncated evidence")
+    if status == "WORK_LIMIT":
+        # Firmware stops on the first READY that does not fit in the 96 brackets.
+        if nready != 96 or polls - 1 in observed_indices:
+            raise ProtocolError("invalid READY overflow")
+        observed_indices.append(polls - 1)
+    if summary.indications != len(observed_indices) or (status == "OK" and polls != requested):
+        raise ProtocolError("trace has inconsistent poll or READY counts")
+    for idx, (_, _, raw, _) in known.items():
+        if bool(raw is not None and raw & 0x2000) != (idx in observed_indices):
+            raise ProtocolError("trace READY count contradicts a published poll")
     minimum_duration = value(schedule, "min_read_us")
-    if (minimum_duration > summary.max_read_us
-            or ((summary.indications != nready) != (status == "WORK_LIMIT"))):
-        raise ProtocolError("invalid trace timing or overflow counters")
+    if minimum_duration > summary.max_read_us:
+        raise ProtocolError("invalid trace read duration range")
+    # Each successful adjacent pair contributes spacing plus the second read's duration.
+    if status == "OK" and polls >= 2:
+        if not minimum_duration <= summary.max_gap_us - summary.max_spacing_us <= summary.max_read_us:
+            raise ProtocolError("trace separation contradicts spacing and read durations")
+        # Only poll zero can be the longest read without ending an adjacent pair.
+        if (0 in known and known[0][1] - known[0][0] < summary.max_read_us
+                and summary.min_spacing_us + summary.max_read_us > summary.max_gap_us):
+            raise ProtocolError("longest trace read cannot fit the reported separation")
     prior = None
     skipped = 0
     for idx, (start, end, _, read_status) in sorted(known.items()):

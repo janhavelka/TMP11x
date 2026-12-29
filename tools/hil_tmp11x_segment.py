@@ -161,7 +161,7 @@ async def run_direct(session, args, result, verify):
     before = result["before"] = (await session.observe("xfer")).terminal
     check_identity(identity, "null", args.model)
     # A fresh bind followed only by ID cannot have verified a profile or startup.
-    expect(identity, status="OK", compatible=1, trust="UNKNOWN", generation=0, startup_proven=0)
+    expect(identity, status="OK", detail=0, compatible=1, trust="UNKNOWN", generation=0, startup_proven=0)
     integer(identity, "at", 0, U32_MAX)
     target = identity["id"]
     if prior != "null" and prior != target:

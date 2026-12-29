@@ -325,8 +325,16 @@ async def trace_trial(executable, library):
                 assert reason in str(error)
             else:
                 raise AssertionError(f"accepted contradictory late start count {late}")
+        # A window can publish the same physical poll as a READY bracket.
+        ready = {row["poll"] for row in rows if row["kind"] == "ready"}
+        conflict = [dict(row) for row in rows]
+        next(row for row in conflict if row["kind"] == "window" and row["poll"] in ready)["read_detail"] = "99"
+        # The longest spacing plus a 450 us read exceeds the reported 1450 us separation.
+        impossible = dict(rows[1], min_spacing_us="750", max_spacing_us="1250", late_starts="1")
         for damaged in (rows[:-1], [*rows[:-1], rows[-2]], [*rows[:-1], {**rows[-1], "cleared": "0"}],
-                        [rows[0], {**rows[1], "max_read_us": "449"}, *rows[2:]]):
+                        [rows[0], {**rows[1], "max_read_us": "449"}, *rows[2:]], conflict,
+                        [rows[0], dict(rows[1], max_read_us="900"), *rows[2:]],
+                        [*rows[:-1], dict(rows[-1], possible_cleared="57344")], [rows[0], impossible, *rows[2:]]):
             try:
                 decode_trace("OK", len(result["pages"]), damaged)
             except ProtocolError:
@@ -337,6 +345,22 @@ async def trace_trial(executable, library):
         assert result["xfer_delta"] == result["published_xfer_delta"] == dict(
             reads=count, pointer_writes=count, mux_writes=0, data_writes=0, saturated=False)
         assert (await session.observe("xfer")).terminal["reads"] == str(count + 3)
+
+        overflow = dict(cell, polls=1600, deadline_us=1650000,
+                        limits=dict(cell["limits"], requested_polls=1600, deadline_us=1650000))
+        limited = await capture_trace(session, overflow, identity=identity, expected_config=0, verify_scope=lambda: True)
+        assert limited["capture_status"] == "WORK_LIMIT" and limited["verdict"] == "INCONCLUSIVE"
+        full = limited["publication"]
+        assert (full[0]["ready"], full[0]["brackets"]) == ("97", "96")
+        for damaged in ([dict(rows[0], ready=str(len(ready) + 1)), *rows[1:]],
+                        [dict(full[0], ready="30000"), *full[1:]],
+                        [*full[:3], dict(full[3], raw=str(int(full[3]["raw"]) & ~0x2000)), *full[4:]]):
+            try:
+                decode_trace("WORK_LIMIT", (len(damaged) + 7) // 8, damaged)
+            except ProtocolError:
+                pass
+            else:
+                raise AssertionError("accepted inconsistent READY overflow")
 
     async with compiled_fixture(executable, "TMP117", library, stimulus="continuous", stimulus_period_us=15500,
                                 short_at=4) as session:

@@ -100,8 +100,15 @@ class CampaignTests(unittest.TestCase):
                     reply = await original(command, *args, **kwargs)
                     if reset_fault and command == reset_fault[0] and "reset" in commands:
                         # Change only the first matching reply, leaving all later checks intact.
-                        reply.terminal.update(reset_fault[1])
+                        record = reply.rows[0] if command == "dump" else reply.terminal
+                        if isinstance(reset_fault[1], int):
+                            record["reads"] = record["pointer_writes"] = str(int(record["reads"]) + reset_fault[1])
+                        else:
+                            record.update(reset_fault[1])
                         reset_fault = None
+                    if fault == "reset_drift" and command == "settings" and "reset" in commands \
+                            and commands[commands.index("reset"):].count("settings") == 2:
+                        reply.terminal["pin"] = "0"
                     if fault == "extra_job_read" and command == "job" and args[0] == "result" \
                             and reply.rows[0].get("read_kind") == "ONE_SHOT":
                         self.assertEqual((await original("identity")).terminal["status"], "OK")
@@ -476,11 +483,26 @@ class CampaignTests(unittest.TestCase):
                 self.assertFalse(any(c.split()[0] in MUTATIONS for c in following))
 
         for fault in (("xfer", {"id": "4375"}), ("reset", {"write_possible": "0"}),
+                      ("xfer", -1), ("xfer", 249),  # Six or 256 reads, outside the verified reset budget.
+                      ("reset", {"status": "NOT_BOUND"}), ("reset", {"status": "OPERATION_TIMEOUT"}),
                       ("reset", {"write_attempts": "0"}), ("reset", {"route_may_clear": "0"}),
                       ("reset", {"detail": "2"}), ("reset", {"status": "OK", "detail": "0"}),
                       ("reset", {"profile_trust": "VERIFIED"}), ("settings", {"pin": "0", "polarity": "0"}),
+                      ("dump", {"trust": "VERIFIED"}), ("dump", {"startup_proven": "0"}),
+                      ("dump", {"generation": "999"}), ("dump", {"ptr": "1"}),
+                      ("settings", {"dirty_reason": "0"}), ("settings", {"affected": "2"}),
+                      ("settings", {"verified_fields": "7"}), ("health", {"online": "1"}),
                       ("settings", {"trust": "VERIFIED"}), ("health", {"initialized": "1"})):
             check_blocked(fault, "defaults")
+
+        # A second snapshot just before recovery must still match the completed comparison.
+        for fault in (dict(fault="reset_drift"), dict(reset_fault=("identity", {"detail": "4375"}))):
+            with self.subTest(fault=fault):
+                drift, trace = asyncio.run(self.campaign("reset", protocol=2, reset_image="defaults",
+                                                         fixture={"reset_image": defaults}, **fault))
+                self.assertEqual((drift["primary"], drift["restoration"]), ("PASS", "BLOCKED"))
+                self.assertTrue(drift["continuity_lost"])
+                self.assertFalse(any(c.split()[0] in MUTATIONS for c in trace[trace.index("reset") + 1:]))
 
         # Retaining the changed routing fails the comparison. The first read
         # does not establish which values were stored in EEPROM.
@@ -490,6 +512,7 @@ class CampaignTests(unittest.TestCase):
         self.assertIn("initial register", result["primary_error"])
         self.assertNotIn("power-on", result["primary_error"])
         for fault in (("reset", {"profile_trust": "DIRTY"}), ("settings", {"trust": "DIRTY"}),
+                      ("settings", {"affected": "1"}),
                       ("health", {"initialized": "1"})):
             check_blocked(fault, None)
         for model, image in (("TMP116N", defaults), ("TMP117", dict(defaults, cycle=5))):

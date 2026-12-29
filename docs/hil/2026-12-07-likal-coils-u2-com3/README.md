@@ -30,7 +30,7 @@ Results in both passing runs:
 - DEVICE_ID `0x0117` (TMP117 group, revision 0), EEPROM_UL locked and not
   busy.
 - Continuous mode, cycle code 4 and AVG 8 (1 s nominal); THIGH `0x6000`,
-  TLOW `0x8000`, OFFSET 0. This matches the 2026-12-05 power-on profile.
+  TLOW `0x8000`, OFFSET 0. This matches the profile observed on 2026-12-05.
 - TEMP 2930–2936 counts (22.89–22.94 °C, room-temperature plausibility
   only).
 - READY spacing was 1049 and 1035 ms (IDF) and 1066 and 1067 ms (Arduino),
@@ -157,16 +157,16 @@ window w in which a read can hide a READY indication. For read spacing g
 it gives a probability w/g. The table estimates w from the inferred missing
 indications divided by the sum of 1/g.
 
-| Run | SCL | Poll spacing | Estimated conversions | Inferred missing indications | With a read in the predicted window | w, 95% interval |
+| Run | SCL | Median spacing before READY | Estimated conversions | Inferred missing indications | With a read in the predicted window | w, 95% interval |
 | --- | --- | --- | --- | --- | --- | --- |
 | 134823 | 400 kHz | 47 ms | 600 | 0 | — | 0 (0–397 µs) |
 | 135922 | 400 kHz | 47 ms | 1422 | 1 | 1 of 1 | 47 µs (1–262) |
 | 142829 | 400 kHz | 47 ms | 28,811 | 11 | 11 of 11 | 23 µs (12–41) |
 | 224049 | 400 kHz | 3 ms | 908 | 8 | 6 of 7 predicted | 25 µs (11–48) |
-| 225722 | 100 kHz | 47 ms | 3609 | 9 | 9 of 9 | 119 µs (54–225) |
+| 225722 | 100 kHz | 48 ms | 3609 | 9 | 9 of 9 | 119 µs (54–225) |
 | 235906 | 100 kHz | 3 ms | 933 | 33 | 23 of 26 predicted | 110 µs (76–155) |
 
-- **Coincidence.** At 47 ms spacing, all 21 inferred missing indications had a
+- **Coincidence.** At 47–48 ms spacing, all 21 inferred missing indications had a
   CONFIG read in the predicted window. Across all six runs, the fit overlapped
   the observed bracket in 3547 of 3549 controls, each fitted with that bracket
   left out. A read fell in the predicted window for 264 of 2870 controls in
@@ -176,8 +176,10 @@ indications divided by the sum of 1/g.
   rate rose from about 0.04% to 0.88% at 400 kHz and from 0.25% to 3.5% at
   100 kHz. At each rate the two fitted window estimates overlapped within
   their reported intervals.
-- **SCL rate.** At equal spacing, 100 kHz lost about 6 times as many
-  indications as 400 kHz. Pooled, w is 24 µs (15–37) at 400 kHz and
+- **SCL rate.** The inferred missing fraction at 100 kHz was 6.53 times
+  the 400 kHz fraction in runs 225722 and 142829 (9/3609 versus 11/28,811).
+  At 3 ms the ratio was 4.01 (33/933 versus 8/908). These comparisons
+  apply only to those runs. Pooled, w is 24 µs (15–37) at 400 kHz and
   112 µs (81–152) at 100 kHz, about 10 and 11 SCL periods. These fitted
   windows are each about one byte plus ACK at the configured rate. One
   possible mechanism is a conversion ending between sampling CONFIG and
@@ -186,8 +188,8 @@ indications divided by the sum of 1/g.
 Other observations relevant to the gaps:
 
 - **Device reset:** TEMP never read `0x8000` (−256 °C) and stayed continuous
-  across every loss.
-- **Host stall:** the polls through each loss were contiguous, at most 58 ms
+  across each long interval.
+- **Host stall:** the polls through each long interval were at most 58 ms
   apart.
 - **Extra or misdirected reads:** the adapter recorded matching pointer and word-read counts
   and zero data writes at the checkpoints. No independent wire trace was taken.
@@ -211,11 +213,13 @@ missed indication as w/g. One poll per nominal cycle gives about 2·10⁻⁵ at
 about 1% (400 kHz) to 4% (100 kHz).
 
 The first criterion required every READY interval inside the one-cycle
-window, so it would end almost any 8 h run on this sensor. From `7f610ca`
+window. The 2051 ms interval stopped run 135922. From `7f610ca`
 the soak counts an interval of two or three cycles as unobserved
 indications. It attributes them to the sensor side when polls were
 contiguous and to the host side otherwise. It fails above 1% of expected
-conversions and on any other interval. The run summary lists each event.
+conversions and on any other interval. These labels describe poll spacing.
+They cannot identify the cause of an individual gap. See the
+[soak summary limits](../../testing.md#serial-acquisition-and-dry-run).
 
 ## Still NOT RUN
 
